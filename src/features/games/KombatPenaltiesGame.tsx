@@ -54,6 +54,10 @@ const roundReach = (n: number) => 0.18 + n * 0.1;
 // El partido de personas que toca en el mundial (y los dos luchadores, la persona a la izquierda).
 const cupChars = (cup: Cup, n: number): [CharId, CharId] => nextHumanMatch(cup, n)?.chars ?? [cup.humans[0], CHAR_IDS.find(c => !isHuman(cup, c))!];
 const QUALITY = [1, 0.82, 0.68, 0.55];
+// Cuántos píxeles reales puede tener el lienzo del juego (se reparte entre ancho y alto, así en vertical
+// no se achica de más: antes había un tope de alto que en las tablets en vertical dejaba a los luchadores pixelados).
+// Si el aparato no da abasto, QUALITY lo baja solo.
+const PIX_TOUCH = 3.2e6, PIX_DESK = 2.4e6;
 export const ZONE_KEYS: Record<string, Zone> = { KeyQ: 0, KeyW: 1, KeyE: 2, KeyA: 3, KeyS: 4, KeyD: 5, Numpad7: 0, Numpad8: 1, Numpad9: 2, Numpad1: 3, Numpad2: 4, Numpad3: 5, Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5 };
 // Con las flechas: ↑ arriba al medio, ↓ abajo al medio; ← una vez abajo a la izquierda y dos veces (seguidas)
 // arriba a la izquierda; → igual a la derecha. DOUBLE_MS: cuánto se espera la segunda vez.
@@ -213,7 +217,7 @@ function CupPlayers({ players, w, h }: { players: CharId[]; w: number; h: number
   </div>;
 }
 export function KombatPenalties() {
-  const fit = useFitScreen();
+  const fit = useFitScreen({ grips: false }); // se juega tocando el arco: sin agarraderas, usa toda la pantalla
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
@@ -273,7 +277,7 @@ export function KombatPenalties() {
     if (!el || !canvas || !m) return;
     const touch = !!window.matchMedia?.('(pointer: coarse)').matches;
     const finale = m.phase === 'execution';
-    const k = finale ? Math.min(pixelRatio(2), 2560 / Math.max(1, el.clientWidth), 1500 / Math.max(1, el.clientHeight)) : Math.min(pixelRatio(touch ? 1.5 : 2), (touch ? 1280 : 1920) / Math.max(1, el.clientWidth), (touch ? 760 : 1100) / Math.max(1, el.clientHeight)) * QUALITY[quality.current], w = Math.round(el.clientWidth * k), h = Math.round(el.clientHeight * k);
+    const k = finale ? Math.min(pixelRatio(2), 2560 / Math.max(1, el.clientWidth), 1500 / Math.max(1, el.clientHeight)) : Math.min(pixelRatio(2), Math.sqrt((touch ? PIX_TOUCH : PIX_DESK) / Math.max(1, el.clientWidth * el.clientHeight))) * QUALITY[quality.current], w = Math.round(el.clientWidth * k), h = Math.round(el.clientHeight * k);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const low = touch || quality.current > 0; setLowFx(low); setNoGrain(low);
     const ctx = canvas.getContext('2d'); if (!ctx) return;
