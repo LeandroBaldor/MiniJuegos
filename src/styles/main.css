@@ -946,7 +946,7 @@ radial-gradient(circle at 50% 120%,#4f8df0 0,#2563eb 45%,#1e3a8a 100%)}
   .calc-art{display:block;width:100%;pointer-events:none;user-select:none}
   .calc-art img{display:block;width:100%;max-width:43rem;height:auto;margin:0 auto -.4rem;border-radius:10px;box-shadow:0 6px 14px #2d140c88}
 }
-@media(pointer:coarse) and (min-width:801px) and (max-width:1859px) and (orientation:landscape){
+@media(pointer:coarse) and (min-width:801px) and (max-width:1279px) and (orientation:landscape){
   .section-title:has(>.calc-art)>.section-objects{grid-column:2/-1}
   .calc-art{display:block;grid-column:1/-1;grid-row:2;align-self:auto;container-type:normal}
   .calc-art img{display:block;position:static;transform:none;width:auto;max-width:100%;height:min(18.75rem,56vh);margin:0 auto -1.6rem}
@@ -963,7 +963,7 @@ radial-gradient(circle at 50% 120%,#4f8df0 0,#2563eb 45%,#1e3a8a 100%)}
 }
 @media(max-width:480px){.expense-row>input:first-child{padding-left:.55rem;padding-right:.55rem}}
 /* Tablets táctiles grandes en horizontal: también dos columnas (más cómodas para tocar y sin texto cortado). */
-@media(pointer:coarse) and (min-width:1280px){
+@media(pointer:coarse) and (min-width:1280px) and (orientation:portrait){
   @container (min-width:30rem){.expense-row>input:first-child{grid-column:1/-1}}
   @container (min-width:53rem) and (max-width:80rem){
     .calculator form,.expense-row{grid-template-columns:minmax(0,1fr) minmax(12rem,1fr)}
@@ -1151,7 +1151,7 @@ header{background:#0d1b3ee8;box-shadow:0 4px 15px #060f2288}
 .backup button:hover{background:#5b21b6}
 
 /* ── 3-5. Mobile: brand/clock/date bigger + no red circle + bigger note text */
-@media(pointer:coarse),(max-width:600px){
+@media(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (max-width:800px),(pointer:coarse) and (max-height:600px),(max-width:600px){
   .brand{font-size:1.7rem}
   .hud-clock{font-size:1.25rem;padding:.38rem .65rem .34rem}
   .paper-date{font-size:1.1rem;padding:.36rem 1.25rem .32rem}
@@ -1160,7 +1160,7 @@ header{background:#0d1b3ee8;box-shadow:0 4px 15px #060f2288}
 }
 
 /* ── Mobile header reorder: backup top, brand+clock+date bottom ──────── */
-@media(pointer:coarse),(max-width:600px){
+@media(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (max-width:800px),(pointer:coarse) and (max-height:600px),(max-width:600px){
   header{display:flex;flex-direction:column-reverse;gap:.2rem;padding:.4rem .75rem .45rem;align-items:stretch}
   header .brand-row{display:flex;align-items:center;gap:.5rem;padding:.1rem 0}
   header .backup{display:flex;align-items:center;gap:.4rem;flex-wrap:nowrap}

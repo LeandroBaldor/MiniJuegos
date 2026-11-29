@@ -13,8 +13,12 @@ export function hasGrips() {
   if (typeof window === 'undefined') return false;
   return window.innerWidth > window.innerHeight && !!window.matchMedia?.('(pointer: coarse)').matches;
 }
+// Los juegos que no tienen control en pantalla (se juega tocando el juego, como Kombat Penales) piden no tener
+// agarraderas: así usan toda la pantalla en lugar de quedar en una franja del medio.
+let gripsOff = false;
+function setGrips(on: boolean) { if (gripsOff !== !on) { gripsOff = !on; cached = null; } }
 // El ancho de cada agarradera (0 si no hay).
-export function gripWidth() { return hasGrips() ? Math.round(Math.max(112, Math.min(200, window.innerWidth * 0.17))) : 0; }
+export function gripWidth() { return hasGrips() && !gripsOff ? Math.round(Math.max(112, Math.min(200, window.innerWidth * 0.17))) : 0; }
 const areaWidth = () => window.innerWidth - 2 * gripWidth();
 function compute() {
   const w = areaWidth(), h = window.innerHeight;
@@ -34,7 +38,10 @@ export function fitViewport() { const k = fitScale(); return { w: areaWidth() / 
 export function pixelRatio(max = Infinity) { if (cached === null && typeof window !== 'undefined') dprCache = window.devicePixelRatio || 1; return Math.min(max, dprCache) * fitScale(); }
 
 // El estilo para la sección del juego (position: fixed, arriba a la izquierda).
-export function useFitScreen(): CSSProperties {
+export function useFitScreen(opts?: { grips?: boolean }): CSSProperties {
+  const wantGrips = opts?.grips !== false;
+  setGrips(wantGrips);
+  useEffect(() => { setGrips(wantGrips); return () => setGrips(true); }, [wantGrips]);
   const [k, setK] = useState(fitScale);
   useEffect(() => {
     const on = () => { cached = null; setK(fitScale()); };
