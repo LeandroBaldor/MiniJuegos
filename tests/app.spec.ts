@@ -285,10 +285,22 @@ test('Kombat Football: se abre desde Juegos, se eligen los luchadores como en un
   await expect.poll(async () => (await stats()).shots).toBeGreaterThan(0);
   // con el mouse: tocar un círculo y el luchador va hacia ahí
   await setup();
-  const target = await page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM }).__kfMatch(); const p = m.players[m.teams[0].ctrl]; let best = 0, bd = 0; m.grid.forEach((n, i) => { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d > 5 && d < 11 && (bd === 0 || d < bd)) { bd = d; best = i; } }); return best; });
-  const at = await page.evaluate(i => (window as unknown as { __kfNodeAt: (i: number) => { x: number; y: number } | null }).__kfNodeAt(i), target);
-  expect(at).not.toBeNull();
-  await page.mouse.click(at!.x, at!.y);
+  // (un círculo que se vea: no tapado por los botones táctiles ni por un luchador)
+  const pick = await page.evaluate(() => {
+    const w = window as unknown as { __kfMatch: () => KM; __kfNodeAt: (i: number) => { x: number; y: number } | null };
+    const m = w.__kfMatch(), p = m.players[m.teams[0].ctrl];
+    const cands = m.grid.map((n, i) => ({ i, d: Math.hypot(n.x - p.x, n.z - p.z) })).filter(c => c.d > 4 && c.d < 13).sort((a, b) => a.d - b.d);
+    for (const c of cands) {
+      const pt = w.__kfNodeAt(c.i); if (!pt) continue;
+      const el = document.elementFromPoint(pt.x, pt.y) as HTMLElement | null; if (el?.dataset.testid !== 'kf-canvas') continue;
+      const busy = m.players.some(q => { const f = Math.hypot(q.x - m.grid[c.i].x, q.z - m.grid[c.i].z); return f < 2.5; }); if (busy) continue;
+      return { i: c.i, pt };
+    }
+    return null;
+  });
+  expect(pick).not.toBeNull();
+  const target = pick!.i, at = pick!.pt;
+  await page.mouse.click(at.x, at.y);
   await expect.poll(() => page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM & { players: { node: number | null }[] } }).__kfMatch(); return m.players[m.teams[0].ctrl].node; })).toBe(target);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible();
