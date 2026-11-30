@@ -265,7 +265,7 @@ export function explode(m: PenMatch, x: number, y: number, h: number, char: Char
   m.shake = 1.75; m.flash = 0.45;
   void char;
 }
-function updateGore(m: PenMatch, dt: number) {
+export function updateGore(m: PenMatch, dt: number) { // (también lo usa Kombat Basket)
   for (const f of m.fragments) { f.t += dt; if (f.kind === 'ice') f.vy += 900 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.a += f.va * dt; }
   m.fragments = m.fragments.filter(f => f.t < f.life);
   const G = m.gore;

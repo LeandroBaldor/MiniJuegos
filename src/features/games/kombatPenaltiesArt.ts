@@ -424,8 +424,8 @@ const REF_IW = 1199, REF_IH = 1312; // tamaño de los dibujos
 const REF_H = 2.25 * FPX * 1.5, REF_S = REF_H / REF_IH, REF_W = REF_IW * REF_S;
 // En px del dibujo, como si mirara a la derecha (el dibujo 2 se toma espejado): el centro del cuerpo entre los pies,
 // la punta del arma, el ángulo del arma, la cintura (corte entre el torso y las piernas; gira desde hip) y desde qué x el arma baja más.
-type RefKey = 'ref1' | 'ref2';
-const REF_ART: Record<RefKey, { body: number; muzzle: P2; gun: number; waist: number; hip: number; front: number }> = {
+export type RefKey = 'ref1' | 'ref2';
+export const REF_ART: Record<RefKey, { body: number; muzzle: P2; gun: number; waist: number; hip: number; front: number }> = {
   ref1: { body: 475, muzzle: [1100, 668], gun: Math.atan2(245, 470), waist: 730, hip: 450, front: 700 },
   ref2: { body: 425, muzzle: [1090, 668], gun: Math.atan2(250, 475), waist: 730, hip: 400, front: 700 },
 };

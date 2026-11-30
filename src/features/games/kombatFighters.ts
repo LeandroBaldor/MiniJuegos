@@ -76,6 +76,7 @@ function poseOf(f: Fighter, t: number): Pose {
     const k = Math.min(1, Math.max(0, f.actionT)), sw = Math.sin(t * 11) * 0.09 * k;
     return { bob: 0, lean: -0.05 * k, crouch: 0.15 * (1 - k), head: -0.25 * k, legs: [[-0.6 + 0.42 * k + sw, 1.1 - 0.9 * k], [0.55 - 0.3 * k - sw, 1.2 - 0.75 * k + Math.abs(sw)]], arms: [[1.3 + 1.7 * k, 0.6 - 0.55 * k], [1.5 + 1.35 * k + sw * 0.5, 0.5 - 0.42 * k]], reach: 1 + 0.15 * k };
   }
+  if (a === 'shoot') return shootPose(f.actionT); // el lanzamiento de Kombat Basket
   if (a === 'save') return { bob: 0, lean: 0.35, crouch: 0.45, head: 0.15, legs: [[-0.7, 1.2], [0.6, 1.2]], arms: [[1.05, 0.15], [1.2, 0.12]], reach: 1.1 }; // abajo al medio: se agacha con los brazos estirados adelante
   if (a === 'sad') return { bob: 0, lean: 0.35, crouch: 0.25, head: 0.4, legs: [[-0.3, 0.9], [0.4, 1.1]], arms: [[2.6, 2.4], [2.7, 2.5]] };
   if (a === 'stun') {
@@ -86,6 +87,25 @@ function poseOf(f: Fighter, t: number): Pose {
   // guardia de pelea
   const br = s(t * 3.2);
   return { bob: br * 0.025, lean: 0.08, crouch: 0.08 + br * 0.02, head: 0.05, legs: [[-0.45, 0.55], [0.4, 0.6]], arms: [[0.04 + br * 0.03, 1.7], [0.08 - br * 0.03, 1.55]] }; // guardia: el brazo cae derecho (hombro y codo en la misma línea) y el antebrazo va adelante
+}
+// Kombat Basket: el lanzamiento en suspensión (actionT 0 → 1). Sostiene la pelota en el pecho, flexiona las rodillas,
+// levanta los brazos, salta, extiende los brazos, suelta (en SHOOT_RELEASE), quiebra las muñecas y aterriza.
+export const SHOOT_RELEASE = 0.66;
+const SHOOT_KEYS: [number, Pose][] = [
+  [0, { bob: 0, crouch: 0.08, lean: 0.05, head: 0, legs: [[-0.35, 0.5], [0.3, 0.55]], arms: [[0.6, 1.7], [0.7, 1.65]] }],
+  [0.32, { bob: 0, crouch: 0.38, lean: 0.18, head: 0.05, legs: [[-0.55, 1.25], [0.5, 1.3]], arms: [[0.8, 1.8], [0.9, 1.75]] }],
+  [0.5, { bob: 0, crouch: 0, lean: 0, head: -0.2, legs: [[-0.15, 0.25], [0.15, 0.3]], arms: [[2.2, 0.95], [2.35, 0.85]] }],
+  [SHOOT_RELEASE, { bob: 0, crouch: 0, lean: -0.05, head: -0.3, legs: [[-0.25, 0.5], [0.2, 0.6]], arms: [[2.65, 0.25], [2.8, 0.12]], reach: 1.06 }],
+  [0.82, { bob: 0, crouch: 0, lean: 0, head: -0.25, legs: [[-0.3, 0.6], [0.25, 0.7]], arms: [[2.6, 0.3], [2.75, 0.55]], reach: 1.04 }],
+  [1, { bob: 0, crouch: 0.22, lean: 0.12, head: -0.1, legs: [[-0.45, 0.9], [0.4, 0.95]], arms: [[2.0, 0.5], [2.2, 0.7]] }],
+];
+function shootPose(k0: number): Pose {
+  const k = Math.min(1, Math.max(0, k0));
+  let i = 0; while (i < SHOOT_KEYS.length - 2 && k > SHOOT_KEYS[i + 1][0]) i++;
+  const [ka, a] = SHOOT_KEYS[i], [kb, b] = SHOOT_KEYS[i + 1], q0 = Math.min(1, Math.max(0, (k - ka) / (kb - ka))), q = q0 * q0 * (3 - 2 * q0);
+  const l = (x: number, y: number) => x + (y - x) * q;
+  const pair = (x: [number, number][], y: [number, number][]) => x.map(([u, v], j) => [l(u, y[j][0]), l(v, y[j][1])] as [number, number]);
+  return { bob: 0, crouch: l(a.crouch, b.crouch), lean: l(a.lean, b.lean), head: l(a.head, b.head), legs: pair(a.legs, b.legs), arms: pair(a.arms, b.arms), reach: l(a.reach ?? 1, b.reach ?? 1) };
 }
 const dirv = (a: number): Pt => [Math.sin(a), Math.cos(a)];
 const add = (p: Pt, d: Pt, l: number): Pt => [p[0] + d[0] * l, p[1] + d[1] * l];

@@ -77,7 +77,7 @@ const HAND_NAMES: Record<Hand, string> = { piedra: '✊ Piedra', papel: '✋ Pap
 export const HAND_KEYS: Record<string, Hand> = { ArrowLeft: 'piedra', ArrowDown: 'papel', ArrowRight: 'tijera' };
 export interface Rps { stage: 'pick' | 'anim' | 'order'; picker: 0 | 1; hands: [Hand | null, Hand | null]; frame: number; winner: 0 | 1 | null; cpuOrder: 'first' | 'second' | null }
 
-function Portrait({ char, size, mirror = false, square = false }: { char: CharId; size: number; mirror?: boolean; square?: boolean }) {
+export function Portrait({ char, size, mirror = false, square = false }: { char: CharId; size: number; mirror?: boolean; square?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
@@ -88,14 +88,14 @@ function Portrait({ char, size, mirror = false, square = false }: { char: CharId
   return <canvas ref={ref} className="kf-portrait" style={{ width: size, height: size }} aria-hidden="true" />;
 }
 const STAT_ROWS = [['Velocidad', 'speed'], ['Fuerza', 'strength'], ['Salto', 'jump']] as const;
-function StatBars({ char, right = false }: { char: CharId; right?: boolean }) {
+export function StatBars({ char, right = false }: { char: CharId; right?: boolean }) {
   return <div className={`kf-stats${right ? ' kf-stats--r' : ''}`}>
     {STAT_ROWS.map(([label, k]) => { const v = STATS[char][k]; return <div key={k} className="kf-stat" aria-label={`${label} ${v}`}>
       <span>{label}</span><i style={{ ['--v' as string]: `${v}%`, ['--c' as string]: `hsl(${Math.round(v * 1.2)} 85% 48%)` }}><b /></i><em>{v}</em>
     </div>; })}
   </div>;
 }
-function FighterCard({ char, w, h, mirror = false }: { char: CharId; w: number; h: number; mirror?: boolean }) {
+export function FighterCard({ char, w, h, mirror = false }: { char: CharId; w: number; h: number; mirror?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
