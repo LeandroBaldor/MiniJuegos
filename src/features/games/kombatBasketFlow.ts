@@ -4,7 +4,7 @@
 // final del último con el ovni. Devuelve eventos para el sonido y los carteles.
 import { SIZE, type CharId, type StageId } from './kombat';
 import {
-  AI, QUICK_DEATH_SPEED, DEATH_TAIL, aiChooseShot, aiPressTime, ballAt, bankAllowed, barPosition, buildShotPath, currentShooter, deathDone, gradeOf, newBar, newGame,
+  AI, QUICK_DEATH_SPEED, deathTail, aiChooseShot, aiPressTime, ballAt, bankAllowed, barPosition, buildShotPath, currentShooter, deathDone, gradeOf, newBar, newGame,
   nearestFree, pickDeath, planShot, reanchorBar, recordShot, releasePoint, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
   type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type Side, type Spot, type V3,
 } from './kombatBasket';
@@ -23,7 +23,7 @@ export type FlowEvent =
   | { type: 'turn'; shooter: number; sudden: boolean; round: number } | { type: 'move' } | { type: 'jump' } | { type: 'release' }
   | { type: 'contact'; contact: 'rim' | 'board' | 'net' | 'floor'; power: number }
   | { type: 'score'; made: boolean; grade: Grade; points: Points; shooter: number }
-  | { type: 'aim' } | { type: 'fire' } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'boom'; death: PenDeathType }
+  | { type: 'aim' } | { type: 'fire' } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'scream' } | { type: 'boom'; death: PenDeathType }
   | { type: 'replay' } | { type: 'finale'; loser: number; winner: number } | { type: 'end' };
 export interface Flow {
   game: Game; stage: StageId; opts: FlowOpts; rand: () => number;
@@ -206,8 +206,8 @@ export function stepFlow(f: Flow, dt: number) {
         startDeath(f.dm, 0, a.type, 2.3 * SIZE[char] * 160);
         f.events.push({ type: 'deathStart', death: a.type });
       }
-      if (f.dm.death) for (const ev of stepDeath(f.dm, dt * f.deathSpeed)) f.events.push(ev === 'boom' ? { type: 'boom', death: f.dm.death.type } : { type: 'burn' });
-      if (f.dm.death && deathDone(f.dm, f.deathSpeed > 1 ? 0.55 : DEATH_TAIL)) nextAfterShot(f);
+      if (f.dm.death) for (const ev of stepDeath(f.dm, dt * f.deathSpeed)) f.events.push(ev === 'boom' ? { type: 'boom', death: f.dm.death.type } : { type: ev });
+      if (f.dm.death && deathDone(f.dm, f.deathSpeed > 1 ? 0.55 : deathTail(f.dm.death.type))) nextAfterShot(f);
       break;
     }
     case 'execution': {
@@ -216,7 +216,7 @@ export function stepFlow(f: Flow, dt: number) {
         fl.fired = true; const char = f.game.players[fl.loser].char;
         startDeath(f.dm, 0, 'explosion', 2.3 * SIZE[char] * 160); f.events.push({ type: 'deathStart', death: 'explosion' });
       }
-      if (f.dm.death) for (const ev of stepDeath(f.dm, dt)) f.events.push(ev === 'boom' ? { type: 'boom', death: f.dm.death.type } : { type: 'burn' });
+      if (f.dm.death) for (const ev of stepDeath(f.dm, dt)) f.events.push(ev === 'boom' ? { type: 'boom', death: f.dm.death.type } : { type: ev });
       if (fl.t >= FINAL_END_AT + 0.6) { f.phase = 'end'; f.phaseT = 0; f.events.push({ type: 'end' }); }
       break;
     }

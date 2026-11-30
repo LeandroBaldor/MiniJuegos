@@ -238,7 +238,7 @@ describe('Kombat Basket: estadísticas y muertes', () => {
     const rand = seeded(11); let last = null as null | typeof BASKET_DEATHS[number];
     const seen = new Set<string>();
     for (let i = 0; i < 300; i++) { const d = pickDeath(last, rand); expect(d).not.toBe(last); seen.add(d); last = d; }
-    expect(seen.size).toBe(7);
+    expect(seen.size).toBe(8); // las 8 de Kombat Penales, con la pierna gigante
     for (const type of BASKET_DEATHS) {
       const dm = newPenalties('industrial', ['cometa', 'bruto'], seeded(2));
       startDeath(dm, 0, type, 300);
@@ -277,3 +277,17 @@ describe('Kombat Basket: dos tiros por lugar', () => {
     expect(blockedSpots(g, 0)).toEqual([]);
   });
 });
+
+describe('Kombat Basket: la pierna gigante', () => {
+  it('está entre las muertes (todas las de Kombat Penales) y grita antes de que lo aplaste', () => {
+    expect(BASKET_DEATHS).toContain('stomp');
+    expect(BASKET_DEATHS).toHaveLength(8);
+    const dm = newPenalties('industrial', ['cometa', 'bruto'], seeded(4));
+    startDeath(dm, 0, 'stomp', 300);
+    const ev: string[] = []; for (let t = 0; t < 6; t += 1 / 60) ev.push(...stepDeath(dm, 1 / 60));
+    expect(ev).toEqual(['scream', 'boom']);
+    expect(dm.gore.stains.some(st => st.r >= 190)).toBe(true); // la mancha grande del pisotón
+    expect(deathDone(dm)).toBe(true);
+  });
+});
+

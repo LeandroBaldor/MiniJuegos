@@ -5,7 +5,7 @@
 // evaluador: simula el instante en que aprieta el botón.
 // Todo lo de este archivo es lógica pura (sin dibujo): se puede probar sin navegador.
 import { CHAR_IDS, PH, SIZE, type CharId } from './kombat';
-import { ACID_GREEN_T, DEATH_AT, ashFront, explode, updateGore, type PenDeathType, type PenMatch } from './kombatPenalties';
+import { ACID_GREEN_T, DEATH_AT, DEATH_LENGTH, DEATH_TYPES, STOMP_SCREAM_AT, ashFront, explode, updateGore, type PenDeathType, type PenMatch } from './kombatPenalties';
 
 export const REGULATION = 10; // lanzamientos reglamentarios por participante
 export const KB_CUP_PLAYERS = 4; // personas en el mundial (pedido del usuario: hasta 4; los otros 12 los maneja la máquina)
@@ -342,7 +342,11 @@ export function statsOf(shots: ShotRecord[]): Stats {
 }
 
 // ---------------------------------------------------------------- Las muertes (las de Kombat Penales)
-export const BASKET_DEATHS: PenDeathType[] = ['explosion', 'fire', 'violet', 'acid', 'ice', 'head', 'ash'];
+// Todas las de Kombat Penales (explosión, incineración, violeta, ácido, hielo, cabeza gigante, cenizas y la pierna gigante
+// que aplasta): se toma su misma lista, así si se agrega una muerte allá también aparece acá.
+export const BASKET_DEATHS: PenDeathType[] = [...DEATH_TYPES];
+// La pierna gigante sube después de aplastar: se espera a que se vaya (en las muertes completas).
+export const deathTail = (type: PenDeathType) => (type === 'stomp' ? Math.max(DEATH_TAIL, DEATH_LENGTH - DEATH_AT.stomp + 0.2) : DEATH_TAIL);
 // Al azar, sin repetir la anterior.
 export function pickDeath(last: PenDeathType | null, rand: () => number): PenDeathType {
   const list = BASKET_DEATHS.filter(d => d !== last);
@@ -358,14 +362,15 @@ export function startDeath(dm: PenMatch, side: 0 | 1, type: PenDeathType, h: num
   dm.death = { type, side, keeper: false, at: 0, clock: dm.time, t: 0, finished: false, x: 0, y: 0, h };
 }
 // Avanza la muerte (lo mismo que hace Kombat Penales). Devuelve los momentos que suenan.
-export function stepDeath(dm: PenMatch, dt: number): ('burn' | 'boom')[] {
-  const out: ('burn' | 'boom')[] = [];
+export function stepDeath(dm: PenMatch, dt: number): ('burn' | 'boom' | 'scream')[] {
+  const out: ('burn' | 'boom' | 'scream')[] = [];
   dm.time += dt; dm.shake = Math.max(0, dm.shake - dt * 2.2); dm.flash = Math.max(0, dm.flash - dt * 2);
   const d = dm.death;
   if (d) d.t += dt;
   if (d && !d.finished) {
     const prev = d.t - dt;
     if (d.type === 'fire' && prev < 0.25 && d.t >= 0.25) out.push('burn');
+    if (d.type === 'stomp' && prev < STOMP_SCREAM_AT && d.t >= STOMP_SCREAM_AT) out.push('scream'); // grita antes de que lo pise
     if (d.type === 'ash') for (let i = Math.floor(prev * 220); i < Math.floor(Math.min(d.t, DEATH_AT.ash) * 220); i++) {
       const r = dm.rand;
       dm.fragments.push({ kind: 'ash', x: d.x + (r() - 0.5) * d.h * 0.65, y: d.y - d.h * ashFront(i / 220), vx: 170 + r() * 400, vy: -25 - r() * 110, a: r() * 6, va: (r() - 0.5) * 5, size: 1 + r() * 9, t: 0, life: 1 });
@@ -378,6 +383,11 @@ export function stepDeath(dm: PenMatch, dt: number): ('burn' | 'boom')[] {
         dm.gore.stains.push({ x: d.x, y: d.y, r: 70 + r() * 30, seed: r() * 100, t: 0 }); dm.shake = 0.85;
       } else if (d.type !== 'acid' && d.type !== 'ash') {
         explode(dm, d.x, d.y, d.h, dm.chars[d.side], undefined, dm.humans[d.side]);
+        if (d.type === 'stomp') { // aplastado: mucha más sangre y una mancha grande (como en Kombat Penales)
+          const r = dm.rand;
+          for (let i = 0; i < 520; i++) { const a = r() * Math.PI * 2, sp = 140 + r() * 1250; dm.gore.drops.push({ x: d.x, y: d.y, z: d.h * (0.25 + r() * 0.65), vx: Math.cos(a) * sp * 1.3, vy: Math.sin(a) * sp * 0.55 * 1.3, vz: 300 + r() * 1400, r: (1.2 + Math.pow(r(), 2) * 8) * 1.25 }); }
+          dm.gore.stains.push({ x: d.x, y: d.y, r: 190 + r() * 70, seed: r() * 100, t: 0 });
+        }
         if (d.type === 'head') { const skull = dm.gore.gibs.find(g => g.kind === 'skull'); if (skull) { skull.scale = (0.74 * 1.12 * 4.2 * (2.3 / 1.85) * SIZE[dm.chars[d.side]]) / (1.6 * 0.4); skull.profile = true; } }
         if (d.type === 'violet') { for (const g of dm.gore.gibs) { g.scale = 0.24; g.vx *= 0.55; g.vy *= 0.55; g.vz *= 0.55; } for (const s of dm.sparks) s.color = '#c86eff'; }
       }

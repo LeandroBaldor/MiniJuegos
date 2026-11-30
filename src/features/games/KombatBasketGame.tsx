@@ -18,7 +18,7 @@ import { onBackdropLoad, preloadBackdrops } from './kombatScenery';
 import spaceBg from './assets/fondos/kf-espacio.webp';
 import menuBg from './assets/fondos/kf-menu.webp';
 import {
-  playGameOver, playKfButton, playKfLaser, playKfName, playKfSelectVoice, playKfVsSentence, playPenDeathStart, playPenExplosion, playRefWhistle, playStart,
+  playGameOver, playKfButton, playKfLaser, playKfName, playKfSelectVoice, playKfVsSentence, playPenDeathStart, playPenExplosion, playPenScream, playPenStomp, playRefWhistle, playStart,
   playVampBurn, playWinFanfare, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds, setCrowd, setSoundsVolume, syncPenDeathAudio, syncPenaltySceneAudio,
   playKbBoard, playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playKbRelease, playKbRim, playKbSneaker, playKbSwish, preloadKbSounds, setKbMusic, stopKbCrowd,
 } from './sounds';
@@ -324,7 +324,8 @@ export function KombatBasket() {
           case 'fire': playKfLaser(); break;
           case 'deathStart': playPenDeathStart(e.death); break;
           case 'burn': playVampBurn(); break;
-          case 'boom': if (e.death !== 'acid' && e.death !== 'ash') playPenExplosion(); break;
+          case 'scream': playPenScream(); break;
+          case 'boom': if (e.death === 'stomp') playPenStomp(); else if (e.death !== 'acid' && e.death !== 'ash') playPenExplosion(); break;
           case 'finale': playRefWhistle('end'); break;
           case 'end': finish(f); return;
           default: break;

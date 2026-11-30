@@ -16,6 +16,7 @@ import { backdropFloor, backdropImage } from './kombatScenery';
 import { drawPenDeath, drawPenDeathAtmosphere } from './kombatPenDeathsArt';
 import { drawPenBlood, drawPenGib, drawPenProfileSkeleton, drawPenScreenBlood } from './kombatPenGoreArt';
 import { drawPenUfo, preloadPenUfo } from './kombatPenUfo';
+import { drawPenStomp, preloadPenStomp } from './kombatPenStomp';
 import ref1Url from './assets/penales/arbitro-nuevo-1.png';
 
 const TAU = Math.PI * 2;
@@ -194,7 +195,7 @@ function refBitmap(targetH: number): HTMLImageElement | HTMLCanvasElement | null
   for (const l of refLevels) { const lh = l instanceof HTMLImageElement ? l.naturalHeight : l.height; if (lh >= targetH) best = l; }
   return best;
 }
-export function preloadBasketArt() { refImage(); preloadPenUfo(); }
+export function preloadBasketArt() { refImage(); preloadPenUfo(); preloadPenStomp(); }
 export function onBasketArtLoad(f: () => void) { artListeners.add(f); return () => { artListeners.delete(f); }; }
 const REF_IW = 1199, REF_IH = 1312, REF_HM = 2.9; // alto del árbitro en metros
 export interface RefAim { to: P2 | null; k: number } // a quién apunta (pantalla) y cuánto (0..1)
@@ -430,6 +431,7 @@ function drawGore(ctx: CanvasRenderingContext2D, m: PenMatch) {
 }
 function drawFlying(ctx: CanvasRenderingContext2D, m: PenMatch) {
   const U = LOCAL * 1.6 * 0.82;
+  if (m.death?.type === 'stomp') drawPenStomp(ctx, m.death); // la pierna gigante (la de Kombat Penales)
   if (m.death) drawPenDeathAtmosphere(ctx, m.death);
   for (const d of m.gore.drops) drawPenBlood(ctx, d.x, d.y - d.z, d.r, Math.atan2(d.vy - d.vz, d.vx), Math.hypot(d.vx, d.vy - d.vz));
   for (const g of m.gore.gibs) { ctx.fillStyle = `rgba(0,0,0,${0.25 / (1 + g.z / 300)})`; ctx.beginPath(); ctx.ellipse(g.x, g.y, 22 * (g.scale ?? 1), 7 * (g.scale ?? 1), 0, 0, TAU); ctx.fill(); }
