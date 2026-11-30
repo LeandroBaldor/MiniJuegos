@@ -208,7 +208,7 @@ export const kickerBody = (char: CharId) => ({ x: KICK_AT[0], y: KICK_AT[1], h: 
 // A dónde va el arquero: si ataja, al lugar del tiro (se acomoda en el aire); si no, a donde eligió.
 function keeperGoal(m: PenMatch): Zone | null { const k = m.kick; return k ? (k.outcome === 'save' ? k.shot : k.dive) : null; }
 interface KeeperPose { x: number; y: number; rot: number; hipY: number; action: 'keeper' | 'gather' | 'dive' | 'save' | 'celebrate' | 'sad' | 'idle'; prog: number }
-const ANTIC = 0.26; // cuánto antes se agacha para saltar
+const ANTIC = 0.36; // cuánto antes se agacha para saltar (toma impulso)
 const easeInOut = (k: number) => { const x = clamp01(k); return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
 function keeperState(m: PenMatch, char: CharId): KeeperPose {
   const S = FPX * BODY_SCALE * SIZE[char], hip = 0.66 * S, k = m.kick, z = keeperGoal(m);
@@ -216,7 +216,8 @@ function keeperState(m: PenMatch, char: CharId): KeeperPose {
   if (!k || z === null || k.t < T.dive - ANTIC) return stand;
   const col = colOf(z), row = rowOf(z), side = col === 0 ? -1 : col === 2 ? 1 : 0, target = zonePoint(z);
   // 1) se agacha y carga el peso para el lado al que se va a tirar
-  if (k.t < T.dive) { const e = Math.sin(((k.t - T.dive + ANTIC) / ANTIC) * Math.PI / 2); return { x: KEEPER[0] + side * S * 0.1 * e, y: KEEPER[1], rot: side * 0.1 * e, hipY: hip, action: 'gather', prog: e }; }
+  // (baja rápido, se queda cargado y salta; prog > 1 = más agachado que en las otras poses de 'gather')
+  if (k.t < T.dive) { const e = ease(clamp01((k.t - T.dive + ANTIC) / (ANTIC * 0.7))); return { x: KEEPER[0] + side * S * 0.12 * e, y: KEEPER[1], rot: side * 0.12 * e, hipY: hip, action: 'gather', prog: e * 1.45 }; }
   const d = (k.t - T.dive) / T.diveDur, p = ease(d), result = k.outcome === 'save' ? 'celebrate' as const : 'sad' as const;
   const front: P2 = [target[0] - DM[0] * 0.3, target[1] - DM[1] * 0.3];
   if (col === 1) { // al medio: salta derecho para arriba (o se tira abajo)
@@ -238,8 +239,9 @@ function keeperState(m: PenMatch, char: CharId): KeeperPose {
   if (f > 0) {
     const g = f * f, lieY = groundHere - S * 0.28;
     hy = lerp(hy, lieY, g); r = lerp(r, side * (Math.PI / 2), easeInOut(f)) + side * 0.14 * Math.sin(f * Math.PI);
-    hx += side * S * 0.3 * ease(f);
-    if (f >= 1) { const tau = k.t - landT - fallDur; hy = lieY - Math.abs(Math.sin(tau * 13)) * S * 0.08 * Math.exp(-tau * 7); hx += side * S * 0.12 * (1 - Math.exp(-tau * 5)); }
+    hx += side * S * 0.42 * ease(f);
+    // rebota (más alto y dos veces) y sigue de largo para el lado al que se tiró, con el cuerpo que se sacude
+    if (f >= 1) { const tau = k.t - landT - fallDur, b = Math.abs(Math.sin(tau * 9)) * Math.exp(-tau * 4.5); hy = lieY - b * S * 0.28; hx += side * S * 0.6 * (1 - Math.exp(-tau * 3.2)); r += side * 0.2 * b; }
   }
   // 4) se levanta y festeja (o se lamenta)
   const rise = ease((k.t - arriveAt() - 1.05) / 0.4);
