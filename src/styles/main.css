@@ -2395,3 +2395,28 @@ body:has(.land) .mobile-nav{display:none}
 .kf .kf-tactics-row button{flex:1 1 6rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;background:#27272a!important;box-shadow:none!important;padding:.4rem .5rem!important;font-size:.9rem!important;line-height:1.15}
 .kf .kf-tactics-row button small{font-size:.68rem;font-weight:500;opacity:.85;text-transform:none;letter-spacing:0}
 .kf .kf-tactics-row button.kf-chosen{background:#b91c1c!important;box-shadow:0 0 0 2px #fde047!important}
+
+/* Kombat Football 2.5D: la barra de potencia (un solo botón: verde = pase, rojo = remate), con la estética de Kombat Basket */
+.kf-power{display:grid;gap:.18rem;width:min(30rem,78vw);pointer-events:none}
+.kf-power-head{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;padding:0 .3rem}
+.kf-power-head b{font:900 clamp(.95rem,2.2vw,1.25rem)/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.08em;color:#4ade80;text-shadow:0 0 10px #22c55e,0 2px 3px #000}
+.kf-power-head small{font:800 .78rem/1 Nunito,system-ui,sans-serif;color:#e4e4e7;text-shadow:0 1px 2px #000}
+.kf-power--shot .kf-power-head b{color:#f87171;text-shadow:0 0 10px #ef4444,0 2px 3px #000}
+.kf-power--max .kf-power-head b{color:#fde047;text-shadow:0 0 12px #f97316,0 2px 3px #000}
+.kf-power-track{position:relative;height:1.35rem;border-radius:999px;overflow:hidden;background:linear-gradient(90deg,#052e1666 0 50%,#450a0a66 50% 100%),linear-gradient(180deg,#18181b,#020203);box-shadow:0 0 0 2px #71717a,0 0 0 4px #09090b,inset 0 2px 4px #000c,0 6px 14px #000a}
+.kf-power-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#15803d,#22c55e 30%,#86efac 49.5%,#f87171 50.5%,#ef4444 78%,#b91c1c);background-size:calc(min(30rem,78vw)) 100%;box-shadow:0 0 12px #4ade8099;will-change:width}
+.kf-power--shot .kf-power-fill{box-shadow:0 0 14px #ef4444aa}
+.kf-power-mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:3px;margin-left:-1.5px;background:#f8fafc;box-shadow:0 0 6px #fff,0 0 0 1px #000}
+.kf-power-legend{display:flex;justify-content:space-around;font:900 .62rem/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.12em;color:#a1a1aa;text-shadow:0 1px 2px #000}
+.kf-power-legend span:first-child{color:#86efac}.kf-power-legend span:last-child{color:#fca5a5}
+.kf-powers{position:absolute;left:50%;top:clamp(6.9rem,20%,9rem);z-index:4;transform:translateX(-50%);display:flex;gap:1.2rem;pointer-events:none}
+.kf-powers .kf-power{position:static;display:grid;height:auto;width:min(30rem,78vw);background:none;box-shadow:none;overflow:visible;border-radius:0}
+@media(max-width:700px){.kf-powers{top:4.2rem}.kf-powers .kf-power{width:min(22rem,70vw)}}
+/* los botones táctiles con texto de Kombat Football (QUITAR, BARRIDA, CAMBIAR, TURBO): de a dos, chicos */
+.grip-extra:has(.kf-cast--txt){display:grid;grid-template-columns:repeat(2,auto);gap:6px;justify-content:center}
+.grip-extra .kf-cast.kf-cast--txt,.runner .gpad .kf-cast.kf-cast--txt{width:min(19vw,50px);height:min(19vw,50px);min-width:0;padding:0;font:900 9px/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.02em;overflow:hidden}
+.runner .gpad .gpad-panel--left:has(.kf-cast--txt){display:grid;grid-template-columns:auto repeat(2,auto);grid-auto-flow:column;grid-template-rows:repeat(2,auto);align-items:center;gap:calc(6*var(--u))}
+.runner .gpad .gpad-panel--left:has(.kf-cast--txt) .gpad-a{grid-row:span 2}
+.grip-a .kf-patear,.gpad-a .kf-patear{font:900 clamp(12px,3.2vw,18px)/1 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:.05em}
+.grip-a .kf-patear,.gpad-a .kf-patear{white-space:nowrap;font-size:clamp(11px,2.6vw,16px)}
+.runner .gpad .kf-cast.kf-cast--txt{width:calc(46*var(--u));height:calc(46*var(--u));font-size:8px}

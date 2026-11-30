@@ -74,7 +74,7 @@ export function framePoints(spot: { x: number; z: number }, char: CharId, ref: V
 export const refSpot = (spot: { side: number }): V3 => [spot.side === 0 ? 2.6 : -2.6, 0, 0.75];
 
 // ---------------------------------------------------------------- Polígonos en el piso (recortados delante de la cámara)
-function clipPoly(cam: Cam, pts: V3[], near = 0.2): P2[] {
+export function clipPoly(cam: Cam, pts: V3[], near = 0.2): P2[] {
   const cp = pts.map(p => toCam(cam, p)), out: V3[] = [];
   for (let i = 0; i < cp.length; i++) {
     const a = cp[i], b = cp[(i + 1) % cp.length], ain = a[2] >= near, bin = b[2] >= near;
@@ -83,10 +83,10 @@ function clipPoly(cam: Cam, pts: V3[], near = 0.2): P2[] {
   }
   return out.map(q => [cam.cx + (cam.f * q[0]) / q[2], cam.cy - (cam.f * q[1]) / q[2]]);
 }
-function polyPath(ctx: CanvasRenderingContext2D, cam: Cam, pts: V3[], close = true) {
+export function polyPath(ctx: CanvasRenderingContext2D, cam: Cam, pts: V3[], close = true) {
   const s = clipPoly(cam, pts); ctx.beginPath(); s.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); if (close) ctx.closePath(); return s.length > 1;
 }
-function line(ctx: CanvasRenderingContext2D, cam: Cam, pts: V3[]) {
+export function line(ctx: CanvasRenderingContext2D, cam: Cam, pts: V3[]) {
   ctx.beginPath(); let pen = false;
   for (let i = 0; i < pts.length - 1; i++) {
     const a = toCam(cam, pts[i]), b = toCam(cam, pts[i + 1]); if (a[2] < 0.2 && b[2] < 0.2) { pen = false; continue; }
@@ -98,7 +98,7 @@ function line(ctx: CanvasRenderingContext2D, cam: Cam, pts: V3[]) {
   }
   ctx.stroke();
 }
-const floorArc = (cx: number, cz: number, r: number, a0: number, a1: number, n = 48): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + Math.sin(a) * r, 0, cz + Math.cos(a) * r] as V3; });
+export const floorArc = (cx: number, cz: number, r: number, a0: number, a1: number, n = 48): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + Math.sin(a) * r, 0, cz + Math.cos(a) * r] as V3; });
 
 // ---------------------------------------------------------------- El fondo y la cancha (en su capa, se repinta solo si se mueve la cámara)
 export function horizonY(cam: Cam) { const d = norm([cam.fwd[0], 0, cam.fwd[2]]), q: V3 = [dot(d, cam.right), dot(d, cam.up), dot(d, cam.fwd)]; return cam.cy - (cam.f * q[1]) / Math.max(0.05, q[2]); }

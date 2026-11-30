@@ -331,7 +331,7 @@ function drawBallFx(ctx: CanvasRenderingContext2D, m: PenMatch, b: BallPos) {
   ctx.restore();
 }
 // ---------------------------------------------------------------- Dibujo
-function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number, a = 1) {
+export function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number, a = 1) {
   const im = img('ball');
   ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(spin);
   if (im) ctx.drawImage(im, -r, -r, r * 2, r * 2);

@@ -254,33 +254,42 @@ test('Kombat Football: se abre desde Juegos, se eligen los luchadores como en un
   await page.getByRole('button', { name: 'Seleccionar escenario ▶' }).click();
   await page.getByRole('button', { name: /Planeta Volcánico/ }).click();
   await page.getByRole('button', { name: 'Siguiente ▶' }).click();
-  // la táctica: formación (con la miniatura de la cancha), modo y dificultad
+  // el equipo: cuatro del mismo luchador, y la dificultad
   await expect(page.getByRole('heading', { name: 'TU EQUIPO' })).toBeVisible();
-  await expect(page.getByTestId('kf-mini-0')).toHaveAttribute('aria-label', 'Formación 3-2');
-  await page.getByRole('group', { name: 'Formación' }).getByRole('button', { name: /^4-1/ }).click();
-  await expect(page.getByTestId('kf-mini-0')).toHaveAttribute('aria-label', 'Formación 4-1');
-  await page.getByRole('group', { name: 'Modo' }).getByRole('button', { name: /^Ofensivo/ }).click();
-  await expect(page.getByRole('group', { name: 'Modo' }).getByRole('button', { name: /^Ofensivo/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('kf-mini-0')).toHaveAttribute('aria-label', 'Arquero, defensor, mediocampista y delantero');
   await page.getByRole('group', { name: 'Dificultad' }).getByRole('button', { name: /^Fácil/ }).click();
   await page.getByRole('button', { name: 'Siguiente ▶' }).click();
   await expect(page.getByRole('heading', { name: 'CONTROLES' })).toBeVisible();
-  await expect(page.getByText('Tiburones voladores:')).toBeVisible(); // (sin ataques: los peligros vienen de la cancha)
-  await expect(page.getByText('autopase:')).toBeVisible(); // (Z: se la toca larga y sale detrás)
+  await expect(page.getByText('mantené y soltá', { exact: false })).toBeVisible(); // (un solo botón: pase o remate)
   await page.getByRole('button', { name: '¡A jugar!' }).click();
   await expect(page.getByTestId('kf-score')).toHaveText('0 - 0');
   await expect(page.getByTestId('kf-side-0')).toContainText('FROST');
   await expect(page.getByTestId('kf-side-1')).toContainText('THUNDER');
   await expect(page.getByTestId('kf-clock')).toContainText('1T');
-  await expect(page.getByTestId('kf-clock')).not.toHaveText('1T01:30', { timeout: 8000 });
-  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(600); await page.keyboard.press('z'); await page.keyboard.press('x'); await page.keyboard.press(' '); await page.keyboard.up('ArrowRight');
-  // ENTER: la táctica en pleno partido (se para el juego, se cambia y se aplica enseguida)
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('kf-midtactics')).toBeVisible();
-  await page.getByRole('group', { name: 'Formación en el partido' }).getByRole('button', { name: /1-4/ }).click();
-  await page.getByRole('group', { name: 'Modo en el partido' }).getByRole('button', { name: /Ofensivo/ }).click();
-  expect(await page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => { teams: { formation: string; style: string }[] } }).__kfMatch(); return `${m.teams[0].formation} ${m.teams[0].style}`; })).toBe('1-4 off');
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('kf-midtactics')).toHaveCount(0);
+  await expect(page.getByTestId('kf-clock')).not.toHaveText('1T1:30', { timeout: 8000 });
+  // la barra: con la pelota y los rivales quietos, ESPACIO un ratito = PASE (verde), más tiempo = REMATE (rojo)
+  type KM = { players: { team: number; role: string; stun: number; id: number; x: number; z: number; hx: number; hz: number }[]; teams: { ctrl: number; stats: { passes: number; shots: number } }[]; ball: { owner: number | null; state: string; x: number; z: number; y: number; vx: number; vz: number }; grid: { x: number; z: number }[] };
+  const setup = () => page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM & { phase: string; restart: unknown } }).__kfMatch(); m.phase = 'play'; m.restart = null; for (const q of m.players) if (q.team === 1 && q.role !== 'gk') q.stun = 5; const p = m.players[m.teams[0].ctrl]; m.ball.owner = p.id; m.ball.state = 'held'; m.ball.x = p.x + p.hx * 0.6; m.ball.z = p.z + p.hz * 0.6; m.ball.vx = m.ball.vz = 0; });
+  const stats = () => page.evaluate(() => (window as unknown as { __kfMatch: () => KM }).__kfMatch().teams[0].stats);
+  await setup();
+  await expect(page.getByTestId('kf-power-0')).toHaveCount(0); // (oculta si no carga)
+  await page.keyboard.down('Space');
+  await expect(page.getByTestId('kf-power-label-0')).toHaveText('PASE');
+  await page.keyboard.up('Space');
+  await expect(page.getByTestId('kf-power-0')).toHaveCount(0);
+  await expect.poll(async () => (await stats()).passes).toBeGreaterThan(0);
+  await setup();
+  await page.keyboard.down('Space');
+  await expect(page.getByTestId('kf-power-label-0')).toHaveText('REMATE', { timeout: 3000 });
+  await page.keyboard.up('Space');
+  await expect.poll(async () => (await stats()).shots).toBeGreaterThan(0);
+  // con el mouse: tocar un círculo y el luchador va hacia ahí
+  await setup();
+  const target = await page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM }).__kfMatch(); const p = m.players[m.teams[0].ctrl]; let best = 0, bd = 0; m.grid.forEach((n, i) => { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d > 5 && d < 11 && (bd === 0 || d < bd)) { bd = d; best = i; } }); return best; });
+  const at = await page.evaluate(i => (window as unknown as { __kfNodeAt: (i: number) => { x: number; y: number } | null }).__kfNodeAt(i), target);
+  expect(at).not.toBeNull();
+  await page.mouse.click(at!.x, at!.y);
+  await expect.poll(() => page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM & { players: { node: number | null }[] } }).__kfMatch(); return m.players[m.teams[0].ctrl].node; })).toBe(target);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible();
   const paused = await page.getByTestId('kf-clock').textContent();
@@ -312,7 +321,7 @@ test('Kombat Football mundial: el cuadro de octavos, la táctica y, si empatan, 
   await expect(page.getByRole('heading', { name: 'CONTROLES' })).toBeVisible();
   await page.getByRole('button', { name: '¡A jugar!' }).click();
   await expect(page.getByTestId('kf-round')).toHaveText('Octavos de final');
-  await expect(page.getByTestId('kf-clock')).toContainText('02:'); // (cada tiempo dura 2:30)
+  await expect(page.getByTestId('kf-clock')).toContainText('1:'); // (cada tiempo dura 1:30)
   // termina empatado: penales (la tanda de Kombat Penales)
   await page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => { half: number; clock: number; teams: { goals: number }[] } }).__kfMatch(); m.half = 2; m.clock = 0.1; m.teams[0].goals = 1; m.teams[1].goals = 1; });
   await expect(page.getByTestId('kf-shootout')).toBeVisible({ timeout: 10000 });
