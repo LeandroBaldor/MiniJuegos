@@ -109,6 +109,16 @@ import explosionUrl from './assets/sonidos/explosion.mp3';
 import gusanoUrl from './assets/sonidos/gusano.mp3';
 import pasosUrl from './assets/sonidos/pasos.mp3';
 import musicaGravedadUrl from './assets/sonidos/musica-gravedad.mp3';
+import kbAroUrl from './assets/sonidos/kb-aro.mp3';
+import kbRedUrl from './assets/sonidos/kb-red.mp3';
+import kbDobleUrl from './assets/sonidos/kb-doble.mp3';
+import kbTripleUrl from './assets/sonidos/kb-triple.mp3';
+import kbAireUrl from './assets/sonidos/kb-pelota-aire.mp3';
+import kbReboteUrl from './assets/sonidos/kb-rebote.mp3';
+import kbAbucheoUrl from './assets/sonidos/kb-abucheo.mp3';
+import kbFestejoUrl from './assets/sonidos/kb-festejo.mp3';
+import kbPasoUrl from './assets/sonidos/kb-zapatillas-paso.mp3';
+import kbSaltoUrl from './assets/sonidos/kb-zapatillas-salto.mp3';
 
 type WithWebkit = typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 let ctx: AudioContext | null = null;
@@ -1834,63 +1844,72 @@ export function playKfStomp(hit: boolean) {
   if (hit) for (let i = 0; i < 6; i++) burst(c, 'bandpass', 900 + Math.random() * 1400, t + 0.02 + i * 0.025, 0.05, 0.35); // el crujido
 }
 
-// ---------- Kombat Basket (sintetizados: la pelota en el piso, el aro, el tablero, la red y el público) ----------
-// El pique de la pelota en el piso de la cancha (power 0..1).
+// ---------- Kombat Basket: los sonidos que pasó el usuario (en assets/sonidos/kb-*.mp3, recortados y con el volumen
+// emparejado). Si un archivo todavía no cargó, suena el sintetizado de antes.
+export function preloadKbSounds() { for (const url of [kbAroUrl, kbRedUrl, kbDobleUrl, kbTripleUrl, kbAireUrl, kbReboteUrl, kbAbucheoUrl, kbFestejoUrl, kbPasoUrl, kbSaltoUrl]) loadSample(url); }
+// El pique de la pelota en el piso (power 0..1: cada pique, más suave).
 export function playKbBounce(power = 1) {
-  const c = running(); if (!c || power < 0.05) return;
+  if (power < 0.05) return;
+  if (playSample(kbReboteUrl, 1.2 * power, 0, 0.96 + Math.random() * 0.08)) return;
+  const c = running(); if (!c) return;
   const t = c.currentTime;
   tone(c, 'sine', 190, 85, t, 0.14, 0.55 * power); burst(c, 'lowpass', 700, t, 0.06, 0.35 * power); burst(c, 'bandpass', 2400, t, 0.02, 0.08 * power);
 }
-// La pelota contra el aro: un "clang" metálico que vibra un poquito.
+// La pelota contra el arco del aro (aro_arco).
 export function playKbRim(power = 1) {
+  if (playSample(kbAroUrl, 0.9 * power, 0, 0.97 + Math.random() * 0.06)) return;
   const c = running(); if (!c) return;
   const t = c.currentTime, v = 0.3 * power;
   tone(c, 'triangle', 1180, 1150, t, 0.55, v); tone(c, 'sine', 1870, 1840, t, 0.4, v * 0.6); tone(c, 'sine', 2960, 2900, t, 0.25, v * 0.35); tone(c, 'sine', 420, 400, t, 0.3, v * 0.5);
   burst(c, 'bandpass', 3200, t, 0.05, 0.25 * power);
 }
-// La pelota contra el tablero: golpe seco de vidrio y el aro que tiembla.
+// La pelota contra el tablero (no hay grabación: sintetizado).
 export function playKbBoard() {
   const c = running(); if (!c) return;
   const t = c.currentTime;
   tone(c, 'sine', 150, 70, t, 0.2, 0.6); burst(c, 'bandpass', 900, t, 0.09, 0.5); burst(c, 'highpass', 4000, t, 0.03, 0.15);
   tone(c, 'triangle', 980, 960, t + 0.02, 0.25, 0.06);
 }
-// La pelota atravesando la red ("swish").
-export function playKbSwish(clean = true) {
+// La pelota atravesando la red (aro_red) y, después de la red, la voz: "doble" o "triple".
+export function playKbSwish(points: 2 | 3 = 2) {
+  const red = playSample(kbRedUrl, 1.2);
+  const voiceAt = red ? 0.42 : 0.3;
+  if (!playSample(points === 3 ? kbTripleUrl : kbDobleUrl, points === 3 ? 1.3 : 0.45, voiceAt)) loadSample(points === 3 ? kbTripleUrl : kbDobleUrl);
+  if (red) return;
   const c = running(); if (!c) return;
   const t = c.currentTime, s = noiseSource(c, false), f = filter(c, 'bandpass', 5200, 0.8), g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(clean ? 0.55 : 0.4, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
   f.frequency.setValueAtTime(3800, t); f.frequency.exponentialRampToValueAtTime(7000, t + 0.3);
   s.connect(f).connect(g).connect(out(c)); s.start(t); s.stop(t + 0.4);
-  burst(c, 'highpass', 6000, t + 0.05, 0.2, 0.12);
 }
 // El lanzamiento perfecto: un destello brillante que sube.
 export function playKbPerfect() {
   const c = running(); if (!c) return;
   const t = c.currentTime;
-  [784, 988, 1175, 1568, 1976].forEach((f, i) => { tone(c, 'triangle', f, f, t + i * 0.055, 0.32, 0.13); tone(c, 'sine', f * 2, f * 2, t + i * 0.055, 0.22, 0.05); });
+  [784, 988, 1175, 1568, 1976].forEach((f, i) => { tone(c, 'triangle', f, f, t + i * 0.055, 0.32, 0.1); tone(c, 'sine', f * 2, f * 2, t + i * 0.055, 0.22, 0.04); });
 }
-// El tiro fallado: dos notas que bajan.
+// El tiro fallado: dos notas que bajan (suave, abajo del abucheo).
 export function playKbMiss() {
   const c = running(); if (!c) return;
   const t = c.currentTime;
-  tone(c, 'square', 330, 310, t, 0.16, 0.06); tone(c, 'square', 220, 170, t + 0.17, 0.32, 0.07);
+  tone(c, 'square', 330, 310, t, 0.16, 0.04); tone(c, 'square', 220, 170, t + 0.17, 0.32, 0.045);
 }
-// La pelota sale de las manos (un soplido corto).
-export function playKbRelease() { const c = running(); if (!c) return; burst(c, 'bandpass', 1400, c.currentTime, 0.18, 0.12); }
-// El público: festeja la canasta (sube la hinchada un rato) o se lamenta (un "ohhh" que baja).
+// La pelota sale de las manos y vuela hacia el aro (pelota_aire).
+export function playKbRelease() { if (playSample(kbAireUrl, 0.8)) return; const c = running(); if (!c) return; burst(c, 'bandpass', 1400, c.currentTime, 0.18, 0.12); }
+// Las zapatillas: cuando camina hacia otro lugar (paso) y cuando salta para tirar (salto).
+export function playKbSneaker(jump = false) { if (!playSample(jump ? kbSaltoUrl : kbPasoUrl, jump ? 0.5 : 0.6, 0, 0.95 + Math.random() * 0.1)) playFootstep(); }
+// El público: festeja la canasta (publico_acierto) o abuchea el error (el final de publico_abucheo).
+let lastCrowdShot: AudioBufferSourceNode | null = null;
 export function playKbCrowd(cheer: boolean) {
   const c = running(); if (!c) return;
-  const t = c.currentTime;
-  if (cheer) {
-    if (crowd) { crowd.gain.cancelScheduledValues(t); crowd.gain.setTargetAtTime(0.32, t, 0.15); crowd.gain.setTargetAtTime(crowdLevel, t + 1.8, 0.8); }
-    for (let i = 0; i < 3; i++) burst(c, 'bandpass', 1200 + i * 500, t + i * 0.04, 0.6, 0.06);
-    return;
-  }
-  const s = noiseSource(c, false), f = filter(c, 'bandpass', 520, 1.2), g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
-  f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(320, t + 1.1);
-  s.connect(f).connect(g).connect(out(c)); s.start(t); s.stop(t + 1.25);
+  const url = cheer ? kbFestejoUrl : kbAbucheoUrl, buffer = samples.get(url);
+  if (!(buffer instanceof AudioBuffer)) { loadSample(url); return; }
+  try { lastCrowdShot?.stop(c.currentTime + 0.25); } catch { /* ya terminó */ } // (no se pisan un festejo y un abucheo)
+  const src = c.createBufferSource(), gain = c.createGain();
+  src.buffer = buffer; gain.gain.value = 0.7; src.connect(gain).connect(out(c)); src.start(c.currentTime); lastCrowdShot = src;
+  src.onended = () => { if (lastCrowdShot === src) lastCrowdShot = null; };
 }
+// Corta el público (al salir del partido).
+export function stopKbCrowd() { const c = ctx; if (!c || !lastCrowdShot) return; try { lastCrowdShot.stop(c.currentTime + 0.1); } catch { /* ya terminó */ } lastCrowdShot = null; }
 // La música del menú de Kombat Basket (la de Kombat Penales) con su volumen (0..1).
 export function setKbMusic(on: boolean, volume = 1) { setKfMusic(on && volume > 0.01, 0.15 * 1.5 * 1.5 * volume); }

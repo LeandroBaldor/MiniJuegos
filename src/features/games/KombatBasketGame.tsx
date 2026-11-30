@@ -18,9 +18,9 @@ import { onBackdropLoad, preloadBackdrops } from './kombatScenery';
 import spaceBg from './assets/fondos/kf-espacio.webp';
 import menuBg from './assets/fondos/kf-menu.webp';
 import {
-  playGameOver, playKfButton, playKfLaser, playKfName, playKfSelectVoice, playKfVsSentence, playPenDeathStart, playPenExplosion, playPenSteps, playRefWhistle, playStart,
+  playGameOver, playKfButton, playKfLaser, playKfName, playKfSelectVoice, playKfVsSentence, playPenDeathStart, playPenExplosion, playRefWhistle, playStart,
   playVampBurn, playWinFanfare, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds, setCrowd, setSoundsVolume, syncPenDeathAudio, syncPenaltySceneAudio,
-  playKbBoard, playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playKbRelease, playKbRim, playKbSwish, setKbMusic,
+  playKbBoard, playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playKbRelease, playKbRim, playKbSneaker, playKbSwish, preloadKbSounds, setKbMusic, stopKbCrowd,
 } from './sounds';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -244,7 +244,7 @@ export function KombatBasket() {
 
   // ---------------------------------------------------------------- Arranca un partido
   const begin = useCallback((n = round) => {
-    playStart(); preloadKombatSounds(); preloadPenaltySounds(); preloadBasketArt();
+    playStart(); preloadKombatSounds(); preloadPenaltySounds(); preloadKbSounds(); preloadBasketArt();
     let chars: CharId[], humans: boolean[], st: StageId;
     if (mode === 'world') {
       const cm = nextHumanMatch(cup, n); if (!cm) return;
@@ -280,7 +280,7 @@ export function KombatBasket() {
 
   // ---------------------------------------------------------------- El partido, cuadro a cuadro
   useEffect(() => {
-    if (screen !== 'playing') { setCrowd(0); return; }
+    if (screen !== 'playing') { setCrowd(0); if (screen !== 'paused' && screen !== 'result') stopKbCrowd(); return; }
     setCrowd(0.5);
     let slow = 1 / 60, checkT = 0, frame = 0, last = performance.now();
     const loop = (now: number) => {
@@ -302,12 +302,12 @@ export function KombatBasket() {
             if (p.human && f.game.players.filter(x => x.human).length > 1) shout(`Turno de ${labelOf(f.game.players.map(x => x.char), f.game.players.map(x => x.human), e.shooter)}`, 'info', CHARS[p.char].name, 1300);
             break;
           }
-          case 'move': playPenSteps(); break;
+          case 'move': playKbSneaker(); break;
+          case 'jump': playKbSneaker(true); break;
           case 'release': playKbRelease(); break;
-          case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playKbBoard(); else if (e.contact === 'net') playKbSwish(f.shot?.grade === 'clean'); else playKbBounce(e.power); break;
+          case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playKbBoard(); else if (e.contact === 'net') { playKbSwish(f.shot?.points ?? 2); playKbCrowd(true); } /* la red, la voz (doble o triple) y el festejo */ else playKbBounce(e.power); break;
           case 'score':
             if (e.made) {
-              playKbCrowd(true);
               if (e.grade === 'clean') { playKbPerfect(); shout('PERFECT SHOT', 'goal', `+${e.points}`); }
               else shout(e.points === 3 ? '¡TRIPLE!' : '¡CANASTA!', 'goal', `+${e.points}`);
             } else { playKbMiss(); playKbCrowd(false); shout('¡ERRÓ!', 'fatal', undefined, 1100); }
@@ -350,7 +350,7 @@ export function KombatBasket() {
     const observer = new ResizeObserver(() => { bgKey.current = ''; paint(); }); if (stageRef.current) observer.observe(stageRef.current);
     return () => { cancelAnimationFrame(frame); syncPenDeathAudio(null); syncPenaltySceneAudio(null); document.removeEventListener('visibilitychange', hide); observer.disconnect(); };
   }, [screen, paint, shout, finish, labelOf]);
-  useEffect(() => () => { setCrowd(0); setKbMusic(false); setSoundsVolume(1); syncPenDeathAudio(null); syncPenaltySceneAudio(null); }, []);
+  useEffect(() => () => { setCrowd(0); stopKbCrowd(); setKbMusic(false); setSoundsVolume(1); syncPenDeathAudio(null); syncPenaltySceneAudio(null); }, []);
 
   // Detrás de los menús: la cancha esperando (con el escenario elegido).
   const menuish = screen === 'stage' || screen === 'howto' || screen === 'vs' || screen === 'options' || screen === 'ladder';
@@ -459,7 +459,7 @@ export function KombatBasket() {
   }, [screen, cursor, narrow, stage, pick, p1, p2, mode, round, begin, chooseChar, cupOut, multi]);
 
   // La música del menú y los volúmenes.
-  useEffect(() => { preloadKombatUi(); preloadBasketArt(); preloadBackdrops(STAGES.map(st => st.id)); const img = new Image(); img.src = spaceBg; }, []);
+  useEffect(() => { preloadKombatUi(); preloadKbSounds(); preloadBasketArt(); preloadBackdrops(STAGES.map(st => st.id)); const img = new Image(); img.src = spaceBg; }, []);
   const musicOn = screen !== 'playing' && screen !== 'paused' && screen !== 'result';
   useEffect(() => {
     setSoundsVolume(options.fx);

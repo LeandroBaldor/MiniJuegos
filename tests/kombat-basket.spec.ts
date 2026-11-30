@@ -156,3 +156,16 @@ test('Opciones: muertes rápidas, modo rápido y volúmenes se guardan', async (
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('escritorio-personal-juegos:kombat-basket-opciones') ?? '{}'));
   expect(saved).toMatchObject({ quickDeaths: true, fast: true, music: 0.3 });
 });
+
+test('los diez sonidos del usuario cargan y se decodifican completos', async ({ page }) => {
+  await page.goto(`${BASE}#/juegos/basket`);
+  const names = ['aro', 'red', 'doble', 'triple', 'pelota-aire', 'rebote', 'abucheo', 'festejo', 'zapatillas-paso', 'zapatillas-salto'];
+  const durations = await page.evaluate(async (list) => {
+    const ctx = new OfflineAudioContext(1, 44100, 44100);
+    const out: number[] = [];
+    for (const n of list) { const r = await fetch(`src/features/games/assets/sonidos/kb-${n}.mp3`); const b = await ctx.decodeAudioData(await r.arrayBuffer()); out.push(b.duration); }
+    return out;
+  }, names);
+  expect(durations.every(d => d > 0.3)).toBe(true);
+  expect(durations[names.indexOf('abucheo')]).toBeGreaterThan(6);
+});

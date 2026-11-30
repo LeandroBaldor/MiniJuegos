@@ -12,6 +12,7 @@ import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenM
 
 export const SHOOT_DUR = 0.82; // lo que dura el movimiento del lanzamiento
 export const RELEASE_AT = 0.66 * SHOOT_DUR; // cuándo suelta la pelota (SHOOT_RELEASE de kombatFighters)
+export const JUMP_AT = 0.36 * SHOOT_DUR; // cuándo despega del piso (jumpOf en kombatBasketArt)
 export interface FlowOpts { difficulty: Difficulty; fast: boolean; quickDeaths: boolean; replay: boolean }
 export type FlowPhase = 'intro' | 'choose' | 'shot' | 'celebrate' | 'punish' | 'replay' | 'execution' | 'end';
 export interface FlowShot {
@@ -19,7 +20,7 @@ export interface FlowShot {
   t: number; recorded: boolean; contacts: number; // contacts: cuántos contactos ya sonaron
 }
 export type FlowEvent =
-  | { type: 'turn'; shooter: number; sudden: boolean; round: number } | { type: 'move' } | { type: 'release' }
+  | { type: 'turn'; shooter: number; sudden: boolean; round: number } | { type: 'move' } | { type: 'jump' } | { type: 'release' }
   | { type: 'contact'; contact: 'rim' | 'board' | 'net' | 'floor'; power: number }
   | { type: 'score'; made: boolean; grade: Grade; points: Points; shooter: number }
   | { type: 'aim' } | { type: 'fire' } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'boom'; death: PenDeathType }
@@ -110,6 +111,7 @@ export function ballOf(f: Flow, t = f.shot?.t ?? 0): V3 | null {
 const contactPower = (c: string) => (c === 'floor' ? 0.8 : 1);
 // Avanza el contacto de la pelota (sonidos y anotación) hasta el momento t del tiro.
 function stepShotEvents(f: Flow, s: FlowShot, prevT: number, t: number, live: boolean) {
+  if (live && prevT < JUMP_AT && t >= JUMP_AT) f.events.push({ type: 'jump' }); // despega (las zapatillas)
   if (prevT < RELEASE_AT && t >= RELEASE_AT) f.events.push({ type: 'release' });
   const pt = t - RELEASE_AT, pp = prevT - RELEASE_AT;
   s.path.events.forEach((e, i) => {

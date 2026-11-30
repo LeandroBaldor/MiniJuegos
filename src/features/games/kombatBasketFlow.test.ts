@@ -67,4 +67,17 @@ describe('Kombat Basket: los controles de la persona', () => {
     expect(ev.some(e => e.type === 'deathStart')).toBe(true);
     expect(f.phase).toBe('choose'); expect(pointsOf(f.game.players[0])).toBe(0);
   });
+  it('primero salta (zapatillas), después suelta la pelota (vuela) y la red suena solo si entra', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(8));
+    while (f.phase !== 'choose') stepFlow(f, 1 / 60);
+    takeFlowEvents(f);
+    const tc = nextCenterCrossing(f.bar!, f.time + 0.01); while (f.time < tc) stepFlow(f, 1 / 60);
+    shoot(f, tc);
+    const ev: FlowEvent[] = []; for (let i = 0; i < 240; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
+    const at = (t: string) => ev.findIndex(e => e.type === t || (e.type === 'contact' && e.contact === t));
+    expect(at('jump')).toBeGreaterThanOrEqual(0);
+    expect(at('jump')).toBeLessThan(at('release'));
+    expect(at('release')).toBeLessThan(at('net'));
+  });
 });
+
