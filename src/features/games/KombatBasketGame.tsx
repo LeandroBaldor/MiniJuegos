@@ -230,7 +230,8 @@ export function KombatBasket() {
     if (bg) {
       if (bg.width !== w || bg.height !== h) { bg.width = w; bg.height = h; bgKey.current = ''; }
       const sel = f.phase === 'choose' ? spotOf(f.sel.points, f.sel.side).id : null;
-      const bw = !fin && f.phase !== 'intro' ? (f.shot && f.phase !== 'choose' ? null : currentShooter(f.game)) : null;
+      // los lugares bloqueados del que tira (persona o máquina), con su color, durante todo su turno: mientras elige y mientras tira
+      const bw = !fin && f.phase !== 'intro' ? (f.shot && f.phase !== 'choose' ? f.shot.shooter : currentShooter(f.game)) : null;
       const blocked = bw !== null ? { ids: blockedSpots(f.game, bw), color: blockColorOf(f.game.players.map(p => p.human), bw) } : null;
       const key = `${f.stage}|${tick.current}|${w}x${h}|${cam.pos.map(v => v.toFixed(2))}|${cam.fwd.map(v => v.toFixed(3))}|${cam.f.toFixed(1)}|${cam.cx.toFixed(1)}|${cam.cy.toFixed(1)}|${sel}|${!fin}|${blocked ? blocked.ids.join(',') + blocked.color : ''}`;
       const bctx = bg.getContext('2d');
@@ -340,7 +341,7 @@ export function KombatBasket() {
       }
       const g = f.game, who = f.shot?.shooter ?? currentShooter(g), chars = g.players.map(x => x.char), hums = g.players.map(x => x.human);
       const next: Hud = {
-        blocked: who !== null && f.phase === 'choose' ? blockedSpots(g, who) : [], blockColor: who !== null ? blockColorOf(hums, who) : BLOCK_VIOLET,
+        blocked: who !== null && f.phase !== 'intro' && f.phase !== 'execution' && f.phase !== 'end' ? blockedSpots(g, who) : [], blockColor: who !== null ? blockColorOf(hums, who) : BLOCK_VIOLET,
         players: g.players.map((p, i) => {
           const tie = p.shots.filter(s => s.tie), shown = g.phase !== 'regulation' && tie.length ? tie.slice(-REGULATION) : p.shots.filter(s => !s.tie);
           const dots = Array.from({ length: Math.max(REGULATION, shown.length) }, (_, j) => (j < shown.length ? (shown[j].made ? shown[j].points : -1) : 0) as 0 | 2 | 3 | -1);

@@ -229,8 +229,15 @@ test('Dos tiros por lugar: el lugar usado dos veces queda bloqueado (rojo para l
   // la máquina tira y nunca usa sus lugares bloqueados
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: 0.95, dir: 1, speed: 0.005 }; });
   await page.keyboard.press('Space');
+  // mientras tira la persona, sus lugares bloqueados siguen en rojo
+  await page.waitForFunction(() => (window as unknown as W).__kbFlow().phase === 'shot');
+  await expect(page.getByTestId('kb-side-0')).toHaveCSS('--kb-block', '#ef4444');
   await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose' && f.game.turn % 2 === 1; }, null, { timeout: 30_000 });
   await expect(page.getByTestId('kb-side-1')).toHaveCSS('--kb-block', '#a855f7');
   await page.waitForFunction(() => !!(window as unknown as W).__kbFlow().shot, null, { timeout: 30_000 });
   expect([1, 4]).not.toContain(await flow(page, 'f.shot.spot.id'));
+  // y mientras tira la máquina, los suyos siguen en violeta (con los dobles elegidos se ve el del centro)
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.sel = { ...f.sel, points: 2 }; });
+  await expect(page.getByTestId('kb-side-1')).toHaveCSS('--kb-block', '#a855f7');
+  expect(await flow(page, 'f.phase')).not.toBe('choose');
 });
