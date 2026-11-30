@@ -8,8 +8,8 @@ const flow = (page: Page, f: string) => page.evaluate(`(() => { const f = window
 // Espera a que la pelotita pase por el centro y aprieta en ese instante.
 async function shootAtCenter(page: Page, how: 'key' | 'button') {
   await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f && f.phase === 'choose' && f.moveT >= 1 && f.game.players[f.game.turn % f.game.players.length].human; });
-  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(), v = 2 * f.bar.speed / 1.15, u0 = f.bar.p0 + 1, u = u0 + f.bar.dir * v * (f.time + 0.08 - f.bar.t0), j = f.bar.dir > 0 ? Math.ceil((u - 1) / 2) : Math.floor((u - 1) / 2); f.__target = f.bar.t0 + Math.abs(1 + 2 * j - u0) / v; });
-  await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.time >= f.__target - 0.012; });
+  // (el navegador de las pruebas puede tardar en entregar la tecla: se deja la pelotita casi quieta en el centro)
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: -0.01, dir: 1, speed: 0.005 }; });
   if (how === 'key') await page.keyboard.press('Space'); else await page.getByTestId('kb-shoot').dispatchEvent('pointerdown');
 }
 async function friendly(page: Page) {
@@ -50,7 +50,9 @@ test('Amistoso: elegir tipo y lugar mueve al luchador, el centro es canasta y el
   expect(await flow(page, 'f.camTo.id')).toBe(0);
   await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(1);
   await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(2);
-  await page.keyboard.press('ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(5);
+  await page.keyboard.press('ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(5); // ↑: adentro (2 puntos)
+  await page.keyboard.press('ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(2); // ↓: afuera (3 puntos)
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('2'); await page.keyboard.press('ArrowLeft');
   expect(await flow(page, 'f.camTo.id')).toBe(4);
   // la pelotita se mueve

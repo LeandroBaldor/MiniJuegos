@@ -28,7 +28,7 @@ describe('Kombat Basket: la barra de precisión', () => {
     const positions: number[] = []; for (let t = 0; t < 3; t += 0.01) positions.push(barPosition(b, t));
     expect(Math.min(...positions)).toBeGreaterThanOrEqual(-1); expect(Math.max(...positions)).toBeLessThanOrEqual(1);
     // sube y baja (cambia de dirección en las puntas)
-    expect(barDirection(b, 0.1)).toBe(1); expect(barDirection(b, 1.3)).toBe(-1);
+    expect(barDirection(b, 0.1)).toBe(1); expect(barDirection(b, 0.8)).toBe(-1);
     // sin saltos: entre dos instantes cercanos, se mueve poquito
     for (let i = 1; i < positions.length; i++) expect(Math.abs(positions[i] - positions[i - 1])).toBeLessThan(0.05);
     // a 20 o a 144 cuadros por segundo, en el mismo instante está en el mismo lugar

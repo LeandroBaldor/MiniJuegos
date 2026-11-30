@@ -170,14 +170,34 @@ function refImage() {
   if (!refImg) { refImg = new Image(); refImg.decoding = 'async'; refImg.onload = () => artListeners.forEach(f => f()); refImg.src = ref1Url; }
   return refImg.complete && refImg.naturalWidth > 0 ? refImg : null;
 }
+// La imagen del árbitro achicada de a mitades (con buena calidad en cada paso): al dibujarla nunca se achica más de
+// la mitad de una vez, así queda nítida y sin dientes de sierra.
+let refLevels: (HTMLImageElement | HTMLCanvasElement)[] = [];
+function refBitmap(targetH: number): HTMLImageElement | HTMLCanvasElement | null {
+  const im = refImage(); if (!im) return null;
+  if (!refLevels.length || refLevels[0] !== im) refLevels = [im];
+  for (;;) {
+    const last = refLevels[refLevels.length - 1], lh = last instanceof HTMLImageElement ? last.naturalHeight : last.height;
+    if (lh / 2 < targetH || lh < 64 || typeof document === 'undefined') break;
+    const lw = last instanceof HTMLImageElement ? last.naturalWidth : last.width, c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(lw / 2)); c.height = Math.max(1, Math.round(lh / 2));
+    const g = c.getContext('2d'); if (!g) break;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(last, 0, 0, c.width, c.height);
+    refLevels.push(c);
+  }
+  let best = refLevels[0];
+  for (const l of refLevels) { const lh = l instanceof HTMLImageElement ? l.naturalHeight : l.height; if (lh >= targetH) best = l; }
+  return best;
+}
 export function preloadBasketArt() { refImage(); preloadPenUfo(); }
 export function onBasketArtLoad(f: () => void) { artListeners.add(f); return () => { artListeners.delete(f); }; }
 const REF_IW = 1199, REF_IH = 1312, REF_HM = 2.9; // alto del árbitro en metros
 export interface RefAim { to: P2 | null; k: number } // a quién apunta (pantalla) y cuánto (0..1)
 // Dibuja al árbitro con los pies en (x, y) de la pantalla y s px por metro; si apunta, se inclina desde la cintura hacia
 // la víctima (igual que en Kombat Penales). Devuelve dónde está la punta del arma.
-function drawReferee(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, aim: RefAim, victimX: number): P2 {
-  const im = refImage(), art = REF_ART.ref1, H = REF_HM * s, S = H / REF_IH, flip = victimX < x;
+function drawReferee(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, aim: RefAim, victimX: number, paint = true): P2 {
+  const art = REF_ART.ref1, H = REF_HM * s, S = H / REF_IH, flip = victimX < x, tr = ctx.getTransform();
+  const im = paint ? refBitmap(H * Math.hypot(tr.a, tr.b)) : null;
   const pivot: P2 = [art.hip, art.waist];
   const toScreen = (q: P2, rot: number): P2 => {
     const c = Math.cos(rot), sn = Math.sin(rot), dx = q[0] - pivot[0], dy = q[1] - pivot[1];
@@ -189,7 +209,7 @@ function drawReferee(ctx: CanvasRenderingContext2D, x: number, y: number, s: num
     const o = toScreen(pivot, 0), dx = (aim.to[0] - o[0]) * (flip ? -1 : 1), dy = aim.to[1] - o[1];
     rot = Math.max(-0.6, Math.min(0.6, Math.atan2(dy, dx) - art.gun)) * aim.k;
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, H * 0.32, H * 0.06, 0, 0, TAU); ctx.fill();
+  if (paint) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, H * 0.32, H * 0.06, 0, 0, TAU); ctx.fill(); }
   if (im) {
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.translate(x, y - H); ctx.scale(flip ? -S : S, S); ctx.translate(-art.body, 0);
@@ -227,7 +247,7 @@ function drawPlasma(ctx: CanvasRenderingContext2D, from: P2, to: P2, k0: number,
 const RIM_N = 28, NET_N = 14;
 interface NetState { t: number; power: number } // desde cuándo se mueve la red y cuánto (1: entró limpia)
 function netPoint(i: number, ring: number, net: NetState | null, rimShake: number, time: number): V3 {
-  const a = (i / NET_N) * TAU, rr = [HOOP.r, 0.185, 0.14][ring], yy = [HOOP.y, HOOP.y - 0.23, HOOP.y - 0.45][ring];
+  const a = (i / NET_N) * TAU, rr = [HOOP.r, HOOP.r * 0.81, HOOP.r * 0.61][ring], yy = [HOOP.y, HOOP.y - 0.29, HOOP.y - 0.56][ring];
   let dy = 0, dr = 0, dx = 0;
   if (net && net.t >= 0 && net.t < 2.5) { const e = Math.exp(-net.t * 3.2), w = Math.sin(net.t * 15) * e; dy = -net.power * (0.16 * ring) * (net.t < 0.15 ? net.t / 0.15 : 1) * Math.exp(-net.t * 2.4) + w * 0.03 * ring; dr = -0.03 * ring * net.power * e; dx = w * 0.02 * ring; }
   const sway = Math.sin(time * 1.3 + i) * 0.004 * ring + Math.sin(rimShake * 30) * Math.exp(-rimShake * 5) * 0.02 * ring;
@@ -275,7 +295,7 @@ function drawBoard(ctx: CanvasRenderingContext2D, cam: Cam, stage: StageId, boar
   ctx.lineJoin = 'round'; ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(2, c.s * 0.05);
   polyPath(ctx, cam, [[x0, BOARD.bottom, z], [x1, BOARD.bottom, z], [x1, BOARD.top, z], [x0, BOARD.top, z]]); ctx.stroke();
   ctx.strokeStyle = lighten(P.glow, 0.2); ctx.lineWidth = Math.max(1.5, c.s * 0.035);
-  polyPath(ctx, cam, [[-0.295, HOOP.y + 0.15, z], [0.295, HOOP.y + 0.15, z], [0.295, HOOP.y + 0.6, z], [-0.295, HOOP.y + 0.6, z]]); ctx.stroke();
+  polyPath(ctx, cam, [[-0.41, HOOP.y + 0.15, z], [0.41, HOOP.y + 0.15, z], [0.41, HOOP.y + 0.7, z], [-0.41, HOOP.y + 0.7, z]]); ctx.stroke();
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = alpha(P.glow, 0.35 + flash * 0.5); ctx.lineWidth = Math.max(2, c.s * 0.1);
   polyPath(ctx, cam, [[x0, BOARD.bottom, z], [x1, BOARD.bottom, z], [x1, BOARD.top, z], [x0, BOARD.top, z]]); ctx.stroke(); ctx.restore();
   // la pieza que une el aro con el tablero
@@ -306,7 +326,7 @@ export interface ShooterView {
 export interface BasketScene {
   stage: StageId; time: number; cam: Cam;
   shooter: ShooterView | null; others: ShooterView[];
-  ball: { mode: 'held' } | { mode: 'free'; p: V3; spin: number; blend: number } | null; // blend: 0 todavía en las manos → 1 en su trayectoria
+  ball: { mode: 'held' } | { mode: 'free'; p: V3; spin: number; blend: number; size: number } | null; // blend: 0 todavía en las manos → 1 en su trayectoria
   net: NetState | null; rimShake: number; boardHit: number;
   ref: { x: number; z: number; aim: { k: number; shot: number } | null }; // shot: 0..1 el disparo viaja (fuera de rango: no se ve)
   death: PenMatch | null; deathFull: boolean; // la muerte del que tiró (en su lugar)
@@ -326,12 +346,14 @@ function fighterOf(cam: Cam, v: ShooterView) {
   return f;
 }
 // Dónde están las manos (la pelota va entre las dos) en la pantalla.
-function handsAt(cam: Cam, v: ShooterView, t: number): { x: number; y: number; s: number } | null {
+const HELD_R = 0.25; // (en unidades del cuerpo del luchador: medio ancho de los brazos)
+function handsAt(cam: Cam, v: ShooterView, t: number): { x: number; y: number; s: number; r: number } | null {
   const feet = project(cam, [v.x, 0, v.z]); if (!feet) return null;
   const f = fighterOf(cam, v), pose = fighterDeathPose(f, t), S = feet.s * BODY_SCALE * SIZE[v.char];
-  const hx = (pose.arms[0][2][0] + pose.arms[1][2][0]) / 2 + 0.11, hy = (pose.arms[0][2][1] + pose.arms[1][2][1]) / 2 - 0.08;
+  const hx = (pose.arms[0][2][0] + pose.arms[1][2][0]) / 2, hy = (pose.arms[0][2][1] + pose.arms[1][2][1]) / 2;
   const jump = v.action === 'shoot' ? jumpOf(v.char, v.actionT) : 0;
-  return { x: feet.x + hx * S * f.facing, y: feet.y + hy * S - jump * feet.s, s: feet.s };
+  const r = HELD_R * S; // el radio de la pelota en las manos: el ancho de los brazos de ese luchador
+  return { x: feet.x + (hx + HELD_R * 0.2) * S * f.facing, y: feet.y + (hy - HELD_R * 0.1) * S - jump * feet.s, s: feet.s, r };
 }
 function drawShooter(ctx: CanvasRenderingContext2D, cam: Cam, v: ShooterView, t: number, rim: string, death: PenMatch | null) {
   const feet = project(cam, [v.x, 0, v.z]); if (!feet) return;
@@ -377,7 +399,7 @@ function drawFlying(ctx: CanvasRenderingContext2D, m: PenMatch) {
 
 // Todo lo que va en el lienzo principal: el árbitro, el tablero, el aro, la pelota, el luchador y las muertes, de atrás
 // para adelante (según la profundidad en la cámara).
-export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
+export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLayer = false) {
   const cam = sc.cam, rim = THEMES[sc.stage].light, t = sc.time;
   ctx.save();
   if (sc.shake > 0) ctx.translate((Math.random() - 0.5) * sc.shake * 14, (Math.random() - 0.5) * sc.shake * 14);
@@ -393,7 +415,8 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
   let muzzle: P2 | null = null, victim: P2 | null = null;
   const sh = sc.shooter, shFeet = sh ? project(cam, [sh.x, 0, sh.z]) : null;
   if (shFeet && sh) victim = [shFeet.x, shFeet.y - 2.3 * SIZE[sh.char] * shFeet.s * 0.55];
-  if (rp) items.push({ z: rp.z, draw: () => { muzzle = drawReferee(ctx, rp.x, rp.y, rp.s, { to: sc.ref.aim ? victim : null, k: sc.ref.aim?.k ?? 0 }, victim ? victim[0] : rp.x + 1); } });
+  // (con refLayer, el árbitro va en su propia capa de alta resolución, detrás: acá solo se calcula la punta del arma)
+  if (rp) items.push({ z: rp.z, draw: () => { muzzle = drawReferee(ctx, rp.x, rp.y, rp.s, { to: sc.ref.aim ? victim : null, k: sc.ref.aim?.k ?? 0 }, victim ? victim[0] : rp.x + 1, !refLayer); } });
   // los que esperan su turno, al costado
   for (const o of sc.others) { const p = project(cam, [o.x, 0, o.z]); if (p) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
   // el que tira (y su muerte)
@@ -408,15 +431,19 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
   const b = sc.ball;
   if (b && sh) {
     const hands = handsAt(cam, sh, t);
-    let bx = 0, by = 0, bs = hands?.s ?? 0, bz = shFeet ? shFeet.z - 0.02 : 0, spin = 0, ground: Proj | null = null;
-    if (b.mode === 'held' && hands) { bx = hands.x; by = hands.y; }
+    let bx = 0, by = 0, br = 0, bz = shFeet ? shFeet.z - 0.02 : 0, spin = 0, ground: Proj | null = null;
+    if (b.mode === 'held' && hands) { bx = hands.x; by = hands.y; br = hands.r; }
     else if (b.mode === 'free') {
       const p = project(cam, b.p); ground = project(cam, [b.p[0], 0, b.p[2]]);
-      if (p) { bx = p.x; by = p.y; bs = p.s; bz = p.z; spin = b.spin; if (hands && b.blend < 1) { bx = lerp(hands.x, p.x, b.blend); by = lerp(hands.y, p.y, b.blend); bs = lerp(hands.s, p.s, b.blend); bz = Math.min(bz, shFeet ? shFeet.z - 0.02 : bz); } }
+      if (p) {
+        bx = p.x; by = p.y; br = BALL_R * p.s; bz = p.z; spin = b.spin;
+        if (hands && b.blend < 1) { bx = lerp(hands.x, p.x, b.blend); by = lerp(hands.y, p.y, b.blend); bz = Math.min(bz, shFeet ? shFeet.z - 0.02 : bz); }
+        if (hands && b.size < 1) br = lerp(hands.r, br, b.size); // de la medida de las manos a la de la cancha, de a poco
+      }
     }
-    if (bs > 0) {
+    if (br > 0) {
       if (ground && b.mode === 'free') { const hgt = Math.max(0, b.p[1] - BALL_R); items.push({ z: ground.z + 0.3, draw: () => { ctx.fillStyle = `rgba(0,0,0,${0.35 / (1 + hgt)})`; ctx.beginPath(); ctx.ellipse(ground!.x, ground!.y, BALL_R * ground!.s * (1.2 + hgt * 0.15), BALL_R * ground!.s * 0.4, 0, 0, TAU); ctx.fill(); } }); }
-      items.push({ z: bz, draw: () => drawBasketball(ctx, bx, by, BALL_R * bs * 1.15, spin) });
+      items.push({ z: bz, draw: () => drawBasketball(ctx, bx, by, br, spin) });
     }
   }
   // el final: el ganador festeja y el ovni fusila al último
@@ -442,6 +469,18 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
   if (sc.flash > 0) { ctx.fillStyle = `rgba(255,240,220,${sc.flash * 0.45})`; ctx.fillRect(0, 0, cam.w, cam.h); }
   const vg = ctx.createRadialGradient(cam.w / 2, cam.h * 0.55, Math.min(cam.w, cam.h) * 0.45, cam.w / 2, cam.h * 0.55, Math.max(cam.w, cam.h) * 0.8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.3)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, cam.w, cam.h);
+}
+// El árbitro solo, en su capa (que va detrás del lienzo principal), con toda la resolución de la pantalla.
+// scale: cuántos px de esta capa hay por cada px del lienzo principal (las coordenadas de la cámara son las de ese lienzo).
+export function drawBasketRefereeLayer(ctx: CanvasRenderingContext2D, sc: BasketScene, scale: number) {
+  const cam = sc.cam;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const rp = project(cam, [sc.ref.x, 0, sc.ref.z]); if (!rp) return;
+  const sh = sc.shooter, f = sh ? project(cam, [sh.x, 0, sh.z]) : null, victim: P2 | null = f && sh ? [f.x, f.y - 2.3 * SIZE[sh.char] * f.s * 0.55] : null;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  if (sc.shake > 0) ctx.translate((Math.random() - 0.5) * sc.shake * 14, (Math.random() - 0.5) * sc.shake * 14);
+  drawReferee(ctx, rp.x, rp.y, rp.s, { to: sc.ref.aim ? victim : null, k: sc.ref.aim?.k ?? 0 }, victim ? victim[0] : rp.x + 1);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 // La pelota sale de las manos en este momento del lanzamiento.
 export const RELEASE_K = SHOOT_RELEASE;

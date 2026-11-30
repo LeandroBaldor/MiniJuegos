@@ -9,7 +9,7 @@ import {
 import {
   AIM_T, RELEASE_AT, SHOOT_DUR, SHOT_T, ballOf, canShoot, isHumanTurn, moving, newFlow, select, shoot, skipReplay, stepFlow, takeFlowEvents, type Flow,
 } from './kombatBasketFlow';
-import { camPoseFor, drawBasket, drawBasketBackdrop, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, refSpot, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatBasketArt';
+import { camPoseFor, drawBasket, drawBasketBackdrop, drawBasketRefereeLayer, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, refSpot, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatBasketArt';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { FighterCard, Portrait, StatBars } from './KombatPenaltiesGame';
 import { setLowFx } from './kombatFighters';
@@ -136,6 +136,7 @@ export function KombatBasket() {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
+  const refereeRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const barBallRef = useRef<HTMLDivElement>(null);
@@ -230,7 +231,14 @@ export function KombatBasket() {
       if (bctx && key !== bgKey.current) { bgKey.current = key; drawBasketBackdrop(bctx, f.stage, cam, sel, !fin); }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
-    drawBasket(ctx, sceneOf(f, cam, refPos.current.x));
+    const scene = sceneOf(f, cam, refPos.current.x), referee = refereeRef.current;
+    drawBasket(ctx, scene, !!referee);
+    if (referee) { // el árbitro en su capa, con toda la resolución de la pantalla (si no, se ve pixelado)
+      const rk = Math.min(pixelRatio(3), 3840 / Math.max(1, el.clientWidth), 2160 / Math.max(1, el.clientHeight));
+      const rw = Math.round(el.clientWidth * rk), rh = Math.round(el.clientHeight * rk);
+      if (referee.width !== rw || referee.height !== rh) { referee.width = rw; referee.height = rh; }
+      const rctx = referee.getContext('2d'); if (rctx) drawBasketRefereeLayer(rctx, scene, rw / w);
+    }
     setNoGrain(false);
   }, []);
 
@@ -378,8 +386,9 @@ export function KombatBasket() {
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (!e.repeat) doShoot(e.timeStamp); return; }
       if (e.repeat) return;
       const side = f.sel.side;
-      if (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); choose(2, null); }
-      else if (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); choose(3, null); }
+      // ↑ adentro de la línea (2 puntos), ↓ afuera (3 puntos)
+      if (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); choose(2, null); }
+      else if (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); choose(3, null); }
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); choose(null, Math.max(0, side - 1) as Side); }
       else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); choose(null, Math.min(2, side + 1) as Side); }
       else if (e.code === 'KeyQ') choose(null, 0); else if (e.code === 'KeyE') choose(null, 2);
@@ -483,7 +492,7 @@ export function KombatBasket() {
   const howto = () => <div className="kf-howto-card" style={{ ['--kf-c' as string]: CHARS[chars[0]].color }}>
     <div className="kf-howto-head"><Portrait char={chars[0]} size={56} square /><div><b>{CHARS[chars[0]].name}</b><small>{mode === 'multi' ? `${chars.length} jugadores, por turnos` : 'Vos'}</small></div></div>
     <ul>
-      <li>Antes de cada tiro elegí <b>2 o 3 puntos</b> (<Keys keys={['2']} /> / <Keys keys={['3']} /> o <Keys keys={['↓']} /> / <Keys keys={['↑']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
+      <li>Antes de cada tiro elegí <b>2 o 3 puntos</b> (<Keys keys={['↑']} /> 2 puntos / <Keys keys={['↓']} /> 3 puntos, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
       <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Justo en el centro: canasta limpia.</b> Cerca: entra con rebote. Lejos: falla.</li>
       <li>En los <b>triples</b> la pelotita va mucho más rápido y el margen es más chico.</li>
       <li>Si errás, <b>el árbitro te dispara</b>. Diez lanzamientos cada uno; si empatan, muerte súbita.</li>
@@ -520,6 +529,7 @@ export function KombatBasket() {
     </div>
     <div className="runner-stage kf-stage" ref={stageRef}>
       <canvas ref={bgRef} className="kf-bg" aria-hidden="true" />
+      <canvas ref={refereeRef} className="kp-referee-layer" aria-hidden="true" style={{ pointerEvents: 'none', boxShadow: 'none' }} />
       <canvas ref={canvasRef} role="img" aria-label="Cancha de Kombat Basket" data-testid="kb-canvas" onPointerDown={tapShoot} />
       {playing && hud && <div className="kb-hud" ref={hudRef} aria-live="polite">
         <div className="kb-players" data-testid="kb-players">
@@ -534,9 +544,9 @@ export function KombatBasket() {
         {hud.sudden > 0 && <span className="kb-sudden" data-testid="kb-sudden">MUERTE SÚBITA · RONDA {hud.sudden}</span>}
         <div className="kb-bar" data-testid="kb-bar" data-active={hud.phase === 'choose' && !hud.moving} role="meter" aria-label="Barra de precisión" aria-valuemin={-1} aria-valuemax={1} aria-valuenow={hud.stopped ?? 0}>
           <span className="kb-bar-type">{hud.points === 3 ? 'TRIPLE · RÁPIDA' : 'DOBLE'}</span>
-          <i className="kb-bar-zone kb-bar-zone--hard" style={{ width: `calc((100% - 1.8rem) * ${th.hard})` }} />
-          <i className="kb-bar-zone kb-bar-zone--soft" style={{ width: `calc((100% - 1.8rem) * ${th.soft})` }} />
-          <i className="kb-bar-zone kb-bar-zone--clean" style={{ width: `calc((100% - 1.8rem) * ${th.clean})` }} />
+          <i className="kb-bar-zone kb-bar-zone--hard" style={{ width: `calc((100% - 1.8rem) * ${2 * th.hard})` }} />
+          <i className="kb-bar-zone kb-bar-zone--soft" style={{ width: `calc((100% - 1.8rem) * ${2 * th.soft})` }} />
+          <i className="kb-bar-zone kb-bar-zone--clean" style={{ width: `calc((100% - 1.8rem) * ${2 * th.clean})` }} />
           <i className="kb-bar-mark" />
           <div className="kb-bar-track"><div className="kb-bar-ball" ref={barBallRef} data-testid="kb-bar-ball" /></div>
           {hud.grade && <span className="kb-bar-grade" data-testid="kb-grade" style={{ color: hud.grade === 'FALLA' ? '#f87171' : hud.grade === 'PERFECTO' ? '#4ade80' : '#fde047' }}>{hud.grade}</span>}
@@ -546,7 +556,7 @@ export function KombatBasket() {
       {playing && hud && <div className="kb-controls" ref={controlsRef} data-testid="kb-controls">
         {/* (siempre la misma fila, aunque tire otro: así la cámara no se mueve cuando aparecen o desaparecen los botones) */}
         <div className="kb-group" role="group" aria-label="Tipo de lanzamiento">
-          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p}</kbd></button>)}
+          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
         </div>
         <div className="kb-group" role="group" aria-label="Posición">
           {([0, 1, 2] as Side[]).map(s => <button key={s} type="button" data-testid={`kb-side-${s}`} aria-pressed={hud.side === s} disabled={!hud.human} onClick={() => choose(null, s)}>{s === 0 ? '◀ ' : ''}{SIDE_NAMES[s].toUpperCase()}{s === 2 ? ' ▶' : ''}</button>)}
@@ -727,7 +737,7 @@ function sceneOf(f: Flow, cam: Cam, refX: number): BasketScene {
     }
     shooter = { char: p.char, x: s ? s.spot.x : f.pos.x, z: s ? s.spot.z : f.pos.z, action, actionT, facing };
     const b = s && f.phase !== 'choose' ? ballOf(f, t) : null;
-    ball = b ? { mode: 'free', p: b, spin: (t - RELEASE_AT) * -14, blend: Math.min(1, (t - RELEASE_AT) / 0.1) } : { mode: 'held' };
+    ball = b ? { mode: 'free', p: b, spin: (t - RELEASE_AT) * -14, blend: Math.min(1, (t - RELEASE_AT) / 0.1), size: Math.min(1, (t - RELEASE_AT) / 0.35) } : { mode: 'held' };
   }
   const pt = s ? t - RELEASE_AT : -1;
   const lastOf = (type: string) => { if (!s) return 99; let best = 99; for (const e of s.path.events) if (e.type === type && e.t <= pt) best = pt - e.t; return best; };

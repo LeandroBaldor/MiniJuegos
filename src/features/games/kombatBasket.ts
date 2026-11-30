@@ -12,8 +12,9 @@ export const REGULATION = 10; // lanzamientos reglamentarios por participante
 // ---------------------------------------------------------------- La cancha (en metros)
 // x: a lo ancho (0 = el medio del aro), y: altura, z: desde la línea de fondo hacia la cancha.
 export type V3 = [number, number, number];
-export const HOOP = { x: 0, y: 3.05, z: 1.575, r: 0.2286 }; // el centro del aro
-export const BALL_R = 0.12;
+// (aro y pelota más grandes que los reales, a la escala de los luchadores: la pelota ocupa el ancho de los brazos)
+export const HOOP = { x: 0, y: 3.05, z: 1.69, r: 0.34 }; // el centro del aro
+export const BALL_R = 0.2;
 export const BOARD = { z: 1.2, half: 0.915, bottom: 2.9, top: 3.97 }; // el tablero (la cara de adelante)
 export const GRAV = 9.8;
 export const THREE_R = 6.75; // la línea de triples
@@ -39,7 +40,7 @@ export const hoopDistance = (s: { x: number; z: number }) => Math.hypot(s.x - HO
 // ---------------------------------------------------------------- La barra de precisión
 // La pelotita va de -1 (izquierda) a 1 (derecha) y rebota en las puntas. Su posición es una función del tiempo real
 // (no de los cuadros dibujados): con el instante exacto de la pulsación se sabe dónde estaba.
-export const BAR_TRAVERSE = 1.15; // segundos de punta a punta en un tiro de 2 (velocidad 1,0x)
+export const BAR_TRAVERSE = 0.575; // segundos de punta a punta en un tiro de 2 (velocidad 1,0x; el doble de rápido desde la corrección 1)
 export const BAR_SPEED: Record<Points, number> = { 2: 1, 3: 1.65 }; // velocidades relativas (ajustables)
 export interface Bar { t0: number; p0: number; dir: 1 | -1; speed: number }
 export const barVelocity = (speed: number) => (2 * speed) / BAR_TRAVERSE; // unidades por segundo (la barra mide 2)
@@ -186,7 +187,7 @@ export function buildShotPath(release: V3, plan: ShotPlan): ShotPath {
     case 'over': {
       if (bankAllowed({ x: release[0], z: release[2] })) {
         const a = push(arc(release, board(sg * 0.3, 3.78 + m * 0.12), Tf * 1.02, 'board'));
-        resolveAt = total() + 0.2; awayFrom(a, floorAt(add(add(H, d, -0.75), l, sl * 1.0)), 0.75, 0.5, 0.6);
+        resolveAt = total() + 0.2; awayFrom(a, floorAt(add(add(H, d, -1.1), l, sl * 1.35)), 0.75, 0.5, 0.6);
       } else { // de la esquina: pasa por encima del aro y cae del otro lado (hacia la cancha, lejos del tablero)
         const far = floorAt([H[0] + d[0] * (1.6 + m * 1.2), 0, H[2] + 0.45]);
         const a = push(arc(release, far, Tf * 1.28, 'floor')); resolveAt = total() * 0.72;
@@ -267,10 +268,10 @@ export type Difficulty = 0 | 1 | 2;
 export const DIFFICULTY_NAMES = ['Fácil', 'Normal', 'Difícil'] as const;
 export interface AiProfile { sigma2: number; sigma3: number; lapse: number; p3: number; react: [number, number] }
 // (calibrado con simulaciones: ver kombatBasket.test.ts)
-export const AI: Record<Difficulty, AiProfile> = {
-  0: { sigma2: 0.168, sigma3: 0.142, lapse: 0.08, p3: 0.3, react: [0.45, 0.9] },
-  1: { sigma2: 0.136, sigma3: 0.113, lapse: 0.05, p3: 0.4, react: [0.4, 0.8] },
-  2: { sigma2: 0.108, sigma3: 0.083, lapse: 0.03, p3: 0.48, react: [0.35, 0.7] },
+export const AI: Record<Difficulty, AiProfile> = { // (la barra va al doble desde la corrección 1: errores en tiempo a la mitad)
+  0: { sigma2: 0.084, sigma3: 0.071, lapse: 0.08, p3: 0.3, react: [0.45, 0.9] },
+  1: { sigma2: 0.068, sigma3: 0.0565, lapse: 0.05, p3: 0.4, react: [0.4, 0.8] },
+  2: { sigma2: 0.054, sigma3: 0.0415, lapse: 0.03, p3: 0.48, react: [0.35, 0.7] },
 };
 const gauss = (rand: () => number) => { let u = 0, v = 0; while (u === 0) u = rand(); while (v === 0) v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 // El próximo momento (>= tmin) en que la pelotita pasa por el centro.
@@ -287,7 +288,7 @@ export function aiPressTime(b: Bar, now: number, points: Points, diff: Difficult
   const extra = rand(); if (extra < 0.3) t += 2 / v; if (extra < 0.08) t += 2 / v; // a veces deja pasar una o dos vueltas
   const form = 0.75 + rand() * 0.55; // el pulso de ese tiro
   let dt = gauss(rand) * (points === 3 ? prof.sigma3 : prof.sigma2) * form;
-  if (rand() < prof.lapse) dt = (rand() < 0.5 ? -1 : 1) * (0.16 + rand() * 0.22); // se apura o se duerme
+  if (rand() < prof.lapse) dt = (rand() < 0.5 ? -1 : 1) * (0.08 + rand() * 0.11); // se apura o se duerme
   return Math.max(now + 0.25, t + dt);
 }
 // El tipo y el lugar: arriesga triples si va perdiendo y quedan pocos; si va ganando, se cuida con dobles.
