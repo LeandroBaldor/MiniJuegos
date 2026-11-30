@@ -26,6 +26,8 @@ describe('Kombat Basket: partidos completos', () => {
     expect(events.filter(e => e.type === 'deathStart').length).toBe(misses.length + 1);
     expect(events.filter(e => e.type === 'finale').length).toBe(1);
     expect(f.game.winner).not.toBeNull();
+    // nadie tiró más de dos veces desde el mismo lugar en los reglamentarios
+    for (const p of f.game.players) for (let sp = 0; sp < 6; sp++) expect(p.shots.filter(s => !s.tie && s.spot === sp).length).toBeLessThanOrEqual(2);
     const top = Math.max(...f.game.players.map(pointsOf));
     expect(pointsOf(f.game.players[f.game.winner!])).toBe(top);
     // muertes sin repetir dos veces seguidas
@@ -78,6 +80,19 @@ describe('Kombat Basket: los controles de la persona', () => {
     expect(at('jump')).toBeGreaterThanOrEqual(0);
     expect(at('jump')).toBeLessThan(at('release'));
     expect(at('release')).toBeLessThan(at('net'));
+  });
+  it('la persona no puede elegir un lugar que ya usó dos veces (y si lo tenía elegido, pasa al libre más cercano)', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(9));
+    const p = f.game.players[0];
+    p.shots = [4, 4, 0, 0].map(sp => ({ points: (sp < 3 ? 3 : 2) as 2 | 3, spot: sp as 0, error: 0.5, grade: 'miss' as const, made: false, tie: false }));
+    f.game.players[1].shots = [...p.shots]; f.game.turn = 8;
+    while (f.phase !== 'choose') stepFlow(f, 1 / 60);
+    expect(f.sel).toEqual({ points: 2, side: 0 }); // estaba en el centro (bloqueado): pasó al doble izquierdo
+    select(f, 3, 0); expect(f.sel).toEqual({ points: 2, side: 0 }); // el triple izquierdo está bloqueado: no se mueve
+    select(f, 3, null); expect(f.sel).toEqual({ points: 3, side: 1 }); // cambiar a triple desde la izquierda: al triple libre más cercano
+    select(f, 2, 1); expect(f.sel).not.toEqual({ points: 2, side: 1 }); // el doble del centro está bloqueado
+    for (let i = 0; i < 60; i++) stepFlow(f, 1 / 60);
+    expect(shoot(f)).toBe(true);
   });
 });
 

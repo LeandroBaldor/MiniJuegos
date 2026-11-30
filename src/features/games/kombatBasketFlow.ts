@@ -5,7 +5,7 @@
 import { SIZE, type CharId, type StageId } from './kombat';
 import {
   AI, QUICK_DEATH_SPEED, DEATH_TAIL, aiChooseShot, aiPressTime, ballAt, bankAllowed, barPosition, buildShotPath, currentShooter, deathDone, gradeOf, newBar, newGame,
-  pickDeath, planShot, reanchorBar, recordShot, releasePoint, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
+  nearestFree, pickDeath, planShot, reanchorBar, recordShot, releasePoint, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
   type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type Side, type Spot, type V3,
 } from './kombatBasket';
 import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
@@ -67,7 +67,12 @@ export const spotNow = (f: Flow) => spotOf(f.sel.points, f.sel.side);
 // Elige tipo o lugar (la persona, con los botones o el teclado; la máquina, cuando decide).
 export function select(f: Flow, points: Points | null, side: Side | null) {
   if (f.phase !== 'choose') return;
-  const np = points ?? f.sel.points, ns = side ?? f.sel.side;
+  const np = points ?? f.sel.points; let ns = side ?? f.sel.side;
+  const who = currentShooter(f.game);
+  if (who !== null && spotBlocked(f.game, who, spotOf(np, ns).id)) {
+    if (points !== null && side === null) { const alt = nearestFree(f.game, who, np, ns); if (alt.points !== np) return; ns = alt.side; } // cambió el tipo: al lado libre más cercano
+    else return; // ese lugar ya tiene sus dos tiros: bloqueado
+  }
   if (np === f.sel.points && ns === f.sel.side) return;
   if (np !== f.sel.points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[np]); // la barra cambia de velocidad sin saltar
   f.sel = { points: np, side: ns };
@@ -85,6 +90,8 @@ function startTurn(f: Flow) {
   f.dm.death = null; f.dm.gore = { gibs: [], drops: [], stains: [] }; f.dm.sparks = []; f.dm.fragments = []; f.dm.screenBlood = []; f.dm.shake = 0; f.dm.flash = 0;
   const p = f.game.players[who];
   f.dm.chars = [p.char, p.char]; f.dm.humans = [p.human, p.human];
+  // si lo que había elegido ya tiene sus dos tiros, pasa al lugar libre más cercano
+  if (spotBlocked(f.game, who, spotOf(f.sel.points, f.sel.side).id)) { const alt = nearestFree(f.game, who, f.sel.points, f.sel.side); f.sel = alt; goTo(f, spotOf(alt.points, alt.side)); }
   f.bar = newBar(f.time, f.sel.points, -1);
   f.ai = p.human ? null : { decideAt: f.time + (f.opts.fast ? 0.35 : 0.55) + f.rand() * 0.4, pressAt: null };
   f.events.push({ type: 'turn', shooter: who, sudden: f.game.phase === 'tiebreak', round: f.game.tie?.round ?? 0 });
@@ -95,6 +102,7 @@ export function shoot(f: Flow, t = f.time): boolean {
   const who = currentShooter(f.game); if (who === null) return false;
   const at = Math.max(f.bar.t0, Math.min(t, f.time)), signed = barPosition(f.bar, at), error = Math.min(1, Math.abs(signed));
   const spot = spotNow(f), points = spot.points, grade = gradeOf(points, error);
+  if (spotBlocked(f.game, who, spot.id)) return false; // (por las dudas: un lugar con sus dos tiros no se puede usar)
   const seed = f.game.players[who].shots.length * 7 + who * 3 + spot.id;
   const plan = planShot(points, signed, seed, bankAllowed(spot)), release = releasePoint(spot, f.game.players[who].char);
   f.stopped = signed;

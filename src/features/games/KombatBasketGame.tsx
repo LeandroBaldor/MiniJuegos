@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { CHARS, CHAR_IDS, STAGES, type CharId, type StageId } from './kombat';
 import {
-  DIFFICULTY_NAMES, PRECISION, REGULATION, SIDE_NAMES, SPOTS, barPosition, basketScore, currentShooter, pointsOf, regularShots, spotOf, standings, statsOf,
+  DIFFICULTY_NAMES, KB_CUP_PLAYERS, PRECISION, REGULATION, blockedSpots, SIDE_NAMES, SPOTS, barPosition, basketScore, currentShooter, pointsOf, regularShots, spotOf, standings, statsOf,
   type Difficulty, type Points, type Side, type Stats,
 } from './kombatBasket';
 import {
   AIM_T, RELEASE_AT, SHOOT_DUR, SHOT_T, ballOf, canShoot, isHumanTurn, moving, newFlow, select, shoot, skipReplay, stepFlow, takeFlowEvents, type Flow,
 } from './kombatBasketFlow';
 import { camPoseFor, drawBasket, drawBasketBackdrop, drawBasketRefereeLayer, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, refSpot, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatBasketArt';
-import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
+import { CUP_ROUNDS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { FighterCard, Portrait, StatBars } from './KombatPenaltiesGame';
 import { setLowFx } from './kombatFighters';
 import { setNoGrain } from './gravityMonsters';
@@ -50,7 +50,10 @@ const QUALITY = [1, 0.82, 0.68, 0.55];
 const PIX_TOUCH = 3.2e6, PIX_DESK = 2.4e6;
 interface Shout { id: number; text: string; sub?: string; kind: 'goal' | 'fatal' | 'info' | 'block' | 'extra' }
 interface HudPlayer { char: CharId; label: string; points: number; shots: number; dots: (0 | 2 | 3 | -1)[]; now: boolean }
-interface Hud { players: HudPlayer[]; sudden: number; human: boolean; points: Points; side: Side; can: boolean; moving: boolean; phase: string; shooterLabel: string; stopped: number | null; grade: string | null }
+interface Hud { blocked: number[]; blockColor: string; players: HudPlayer[]; sudden: number; human: boolean; points: Points; side: Side; can: boolean; moving: boolean; phase: string; shooterLabel: string; stopped: number | null; grade: string | null }
+// El color de los lugares bloqueados de cada uno: el primer usuario en rojo; el segundo usuario y la máquina, en violeta.
+export const BLOCK_RED = '#ef4444', BLOCK_VIOLET = '#a855f7';
+const blockColorOf = (humans: boolean[], i: number) => humans[i] && humans.slice(0, i).filter(Boolean).length % 2 === 0 ? BLOCK_RED : BLOCK_VIOLET;
 interface Result { order: number[]; stats: Stats[]; chars: CharId[]; labels: string[]; winner: number; humans: boolean[]; points: number[] }
 
 // La copa del mundial (una pelota de básquet arriba).
@@ -126,7 +129,7 @@ function CupPlayers({ players, w, h }: { players: CharId[]; w: number; h: number
   return <div className="kf-pick kf-pick--2 kv-players" style={{ width: w, minHeight: h }} data-testid="kb-cup-players">
     <b>JUGADORES</b>
     {players.length ? <ol>{players.map((c, i) => <li key={c} style={{ ['--kf-c' as string]: CHARS[c].color }}><Portrait char={c} size={Math.min(56, Math.floor(h / Math.max(5, players.length + 2)))} square /><span><small>JUGADOR {i + 1}</small>{CHARS[c].name}</span></li>)}</ol>
-      : <p>Elegí uno o más luchadores (hasta {MAX_CUP_PLAYERS}). Los demás los maneja la máquina.</p>}
+      : <p>Elegí uno o más luchadores (hasta {KB_CUP_PLAYERS}). Los demás los maneja la máquina.</p>}
     <small>{players.length > 1 ? 'No se cruzan en octavos' : 'Cruces sorteados al azar'}</small>
   </div>;
 }
@@ -162,6 +165,7 @@ export function KombatBasket() {
   const [cupOut, setCupOut] = useState(false);
   const [saved, setSaved] = useState<SavedCup | null>(readSavedCup);
   const cupMatch = useRef<{ index: number; flipped: boolean } | null>(null);
+  const cupRef = useRef(cup); useEffect(() => { cupRef.current = cup; }, [cup]);
   const [options, setOptionsState] = useState<Options>(() => readJson(OPTIONS_KEY, DEFAULT_OPTIONS));
   const optionsRef = useRef(options); useEffect(() => { optionsRef.current = options; }, [options]);
   const setOptions = (o: Partial<Options>) => setOptionsState(prev => { const n = { ...prev, ...o }; writeJson(OPTIONS_KEY, n); return n; });
@@ -226,9 +230,11 @@ export function KombatBasket() {
     if (bg) {
       if (bg.width !== w || bg.height !== h) { bg.width = w; bg.height = h; bgKey.current = ''; }
       const sel = f.phase === 'choose' ? spotOf(f.sel.points, f.sel.side).id : null;
-      const key = `${f.stage}|${tick.current}|${w}x${h}|${cam.pos.map(v => v.toFixed(2))}|${cam.fwd.map(v => v.toFixed(3))}|${cam.f.toFixed(1)}|${cam.cx.toFixed(1)}|${cam.cy.toFixed(1)}|${sel}|${!fin}`;
+      const bw = !fin && f.phase !== 'intro' ? (f.shot && f.phase !== 'choose' ? null : currentShooter(f.game)) : null;
+      const blocked = bw !== null ? { ids: blockedSpots(f.game, bw), color: blockColorOf(f.game.players.map(p => p.human), bw) } : null;
+      const key = `${f.stage}|${tick.current}|${w}x${h}|${cam.pos.map(v => v.toFixed(2))}|${cam.fwd.map(v => v.toFixed(3))}|${cam.f.toFixed(1)}|${cam.cx.toFixed(1)}|${cam.cy.toFixed(1)}|${sel}|${!fin}|${blocked ? blocked.ids.join(',') + blocked.color : ''}`;
       const bctx = bg.getContext('2d');
-      if (bctx && key !== bgKey.current) { bgKey.current = key; drawBasketBackdrop(bctx, f.stage, cam, sel, !fin); }
+      if (bctx && key !== bgKey.current) { bgKey.current = key; drawBasketBackdrop(bctx, f.stage, cam, sel, !fin, blocked); }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
     const scene = sceneOf(f, cam, refPos.current.x), referee = refereeRef.current;
@@ -261,7 +267,9 @@ export function KombatBasket() {
 
   // Termina el partido: guarda récords y estadísticas y muestra el resultado.
   const finish = useCallback((f: Flow) => {
-    const g = f.game, order = standings(g), winner = g.winner ?? order[0], chars = g.players.map(p => p.char), humans = g.players.map(p => p.human);
+    const g = f.game, order = standings(g), winner = g.winner ?? order[0], chars = g.players.map(p => p.char);
+    // (en el mundial, las personas son las del cuadro)
+    const humans = modeRef.current === 'world' ? chars.map(c => isHuman(cupRef.current, c)) : g.players.map(p => p.human);
     const stats = g.players.map(p => statsOf(p.shots)), pts = g.players.map(pointsOf);
     const rec = readBasketRecord();
     const vsCpu = humans.some(Boolean) && humans.some(x => !x);
@@ -332,6 +340,7 @@ export function KombatBasket() {
       }
       const g = f.game, who = f.shot?.shooter ?? currentShooter(g), chars = g.players.map(x => x.char), hums = g.players.map(x => x.human);
       const next: Hud = {
+        blocked: who !== null && f.phase === 'choose' ? blockedSpots(g, who) : [], blockColor: who !== null ? blockColorOf(hums, who) : BLOCK_VIOLET,
         players: g.players.map((p, i) => {
           const tie = p.shots.filter(s => s.tie), shown = g.phase !== 'regulation' && tie.length ? tie.slice(-REGULATION) : p.shots.filter(s => !s.tie);
           const dots = Array.from({ length: Math.max(REGULATION, shown.length) }, (_, j) => (j < shown.length ? (shown[j].made ? shown[j].points : -1) : 0) as 0 | 2 | 3 | -1);
@@ -389,8 +398,11 @@ export function KombatBasket() {
       // ↑ adentro de la línea (2 puntos), ↓ afuera (3 puntos)
       if (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); choose(2, null); }
       else if (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); choose(3, null); }
-      else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); choose(null, Math.max(0, side - 1) as Side); }
-      else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); choose(null, Math.min(2, side + 1) as Side); }
+      else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault(); const dir = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, who = currentShooter(f.game);
+        // al lado siguiente que esté libre (se saltean los bloqueados)
+        for (let sd = side + dir; sd >= 0 && sd <= 2; sd += dir) if (who === null || !blockedSpots(f.game, who).includes(spotOf(f.sel.points, sd as Side).id)) { choose(null, sd as Side); break; }
+      }
       else if (e.code === 'KeyQ') choose(null, 0); else if (e.code === 'KeyE') choose(null, 2);
     };
     window.addEventListener('keydown', down);
@@ -403,7 +415,7 @@ export function KombatBasket() {
   const chooseChar = useCallback((idx: number) => {
     const id = CHAR_IDS[idx];
     playKfName(id, 0.12);
-    if (mode === 'world') { setP1(id); setPlayers(list => list.includes(id) ? list.filter(c => c !== id) : list.length < MAX_CUP_PLAYERS ? [...list, id] : list); return; }
+    if (mode === 'world') { setP1(id); setPlayers(list => list.includes(id) ? list.filter(c => c !== id) : list.length < KB_CUP_PLAYERS ? [...list, id] : list); return; }
     if (mode === 'multi') {
       if (multi.slice(0, pick).includes(id)) return; // cada uno, un luchador distinto
       const next = [...multi.slice(0, pick), id];
@@ -495,6 +507,7 @@ export function KombatBasket() {
       <li>Antes de cada tiro elegí <b>2 o 3 puntos</b> (<Keys keys={['↑']} /> 2 puntos / <Keys keys={['↓']} /> 3 puntos, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
       <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Justo en el centro: canasta limpia.</b> Cerca: entra con rebote. Lejos: falla.</li>
       <li>En los <b>triples</b> la pelotita va mucho más rápido y el margen es más chico.</li>
+      <li>Desde cada lugar se puede tirar <b>solo dos veces</b>: después queda bloqueado (en rojo, o en violeta para el segundo jugador y la máquina).</li>
       <li>Si errás, <b>el árbitro te dispara</b>. Diez lanzamientos cada uno; si empatan, muerte súbita.</li>
     </ul>
   </div>;
@@ -515,6 +528,13 @@ export function KombatBasket() {
       <label>Música <input type="range" min={0} max={1} step={0.05} value={options.music} aria-label="Volumen de la música" onChange={e => setOptions({ music: Number(e.target.value) })} /></label>
     </fieldset>
   </div>;
+  // Lo que pasó en el partido del mundial (con varias personas, cada una con su número).
+  const worldLine = (r: Result) => {
+    const ph = CUP_ROUNDS[round].toLowerCase(), next = round + 1 < CUP_ROUNDS.length ? CUP_ROUNDS[round + 1].toLowerCase() : null, out: string[] = [];
+    if (r.humans[r.winner]) out.push(r.labels[r.winner] === 'VOS' ? `¡Ganaste ${ph}!${next ? ` Pasás a ${next}.` : ''}` : `${r.labels[r.winner]} ganó ${ph}${next ? ` y pasa a ${next}` : ''}.`);
+    r.chars.forEach((_, i) => { if (i !== r.winner && r.humans[i]) out.push(r.labels[i] === 'VOS' ? `Quedaste afuera en ${ph}.` : `${r.labels[i]} quedó afuera.`); });
+    return out.join(' ');
+  };
   const tapShoot = (e: React.PointerEvent) => { if (screenRef.current === 'playing') { const f = flowRef.current; if (f?.phase === 'replay') { skipReplay(f); return; } doShoot(e.timeStamp); } };
 
   return <section className="runner kf kv kp kb" style={fit} aria-label="Kombat Basket" onClickCapture={e => { if ((e.target as Element).closest('button, a')) playKfButton(); }}>
@@ -556,10 +576,10 @@ export function KombatBasket() {
       {playing && hud && <div className="kb-controls" ref={controlsRef} data-testid="kb-controls">
         {/* (siempre la misma fila, aunque tire otro: así la cámara no se mueve cuando aparecen o desaparecen los botones) */}
         <div className="kb-group" role="group" aria-label="Tipo de lanzamiento">
-          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
+          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human || ([0, 1, 2] as Side[]).every(sd => hud.blocked.includes(spotOf(p, sd).id))} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
         </div>
         <div className="kb-group" role="group" aria-label="Posición">
-          {([0, 1, 2] as Side[]).map(s => <button key={s} type="button" data-testid={`kb-side-${s}`} aria-pressed={hud.side === s} disabled={!hud.human} onClick={() => choose(null, s)}>{s === 0 ? '◀ ' : ''}{SIDE_NAMES[s].toUpperCase()}{s === 2 ? ' ▶' : ''}</button>)}
+          {([0, 1, 2] as Side[]).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={s} type="button" data-testid={`kb-side-${s}`} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ya tiraste dos veces desde acá' : undefined} onClick={() => choose(null, s)}>{s === 0 ? '◀ ' : ''}{SIDE_NAMES[s].toUpperCase()}{s === 2 ? ' ▶' : ''}</button>; })}
         </div>
         {hud.human
           ? <button type="button" className="kb-shoot" data-testid="kb-shoot" disabled={!hud.can} onPointerDown={e => { e.preventDefault(); doShoot(e.timeStamp); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>LANZAR<kbd>ESPACIO</kbd></button>
@@ -610,13 +630,13 @@ export function KombatBasket() {
         </div>
       </div>}
       {selecting && <div className="kf-select" role="dialog" aria-labelledby="kf-title" style={{ backgroundImage: `radial-gradient(ellipse at 50% 45%, #0000 55%, #00000080 100%), url(${spaceBg})`, backgroundSize: 'auto, cover', backgroundPosition: 'center', backgroundColor: '#03020c' }}>
-        <h2 id="kf-title">{world ? `MUNDIAL: ELEGÍ LOS JUGADORES (HASTA ${MAX_CUP_PLAYERS})` : mode === 'multi' ? `JUGADOR ${pick + 1} DE ${multiCount}: ELEGÍ TU LUCHADOR` : pick === 0 ? 'ELEGÍ TU JUGADOR' : 'ELEGÍ AL RIVAL'}</h2>
+        <h2 id="kf-title">{world ? `MUNDIAL: ELEGÍ LOS JUGADORES (HASTA ${KB_CUP_PLAYERS})` : mode === 'multi' ? `JUGADOR ${pick + 1} DE ${multiCount}: ELEGÍ TU LUCHADOR` : pick === 0 ? 'ELEGÍ TU JUGADOR' : 'ELEGÍ AL RIVAL'}</h2>
         {mode === 'multi' && pick === 0 && <div className="kb-count kf-diff" role="group" aria-label="Cantidad de jugadores">{[2, 3, 4].map(n => <button key={n} type="button" data-testid={`kb-count-${n}`} className={multiCount === n ? 'kf-chosen' : ''} aria-pressed={multiCount === n} onClick={() => setMultiCount(n)}>{n} jugadores</button>)}</div>}
         <div className="kf-select-row">
           <div className="kf-pick kf-pick--1 kf-pick--active" style={{ ['--kf-c' as string]: CHARS[shown].color }}>
             <FighterCard char={shown} w={cardW} h={cardH} />
             <b data-testid="kb-pick-1">{CHARS[shown].name}</b>
-            <small>{world ? (players.includes(shown) ? `JUGADOR ${players.indexOf(shown) + 1}` : players.length < MAX_CUP_PLAYERS ? `JUGADOR ${players.length + 1}` : `YA SON ${MAX_CUP_PLAYERS}`) : mode === 'multi' ? `JUGADOR ${pick + 1}` : pick === 0 ? 'VOS' : 'CPU'}</small>
+            <small>{world ? (players.includes(shown) ? `JUGADOR ${players.indexOf(shown) + 1}` : players.length < KB_CUP_PLAYERS ? `JUGADOR ${players.length + 1}` : `YA SON ${KB_CUP_PLAYERS}`) : mode === 'multi' ? `JUGADOR ${pick + 1}` : pick === 0 ? 'VOS' : 'CPU'}</small>
             <StatBars char={shown} />
           </div>
           <div className="kf-grid" role="group" aria-label={world ? 'Jugadores del mundial' : 'Luchadores'} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
@@ -637,11 +657,11 @@ export function KombatBasket() {
           <button type="button" className="kf-secondary" onClick={() => { if (pick > 0) { setPick(pick - 1); setCursor(CHAR_IDS.indexOf(mode === 'multi' ? multi[pick - 1] : p1)); } else setScreen('menu'); }}>‹ Volver</button>
           {mode === 'cpu' && pick === 1 && <button type="button" className="kf-secondary" onClick={() => chooseChar(CHAR_IDS.indexOf(CHAR_IDS.filter(c => c !== p1)[Math.floor(Math.random() * 15)]))}>🎲 Al azar</button>}
           {world
-            ? <><button type="button" className="kf-secondary" data-testid="kb-toggle-player" disabled={!players.includes(CHAR_IDS[cursor]) && players.length >= MAX_CUP_PLAYERS} onClick={() => chooseChar(cursor)}>{players.includes(CHAR_IDS[cursor]) ? `Sacar a ${CHARS[CHAR_IDS[cursor]].name}` : `Agregar a ${CHARS[CHAR_IDS[cursor]].name}`}</button>
+            ? <><button type="button" className="kf-secondary" data-testid="kb-toggle-player" disabled={!players.includes(CHAR_IDS[cursor]) && players.length >= KB_CUP_PLAYERS} onClick={() => chooseChar(cursor)}>{players.includes(CHAR_IDS[cursor]) ? `Sacar a ${CHARS[CHAR_IDS[cursor]].name}` : `Agregar a ${CHARS[CHAR_IDS[cursor]].name}`}</button>
               <button type="button" data-testid="kb-start-cup" onClick={startCup}>{players.length > 1 ? `Empezar el mundial (${players.length} jugadores) ▶` : 'Empezar el mundial ▶'}</button></>
             : <button type="button" data-testid="kb-choose" onClick={() => chooseChar(cursor)}>Elegir {CHARS[CHAR_IDS[cursor]].name} ▶</button>}
         </div>
-        <p className="kf-hint">{world ? 'Flechas para moverte · ENTER agrega o saca al luchador · cada uno juega sus partidos contra la máquina' : 'Flechas para moverte · ENTER para elegir · o tocá la cara (dos veces para elegir)'}</p>
+        <p className="kf-hint">{world ? 'Flechas para moverte · ENTER agrega o saca al luchador · cada uno juega sus partidos contra la máquina (y entre ustedes si se cruzan desde cuartos)' : 'Flechas para moverte · ENTER para elegir · o tocá la cara (dos veces para elegir)'}</p>
       </div>}
       {screen !== 'playing' && !selecting && screen !== 'vs' && screen !== 'ladder' && screen !== 'champion' && <div className={`runner-overlay kf-overlay${screen === 'menu' ? ' kf-menu-wall' : ''}`} role="dialog" aria-labelledby="kf-title" style={screen === 'menu' ? { backgroundImage: `radial-gradient(ellipse at 50% 45%, #0000 40%, #000000b3 100%), url(${menuBg})`, backgroundSize: 'auto, cover', backgroundPosition: 'center', backgroundColor: '#1a0503' } : undefined}>
         <div>
@@ -707,7 +727,7 @@ export function KombatBasket() {
                 <td><b>{s.points}</b></td><td>{s.made2}/{s.att2}</td><td>{s.made3}/{s.att3}</td><td>{s.pct}%</td><td>{s.perfect}</td><td>{s.bestStreak}</td>
               </tr>; })}</tbody>
             </table>
-            {mode === 'world' && <p>{result.humans[result.winner] ? `${result.labels[result.winner] === 'VOS' ? '¡Ganaste' : `${result.labels[result.winner]} ganó`} ${CUP_ROUNDS[round].toLowerCase()}!` : `Quedaste afuera en ${CUP_ROUNDS[round].toLowerCase()}.`}</p>}
+            {mode === 'world' && <p data-testid="kb-world-line">{worldLine(result)}</p>}
             <div className="kf-actions">
               <button type="button" className="kf-secondary" onClick={() => setScreen('menu')}>Menú</button>
               {mode === 'world'

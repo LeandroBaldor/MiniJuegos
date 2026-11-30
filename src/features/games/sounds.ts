@@ -1897,7 +1897,7 @@ export function playKbMiss() {
 // La pelota sale de las manos y vuela hacia el aro (pelota_aire).
 export function playKbRelease() { if (playSample(kbAireUrl, 0.8)) return; const c = running(); if (!c) return; burst(c, 'bandpass', 1400, c.currentTime, 0.18, 0.12); }
 // Las zapatillas: cuando camina hacia otro lugar (paso) y cuando salta para tirar (salto).
-export function playKbSneaker(jump = false) { if (!playSample(jump ? kbSaltoUrl : kbPasoUrl, jump ? 0.5 : 0.6, 0, 0.95 + Math.random() * 0.1)) playFootstep(); }
+export function playKbSneaker(jump = false) { if (!playSample(jump ? kbSaltoUrl : kbPasoUrl, jump ? 0.25 : 0.3, 0, 0.95 + Math.random() * 0.1)) playFootstep(); }
 // El público: festeja la canasta (publico_acierto) o abuchea el error (el final de publico_abucheo).
 let lastCrowdShot: AudioBufferSourceNode | null = null;
 export function playKbCrowd(cheer: boolean) {

@@ -8,6 +8,7 @@ import { CHAR_IDS, PH, SIZE, type CharId } from './kombat';
 import { ACID_GREEN_T, DEATH_AT, ashFront, explode, updateGore, type PenDeathType, type PenMatch } from './kombatPenalties';
 
 export const REGULATION = 10; // lanzamientos reglamentarios por participante
+export const KB_CUP_PLAYERS = 4; // personas en el mundial (pedido del usuario: hasta 4; los otros 12 los maneja la máquina)
 
 // ---------------------------------------------------------------- La cancha (en metros)
 // x: a lo ancho (0 = el medio del aro), y: altura, z: desde la línea de fondo hacia la cancha.
@@ -258,6 +259,18 @@ export function recordShot(g: Game, shot: Omit<ShotRecord, 'tie'>): Game {
   }
   return g;
 }
+// Cada lugar se puede usar 2 veces en los 10 reglamentarios (6 lugares × 2 = 12, alcanza siempre). En la muerte
+// súbita se puede tirar de cualquier lugar otra vez.
+export const MAX_PER_SPOT = 2;
+export const spotUses = (p: BPlayer, spot: SpotId) => p.shots.filter(s => !s.tie && s.spot === spot).length;
+export const spotBlocked = (g: Game, i: number, spot: SpotId) => g.phase === 'regulation' && spotUses(g.players[i], spot) >= MAX_PER_SPOT;
+export const blockedSpots = (g: Game, i: number): SpotId[] => SPOTS.filter(s => spotBlocked(g, i, s.id)).map(s => s.id);
+// El lugar libre más parecido al elegido: primero el mismo tipo (el lado más cercano), después el otro tipo.
+export function nearestFree(g: Game, i: number, points: Points, side: Side): { points: Points; side: Side } {
+  const order: Side[] = side === 1 ? [1, 0, 2] : side === 0 ? [0, 1, 2] : [2, 1, 0];
+  for (const p of [points, points === 2 ? 3 : 2] as Points[]) for (const sd of order) if (!spotBlocked(g, i, spotOf(p, sd).id)) return { points: p, side: sd };
+  return { points, side };
+}
 export const remainingShots = (g: Game, i: number) => g.phase === 'regulation' ? g.regulation - regularShots(g.players[i]) : 1;
 export const shotNumber = (g: Game, i: number) => g.phase === 'regulation' ? regularShots(g.players[i]) + 1 : g.players[i].shots.length + 1;
 
@@ -302,9 +315,13 @@ export function aiChooseShot(g: Game, me: number, diff: Difficulty, rand: () => 
     else if (behind > 4) p3 += 0.15;
     else if (behind < -4) p3 -= 0.25;
   } else p3 = Math.max(0.15, p3 - 0.15); // en la muerte súbita, más dobles
-  const points: Points = rand() < Math.min(1, Math.max(0, p3)) ? 3 : 2;
-  let side = Math.min(2, Math.floor(rand() * 3)) as Side;
-  if (side === lastSide && rand() < 0.5) side = ((side + 1 + Math.floor(rand() * 2)) % 3) as Side;
+  let points: Points = rand() < Math.min(1, Math.max(0, p3)) ? 3 : 2;
+  // solo los lugares que todavía puede usar (dos tiros por lugar)
+  const free = (pt: Points) => ([0, 1, 2] as Side[]).filter(sd => !spotBlocked(g, me, spotOf(pt, sd).id));
+  if (!free(points).length) points = points === 3 ? 2 : 3;
+  const sides = free(points); if (!sides.length) return { points, side: 1 };
+  let side = sides[Math.min(sides.length - 1, Math.floor(rand() * sides.length))];
+  if (side === lastSide && sides.length > 1 && rand() < 0.5) side = sides.filter(x => x !== lastSide)[Math.floor(rand() * (sides.length - 1))] ?? side;
   return { points, side };
 }
 

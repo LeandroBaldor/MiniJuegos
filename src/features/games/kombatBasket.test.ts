@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI, BALL_R, BOARD, HOOP, PRECISION, SPOTS, aiChooseShot, aiPressTime, ballAt, bankAllowed, barDirection, barPosition, buildShotPath, currentShooter,
   gradeOf, hoopDistance, newBar, newGame, nextCenterCrossing, pickDeath, planShot, pointsOf, precisionError, reanchorBar, recordShot, releasePoint,
-  standings, statsOf, startDeath, stepDeath, deathDone, BASKET_DEATHS, type Difficulty, type Points, type ShotAnim, type ShotPath, type V3, type Game,
+  standings, statsOf, startDeath, stepDeath, deathDone, BASKET_DEATHS, spotBlocked, blockedSpots, nearestFree, MAX_PER_SPOT, type Difficulty, type Points, type ShotAnim, type ShotPath, type V3, type Game,
 } from './kombatBasket';
 import { newPenalties } from './kombatPenalties';
 import { CHAR_IDS } from './kombat';
@@ -245,5 +245,35 @@ describe('Kombat Basket: estadísticas y muertes', () => {
       let booms = 0; for (let t = 0; t < 7; t += 1 / 60) booms += stepDeath(dm, 1 / 60).filter(e => e === 'boom').length;
       expect(booms).toBe(1); expect(deathDone(dm)).toBe(true);
     }
+  });
+});
+
+describe('Kombat Basket: dos tiros por lugar', () => {
+  const rec = (spot: 0 | 1 | 2 | 3 | 4 | 5) => ({ points: (spot < 3 ? 3 : 2) as Points, spot, error: 0.5, grade: 'miss' as const, made: false });
+  it('después de dos tiros desde un lugar, ese lugar queda bloqueado para ese jugador (y no para el otro)', () => {
+    const g = newGame([{ char: 'cometa', human: true }, { char: 'bruto', human: false }]);
+    expect(MAX_PER_SPOT).toBe(2);
+    recordShot(g, rec(4)); recordShot(g, rec(4)); expect(spotBlocked(g, 0, 4)).toBe(false);
+    recordShot(g, rec(4)); recordShot(g, rec(1));
+    expect(spotBlocked(g, 0, 4)).toBe(true); expect(spotBlocked(g, 1, 4)).toBe(false);
+    expect(blockedSpots(g, 0)).toEqual([4]);
+    expect(nearestFree(g, 0, 2, 1)).toEqual({ points: 2, side: 0 });
+  });
+  it('la máquina nunca elige un lugar bloqueado', () => {
+    const rand = seeded(21);
+    for (let k = 0; k < 200; k++) {
+      const g = newGame([{ char: 'cometa', human: true }, { char: 'bruto', human: false }]);
+      // la máquina ya usó dos veces algunos lugares al azar
+      const used: number[] = []; for (const sp of [0, 1, 2, 3, 4, 5] as const) if (rand() < 0.6 && used.length < 4) used.push(sp);
+      for (const sp of used) { recordShot(g, rec(0)); recordShot(g, rec(sp as 0)); recordShot(g, rec(1)); recordShot(g, rec(sp as 0)); }
+      for (let i = 0; i < 20; i++) { const c = aiChooseShot(g, 1, 1, rand); expect(spotBlocked(g, 1, (c.points === 3 ? 0 : 3) + c.side as 0)).toBe(false); }
+    }
+  });
+  it('en la muerte súbita se puede tirar de cualquier lugar', () => {
+    const g = newGame([{ char: 'cometa', human: true }, { char: 'bruto', human: false }]);
+    const spots = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4] as const;
+    for (let i = 0; i < 20; i++) recordShot(g, rec(spots[Math.floor(i / 2)]));
+    expect(g.phase).toBe('tiebreak');
+    expect(blockedSpots(g, 0)).toEqual([]);
   });
 });

@@ -27,7 +27,9 @@ async function friendly(page: Page) {
 // Deja a todos con 9 lanzamientos hechos (para llegar rápido al final).
 const nineEach = (page: Page) => page.evaluate(() => {
   const f = (window as unknown as W).__kbFlow(), g = f.game;
-  g.players.forEach((p: { shots: unknown[]; human: boolean }, i: number) => { p.shots = Array.from({ length: 9 }, (_, k) => ({ points: 2, spot: 4, error: 0.5, grade: k < 3 + i ? 'clean' : 'miss', made: k < 3 + i, tie: false })); });
+  // (dos tiros como mucho por lugar: queda libre el doble del centro)
+  const spots = [0, 0, 1, 1, 2, 2, 3, 3, 5];
+  g.players.forEach((p: { shots: unknown[]; human: boolean }, i: number) => { p.shots = spots.map((sp, k) => ({ points: sp < 3 ? 3 : 2, spot: sp, error: 0.5, grade: k < 3 + i ? 'clean' : 'miss', made: k < 3 + i, tie: false })); });
   g.turn = g.players.length * 9; f.opts = { ...f.opts, fast: true, quickDeaths: true, replay: false };
 });
 
@@ -168,4 +170,67 @@ test('los diez sonidos del usuario cargan y se decodifican completos', async ({ 
   }, names);
   expect(durations.every(d => d > 0.3)).toBe(true);
   expect(durations[names.indexOf('abucheo')]).toBeGreaterThan(6);
+});
+
+test('Mundial con 4 jugadores: hasta 4 personas, no se cruzan en octavos y cada una juega su partido', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto(`${BASE}#/juegos/basket`);
+  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:kombat-basket-mundial'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Mundial', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /HASTA 4/ })).toBeVisible();
+  for (const name of ['INFERNO', 'FROST', 'THUNDER', 'SHADOW']) {
+    await page.getByRole('button', { name, exact: true }).click(); // (marca; el botón de abajo agrega)
+    await page.getByTestId('kb-toggle-player').click();
+  }
+  for (let j = 1; j <= 4; j++) await expect(page.getByTestId(`kb-player-tag-${j}`)).toBeVisible();
+  // el quinto ya no entra
+  await page.getByRole('button', { name: 'ORBOT', exact: true }).click();
+  await expect(page.getByTestId('kb-toggle-player')).toBeDisabled();
+  await page.getByTestId('kb-start-cup').click();
+  await expect(page.getByTestId('kb-bracket')).toBeVisible();
+  // cada persona en un partido distinto de octavos (siempre contra la máquina)
+  const cup = await page.evaluate(() => JSON.parse(localStorage.getItem('escritorio-personal-juegos:kombat-basket-mundial') ?? 'null'));
+  expect(cup.players).toHaveLength(4);
+  const humansPerMatch = cup.cup.rounds[0].map((m: { a: string; b: string }) => [m.a, m.b].filter(c => cup.players.includes(c)).length);
+  expect(humansPerMatch.filter((n: number) => n === 1)).toHaveLength(4);
+  expect(humansPerMatch.some((n: number) => n > 1)).toBe(false);
+  // juega el primer partido de una persona (la máquina tira por ella, para terminar rápido) y después le toca a otra
+  const firstLine = await page.getByTestId('kb-ladder-next').textContent();
+  expect(firstLine).toMatch(/JUGADOR \d/);
+  await page.getByTestId('kb-cup-play').click();
+  await page.getByTestId('kb-start').click();
+  await page.waitForFunction(() => (window as unknown as W).__kbFlow().phase === 'choose');
+  await nineEach(page);
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.game.players[0].human = false; });
+  await expect(page.getByTestId('kb-world-line')).toContainText(/JUGADOR \d/, { timeout: 60_000 });
+  await page.getByTestId('kb-see-cup').click();
+  await expect(page.getByTestId('kb-ladder-next')).toContainText('Octavos de final');
+  const secondLine = await page.getByTestId('kb-ladder-next').textContent();
+  expect(secondLine).toMatch(/JUGADOR \d/);
+  expect(secondLine).not.toBe(firstLine);
+});
+
+test('Dos tiros por lugar: el lugar usado dos veces queda bloqueado (rojo para la persona, violeta para la máquina)', async ({ page }) => {
+  test.setTimeout(90_000);
+  await friendly(page);
+  await page.waitForFunction(() => (window as unknown as W).__kbFlow().phase === 'choose');
+  await page.evaluate(() => {
+    const f = (window as unknown as W).__kbFlow(), mk = (sp: number) => ({ points: sp < 3 ? 3 : 2, spot: sp, error: 0.5, grade: 'miss', made: false, tie: false });
+    f.game.players[0].shots = [3, 3, 5, 5].map(mk); f.game.players[1].shots = [4, 4, 1, 1].map(mk); f.game.turn = 8;
+  });
+  await expect(page.getByTestId('kb-side-0')).toBeDisabled();
+  await expect(page.getByTestId('kb-side-2')).toBeDisabled();
+  await expect(page.getByTestId('kb-side-0')).toHaveCSS('--kb-block', '#ef4444');
+  await expect(page.getByTestId('kb-side-1')).toBeEnabled();
+  // con el teclado tampoco se puede ir a un lugar bloqueado
+  await page.keyboard.press('ArrowLeft');
+  expect(await flow(page, 'f.camTo.id')).toBe(4);
+  // la máquina tira y nunca usa sus lugares bloqueados
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: 0.95, dir: 1, speed: 0.005 }; });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose' && f.game.turn % 2 === 1; }, null, { timeout: 30_000 });
+  await expect(page.getByTestId('kb-side-1')).toHaveCSS('--kb-block', '#a855f7');
+  await page.waitForFunction(() => !!(window as unknown as W).__kbFlow().shot, null, { timeout: 30_000 });
+  expect([1, 4]).not.toContain(await flow(page, 'f.shot.spot.id'));
 });

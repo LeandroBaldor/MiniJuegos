@@ -102,7 +102,8 @@ const floorArc = (cx: number, cz: number, r: number, a0: number, a1: number, n =
 
 // ---------------------------------------------------------------- El fondo y la cancha (en su capa, se repinta solo si se mueve la cámara)
 export function horizonY(cam: Cam) { const d = norm([cam.fwd[0], 0, cam.fwd[2]]), q: V3 = [dot(d, cam.right), dot(d, cam.up), dot(d, cam.fwd)]; return cam.cy - (cam.f * q[1]) / Math.max(0.05, q[2]); }
-export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId, cam: Cam, selected: SpotId | null, showSpots = true) {
+// blocked: los lugares que el que tira ya usó dos veces (en rojo o violeta, con una cruz).
+export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId, cam: Cam, selected: SpotId | null, showSpots = true, blocked: { ids: SpotId[]; color: string } | null = null) {
   const { w, h } = cam, P = PITCH[stage], im = backdropImage(stage), hy = horizonY(cam);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
   // el fondo pintado: el piso del dibujo queda en el horizonte de la cámara y se corre un poco al girar (paralaje)
@@ -140,11 +141,15 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   f.globalCompositeOperation = 'lighter'; f.strokeStyle = alpha(P.glow, 0.18); f.lineWidth = lw * 3; line(f, cam, threeLine()); f.globalCompositeOperation = 'source-over';
   // los seis lugares (el elegido brilla)
   if (showSpots) for (const s of SPOTS) {
-    const on = s.id === selected, ring = floorArc(s.x, s.z, on ? 0.5 : 0.36, 0, TAU, 28);
-    f.fillStyle = on ? alpha(P.glow, 0.45) : alpha(P.line, 0.16); polyPath(f, cam, ring); f.fill();
-    f.strokeStyle = on ? lighten(P.glow, 0.4) : alpha(P.line, 0.6); f.lineWidth = lw * (on ? 1.6 : 0.9); line(f, cam, ring);
+    const on = s.id === selected, off = !!blocked && blocked.ids.includes(s.id), ring = floorArc(s.x, s.z, on ? 0.5 : off ? 0.44 : 0.36, 0, TAU, 28);
+    f.fillStyle = off ? alpha(blocked!.color, 0.6) : on ? alpha(P.glow, 0.45) : alpha(P.line, 0.16); polyPath(f, cam, ring); f.fill();
+    f.strokeStyle = off ? lighten(blocked!.color, 0.25) : on ? lighten(P.glow, 0.4) : alpha(P.line, 0.6); f.lineWidth = lw * (on || off ? 1.6 : 0.9); line(f, cam, ring);
+    if (off) { // una cruz en el piso: ese lugar ya tiene sus dos tiros
+      f.strokeStyle = '#fff'; f.lineWidth = lw * 1.4; const k = 0.24;
+      line(f, cam, [[s.x - k, 0, s.z - k], [s.x + k, 0, s.z + k]]); line(f, cam, [[s.x - k, 0, s.z + k], [s.x + k, 0, s.z - k]]);
+    }
     const c = project(cam, [s.x, 0, s.z]);
-    if (c) { f.fillStyle = on ? '#fff' : alpha(P.line, 0.85); f.font = `900 ${Math.max(10, c.s * 0.34)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText(String(s.points), c.x, c.y); }
+    if (c && !off) { f.fillStyle = on ? '#fff' : alpha(P.line, 0.85); f.font = `900 ${Math.max(10, c.s * 0.34)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText(String(s.points), c.x, c.y); }
   }
   // la sombra del tablero y el pie del aro
   f.fillStyle = 'rgba(0,0,0,0.28)'; polyPath(f, cam, [[-1.0, 0, 1.0], [1.0, 0, 1.0], [1.2, 0, 0.2], [-1.2, 0, 0.2]]); f.fill();
