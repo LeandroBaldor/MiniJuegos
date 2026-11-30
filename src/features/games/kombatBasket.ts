@@ -153,9 +153,11 @@ export function buildShotPath(release: V3, plan: ShotPlan): ShotPath {
   // la red: entra por el centro, pasa la red (frenada) y cae al piso, debajo del aro
   const throughNet = (from: V3) => {
     enterNet = total(); resolveAt = enterNet;
-    const n = push(arc(from, [H[0] + d[0] * 0.03, 2.6, H[2] + d[2] * 0.03], 0.2, 'net'));
-    const f = push(arc(n, floorAt(add(n, d, 0.22)), 0.56, 'floor'));
-    segs.push(...bounces(f, [d[0], d[2]], 0.75, 0.45, 3));
+    // (después de la red pica hacia la cancha, nunca contra el pie del aro)
+    const dn: V3 = [d[0], 0, Math.abs(d[2])];
+    const n = push(arc(from, [H[0] + dn[0] * 0.03, 2.45, H[2] + dn[2] * 0.03], 0.22, 'net'));
+    const f = push(arc(n, floorAt(add(n, dn, 0.25)), 0.54, 'floor'));
+    segs.push(...bounces(f, [dn[0], dn[2] + 0.35], 0.75, 0.45, 3));
   };
   const awayFrom = (from: V3, to: V3, T: number, h0: number, step: number) => {
     const f = push(arc(from, to, T, 'floor'));

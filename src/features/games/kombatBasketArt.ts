@@ -11,7 +11,7 @@ import { REF_ART } from './kombatPenaltiesArt';
 import { THEMES } from './kombatArt';
 import { PITCH } from './kombatSoccerArt';
 import { BODY_SCALE, SHOOT_RELEASE, drawFighterLit, drawFighterShape, fighterDeathPose, idleFighter } from './kombatFighters';
-import { alpha, bloom, darken, lighten } from './gravityMonsters';
+import { alpha, bloom, lighten } from './gravityMonsters';
 import { backdropFloor, backdropImage } from './kombatScenery';
 import { drawPenDeath, drawPenDeathAtmosphere } from './kombatPenDeathsArt';
 import { drawPenBlood, drawPenGib, drawPenProfileSkeleton, drawPenScreenBlood } from './kombatPenGoreArt';
@@ -152,8 +152,8 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
     if (c && !off) { f.fillStyle = on ? '#fff' : alpha(P.line, 0.85); f.font = `900 ${Math.max(10, c.s * 0.34)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText(String(s.points), c.x, c.y); }
   }
   // la sombra del tablero y el pie del aro
-  f.fillStyle = 'rgba(0,0,0,0.28)'; polyPath(f, cam, [[-1.0, 0, 1.0], [1.0, 0, 1.0], [1.2, 0, 0.2], [-1.2, 0, 0.2]]); f.fill();
-  f.fillStyle = 'rgba(0,0,0,0.4)'; polyPath(f, cam, [[-0.75, 0, -1.6], [0.75, 0, -1.6], [0.75, 0, -0.6], [-0.75, 0, -0.6]]); f.fill();
+  f.fillStyle = 'rgba(0,0,0,0.28)'; polyPath(f, cam, [[-1.0, 0, 1.25], [1.0, 0, 1.25], [1.2, 0, 0.4], [-1.2, 0, 0.4]]); f.fill();
+  f.fillStyle = 'rgba(0,0,0,0.45)'; polyPath(f, cam, [[-STAND.base.x - 0.12, 0, STAND.base.z0 - 0.1], [STAND.base.x + 0.12, 0, STAND.base.z0 - 0.1], [STAND.base.x + 0.12, 0, STAND.base.z1 + 0.12], [-STAND.base.x - 0.12, 0, STAND.base.z1 + 0.12]]); f.fill();
   // se funde arriba (en el horizonte) con el fondo pintado
   const g = f.createLinearGradient(0, hy, 0, hy + h * 0.16); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
   f.globalCompositeOperation = 'destination-in'; f.fillStyle = g; f.fillRect(0, 0, w, h); f.globalCompositeOperation = 'source-over';
@@ -249,62 +249,108 @@ function drawPlasma(ctx: CanvasRenderingContext2D, from: P2, to: P2, k0: number,
 }
 
 // ---------------------------------------------------------------- El aro, la red y el tablero
-const RIM_N = 28, NET_N = 14;
+// Como la referencia del usuario (un aro de pie): tablero de vidrio con marco negro y los soportes negros que se ven a
+// través del vidrio, el cuadrado blanco con borde negro, aro naranja-rojo, red de rombos blanca, azul y roja, y el pie:
+// un poste negro con articulaciones, un brazo en diagonal y una base negra en el piso con ruedas rojas.
+const RIM_N = 32, NET_N = 16, NET_RINGS = 4;
+const NET_R = [1, 0.88, 0.76, 0.66], NET_Y = [0, 0.19, 0.38, 0.58];
+const NET_COLORS = ['#f8fafc', '#2563eb', '#dc2626']; // de arriba a abajo (blanca, azul, roja)
+export const STAND = { z: 0.62, base: { x: 0.62, z0: -0.05, z1: 0.95, h: 0.3 } }; // el poste y la base (detrás del tablero)
 interface NetState { t: number; power: number } // desde cuándo se mueve la red y cuánto (1: entró limpia)
 function netPoint(i: number, ring: number, net: NetState | null, rimShake: number, time: number): V3 {
-  const a = (i / NET_N) * TAU, rr = [HOOP.r, HOOP.r * 0.81, HOOP.r * 0.61][ring], yy = [HOOP.y, HOOP.y - 0.29, HOOP.y - 0.56][ring];
+  const a = ((i + (ring % 2) * 0.5) / NET_N) * TAU, w = ring / (NET_RINGS - 1), rr = HOOP.r * NET_R[ring], yy = HOOP.y - NET_Y[ring];
   let dy = 0, dr = 0, dx = 0;
-  if (net && net.t >= 0 && net.t < 2.5) { const e = Math.exp(-net.t * 3.2), w = Math.sin(net.t * 15) * e; dy = -net.power * (0.16 * ring) * (net.t < 0.15 ? net.t / 0.15 : 1) * Math.exp(-net.t * 2.4) + w * 0.03 * ring; dr = -0.03 * ring * net.power * e; dx = w * 0.02 * ring; }
-  const sway = Math.sin(time * 1.3 + i) * 0.004 * ring + Math.sin(rimShake * 30) * Math.exp(-rimShake * 5) * 0.02 * ring;
+  if (net && net.t >= 0 && net.t < 2.5) { const e = Math.exp(-net.t * 3.2), wv = Math.sin(net.t * 15) * e; dy = -net.power * 0.3 * w * (net.t < 0.15 ? net.t / 0.15 : 1) * Math.exp(-net.t * 2.4) + wv * 0.06 * w; dr = -0.06 * w * net.power * e; dx = wv * 0.04 * w; }
+  const sway = Math.sin(time * 1.3 + i) * 0.008 * w + Math.sin(rimShake * 30) * Math.exp(-rimShake * 5) * 0.04 * w;
   return [HOOP.x + Math.sin(a) * (rr + dr) + dx + sway, yy + dy, HOOP.z + Math.cos(a) * (rr + dr)];
 }
 // front: la mitad de adelante (más cerca de la cámara) o la de atrás.
 function drawHoop(ctx: CanvasRenderingContext2D, cam: Cam, stage: StageId, front: boolean, net: NetState | null, rimShake: number, time: number) {
-  const P = PITCH[stage], c = project(cam, [HOOP.x, HOOP.y, HOOP.z]); if (!c) return;
+  const c = project(cam, [HOOP.x, HOOP.y, HOOP.z]); if (!c) return;
   const camC = toCam(cam, [HOOP.x, HOOP.y, HOOP.z])[2], isFront = (p: V3) => toCam(cam, p)[2] < camC;
   const shake = Math.sin(rimShake * 38) * Math.exp(-rimShake * 6) * 0.012;
-  // la red: hilos que bajan en zigzag (rombos)
-  ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(245,245,250,0.88)'; ctx.lineWidth = Math.max(1, c.s * 0.012);
-  for (let i = 0; i < NET_N; i++) for (let ring = 0; ring < 2; ring++) for (const di of [0, 1]) {
-    const a = netPoint(i, ring, net, rimShake, time), b = netPoint((i + di) % NET_N, ring + 1, net, rimShake, time);
+  // la red: hilos en rombos, cada franja de su color (con un borde oscuro finito para que se lea sobre cualquier fondo)
+  ctx.lineCap = 'round';
+  const seg = (a: V3, b: V3, col: string) => { const pa = project(cam, a), pb = project(cam, b); if (!pa || !pb) return; const wd = Math.max(1, c.s * 0.016);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = wd * 1.8; ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); };
+  for (let ring = 0; ring < NET_RINGS - 1; ring++) for (let i = 0; i < NET_N; i++) for (const di of [0, 1]) {
+    const a = netPoint(i, ring, net, rimShake, time), b = netPoint((i + di - (ring % 2 ? 0 : 1) + NET_N) % NET_N, ring + 1, net, rimShake, time);
     if (isFront([(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2]) !== front) continue;
-    const pa = project(cam, a), pb = project(cam, b); if (!pa || !pb) continue;
-    ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+    seg(a, b, NET_COLORS[ring]);
   }
-  // el aro
+  // el aro: tubo naranja-rojo con sombra abajo y brillo arriba
   const rimPts: (Proj | null)[] = []; for (let i = 0; i <= RIM_N; i++) { const a = (i / RIM_N) * TAU; rimPts.push(project(cam, [HOOP.x + Math.sin(a) * HOOP.r, HOOP.y + shake * Math.sin(a * 2), HOOP.z + Math.cos(a) * HOOP.r])); }
-  const rimColor = '#ff5a1f';
-  for (const [wd, col] of [[0.05, darken(rimColor, 0.55)], [0.032, rimColor], [0.012, lighten(rimColor, 0.45)]] as const) {
+  for (const [wd, col, dy] of [[0.06, '#5a1405', 0.012], [0.042, '#e8380f', 0], [0.022, '#ff6a2b', -0.006], [0.008, '#ffd0b0', -0.012]] as const) {
     ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, c.s * wd); ctx.beginPath(); let pen = false;
     for (let i = 0; i < RIM_N; i++) {
       const a = ((i + 0.5) / RIM_N) * TAU, mid: V3 = [HOOP.x + Math.sin(a) * HOOP.r, HOOP.y, HOOP.z + Math.cos(a) * HOOP.r];
       const p0 = rimPts[i], p1 = rimPts[i + 1]; if (!p0 || !p1 || isFront(mid) !== front) { pen = false; continue; }
-      if (!pen) ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); pen = true;
+      const o = dy * c.s; if (!pen) ctx.moveTo(p0.x, p0.y + o); ctx.lineTo(p1.x, p1.y + o); pen = true;
     }
     ctx.stroke();
   }
-  if (front) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; bloom(ctx, c.x, c.y, c.s * 0.35, P.glow, 0.12); ctx.restore(); }
+  // los ganchitos de la red, abajo del aro (de adelante)
+  if (front) for (let i = 0; i < NET_N; i += 2) { const a = (i / NET_N) * TAU, p = project(cam, [HOOP.x + Math.sin(a) * HOOP.r, HOOP.y - 0.03, HOOP.z + Math.cos(a) * HOOP.r]); if (p && isFront([HOOP.x + Math.sin(a) * HOOP.r, HOOP.y, HOOP.z + Math.cos(a) * HOOP.r])) { ctx.fillStyle = '#9a2a0a'; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, c.s * 0.018), 0, TAU); ctx.fill(); } }
+  void stage;
 }
 function drawBoard(ctx: CanvasRenderingContext2D, cam: Cam, stage: StageId, boardHit: number) {
   const P = PITCH[stage], c = project(cam, [HOOP.x, (BOARD.bottom + BOARD.top) / 2, BOARD.z]); if (!c) return;
-  const x0 = HOOP.x - BOARD.half, x1 = HOOP.x + BOARD.half, z = BOARD.z, zb = BOARD.z - 0.06;
-  // el poste (detrás de la línea de fondo) y el brazo hasta el tablero
-  const pole = (a: V3, b: V3, wd: number, col: string) => { const pa = project(cam, a), pb = project(cam, b); if (!pa || !pb) return; ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, ((pa.s + pb.s) / 2) * wd); ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); };
-  ctx.fillStyle = darken(P.board, 0.2); polyPath(ctx, cam, [[-0.7, 0, -1.55], [0.7, 0, -1.55], [0.7, 0.9, -1.55], [-0.7, 0.9, -1.55]]); ctx.fill();
-  ctx.fillStyle = lighten(P.board, 0.08); polyPath(ctx, cam, [[-0.7, 0.9, -1.55], [0.7, 0.9, -1.55], [0.7, 0.9, -0.65], [-0.7, 0.9, -0.65]]); ctx.fill();
-  pole([0, 0.9, -1.1], [0, 3.45, -1.1], 0.16, '#30343c'); pole([0, 3.35, -1.1], [0, 3.35, zb], 0.12, '#3a3f48'); pole([0, 3.05, -1.0], [0, 3.6, zb], 0.07, '#2a2e35');
-  // el tablero: vidrio con el borde del color del escenario y el cuadrado sobre el aro
+  const x0 = HOOP.x - BOARD.half, x1 = HOOP.x + BOARD.half, y0 = BOARD.bottom, y1 = BOARD.top, z = BOARD.z, zb = z - 0.05;
+  const tube = (a: V3, b: V3, wd: number, col: string, hi = true) => { const pa = project(cam, a), pb = project(cam, b); if (!pa || !pb) return; const w = Math.max(2, ((pa.s + pb.s) / 2) * wd);
+    ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+    if (hi) { ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = Math.max(1, w * 0.25); ctx.beginPath(); ctx.moveTo(pa.x - w * 0.2, pa.y); ctx.lineTo(pb.x - w * 0.2, pb.y); ctx.stroke(); } };
+  const knob = (p: V3, r: number) => { const q = project(cam, p); if (!q) return; ctx.fillStyle = '#26282d'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(2, q.s * r), 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(q.x - q.s * r * 0.3, q.y - q.s * r * 0.3, Math.max(1, q.s * r * 0.35), 0, TAU); ctx.fill(); };
+  // la base: caja negra redondeada en el piso, con ruedas rojas adelante
+  const B = STAND.base, top = B.h;
+  const face = (pts: V3[], col: string) => { if (polyPath(ctx, cam, pts)) { ctx.fillStyle = col; ctx.fill(); } };
+  face([[-B.x, 0, B.z0], [B.x, 0, B.z0], [B.x, top, B.z0], [-B.x, top, B.z0]], '#141518');
+  face([[-B.x, 0, B.z0], [-B.x, 0, B.z1], [-B.x, top * 0.8, B.z1], [-B.x, top, B.z0]], '#1b1d21');
+  face([[B.x, 0, B.z0], [B.x, 0, B.z1], [B.x, top * 0.8, B.z1], [B.x, top, B.z0]], '#1b1d21');
+  face([[-B.x, top, B.z0], [B.x, top, B.z0], [B.x, top * 0.8, B.z1], [-B.x, top * 0.8, B.z1]], '#2a2d33');
+  face([[-B.x, 0, B.z1], [B.x, 0, B.z1], [B.x, top * 0.8, B.z1], [-B.x, top * 0.8, B.z1]], '#0e0f11');
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.lineWidth = Math.max(1, c.s * 0.012); line(ctx, cam, [[-B.x, top * 0.8, B.z1], [B.x, top * 0.8, B.z1]]);
+  for (const sx of [-1, 1]) { // las ruedas rojas
+    const w = project(cam, [sx * (B.x - 0.02), 0.12, B.z1 - 0.12]); if (!w) continue; const r = w.s * 0.12;
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(w.x, w.y, r * 0.75, r, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#d61f1f'; ctx.beginPath(); ctx.ellipse(w.x, w.y, r * 0.55, r * 0.8, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff7a7a'; ctx.beginPath(); ctx.ellipse(w.x - r * 0.15, w.y - r * 0.25, r * 0.15, r * 0.25, 0, 0, TAU); ctx.fill();
+  }
+  // el poste con sus articulaciones, el brazo en diagonal y la pieza que sostiene el tablero
+  const pz = STAND.z;
+  tube([0, top * 0.6, B.z0 + 0.12], [0, 1.25, pz], 0.06, '#1d1f24');
+  tube([0, top * 0.9, pz], [0, y0 + 0.3, pz], 0.1, '#1a1c20');
+  knob([0, 1.25, pz], 0.06); knob([0, 2.0, pz], 0.055);
+  tube([0, y0 + 0.25, pz], [0, y0 + 0.25, zb], 0.08, '#1a1c20');
+  tube([0, y0 + 0.75, pz], [0, y0 + 0.75, zb], 0.07, '#1a1c20');
+  // detrás del vidrio: los soportes negros (dos barras y la V), que se ven a través
+  const sq = { x: 0.43, y0: HOOP.y + 0.16, y1: HOOP.y + 0.72 };
+  tube([-0.3, y1 - 0.06, zb], [-0.3, sq.y1, zb], 0.07, '#121316', false); tube([0.3, y1 - 0.06, zb], [0.3, sq.y1, zb], 0.07, '#121316', false);
+  // el vidrio, con reflejos
   const flash = Math.max(0, 1 - boardHit * 4);
-  ctx.fillStyle = `rgba(200,230,255,${0.22 + flash * 0.25})`; polyPath(ctx, cam, [[x0, BOARD.bottom, z], [x1, BOARD.bottom, z], [x1, BOARD.top, z], [x0, BOARD.top, z]]); ctx.fill();
-  ctx.save(); ctx.clip(); const g = ctx.createLinearGradient(c.x - c.s, c.y - c.s * 0.6, c.x + c.s, c.y + c.s * 0.6); g.addColorStop(0, 'rgba(255,255,255,0.25)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, cam.w, cam.h); ctx.restore();
-  ctx.lineJoin = 'round'; ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(2, c.s * 0.05);
-  polyPath(ctx, cam, [[x0, BOARD.bottom, z], [x1, BOARD.bottom, z], [x1, BOARD.top, z], [x0, BOARD.top, z]]); ctx.stroke();
-  ctx.strokeStyle = lighten(P.glow, 0.2); ctx.lineWidth = Math.max(1.5, c.s * 0.035);
-  polyPath(ctx, cam, [[-0.41, HOOP.y + 0.15, z], [0.41, HOOP.y + 0.15, z], [0.41, HOOP.y + 0.7, z], [-0.41, HOOP.y + 0.7, z]]); ctx.stroke();
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = alpha(P.glow, 0.35 + flash * 0.5); ctx.lineWidth = Math.max(2, c.s * 0.1);
-  polyPath(ctx, cam, [[x0, BOARD.bottom, z], [x1, BOARD.bottom, z], [x1, BOARD.top, z], [x0, BOARD.top, z]]); ctx.stroke(); ctx.restore();
+  face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], `rgba(214,228,240,${0.2 + flash * 0.25})`);
+  ctx.save(); if (polyPath(ctx, cam, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]])) { ctx.clip(); const g = ctx.createLinearGradient(c.x - c.s, c.y - c.s * 0.7, c.x + c.s, c.y + c.s * 0.7); g.addColorStop(0, 'rgba(255,255,255,0.3)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.14)'); g.addColorStop(0.58, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, cam.w, cam.h); } ctx.restore();
+  // el cuadrado: blanco ancho con borde negro, y adentro la V negra del soporte
+  ctx.lineJoin = 'miter';
+  const sqPts: V3[] = [[-sq.x, sq.y0, z], [sq.x, sq.y0, z], [sq.x, sq.y1, z], [-sq.x, sq.y1, z]];
+  ctx.strokeStyle = '#0b0b0d'; ctx.lineWidth = Math.max(3, c.s * 0.11); polyPath(ctx, cam, sqPts); ctx.stroke();
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(2, c.s * 0.07); polyPath(ctx, cam, sqPts); ctx.stroke();
+  ctx.strokeStyle = '#0b0b0d'; ctx.lineWidth = Math.max(2, c.s * 0.07);
+  polyPath(ctx, cam, [[-sq.x + 0.08, sq.y1 - 0.08, zb + 0.02], [sq.x - 0.08, sq.y1 - 0.08, zb + 0.02], [0.12, sq.y0 + 0.07, zb + 0.02], [-0.12, sq.y0 + 0.07, zb + 0.02]]); ctx.stroke();
+  // el marco negro del tablero (grueso, con un brillo arriba y un filo del color del escenario)
+  const fw = 0.075, outer: V3[] = [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], inner: V3[] = [[x0 + fw, y0 + fw, z], [x1 - fw, y0 + fw, z], [x1 - fw, y1 - fw, z], [x0 + fw, y1 - fw, z]];
+  const o = clipPoly(cam, outer), i2 = clipPoly(cam, inner);
+  if (o.length > 2 && i2.length > 2) {
+    ctx.beginPath(); o.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); i2.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+    const g = ctx.createLinearGradient(0, o[2][1], 0, o[0][1]); g.addColorStop(0, '#3a3d44'); g.addColorStop(0.12, '#121316'); g.addColorStop(1, '#08090a');
+    ctx.fillStyle = g; ctx.fill('evenodd');
+  }
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = alpha(P.glow, 0.22 + flash * 0.5); ctx.lineWidth = Math.max(1, c.s * 0.02); polyPath(ctx, cam, outer); ctx.stroke(); ctx.restore();
   // la pieza que une el aro con el tablero
-  pole([HOOP.x, HOOP.y - 0.02, z + 0.01], [HOOP.x, HOOP.y - 0.02, HOOP.z - HOOP.r], 0.05, '#c2410c');
+  const pl = (a: V3[]) => face(a, '#1b1c20');
+  pl([[HOOP.x - 0.13, HOOP.y - 0.1, z + 0.01], [HOOP.x + 0.13, HOOP.y - 0.1, z + 0.01], [HOOP.x + 0.13, HOOP.y + 0.04, z + 0.01], [HOOP.x - 0.13, HOOP.y + 0.04, z + 0.01]]);
+  tube([HOOP.x, HOOP.y - 0.02, z + 0.01], [HOOP.x, HOOP.y - 0.02, HOOP.z - HOOP.r], 0.05, '#c2300b', false);
+  tube([HOOP.x, HOOP.y - 0.1, z + 0.01], [HOOP.x, HOOP.y - 0.02, HOOP.z - HOOP.r * 0.85], 0.03, '#8f2408', false);
 }
 
 // ---------------------------------------------------------------- La pelota de básquet
