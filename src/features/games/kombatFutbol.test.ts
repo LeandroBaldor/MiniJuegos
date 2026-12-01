@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from './kombat';
 import {
-  AIM_WAIT, BIG, adjacent, DOUBLE, FIELD, HALF, POSSESSION, SMALL, SPOTS, ctrlOf, keeperOf, neighbor, newMatch, noFInput, occupant, startMatch, stepMatch, takeEvents,
+  AIM_WAIT, BIG, adjacent, FIELD, HALF, POSSESSION, SMALL, SPOTS, ctrlOf, keeperOf, neighbor, newMatch, noFInput, occupant, startMatch, stepMatch, takeEvents,
   type FEvent, type FInput, type FMatch,
 } from './kombatFutbol';
 
@@ -9,7 +9,7 @@ const DT = 1 / 60;
 const play = (m: FMatch) => { for (let t = 0; t < 5 && m.phase !== 'play'; t += DT) stepMatch(m, [noFInput(), noFInput()], DT); takeEvents(m); };
 const run = (m: FMatch, secs: number, i0: Partial<FInput> = {}, i1: Partial<FInput> = {}) => { const ev: FEvent[] = []; for (let t = 0; t < secs; t += DT) { stepMatch(m, [{ ...noFInput(), ...i0 }, { ...noFInput(), ...i1 }], DT); ev.push(...takeEvents(m)); } return ev; };
 // Un toque de ESPACIO (o dos) del equipo 0.
-const taps = (m: FMatch, n: 1 | 2, held: Partial<FInput> = {}) => { const ev: FEvent[] = []; for (let k = 0; k < n; k++) { ev.push(...run(m, DT * 2, { ...held, act: true })); ev.push(...run(m, DT * 3, held)); } ev.push(...run(m, DOUBLE + 0.05, held)); return ev; };
+const taps = (m: FMatch, held: Partial<FInput> = {}) => { const ev: FEvent[] = []; ev.push(...run(m, DT * 2, { ...held, act: true })); ev.push(...run(m, 0.3, held)); return ev; };
 const human = (seed: number, level = 0.5) => { const m = newMatch('industrial', ['inferno', 'frost'], [null, level], seeded(seed)); startMatch(m, 0); play(m); return m; };
 // (la máquina quieta: para probar una jugada sin que nadie la corte)
 const freezeCpu = (m: FMatch) => { for (const p of m.players) if (p.team === 1) p.thinkT = 999; };
@@ -26,21 +26,22 @@ describe('Kombat Football por turnos', () => {
     expect(neighbor(10, 'up')).toBe(5); expect(neighbor(5, 'up')).toBe(1); expect(neighbor(1, 'up')).toBeNull();
     expect(neighbor(5, 'left')).toBe(4); expect(neighbor(5, 'right')).toBe(6); expect(neighbor(3, 'left')).toBeNull();
   });
-  it('empieza con piedra, papel o tijera; cuatro iguales por equipo: atacando 4 delanteros, defendiendo 3 defensores y el arquero', () => {
+  it('empieza con piedra, papel o tijera; uno contra uno más el arquero (el arquero del que ataca no juega)', () => {
     const m = newMatch('industrial', ['inferno', 'frost'], [null, 0.5], seeded(1));
-    expect(m.phase).toBe('rps');
+    expect(m.phase).toBe('rps'); expect(m.players).toHaveLength(4);
     startMatch(m, 1); play(m);
     expect(m.attack).toBe(1);
     for (const t of [0, 1] as const) expect(new Set(m.players.filter(p => p.team === t).map(p => p.char)).size).toBe(1);
-    expect(m.players.filter(p => p.team === 1).map(p => p.role)).toEqual(['fwd', 'fwd', 'fwd', 'fwd']);
-    expect(m.players.filter(p => p.team === 0).map(p => p.role).sort()).toEqual(['def', 'def', 'def', 'gk']);
+    expect(m.players.filter(p => p.team === 1).map(p => p.role)).toEqual(['fwd', 'off']);
+    expect(m.players.filter(p => p.team === 0).map(p => p.role)).toEqual(['def', 'gk']);
+    expect(m.ball.owner).toBe(m.players[2].id);
     expect(m.poss).toBeCloseTo(POSSESSION, 0);
   });
   it('con las flechas camina al círculo vecino (sin teletransportarse) y un círculo de un rival está bloqueado', () => {
     const m = human(2); freezeCpu(m);
     const p = ctrlOf(m, 0), from = p.spot!, z0 = p.z;
     // ← (libre) camina hasta el vecino
-    const to = neighbor(from, 'left')!; expect(occupant(m, to)?.team ?? 0).toBe(0); // (libre o de un compañero: si es de un compañero, cambian de lugar)
+    const to = neighbor(from, 'left')!; expect(occupant(m, to)).toBeNull();
     run(m, DT * 2, { left: true }); run(m, AIM_WAIT + 0.05);
     expect(p.spot).toBe(to);
     let maxStep = 0, x = p.x, t = 0; for (; t < 0.8 && p.hop; t += DT) { stepMatch(m, [noFInput(), noFInput()], DT); maxStep = Math.max(maxStep, Math.abs(p.x - x)); x = p.x; }
@@ -53,18 +54,11 @@ describe('Kombat Football por turnos', () => {
     d.spot = up; run(m, DT * 2, { up: true }); run(m, AIM_WAIT + 0.05);
     expect(p.spot).toBe(to); expect(z0).toBeGreaterThan(0);
   });
-  it('un toque = pase (el compañero recibe y la persona pasa a manejarlo); dos toques = remate', () => {
+  it('ESPACIO atacando = remate al arco (las flechas apuntan)', () => {
     const m = human(3); freezeCpu(m);
-    for (const q of m.players) if (q.team === 1 && q.role === 'def') q.x = 30; // (sin nadie en el camino)
-    const p = ctrlOf(m, 0);
-    const ev = taps(m, 1); ev.push(...run(m, 1.5));
-    expect(ev.some(e => e.type === 'pass')).toBe(true);
-    expect(ev.some(e => e.type === 'receive')).toBe(true);
-    expect(ctrlOf(m, 0)).not.toBe(p);
-    expect(m.ball.owner).toBe(ctrlOf(m, 0).id);
-    const ev2 = taps(m, 2, { left: true });
-    expect(ev2.some(e => e.type === 'shoot')).toBe(true);
-    expect(ev2.some(e => e.type === 'pass')).toBe(false);
+    const ev = taps(m, { left: true });
+    expect(ev.some(e => e.type === 'shoot')).toBe(true);
+    expect(m.teams[0].stats.shots).toBe(1);
   });
   it('si se acaban los 30 segundos, ataca el otro equipo (con 30 segundos)', () => {
     const m = human(4); freezeCpu(m);
@@ -77,33 +71,34 @@ describe('Kombat Football por turnos', () => {
     let goals = 0, saves = 0;
     for (let seed = 10; seed < 40; seed++) {
       const m = human(seed); freezeCpu(m);
-      for (const q of m.players) if (q.team === 1 && q.role === 'def') q.x = 30;
-      const p = ctrlOf(m, 0); p.spot = 5; p.x = SPOTS[5].x; p.z = SPOTS[5].z; p.tx = p.x; p.tz = p.z; m.ball.x = p.x; m.ball.z = p.z - 0.6;
-      const ev = [...taps(m, 2, { right: true }), ...run(m, 4)];
+      for (const q of m.players) if (q.team === 1 && q.role === 'def') { q.x = 30; q.spot = null; }
+      const p = ctrlOf(m, 0); p.spot = 5; p.x = SPOTS[5].x; p.z = SPOTS[5].z; p.tx = p.x; p.tz = p.z; m.ball.x = p.x; m.ball.z = p.z - 0.4;
+      const ev = [...taps(m, { right: true }), ...run(m, 4)];
       if (ev.some(e => e.type === 'goal')) { goals++; expect(m.attack).toBe(1); expect(m.poss).toBeGreaterThan(POSSESSION - 2); }
       if (ev.some(e => e.type === 'save')) saves++;
     }
     expect(goals).toBeGreaterThan(5); expect(saves).toBeGreaterThan(2);
   });
-  it('defendiendo: un toque cambia de jugador; dos toques al lado del que la tiene, a veces la saca afuera del estadio', () => {
+  it('defendiendo: ESPACIO al lado del que la tiene, a veces la saca afuera del estadio (lejos, no llega)', () => {
     let cleared = 0;
     for (let seed = 50; seed < 70; seed++) {
-      const m = newMatch('industrial', ['bruto', 'thunder'], [null, 0.5], seeded(seed)); startMatch(m, 1); play(m); freezeCpu(m);
-      const c = m.players[m.ball.owner!], me = ctrlOf(m, 0);
-      if (seed === 50) { const before = me.id; taps(m, 1); expect(ctrlOf(m, 0).id).not.toBe(before); }
-      const d = ctrlOf(m, 0); d.spot = neighbor(c.spot!, 'up'); d.x = c.x; d.z = c.z - 2; d.tx = d.x; d.tz = d.z;
-      const ev = [...taps(m, 2), ...run(m, 3)];
+      const m = newMatch('industrial', ['bruto', 'thunder'], [null, 0.5], seeded(seed * 7919 + 13)); startMatch(m, 1); play(m); freezeCpu(m);
+      const c = m.players[m.ball.owner!], d = ctrlOf(m, 0);
+      expect(d.role).toBe('def');
+      if (seed === 50) { d.spot = 1; d.x = SPOTS[1].x; d.z = SPOTS[1].z; d.tx = d.x; d.tz = d.z; const ev = taps(m); expect(ev.some(e => e.type === 'clear' && !e.ok)).toBe(true); expect(m.phase).toBe('play'); run(m, 1); }
+      const up = neighbor(c.spot!, 'up')!; d.spot = up; d.x = SPOTS[up].x; d.z = SPOTS[up].z; d.tx = d.x; d.tz = d.z; d.stun = 0;
+      const ev = [...taps(m), ...run(m, 3)];
       if (ev.some(e => e.type === 'clear' && e.ok)) { cleared++; expect(m.attack === 0 || m.phase === 'after').toBe(true); }
     }
     expect(cleared).toBeGreaterThan(4); expect(cleared).toBeLessThan(20);
   });
-  it('la máquina ataca, pasa, patea y también intenta sacarla cuando defiende; no es perfecta', () => {
-    let shots = 0, goals = 0, clears = 0, passes = 0;
+  it('la máquina ataca, patea y también intenta sacarla cuando defiende; no es perfecta', () => {
+    let shots = 0, goals = 0, clears = 0;
     for (let seed = 80; seed < 84; seed++) {
       const m = newMatch('industrial', ['cyber', 'magma'], [0.6, 0.6], seeded(seed)); startMatch(m, 0);
-      for (const e of run(m, 150)) { if (e.type === 'shoot') shots++; if (e.type === 'goal') goals++; if (e.type === 'clear') clears++; if (e.type === 'pass') passes++; }
+      for (const e of run(m, 150)) { if (e.type === 'shoot') shots++; if (e.type === 'goal') goals++; if (e.type === 'clear') clears++; }
     }
-    expect(shots).toBeGreaterThan(goals); expect(goals).toBeGreaterThan(0); expect(clears).toBeGreaterThan(0); expect(passes).toBeGreaterThan(5);
+    expect(shots).toBeGreaterThan(goals); expect(goals).toBeGreaterThan(0); expect(clears).toBeGreaterThan(0);
   });
   it('dos tiempos de 3 minutos: en el segundo empieza el otro, y al final un ganador o penales', () => {
     const m = newMatch('industrial', ['inferno', 'frost'], [0.5, 0.5], seeded(90)); startMatch(m, 1);

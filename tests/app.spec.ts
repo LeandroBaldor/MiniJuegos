@@ -260,7 +260,7 @@ test('Kombat Football: se abre desde Juegos, se eligen los luchadores como en un
   await page.getByRole('group', { name: 'Dificultad' }).getByRole('button', { name: /^Fácil/ }).click();
   await page.getByRole('button', { name: 'Siguiente ▶' }).click();
   await expect(page.getByRole('heading', { name: 'CONTROLES' })).toBeVisible();
-  await expect(page.getByText('un toque = pase', { exact: false })).toBeVisible();
+  await expect(page.getByText('remate al arco', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '¡A jugar!' }).click();
   await expect(page.getByTestId('kf-score')).toHaveText('0 - 0');
   await expect(page.getByTestId('kf-side-0')).toContainText('FROST');
@@ -276,14 +276,14 @@ test('Kombat Football: se abre desde Juegos, se eligen los luchadores como en un
   await expect(page.getByTestId('kf-poss')).toContainText('ATACA', { timeout: 8000 }); // la cuenta de 30 segundos
   await expect(page.getByTestId('kf-clock')).toContainText('1T');
   await expect(page.getByTestId('kf-clock')).not.toHaveText('1T3:00', { timeout: 8000 });
-  // ESPACIO: atacando, un toque = pase; defendiendo, un toque = cambiar de jugador
-  type KM = { attack: number; phase: string; players: { id: number; spot: number | null; team: number }[]; teams: { ctrl: number; stats: { passes: number } }[]; ball: { owner: number | null } };
-  const km = () => page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM }).__kfMatch(); return { attack: m.attack, phase: m.phase, ctrl: m.teams[0].ctrl, passes: m.teams[0].stats.passes, owner: m.ball.owner, spot: m.players[m.teams[0].ctrl].spot, spots: m.players.map(p => p.spot) }; });
+  // ESPACIO: atacando, remate; defendiendo, intenta sacarla afuera
+  type KM = { attack: number; phase: string; players: { id: number; spot: number | null; team: number }[]; teams: { ctrl: number; stats: { shots: number; tries: number } }[]; ball: { owner: number | null } };
+  const km = () => page.evaluate(() => { const m = (window as unknown as { __kfMatch: () => KM }).__kfMatch(); return { attack: m.attack, phase: m.phase, ctrl: m.teams[0].ctrl, acts: m.teams[0].stats.shots + m.teams[0].stats.tries, owner: m.ball.owner, spot: m.players[m.teams[0].ctrl].spot, spots: m.players.map(p => p.spot) }; });
   await expect.poll(async () => (await km()).phase, { timeout: 10000 }).toBe('play');
-  const s0 = await km();
+  await km();
   await page.keyboard.press('Space');
-  // (atacando: hay un pase; defendiendo: cambia el jugador que maneja; si justo terminó el ataque, también vale)
-  await expect.poll(async () => { const k = await km(); return k.passes > 0 || k.ctrl !== s0.ctrl || k.phase !== 'play'; }).toBe(true);
+  // (atacando: patea; defendiendo: intenta sacarla; si justo terminó el ataque, también vale)
+  await expect.poll(async () => { const k = await km(); return k.acts > 0 || k.phase !== 'play'; }).toBe(true);
   // con el mouse: tocar un círculo libre y el luchador va hacia ahí
   await expect.poll(async () => (await km()).phase, { timeout: 15000 }).toBe('play');
   const pick = await page.evaluate(() => {

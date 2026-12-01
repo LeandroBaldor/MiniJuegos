@@ -34,12 +34,12 @@ const saveRecord = (r: KombatRecord) => { try { localStorage.setItem(RECORD_KEY,
 
 type Mode = 'cpu' | 'versus' | 'world';
 type Screen = 'menu' | 'select' | 'vs' | 'ladder' | 'stage' | 'tactics' | 'howto' | 'playing' | 'paused' | 'result' | 'champion';
-// Fácil: reacciona lento, pasa simple, se equivoca seguido y deja espacios. Normal: pases, desmarques y errores
-// naturales. Difícil: se ubica mejor, pasa rápido, corta pases y patea con más precisión. Nunca juega perfecto.
+// Fácil: reacciona lento, se equivoca seguido y deja espacios. Normal: errores naturales. Difícil: se ubica mejor, marca
+// de cerca y patea con más precisión. Nunca juega perfecto.
 const DIFFICULTY = [
   { name: 'Fácil', level: 0.2, desc: 'Reacciona lento, se equivoca seguido y deja espacios' },
-  { name: 'Normal', level: 0.55, desc: 'Pases, desmarques y errores naturales' },
-  { name: 'Difícil', level: 0.9, desc: 'Mejor ubicada, pases rápidos y remates precisos' },
+  { name: 'Normal', level: 0.55, desc: 'Se mueve, marca y se equivoca como cualquiera' },
+  { name: 'Difícil', level: 0.9, desc: 'Mejor ubicada, marca de cerca y patea preciso' },
 ];
 // El Mundial (igual que el de Kombat Penales y Kombat Voley): los 16 luchadores en un cuadro de octavos, cuartos,
 // semifinal y final, con hasta MAX_CUP_PLAYERS personas. La máquina es más difícil en cada fase.
@@ -50,8 +50,8 @@ const PEN_REACH = [0.12, 0.3, 0.5];
 const cupPenReach = (n: number) => 0.18 + n * 0.1;
 const cupChars = (cup: Cup, n: number): [CharId, CharId] => nextHumanMatch(cup, n)?.chars ?? [cup.humans[0], CHAR_IDS.find(c => !isHuman(cup, c))!];
 
-// Teclas (por la tecla física). Un jugador: flechas o WASD para ir de un círculo a otro (y apuntar), ESPACIO: un toque
-// o dos. Dos jugadores: J1 con WASD + ESPACIO y J2 con las flechas + ENTER.
+// Teclas (por la tecla física). Un jugador: flechas o WASD para ir de un círculo a otro (y apuntar), ESPACIO: patear
+// (atacando) o sacarla (defendiendo). Dos jugadores: J1 con WASD + ESPACIO y J2 con las flechas + ENTER.
 type Key = keyof FInput;
 const KEYS_SOLO: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'act' };
 const KEYS_P1: Record<string, Key> = { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'act' };
@@ -86,23 +86,23 @@ function Portrait({ char, size, mirror = false, square = false }: { char: CharId
 // Las barras de velocidad, fuerza y salto (0 a 100). A la izquierda: nombre, barra y número; a la derecha (el
 // rival) al revés: número, barra y nombre, y la barra se llena desde la derecha.
 const STAT_ROWS = [['Velocidad', 'speed'], ['Fuerza', 'strength'], ['Salto', 'jump']] as const;
-// El equipo: atacando son cuatro delanteros; defendiendo, tres defensores y el arquero (los cuatro del mismo luchador).
-// La media cancha desde arriba con los 13 círculos: 3 en el área chica, 5 en el área grande y 5 afuera.
+// El equipo: el jugador y su arquero (los dos del mismo luchador). Atacando, el jugador solo contra el rival y el arquero
+// rival. La cancha desde arriba (la de Kombat Basket con el arco y las áreas) con los 13 círculos: 3 en el área chica, 5 en
+// el área grande y 5 afuera.
 function TeamMini({ color, testId }: { color: string; testId?: string }) {
-  const W = 300, H = 170, sx = (x: number) => W / 2 + x * 6.6, sz = (z: number) => 12 + z * 7.6;
-  const att = [10, 9, 11, 3], def = [4, 5, 6];
-  return <svg className="kf-formation-mini" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Media cancha con 13 círculos: atacando, cuatro delanteros; defendiendo, tres defensores y el arquero" data-testid={testId}>
-    <rect x="6" y="6" width={W - 12} height={H - 12} fill="#2f7d32" />
-    <g fill="none" stroke="#e8f5e9" strokeWidth="1.4" opacity="0.85">
-      <rect x="6" y="6" width={W - 12} height={H - 12} />
-      <rect x={sx(-13.5)} y={sz(0)} width={27 * 6.6} height={10.5 * 7.6} />
-      <rect x={sx(-6)} y={sz(0)} width={12 * 6.6} height={3.6 * 7.6} />
-      <line x1={sx(-4)} y1={sz(0) - 2} x2={sx(4)} y2={sz(0) - 2} strokeWidth="4" stroke="#fff" />
+  const W = 300, H = 170, sx = (x: number) => W / 2 + x * 18, sz = (z: number) => 10 + z * 14.6;
+  return <svg className="kf-formation-mini" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Cancha con 13 círculos: tu jugador contra el rival y el arquero rival" data-testid={testId}>
+    <rect x={sx(-7.5)} y="6" width={15 * 18} height={H - 12} fill="#7c4a1e" />
+    <g fill="none" stroke="#fde7c7" strokeWidth="1.4" opacity="0.9">
+      <rect x={sx(-7.5)} y="6" width={15 * 18} height={H - 12} />
+      <rect x={sx(-6.8)} y={sz(0)} width={13.6 * 18} height={6.2 * 14.6} />
+      <rect x={sx(-3.7)} y={sz(0)} width={7.4 * 18} height={2.4 * 14.6} />
+      <line x1={sx(-3)} y1={sz(0) - 2} x2={sx(3)} y2={sz(0) - 2} strokeWidth="4" stroke="#fff" />
     </g>
-    {SPOTS.map(sp => <circle key={sp.id} cx={sx(sp.x)} cy={sz(sp.z)} r="7" fill="none" stroke="#ffffffaa" strokeWidth="1.4" />)}
-    {att.map((id, i) => <g key={`a${i}`}><circle cx={sx(SPOTS[id].x)} cy={sz(SPOTS[id].z)} r="7" fill={color} stroke="#000" strokeWidth="1.3" /><text x={sx(SPOTS[id].x)} y={sz(SPOTS[id].z) + 3} textAnchor="middle" fontSize="8" fontWeight="900" fill="#000">DL</text></g>)}
-    {def.map((id, i) => <g key={`d${i}`}><circle cx={sx(SPOTS[id].x) + 6} cy={sz(SPOTS[id].z) - 5} r="6" fill="#ef4444" stroke="#000" strokeWidth="1.2" /><text x={sx(SPOTS[id].x) + 6} y={sz(SPOTS[id].z) - 2} textAnchor="middle" fontSize="7" fontWeight="900" fill="#000">D</text></g>)}
-    <circle cx={sx(0)} cy={sz(0.9)} r="6" fill="#fde047" stroke="#000" strokeWidth="1.2" /><text x={sx(0)} y={sz(0.9) + 3} textAnchor="middle" fontSize="7" fontWeight="900">A</text>
+    {SPOTS.map(sp => <circle key={sp.id} cx={sx(sp.x)} cy={sz(sp.z)} r="6" fill="none" stroke="#ffffffaa" strokeWidth="1.4" />)}
+    <circle cx={sx(SPOTS[10].x)} cy={sz(SPOTS[10].z)} r="7" fill={color} stroke="#000" strokeWidth="1.3" /><text x={sx(SPOTS[10].x)} y={sz(SPOTS[10].z) + 3} textAnchor="middle" fontSize="8" fontWeight="900" fill="#000">VOS</text>
+    <circle cx={sx(SPOTS[5].x)} cy={sz(SPOTS[5].z)} r="6" fill="#ef4444" stroke="#000" strokeWidth="1.2" /><text x={sx(SPOTS[5].x)} y={sz(SPOTS[5].z) + 3} textAnchor="middle" fontSize="7" fontWeight="900" fill="#000">R</text>
+    <circle cx={sx(0)} cy={sz(0.55)} r="6" fill="#fde047" stroke="#000" strokeWidth="1.2" /><text x={sx(0)} y={sz(0.55) + 3} textAnchor="middle" fontSize="7" fontWeight="900">A</text>
   </svg>;
 }
 
@@ -285,8 +285,14 @@ export function KombatFootball() {
     const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
     const humans = humansOf(m), inPlay = screenRef.current === 'playing' || screenRef.current === 'paused';
-    const top = Math.round(Math.min(110, el.clientHeight * 0.16) * k);
-    drawFutbol(ctx, m, w, h, { humans: inPlay ? humans : [], labels: labelsRef.current, safe: { top, bottom: Math.round(14 * k), left: Math.round(10 * k), right: Math.round(10 * k) }, inputs: inputs.current });
+    // (como Kombat Basket: la cámara deja libres los carteles de arriba y, en el celular parado, los botones de abajo)
+    let topPx = Math.min(110, el.clientHeight * 0.16), botPx = 14;
+    if (el.clientHeight > el.clientWidth) {
+      const er = el.getBoundingClientRect(), poss = document.querySelector('.kf-poss');
+      if (poss) topPx = Math.max(topPx, Math.min(el.clientHeight * 0.3, poss.getBoundingClientRect().bottom - er.top + 8));
+      for (const pad of document.querySelectorAll('.kf-pad .gpad-panel')) { const pr = pad.getBoundingClientRect(); if (pr.height > 0 && pr.top < er.bottom) botPx = Math.max(botPx, Math.min(el.clientHeight * 0.4, er.bottom - pr.top + 6)); }
+    }
+    drawFutbol(ctx, m, w, h, { humans: inPlay ? humans : [], labels: labelsRef.current, safe: { top: Math.round(topPx * k), bottom: Math.round(botPx * k), left: Math.round(10 * k), right: Math.round(10 * k) }, inputs: inputs.current });
     setNoGrain(false); // (los otros juegos sí la usan)
   }, []);
 
@@ -567,12 +573,12 @@ export function KombatFootball() {
   };
 
   const howto = (side: 0 | 1) => { const c = CHARS[chars[side]], k = helpFor(two, side); return <div className="kf-howto-card" style={{ ['--kf-c' as string]: c.color }}>
-    <div className="kf-howto-head"><Portrait char={chars[side]} size={56} square mirror={side === 1} /><div><b>{c.name}</b><small>{two ? `${label(side)[0]}${label(side).slice(1).toLowerCase()}` : 'Vos'} · equipo de 4 {c.name}</small></div></div>
+    <div className="kf-howto-head"><Portrait char={chars[side]} size={56} square mirror={side === 1} /><div><b>{c.name}</b><small>{two ? `${label(side)[0]}${label(side).slice(1).toLowerCase()}` : 'Vos'} · {c.name} y su arquero</small></div></div>
     <ul>
-      <li><b>Por turnos:</b> el que ataca tiene <b>30 segundos</b> para patear al arco. Después (gol, atajada, afuera, la cortan o la revientan) ataca el otro.</li>
+      <li><b>Por turnos:</b> el que ataca tiene <b>30 segundos</b> para patear al arco. Después (gol, atajada, afuera o te la sacan) ataca el otro.</li>
       <li><Keys keys={k.move} /> <b>de un círculo a otro</b> (como en Kombat Basket): 3 en el área chica, 5 en el área grande y 5 afuera.{side === 0 && <> También podés tocar un círculo.</>} No podés pasar por un círculo ocupado por un rival.</li>
-      <li><b>Atacando</b> (cuatro delanteros; manejás al que tiene la pelota): <Keys keys={[k.act]} /> <b>un toque = pase</b> (con la flecha elegís a quién) · <b>dos toques = remate al arco</b> (con las flechas apuntás: ← → de costado, ↑ arriba). Tus compañeros buscan lugares libres para recibir.</li>
-      <li><b>Defendiendo</b> (tres defensores y el arquero): ponete en los círculos para tapar a los delanteros y los pases · <Keys keys={[k.act]} /> <b>un toque = cambiar de jugador</b> · <b>dos toques = sacar la pelota afuera del estadio</b> (tenés que estar al lado del que la tiene; si fallás, quedás en el piso un momento).</li>
+      <li><b>Atacando</b> (vos solo contra el rival y su arquero): <Keys keys={[k.act]} /> <b>remate al arco</b> (con las flechas apuntás: ← → de costado, ↑ arriba). Buscá un círculo libre, lejos del rival, para patear.</li>
+      <li><b>Defendiendo</b> (vos y tu arquero): ponete en el círculo de al lado del que tiene la pelota para tapar el remate · <Keys keys={[k.act]} /> <b>sacar la pelota afuera del estadio</b> (tenés que estar al lado del que la tiene; si fallás, quedás en el piso un momento).</li>
       <li><b>Dos tiempos de 3:00.</b> Antes del primero, piedra, papel o tijera: el que gana elige atacar o defender; en el segundo empieza el otro. Si empatan, <b>penales</b> como en Kombat Penales.</li>
     </ul>
   </div>; };
@@ -692,7 +698,7 @@ export function KombatFootball() {
         <div>
           {screen === 'menu' && <>
             <h2 id="kf-title" className="kf-logo">KOMBAT<br /><span>FOOTBALL</span></h2>
-            <p>Fútbol por turnos, como Kombat Basket: media cancha con 13 círculos, 30 segundos para atacar y patear al arco, y después defendés. Cuatro luchadores iguales por equipo. Un toque de ESPACIO pasa, dos patean. Dos tiempos de 3:00 y, si empatan, penales como en Kombat Penales.</p>
+            <p>Fútbol por turnos, como Kombat Basket: la cancha con el arco y 13 círculos, uno contra uno más el arquero. 30 segundos para atacar y patear al arco, y después defendés. ESPACIO patea (o saca la pelota afuera). Dos tiempos de 3:00 y, si empatan, penales como en Kombat Penales.</p>
             <div className="kf-modes">
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('cpu'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }} autoFocus>Contra la máquina</button>
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('versus'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }}>2 jugadores</button>
@@ -713,7 +719,7 @@ export function KombatFootball() {
           </>}
           {screen === 'tactics' && <>
             <h2 id="kf-title" className="kf-title-mk">{two ? 'LOS EQUIPOS' : 'TU EQUIPO'}</h2>
-            <p className="kf-note">Cuatro de cada lado, todos del mismo luchador: atacando son cuatro delanteros; defendiendo, tres defensores y el arquero.</p>
+            <p className="kf-note">Uno contra uno más el arquero: atacando, tu luchador solo contra el rival y el arquero rival; defendiendo, vos y tu arquero (del mismo luchador).</p>
             <div className="kf-tactics">{(two ? [0, 1] as const : [0] as const).map(t => <div key={t} className="kf-tactics-team" data-testid={`kf-tactics-${t}`}>
               <b className="kf-tactics-name" style={{ color: CHARS[chars[t]].color }}>{CHARS[chars[t]].name}{two ? ` · ${label(t)}` : ''}</b>
               <TeamMini color={CHARS[chars[t]].color} testId={`kf-mini-${t}`} />
@@ -759,6 +765,6 @@ export function KombatFootball() {
         </div>
       </div>}
     </div>
-    {playing && !two && !pens && <GamePad className="kf-pad" action={{ hold: hold('act'), label: 'PATEAR', aria: 'Un toque: pase / cambiar · dos toques: remate / sacarla' }} actionLabel={<b className="kf-patear">PATEAR</b>} dirs={{ left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' }, up: { hold: hold('up'), aria: 'Arriba' }, down: { hold: hold('down'), aria: 'Abajo' } }} />}
+    {playing && !two && !pens && <GamePad className="kf-pad" action={{ hold: hold('act'), label: 'PATEAR', aria: 'Patear al arco / sacarla afuera' }} actionLabel={<b className="kf-patear">PATEAR</b>} dirs={{ left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' }, up: { hold: hold('up'), aria: 'Arriba' }, down: { hold: hold('down'), aria: 'Abajo' } }} />}
   </section>;
 }
