@@ -6,15 +6,15 @@
 import { SIZE, type CharId, type StageId } from './kombat';
 import {
   AI, QUICK_DEATH_SPEED, deathTail, aiChooseShot, aiPressTime, ballAt, bankAllowed, barPosition, currentShooter, deathDone, gradeOf, newBar, newGame,
-  nearestFree, pickDeath, planShot, reanchorBar, recordShot, releasePoint, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
+  nearestFree, pickDeath, planShot, reanchorBar, recordShot, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
   type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type Side, type Spot, type V3,
 } from './kombatBasket';
-import { buildShotPath } from './kombatFutbol';
+import { buildShotPath, footRelease } from './kombatFutbol';
 import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
 
-export const SHOOT_DUR = 0.82; // lo que dura el movimiento del lanzamiento
-export const RELEASE_AT = 0.66 * SHOOT_DUR; // cuándo suelta la pelota (SHOOT_RELEASE de kombatFighters)
-export const JUMP_AT = 0.36 * SHOOT_DUR; // cuándo despega del piso (jumpOf en kombatBasketArt)
+export const SHOOT_DUR = 0.82; // lo que dura el movimiento del remate (toma carrera, echa la pierna atrás y patea)
+export const RELEASE_AT = 0.66 * SHOOT_DUR; // cuándo el pie le pega a la pelota
+export const JUMP_AT = 0.36 * SHOOT_DUR; // cuándo planta el pie de apoyo (el ruido de la zapatilla)
 export interface FlowOpts { difficulty: Difficulty; fast: boolean; quickDeaths: boolean; replay: boolean }
 export type FlowPhase = 'intro' | 'choose' | 'shot' | 'celebrate' | 'punish' | 'replay' | 'execution' | 'end';
 export interface FlowShot {
@@ -106,7 +106,7 @@ export function shoot(f: Flow, t = f.time): boolean {
   const spot = spotNow(f), points = spot.points, grade = gradeOf(points, error);
   if (spotBlocked(f.game, who, spot.id)) return false; // (por las dudas: un lugar con sus dos tiros no se puede usar)
   const seed = f.game.players[who].shots.length * 7 + who * 3 + spot.id;
-  const plan = planShot(points, signed, seed, bankAllowed(spot)), release = releasePoint(spot, f.game.players[who].char);
+  const plan = planShot(points, signed, seed, bankAllowed(spot)), release = footRelease(spot); // (patea la pelota que tiene en los pies)
   f.stopped = signed;
   f.shot = { shooter: who, spot, points, signed, error, grade, plan, path: buildShotPath(release, plan), release, t: 0, recorded: false, contacts: 0 };
   f.lastSide[who] = f.sel.side;

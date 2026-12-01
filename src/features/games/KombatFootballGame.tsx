@@ -20,11 +20,12 @@ import menuBg from './assets/fondos/kf-menu.webp';
 import {
   playGameOver, playKfButton, playKfLaser, playKfName, playKfSelectVoice, playKfVsSentence, playPenDeathStart, playPenExplosion, playPenScream, playPenStomp, playRefWhistle, playStart,
   playVampBurn, playWinFanfare, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds, setCrowd, setSoundsVolume, syncPenDeathAudio, syncPenaltySceneAudio,
-  playKbBoard, playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playKbRelease, playKbRim, playKbSneaker, playKbSwish, preloadKbSounds, setKbMusic, stopKbCrowd,
+  playKbBoard, playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playPenKick, playKbRim, playKbSneaker, playKbSwish, preloadKbSounds, setKbMusic, stopKbCrowd,
 } from './sounds';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
 import './kombatBasket.css';
+import './kombatFutbol.css';
 
 // Kombat Football: un clon de Kombat Basket (esta pantalla es una copia de KombatBasketGame.tsx). Lo único distinto
 // es el arco de fútbol en vez del aro (ver kombatFutbol.ts y kombatFutbolArt.ts).
@@ -319,7 +320,7 @@ export function KombatFootball() {
           }
           case 'move': playKbSneaker(); break;
           case 'jump': playKbSneaker(true); break;
-          case 'release': playKbRelease(); break;
+          case 'release': playPenKick(); break; // (el pie le pega a la pelota: el ruido del remate de Kombat Penales)
           case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playKbBoard(); else if (e.contact === 'net') { playKbSwish(f.shot?.points ?? 2); playKbCrowd(true); } /* la red, la voz (doble o triple) y el festejo */ else playKbBounce(e.power); break;
           case 'score':
             if (e.made) {
@@ -545,7 +546,7 @@ export function KombatFootball() {
   };
   const tapShoot = (e: React.PointerEvent) => { if (screenRef.current === 'playing') { const f = flowRef.current; if (f?.phase === 'replay') { skipReplay(f); return; } doShoot(e.timeStamp); } };
 
-  return <section className="runner kf kv kp kb" style={fit} aria-label="Kombat Football" onClickCapture={e => { if ((e.target as Element).closest('button, a')) playKfButton(); }}>
+  return <section className="runner kf kv kp kb kf-futbol" style={fit} aria-label="Kombat Football" onClickCapture={e => { if ((e.target as Element).closest('button, a')) playKfButton(); }}>
     <div className="runner-bar">
       <Link className="runner-back" to="/juegos">‹ Juegos</Link>
       <h1>Kombat Football</h1>

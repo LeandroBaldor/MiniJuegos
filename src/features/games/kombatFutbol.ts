@@ -4,7 +4,22 @@
 // Acá están las medidas del arco y las trayectorias de la pelota hacia el arco para cada resultado (las mismas
 // animaciones de Kombat Basket, traducidas: el aro pasa a ser los palos y el travesaño; el tablero, el otro palo).
 // Lógica pura (sin dibujo): se puede probar sin navegador.
-import { BALL_R, GRAV, animMade, type Seg, type ShotPath, type ShotPlan, type V3 } from './kombatBasket';
+import { BALL_R, GRAV, animMade, type Seg, type ShotPath, type ShotPlan, type Spot, type V3 } from './kombatBasket';
+
+// ---------------------------------------------------------------- La pelota en los pies
+// El luchador lleva la pelota en los pies (adelante, hacia el arco) y la patea desde ahí (en vez de tirarla con las manos).
+export const FOOT_AHEAD = 0.42, FOOT_SIDE = 0.3; // qué tan adelante del luchador va la pelota, y corrida al pie que patea
+const toGoal = (x: number, z: number): [number, number] => { const dx = -x, dz = GOAL.z - z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+// Dónde está la pelota en los pies de alguien parado (o caminando) en x, z: adelante, hacia el arco, y un poco hacia el
+// lado de la cancha donde está la cámara (como en camPoseFor de Kombat Basket), así no la tapan las piernas.
+export function ballAtFeet(x: number, z: number, lift = 0): V3 {
+  const d = toGoal(x, z); let nx = -d[1], nz = d[0];
+  if (nz < 0 || (Math.abs(nz) < 1e-6 && nx > 0)) { nx = -nx; nz = -nz; }
+  if (Math.abs(x) < 1) { nx = -1; nz = 0; }
+  return [x + d[0] * FOOT_AHEAD + nx * FOOT_SIDE, BALL_R + lift, z + d[1] * FOOT_AHEAD + nz * FOOT_SIDE];
+}
+// De dónde sale el remate: la pelota en el piso, adelante del pie.
+export const footRelease = (spot: Spot): V3 => ballAtFeet(spot.x, spot.z, 0.02);
 
 // ---------------------------------------------------------------- El arco (en metros, en la cancha de Kombat Basket)
 // x: a lo ancho (0 = el medio), y: altura, z: desde la línea de fondo. La boca del arco queda en z = GOAL.z (donde

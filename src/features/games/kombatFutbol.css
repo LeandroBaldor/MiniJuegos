@@ -1,0 +1,10 @@
+/* Kombat Football (clon de Kombat Basket): lo único propio. La pelotita de la barra es una pelota de fútbol (blanca, con
+   el parche negro del medio y los de alrededor) en vez de la de básquet. */
+.kf-futbol .kb-bar-ball{background:radial-gradient(circle at 35% 30%,#ffffff 0,#e5e7eb 55%,#9ca3af 100%);box-shadow:0 0 0 1.5px #000,0 0 10px #f8fafc}
+.kf-futbol .kb-bar-ball::after{background:
+  radial-gradient(circle at 50% 50%,#111827 0 19%,transparent 20%),
+  radial-gradient(circle at 50% 4%,#111827 0 12%,transparent 13%),
+  radial-gradient(circle at 93% 36%,#111827 0 12%,transparent 13%),
+  radial-gradient(circle at 78% 90%,#111827 0 12%,transparent 13%),
+  radial-gradient(circle at 22% 90%,#111827 0 12%,transparent 13%),
+  radial-gradient(circle at 7% 36%,#111827 0 12%,transparent 13%)}

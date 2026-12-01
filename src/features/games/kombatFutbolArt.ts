@@ -10,12 +10,13 @@
 // y el ovni son los de Kombat Penales (se dibujan con sus mismas funciones, en un marco local de 160 px por metro).
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
 import { BALL_R, HOOP, SPOTS, hoopDir, type Spot, type SpotId, type V3 } from './kombatBasket';
-import { ARC_R, BIG, GOAL, PEN_SPOT, POST_X, SMALL } from './kombatFutbol';
+import { ARC_R, BIG, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet } from './kombatFutbol';
+import { drawBall as drawSoccerBall } from './kombatPenaltiesArt';
 import { type PenMatch } from './kombatPenalties';
 import { REF_ART } from './kombatPenaltiesArt';
 import { THEMES } from './kombatArt';
 import { PITCH } from './kombatSoccerArt';
-import { BODY_SCALE, SHOOT_RELEASE, drawFighterLit, drawFighterShape, fighterDeathPose, idleFighter } from './kombatFighters';
+import { SHOOT_RELEASE, drawFighterLit, drawFighterShape, idleFighter } from './kombatFighters';
 import { alpha, bloom, lighten } from './gravityMonsters';
 import { backdropFloor, backdropImage } from './kombatScenery';
 import { drawPenDeath, drawPenDeathAtmosphere } from './kombatPenDeathsArt';
@@ -329,23 +330,26 @@ function facingOf(cam: Cam, v: ShooterView): 1 | -1 {
   const a = project(cam, [v.x, 1, v.z]), b = project(cam, [HOOP.x, HOOP.y, HOOP.z]);
   return a && b && b.x < a.x ? -1 : 1;
 }
+// El remate es una patada (no un lanzamiento con salto): de 0 a KICK_FROM se prepara (carga la pierna, como en Kombat
+// Football viejo) y de ahí patea (la patada de los luchadores); el pie le pega a la pelota en SHOOT_RELEASE.
+const KICK_FROM = 0.42;
 function fighterOf(cam: Cam, v: ShooterView) {
   const f = idleFighter(v.char); f.facing = facingOf(cam, v); f.action = v.action === 'idle' ? 'idle' : v.action; f.actionT = v.actionT;
+  if (v.action === 'shoot') {
+    if (v.actionT < KICK_FROM) { f.action = 'charge'; f.charge = Math.min(0.85, v.actionT / KICK_FROM); }
+    else { const k = Math.min(1, (v.actionT - KICK_FROM) / (1 - KICK_FROM)); f.action = 'kick'; f.kickT = 0.3 * (1 - k); f.kickKind = 'normal'; }
+  }
   return f;
 }
-// Dónde están las manos (la pelota va entre las dos) en la pantalla.
-const HELD_R = 0.25; // (en unidades del cuerpo del luchador: medio ancho de los brazos)
-function handsAt(cam: Cam, v: ShooterView, t: number): { x: number; y: number; s: number; r: number } | null {
-  const feet = project(cam, [v.x, 0, v.z]); if (!feet) return null;
-  const f = fighterOf(cam, v), pose = fighterDeathPose(f, t), S = feet.s * BODY_SCALE * SIZE[v.char];
-  const hx = (pose.arms[0][2][0] + pose.arms[1][2][0]) / 2, hy = (pose.arms[0][2][1] + pose.arms[1][2][1]) / 2;
-  const jump = v.action === 'shoot' ? jumpOf(v.char, v.actionT) : 0;
-  const r = HELD_R * S; // el radio de la pelota en las manos: el ancho de los brazos de ese luchador
-  return { x: feet.x + (hx + HELD_R * 0.2) * S * f.facing, y: feet.y + (hy - HELD_R * 0.1) * S - jump * feet.s, s: feet.s, r };
+// Dónde está la pelota cuando la tiene en los pies (adelante, hacia el arco; caminando, va picando un poquito).
+function footBallAt(cam: Cam, v: ShooterView, t: number): { x: number; y: number; s: number; r: number; z: number; ground: Proj | null } | null {
+  const lift = v.action === 'run' ? Math.abs(Math.sin(t * 13)) * 0.12 : 0, p = ballAtFeet(v.x, v.z, lift);
+  const pr = project(cam, p); if (!pr) return null;
+  return { x: pr.x, y: pr.y, s: pr.s, r: BALL_R * pr.s, z: pr.z, ground: project(cam, [p[0], 0, p[2]]) };
 }
 function drawShooter(ctx: CanvasRenderingContext2D, cam: Cam, v: ShooterView, t: number, rim: string, death: PenMatch | null) {
   const feet = project(cam, [v.x, 0, v.z]); if (!feet) return;
-  const k = feet.s / LOCAL, f = fighterOf(cam, v), jump = v.action === 'shoot' ? jumpOf(v.char, v.actionT) : 0, h = 2.3 * SIZE[v.char] * LOCAL;
+  const k = feet.s / LOCAL, f = fighterOf(cam, v), jump = 0, h = 2.3 * SIZE[v.char] * LOCAL; // (patea: no salta)
   ctx.save(); ctx.translate(feet.x, feet.y); ctx.scale(k, k);
   if (jump > 0) { ctx.fillStyle = `rgba(0,0,0,${0.4 - jump * 0.4})`; ctx.beginPath(); ctx.ellipse(0, 0, 0.55 * h * 0.45, 0.1 * h * 0.45, 0, 0, TAU); ctx.fill(); }
   const d = death?.death;
@@ -419,20 +423,16 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLa
   // la pelota (y su sombra en el piso)
   const b = sc.ball;
   if (b && sh) {
-    const hands = handsAt(cam, sh, t);
-    let bx = 0, by = 0, br = 0, bz = shFeet ? shFeet.z - 0.02 : 0, spin = 0, ground: Proj | null = null;
-    if (b.mode === 'held' && hands) { bx = hands.x; by = hands.y; br = hands.r; }
-    else if (b.mode === 'free') {
-      const p = project(cam, b.p); ground = project(cam, [b.p[0], 0, b.p[2]]);
-      if (p) {
-        bx = p.x; by = p.y; br = BALL_R * p.s; bz = p.z; spin = b.spin;
-        if (hands && b.blend < 1) { bx = lerp(hands.x, p.x, b.blend); by = lerp(hands.y, p.y, b.blend); bz = Math.min(bz, shFeet ? shFeet.z - 0.02 : bz); }
-        if (hands && b.size < 1) br = lerp(hands.r, br, b.size); // de la medida de las manos a la de la cancha, de a poco
-      }
+    const foot = footBallAt(cam, sh, t);
+    let bx = 0, by = 0, br = 0, bz = shFeet ? shFeet.z - 0.02 : 0, spin = 0, ground: Proj | null = null, hgt = 0;
+    if (b.mode === 'held' && foot) { bx = foot.x; by = foot.y; br = foot.r; bz = foot.z; ground = foot.ground; spin = sh.action === 'run' ? t * 9 : 0; } // en los pies
+    else if (b.mode === 'free') { // patada: sale del pie por su trayectoria
+      const p = project(cam, b.p); ground = project(cam, [b.p[0], 0, b.p[2]]); hgt = Math.max(0, b.p[1] - BALL_R);
+      if (p) { bx = p.x; by = p.y; br = BALL_R * p.s; bz = p.z; spin = b.spin; }
     }
     if (br > 0) {
-      if (ground && b.mode === 'free') { const hgt = Math.max(0, b.p[1] - BALL_R); items.push({ z: ground.z + 0.3, draw: () => { ctx.fillStyle = `rgba(0,0,0,${0.35 / (1 + hgt)})`; ctx.beginPath(); ctx.ellipse(ground!.x, ground!.y, BALL_R * ground!.s * (1.2 + hgt * 0.15), BALL_R * ground!.s * 0.4, 0, 0, TAU); ctx.fill(); } }); }
-      items.push({ z: bz, draw: () => drawBasketball(ctx, bx, by, br, spin) });
+      if (ground) { items.push({ z: ground.z + 0.3, draw: () => { ctx.fillStyle = `rgba(0,0,0,${0.35 / (1 + hgt)})`; ctx.beginPath(); ctx.ellipse(ground!.x, ground!.y, BALL_R * ground!.s * (1.2 + hgt * 0.15), BALL_R * ground!.s * 0.4, 0, 0, TAU); ctx.fill(); } }); }
+      items.push({ z: bz - 0.01, draw: () => drawSoccerBall(ctx, bx, by, br, spin) }); // (la pelota de fútbol de Kombat Penales)
     }
   }
   // el final: el ganador festeja y el ovni fusila al último
