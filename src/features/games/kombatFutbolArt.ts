@@ -9,7 +9,7 @@
 // y encima la cancha de básquet con los colores de ese escenario. Los luchadores, el árbitro, las muertes, la sangre
 // y el ovni son los de Kombat Penales (se dibujan con sus mismas funciones, en un marco local de 160 px por metro).
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
-import { BALL_R, CORNER_X, HOOP, SPOTS, THREE_R, hoopDir, type Spot, type SpotId, type V3 } from './kombatBasket';
+import { BALL_R, HOOP, SPOTS, hoopDir, type Spot, type SpotId, type V3 } from './kombatBasket';
 import { ARC_R, BIG, GOAL, PEN_SPOT, POST_X, SMALL } from './kombatFutbol';
 import { type PenMatch } from './kombatPenalties';
 import { REF_ART } from './kombatPenaltiesArt';
@@ -126,33 +126,27 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   // el piso del mismo fondo (su textura) estirado debajo del horizonte
   f.fillStyle = P.surround; f.fillRect(0, Math.max(0, hy), w, h);
   if (im) { const fy = backdropFloor(stage); f.globalAlpha = 0.55; f.drawImage(im, 0, fy + 8, im.naturalWidth, im.naturalHeight - fy - 8, 0, Math.max(0, hy), w, h - Math.max(0, hy)); f.globalAlpha = 1; }
-  // la cancha: tablones a lo largo, la pintura, las líneas
+  // la cancha: tablones a lo largo (sin la pintura ni la zona de triples de básquet) y solo las líneas de fútbol
   f.save();
   if (polyPath(f, cam, [[-7.5, 0, 0], [7.5, 0, 0], [7.5, 0, 14], [-7.5, 0, 14]])) {
     f.globalAlpha = 0.72; f.fillStyle = P.a; f.fill(); f.clip();
     f.globalAlpha = 0.32; for (let i = -15; i < 15; i++) { if (i % 2) continue; f.fillStyle = lighten(P.b, 0.12); polyPath(f, cam, [[i * 0.5, 0, 0], [(i + 1) * 0.5, 0, 0], [(i + 1) * 0.5, 0, 14], [i * 0.5, 0, 14]]); f.fill(); }
-    f.globalAlpha = 0.28; f.fillStyle = P.glow; polyPath(f, cam, [[-2.45, 0, 0], [2.45, 0, 0], [2.45, 0, 5.8], [-2.45, 0, 5.8]]); f.fill(); // la pintura
-    f.globalAlpha = 0.1; f.fillStyle = P.glow; polyPath(f, cam, threeLine()); f.fill(); // adentro de la línea de triples
   }
   f.restore();
   f.globalAlpha = 1; f.lineJoin = 'round'; f.lineCap = 'round';
   const lw = Math.max(1.5, cam.f * 0.05 / Math.max(1, toCam(cam, [0, 0, 5])[2]));
-  f.strokeStyle = alpha(P.line, 0.92); f.lineWidth = lw;
-  line(f, cam, [[-7.5, 0, 0], [7.5, 0, 0], [7.5, 0, 14], [-7.5, 0, 14], [-7.5, 0, 0]]);
-  line(f, cam, [[-2.45, 0, 0], [-2.45, 0, 5.8], [2.45, 0, 5.8], [2.45, 0, 0]]);
-  line(f, cam, floorArc(0, 5.8, 1.8, -Math.PI / 2, Math.PI / 2));
-  line(f, cam, threeLine());
-  line(f, cam, floorArc(HOOP.x, HOOP.z, 1.25, -Math.PI / 2, Math.PI / 2, 24));
-  line(f, cam, floorArc(0, 14, 1.8, Math.PI / 2, Math.PI * 1.5));
-  f.globalCompositeOperation = 'lighter'; f.strokeStyle = alpha(P.glow, 0.18); f.lineWidth = lw * 3; line(f, cam, threeLine()); f.globalCompositeOperation = 'source-over';
-  // las líneas de fútbol (blancas): la línea del arco, el área chica, el área grande, el punto del penal y la medialuna
+  // las líneas de fútbol (blancas): el borde de la cancha, la línea del arco, el área chica, el área grande, el punto del
+  // penal, la medialuna y el círculo de la mitad de cancha (sin las de básquet: ni la pintura, ni los triples, ni el semicírculo)
   const Z = GOAL.z;
   f.strokeStyle = 'rgba(255,255,255,0.95)'; f.lineWidth = lw * 1.15;
+  line(f, cam, [[-7.5, 0, 0], [7.5, 0, 0], [7.5, 0, 14], [-7.5, 0, 14], [-7.5, 0, 0]]);
+  line(f, cam, floorArc(0, 14, 1.8, Math.PI / 2, Math.PI * 1.5));
   line(f, cam, [[-BIG.hw, 0, Z], [BIG.hw, 0, Z]]);
   line(f, cam, [[-SMALL.hw, 0, Z], [-SMALL.hw, 0, Z + SMALL.d], [SMALL.hw, 0, Z + SMALL.d], [SMALL.hw, 0, Z]]);
   line(f, cam, [[-BIG.hw, 0, Z], [-BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z]]);
   line(f, cam, floorArc(0, Z + PEN_SPOT, ARC_R, -Math.PI / 2, Math.PI / 2, 40).filter(p => p[2] >= Z + BIG.d - 1e-6));
   f.fillStyle = 'rgba(255,255,255,0.95)'; if (polyPath(f, cam, floorArc(0, Z + PEN_SPOT, 0.11, 0, Math.PI * 2, 14))) f.fill();
+  f.globalCompositeOperation = 'lighter'; f.strokeStyle = alpha(P.glow, 0.18); f.lineWidth = lw * 3; line(f, cam, [[-BIG.hw, 0, Z], [-BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z]]); f.globalCompositeOperation = 'source-over'; // (el brillo que tenía la línea de triples)
   // los seis lugares (el elegido brilla)
   if (showSpots) for (const s of SPOTS) {
     const on = s.id === selected, off = !!blocked && blocked.ids.includes(s.id), ring = floorArc(s.x, s.z, on ? 0.5 : off ? 0.44 : 0.36, 0, TAU, 28);
@@ -171,11 +165,6 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   const g = f.createLinearGradient(0, hy, 0, hy + h * 0.16); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
   f.globalCompositeOperation = 'destination-in'; f.fillStyle = g; f.fillRect(0, 0, w, h); f.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 0.96; ctx.drawImage(fc, 0, 0); ctx.globalAlpha = 1;
-}
-// La línea de triples: rectas en las esquinas y el arco.
-function threeLine(): V3[] {
-  const zc = HOOP.z + Math.sqrt(THREE_R * THREE_R - CORNER_X * CORNER_X), a = Math.asin(CORNER_X / THREE_R);
-  return [[-CORNER_X, 0, 0], [-CORNER_X, 0, zc], ...floorArc(HOOP.x, HOOP.z, THREE_R, -a, a, 60), [CORNER_X, 0, zc], [CORNER_X, 0, 0]];
 }
 let layerCanvas: HTMLCanvasElement | null = null;
 function layer(w: number, h: number) { layerCanvas ??= document.createElement('canvas'); if (layerCanvas.width !== w || layerCanvas.height !== h) { layerCanvas.width = w; layerCanvas.height = h; } return layerCanvas; }
