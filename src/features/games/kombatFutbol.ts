@@ -4,7 +4,7 @@
 // Acá están las medidas del arco, la pelota en los pies, el arquero y el remate para cada resultado (que sale de la
 // franja de la barra donde quedó la pelotita: ver futbolOutcome).
 // Lógica pura (sin dibujo): se puede probar sin navegador.
-import { AI, BALL_R, GRAV, pointsOf, remainingShots, type Difficulty, type Game, type Grade, type Points, type Seg, type ShotPath, type ShotPlan, type V3 } from './kombatBasket';
+import { BALL_R, GRAV, type Grade, type Points, type Seg, type ShotPath, type ShotPlan, type V3 } from './kombatBasket';
 
 // ---------------------------------------------------------------- La pelota en los pies
 // El luchador lleva la pelota en los pies (adelante, hacia el arco) y la patea desde ahí (en vez de tirarla con las manos).
@@ -39,21 +39,18 @@ export const insideMouth = (x: number, y: number) => Math.abs(x) < POST_X - BALL
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const arc = (p0: V3, p1: V3, T: number, end?: Seg['end']): Seg => ({ p0, v0: [(p1[0] - p0[0]) / T, (p1[1] - p0[1]) / T + 0.5 * GRAV * T, (p1[2] - p0[2]) / T], T, end });
 const segEnd = (s: Seg): V3 => [s.p0[0] + s.v0[0] * s.T, s.p0[1] + s.v0[1] * s.T - 0.5 * GRAV * s.T * s.T, s.p0[2] + s.v0[2] * s.T];
-// Un remate con curva (de banana): la parábola de siempre, pero a lo ancho se abre de costado y vuelve. c: cuánto se
-// abre (metros, + hacia la derecha de la cancha); uZero: en qué parte del recorrido ya volvió (la boca del
-// arco, así el remate que entra sigue entrando por el mismo lugar). En tramos cortos (la pelota sigue el dibujo).
-function curvedArc(p0: V3, p1: V3, T: number, end: Seg['end'] | undefined, c: number, uZero = 1, n = 14): Seg[] {
-  const base = arc(p0, p1, T), px = 1, pz = 0; // (se abre solo a lo ancho: nunca se acerca ni se aleja del arco, así no entra ni sale por otro lado)
-  const at = (u: number): V3 => {
-    const t = u * T, off = u < uZero ? c * Math.sin(Math.PI * (u / uZero)) : 0;
-    return [base.p0[0] + base.v0[0] * t + px * off, base.p0[1] + base.v0[1] * t - 0.5 * GRAV * t * t, base.p0[2] + base.v0[2] * t + pz * off];
-  };
+// Un remate con curva (de banana), como en el fútbol de verdad: la parábola de siempre, pero a lo ancho la pelota se
+// abre con una curvatura pareja (u·(1−u): sale hacia un lado y se va cerrando) y vuelve a la línea al final. c: cuánto se
+// abre en el medio del recorrido (metros, + hacia la derecha de la cancha). En tramos cortos (la pelota sigue el dibujo).
+function curvedArc(p0: V3, p1: V3, T: number, end: Seg['end'] | undefined, c: number, n = 14): Seg[] {
+  const base = arc(p0, p1, T); // (se abre solo a lo ancho: nunca se acerca ni se aleja del arco, así no entra ni sale por otro lado)
+  const at = (u: number): V3 => { const t = u * T, off = c * 4 * u * (1 - u); return [base.p0[0] + base.v0[0] * t + off, base.p0[1] + base.v0[1] * t - 0.5 * GRAV * t * t, base.p0[2] + base.v0[2] * t]; };
   const out: Seg[] = [];
   for (let i = 0; i < n; i++) out.push(arc(at(i / n), at((i + 1) / n), T / n, i === n - 1 ? end : undefined));
   return out;
 }
-// Cuánta curva lleva un remate (mucha: crece con la distancia), y para qué lado (según el remate).
-const curveOf = (from: V3, to: V3, seed: number) => { const d = Math.hypot(to[0] - from[0], to[2] - from[2]), side = ((seed >> 3) & 1) ? 1 : -1; return side * Math.min(2.6, 0.6 + d * 0.16); };
+// Cuánta curva lleva un remate (crece con la distancia, sin exagerar), y para qué lado (según el remate).
+const curveOf = (from: V3, to: V3, seed: number) => { const d = Math.hypot(to[0] - from[0], to[2] - from[2]), side = ((seed >> 3) & 1) ? 1 : -1; return side * Math.min(1.5, Math.max(0.4, d * 0.07)); };
 // La pelota pica en el piso unas veces hacia dir y queda quieta.
 function bounces(from: V3, dir: [number, number], h0: number, step0: number, n = 3): Seg[] {
   const out: Seg[] = []; let p: V3 = [from[0], BALL_R, from[2]], h = h0, step = step0;
@@ -81,41 +78,55 @@ function underBar(from: V3, to: V3, T: number, ymax = GOAL.h - 0.45): number {
   const room = ymax - (from[1] + (to[1] - from[1]) * f); if (room <= 0.02) return Math.max(0.28, T * 0.4);
   return Math.max(0.28, Math.min(T, Math.sqrt(room / (0.5 * GRAV * f * (1 - f)))));
 }
-// ---------------------------------------------------------------- Los lugares (22, en 4 filas)
-// Fila 0: 5 adentro del área grande (2 puntos, en arco alrededor del arco, afuera del área chica). Fila 1: 7 alrededor
-// del área grande, un poco más lejos de su línea (3 puntos). Filas 2 y 3: dos filas de 5 hasta la mitad de cancha
-// (3 puntos); la jugada del que ataca arranca en la fila 3, al medio (la mitad de la cancha). side: de izquierda a
-// derecha (0 …).
+// ---------------------------------------------------------------- Los lugares (29, en 5 filas)
+// La cancha es larga (FIELD_LEN metros desde la línea del arco hasta la mitad de cancha). Los círculos más cercanos al
+// arco quedan bien afuera del área grande (así nadie patea pegado al arquero). Fila 0: 7 círculos frente al área (2
+// puntos); fila 1: 7 un poco más lejos (2 puntos); filas 2, 3 y 4: tres filas de 5 hasta la mitad de cancha (3 puntos).
+// La jugada arranca en la fila 4, al medio. side: de izquierda a derecha (0 …).
+export const FIELD_LEN = 22;
 export interface FSpot { id: number; row: number; points: Points; side: number; x: number; z: number; name: string }
-export const SIDES = [5, 7, 5, 5]; // cuántos lugares tiene cada fila
-export const CENTER_SIDE = [2, 3, 2, 2]; // el del medio de cada fila
-export const ROW_POINTS: Points[] = [2, 3, 3, 3];
-export const ROW_NAMES = ['ÁREA', 'AFUERA', 'LEJOS', 'MITAD'];
-export const START_ROW = 3; // (arranca en la mitad de la cancha)
-const ROW_START = [0, 5, 12, 17];
-const IN_R = 4.2, IN_ANG = [-60, -30, 0, 30, 60];
-const LR = ['izquierda', 'media izquierda', 'al medio', 'media derecha', 'derecha'];
-export const F_SPOTS: FSpot[] = [
-  ...IN_ANG.map((a, i) => ({ id: i, row: 0, points: 2 as Points, side: i, x: +(IN_R * Math.sin((a * Math.PI) / 180)).toFixed(2), z: +(GOAL.z + IN_R * Math.cos((a * Math.PI) / 180)).toFixed(2), name: `Área, ${LR[i]}` })),
-  ...([[-6.85, 2.2], [-6.4, 6.9], [-2.7, 7.6], [0, 7.85], [2.7, 7.6], [6.4, 6.9], [6.85, 2.2]] as const).map(([x, z], i) => ({ id: 5 + i, row: 1, points: 3 as Points, side: i, x, z, name: ['Afuera, costado izquierdo', 'Afuera, esquina izquierda del área', 'Afuera, frente izquierdo', 'Afuera, al medio', 'Afuera, frente derecho', 'Afuera, esquina derecha del área', 'Afuera, costado derecho'][i] })),
-  ...[-6, -3, 0, 3, 6].map((x, i) => ({ id: 12 + i, row: 2, points: 3 as Points, side: i, x, z: 10.4, name: `Lejos, ${LR[i]}` })),
-  ...[-5.6, -2.8, 0, 2.8, 5.6].map((x, i) => ({ id: 17 + i, row: 3, points: 3 as Points, side: i, x, z: 12.9, name: `Mitad de cancha, ${LR[i]}` })),
-];
+export const SIDES = [7, 7, 5, 5, 5]; // cuántos lugares tiene cada fila
+export const CENTER_SIDE = [3, 3, 2, 2, 2]; // el del medio de cada fila
+export const ROW_POINTS: Points[] = [2, 2, 3, 3, 3];
+export const ROW_NAMES = ['CERCA', 'AFUERA', 'LEJOS', 'MUY LEJOS', 'MITAD'];
+export const START_ROW = 4; // (arranca en la mitad de la cancha)
+const ROW_START = [0, 7, 14, 19, 24];
+const ROW_Z = [8.2, 11.4, 14.6, 17.7, 20.8];
+const L7 = ['izquierda', 'izquierda', 'media izquierda', 'al medio', 'media derecha', 'derecha', 'derecha'], L5 = ['izquierda', 'media izquierda', 'al medio', 'media derecha', 'derecha'];
+const ROW_LABEL = ['Cerca', 'Afuera', 'Lejos', 'Muy lejos', 'Mitad de cancha'];
+export const F_SPOTS: FSpot[] = [];
+[[-6.3, -4.2, -2.1, 0, 2.1, 4.2, 6.3], [-6.3, -4.2, -2.1, 0, 2.1, 4.2, 6.3], [-5.6, -2.8, 0, 2.8, 5.6], [-5.6, -2.8, 0, 2.8, 5.6], [-5.6, -2.8, 0, 2.8, 5.6]].forEach((xs, row) => xs.forEach((x, side) => F_SPOTS.push({
+  id: ROW_START[row] + side, row, points: ROW_POINTS[row], side, x, z: +(ROW_Z[row] + (row === 0 ? 0.12 * Math.abs(x) : 0)).toFixed(2),
+  name: `${ROW_LABEL[row]}, ${(xs.length === 7 ? L7 : L5)[side]}`,
+})));
+export const START_SPOT = ROW_START[START_ROW] + CENTER_SIDE[START_ROW];
 export const fSpotOf = (row: number, side: number): FSpot => F_SPOTS[ROW_START[row] + Math.max(0, Math.min(SIDES[row] - 1, side))];
-// El lado de otra fila más cercano (a lo ancho) a un lugar: para ↑ / ↓.
+// El lado de otra fila más cercano (a lo ancho) a un lugar.
 export const closestSide = (row: number, x: number) => F_SPOTS.filter(s => s.row === row).reduce((a, s) => (Math.abs(s.x - x) < Math.abs(a.x - x) ? s : a)).side;
-// (Ya no hay regla de dos tiros por lugar: se puede patear desde cualquier círculo libre, las veces que sea.)
-
+// El círculo de al lado en esa dirección (← → en la misma fila; ↑ la fila de adelante, hacia el arco; ↓ la de atrás),
+// siempre de a uno. −1: no hay.
+export type PassDir = 'left' | 'right' | 'up' | 'down';
+export function stepSpot(id: number, dir: PassDir): number {
+  const s = F_SPOTS[id];
+  if (dir === 'left' || dir === 'right') { const sd = s.side + (dir === 'left' ? -1 : 1); return sd < 0 || sd >= SIDES[s.row] ? -1 : fSpotOf(s.row, sd).id; }
+  const r = s.row + (dir === 'up' ? -1 : 1); if (r < 0 || r >= SIDES.length) return -1;
+  return fSpotOf(r, closestSide(r, s.x)).id;
+}
 // ---------------------------------------------------------------- Los equipos: 4 contra 4
 // El que patea tiene 3 compañeros parados en otros círculos (puede pasarles la pelota). El rival defiende con 3
 // defensores (también en círculos) y el arquero. Los defensores solo bloquean remates: se ponen en la línea entre el que
 // tiene la pelota (o un compañero peligroso) y el arco, y si la pelota les pega, la tapan.
 export const FIG = 0.62; // los luchadores se dibujan más chicos (el arco, la cancha y la cámara siguen igual)
-export interface Mover { spot: number; x: number; z: number; fx: number; fz: number; k: number } // k: cuánto del salto al círculo hizo (0…1)
-export const mover = (spot: number): Mover => ({ spot, x: F_SPOTS[spot].x, z: F_SPOTS[spot].z, fx: F_SPOTS[spot].x, fz: F_SPOTS[spot].z, k: 1 });
-export function moveTo(m: Mover, spot: number) { if (spot === m.spot) return; m.fx = m.x; m.fz = m.z; m.spot = spot; m.k = 0; }
+// k: cuánto del camino al círculo hizo (0…1); wait: cuánto tarda en reaccionar antes de arrancar; jumpAt: cuándo saltó
+// (en el reloj del partido; null: no está saltando).
+export interface Mover { spot: number; x: number; z: number; fx: number; fz: number; k: number; wait: number; jumpAt: number | null }
+export const mover = (spot: number): Mover => ({ spot, x: F_SPOTS[spot].x, z: F_SPOTS[spot].z, fx: F_SPOTS[spot].x, fz: F_SPOTS[spot].z, k: 1, wait: 0, jumpAt: null });
+export function moveTo(m: Mover, spot: number, wait = 0) { if (spot === m.spot) return; m.fx = m.x; m.fz = m.z; m.spot = spot; m.k = 0; m.wait = wait; }
+// El salto de un defensor para bloquear: dura JUMP_LEN y sube hasta JUMP_H (metros).
+export const JUMP_LEN = 0.7, JUMP_H = 0.75;
+export const jumpLift = (m: { jumpAt: number | null }, time: number) => { if (m.jumpAt === null) return 0; const u = (time - m.jumpAt) / JUMP_LEN; return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) * JUMP_H; };
 export function stepMover(m: Mover, dt: number, dur: number) {
-  if (m.k >= 1) return; m.k = Math.min(1, m.k + dt / dur);
+  if (m.k >= 1) return; if (m.wait > 0) { m.wait -= dt; return; } m.k = Math.min(1, m.k + dt / dur);
   const e = m.k * m.k * (3 - 2 * m.k), s = F_SPOTS[m.spot]; m.x = m.fx + (s.x - m.fx) * e; m.z = m.fz + (s.z - m.fz) * e;
 }
 // Qué tanto tapa alguien parado en d la línea de un remate desde p hacia el arco (0 nada … 1 justo en el medio).
@@ -124,13 +135,14 @@ export function laneCover(p: { x: number; z: number }, d: { x: number; z: number
   if (u < 0.1 || u > 0.95) return 0;
   return Math.max(0, 1 - Math.hypot(d.x - (p.x + gx * u), d.z - (p.z + gz * u)) / 1.1);
 }
-// Los compañeros: 3 círculos bien repartidos (lejos del que patea y entre ellos), con algo de azar.
+// Los compañeros: 3 círculos bien repartidos (lejos del que patea y entre ellos), con algo de azar. Nunca en la fila
+// de adelante de todo (así no hay nadie solo frente al arquero desde el arranque).
 export function pickMates(shooter: number, rand: () => number): number[] {
   const out: number[] = [];
   for (let n = 0; n < 3; n++) {
     let best = -1, bv = -Infinity;
     for (const s of F_SPOTS) {
-      if (s.id === shooter || out.includes(s.id)) continue;
+      if (s.id === shooter || out.includes(s.id) || s.row === 0) continue;
       const d = Math.min(...[shooter, ...out].map(o => Math.hypot(F_SPOTS[o].x - s.x, F_SPOTS[o].z - s.z)));
       const v = Math.min(d, 6) + rand() * 2.2; if (v > bv) { bv = v; best = s.id; }
     }
@@ -138,17 +150,20 @@ export function pickMates(shooter: number, rand: () => number): number[] {
   }
   return out;
 }
-// Los defensores: el primero tapa la línea del que tiene la pelota; los otros dos, las de los compañeros con la línea
-// más abierta (así un pase no siempre deja el arco libre). skill (0…1): qué tan bien eligen.
-export function pickDefense(carrier: number, mates: number[], rand: () => number, skill = 0.7): number[] {
-  const taken = new Set([carrier, ...mates]), out: number[] = [];
-  const threat = (sp: number) => 1 - Math.min(1, Math.hypot(F_SPOTS[sp].x, F_SPOTS[sp].z - GOAL.z) / 12);
-  const targets = [carrier, ...[...mates].sort((a, b) => threat(b) - threat(a)).slice(0, 2)];
+// Los defensores: el primero marca al que tiene la pelota (se para en el círculo de adelante, así no puede avanzar
+// derecho: tiene que ir de costado o pasarla); los otros dos tapan a los compañeros más peligrosos (el círculo de
+// adelante de cada uno, o su línea al arco). skill (0…1): qué tan bien eligen. exclude: círculos que no pueden usar.
+export function pickDefense(carrier: number, mates: number[], rand: () => number, skill = 0.7, exclude: number[] = [], count = 3): number[] {
+  const taken = new Set([carrier, ...mates, ...exclude]), out: number[] = [];
+  const threat = (sp: number) => 1 - Math.min(1, Math.hypot(F_SPOTS[sp].x, F_SPOTS[sp].z - GOAL.z) / 22);
+  const targets = [carrier, ...[...mates].sort((a, b) => threat(b) - threat(a))].slice(0, count);
   for (const tg of targets) {
+    const front = stepSpot(tg, 'up');
+    if (front >= 0 && !taken.has(front) && !out.includes(front) && rand() < 0.55 + skill * 0.45) { out.push(front); continue; }
     const p = F_SPOTS[tg]; let best = -1, bv = -Infinity;
     for (const s of F_SPOTS) {
       if (taken.has(s.id) || out.includes(s.id)) continue;
-      const v = laneCover(p, s) * 2 - Math.hypot(s.x - p.x, s.z - p.z) * 0.05 + (rand() - 0.5) * (1.2 - skill);
+      const v = laneCover(p, s) * 2 - Math.hypot(s.x - p.x, s.z - p.z) * 0.08 + (rand() - 0.5) * (1.2 - skill);
       if (v > bv) { bv = v; best = s.id; }
     }
     out.push(best);
@@ -157,7 +172,6 @@ export function pickDefense(carrier: number, mates: number[], rand: () => number
 }
 // A quién se le pasa con una flecha (en la cancha: ← −x, → +x, ↑ hacia el arco, ↓ hacia la mitad de cancha): el compañero
 // que mejor queda en esa dirección (y si hay dos, el más cerca). −1: nadie.
-export type PassDir = 'left' | 'right' | 'up' | 'down';
 const DIRV: Record<PassDir, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 export function passTarget(from: { x: number; z: number }, mates: { x: number; z: number }[], dir: PassDir): number {
   let best = -1, bv = -Infinity;
@@ -167,26 +181,6 @@ export function passTarget(from: { x: number; z: number }, mates: { x: number; z
   });
   return best;
 }
-// La máquina: desde dónde patea (tipo y lugar libre), como en Kombat Basket (arriesga de 3 si va perdiendo) y buscando
-// un círculo con la línea libre de defensores.
-export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () => number, taken: number[], defenders: { x: number; z: number }[]): { row: number; side: number } {
-  let p3 = AI[diff].p3;
-  const mine = pointsOf(g.players[me]), best = Math.max(...g.players.map((p, i) => (i === me ? -Infinity : pointsOf(p)))), left = remainingShots(g, me), behind = best - mine;
-  if (g.phase === 'regulation') {
-    if (behind > 2 * left) p3 = 1;
-    else if (behind > 0 && left <= 3) p3 += 0.35;
-    else if (behind > 4) p3 += 0.15;
-    else if (behind < -4) p3 -= 0.25;
-  } else p3 = Math.max(0.15, p3 - 0.15);
-  let points: Points = rand() < Math.min(1, Math.max(0, p3)) ? 3 : 2;
-  const free = (pt: Points) => F_SPOTS.filter(s => s.row === (pt === 2 ? 0 : 1) && !taken.includes(s.id)); // (patea desde el área o desde alrededor)
-  if (!free(points).length) points = points === 3 ? 2 : 3;
-  const row = points === 2 ? 0 : 1, opts = free(points); if (!opts.length) return { row, side: CENTER_SIDE[row] };
-  const open = (s: FSpot) => 1 - Math.max(0, ...defenders.map(d => laneCover(s, d)));
-  const pick = opts.map(s => ({ s, v: open(s) * (0.4 + AI[diff].p3) + rand() })).sort((a, b) => b.v - a.v)[0].s;
-  return { row, side: pick.side };
-}
-
 // ---------------------------------------------------------------- El arquero y el resultado de cada remate
 // El arquero es el mismo luchador que el rival (el que patea después). El resultado sale de dónde quedó la pelotita de
 // la barra (las franjas de Kombat Basket):
@@ -194,10 +188,11 @@ export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () =>
 //   naranja → el arquero la tapa;
 //   amarilla → 50 % gol, 50 % el arquero la tapa tirándose fuerte;
 //   verde → remate fuerte: gol seguro.
+// Desde muy lejos (far: filas 3 y 4) la amarilla también la ataja: hay que clavarla en la verde.
 export type Outcome = 'goal' | 'save' | 'out' | 'block'; // block: le pegó a un defensor
-export function futbolOutcome(grade: Grade, roll: number): Outcome {
+export function futbolOutcome(grade: Grade, roll: number, far = false): Outcome {
   if (grade === 'clean') return 'goal';
-  if (grade === 'soft') return roll < 0.5 ? 'goal' : 'save';
+  if (grade === 'soft') return !far && roll < 0.5 ? 'goal' : 'save';
   if (grade === 'hard') return 'save';
   return 'out';
 }
@@ -221,9 +216,8 @@ export function buildFutbolShot(release: V3, spot: { x: number; z: number }, gra
   let keeper: KeeperPlan;
   const intoNet = (from: V3, to: V3, T: number) => {
     T = underBar(from, to, T);
-    const uMouth = (from[2] - GOAL.z) / Math.max(1e-6, from[2] - to[2]); // (la curva vuelve justo en la boca del arco)
     const t0 = total(); let n: V3 = from;
-    for (const sgm of curvedArc(from, to, T, 'net', curveOf(from, to, seed), Math.min(1, Math.max(0.3, uMouth)))) n = push(sgm);
+    for (const sgm of curvedArc(from, to, T, 'net', curveOf(from, to, seed))) n = push(sgm);
     enterNet = t0 + T * 0.82; resolveAt = enterNet;
     const f = push(arc(n, [n[0] * 0.95, BALL_R, Math.max(GOAL.z - GOAL.depth + 0.35, n[2] - 0.15)], 0.32, 'floor'));
     segs.push(...bounces(f, [0, 1], 0.28, 0.12, 2));
@@ -280,30 +274,38 @@ export function keeperAt(k: KeeperPlan, t: number): { x: number; lift: number; t
 }
 
 // ---------------------------------------------------------------- El bloqueo de un defensor
-// Recorre el remate y se fija si la pelota le pega a algún defensor (el cuerpo y los brazos abiertos). Devuelve el primero.
+// Recorre el remate y se fija si la pelota le pega a algún defensor (el cuerpo y los brazos abiertos; r: el radio, más
+// grande si salta). Devuelve el primero.
 export const BLOCK_R = 0.48;
-export function blockAlong(path: ShotPath, defenders: { x: number; z: number; h: number }[]): { t: number; idx: number; p: V3 } | null {
+export function blockAlong(path: ShotPath, defenders: { x: number; z: number; h: number; r?: number }[], from = 0.06): { t: number; idx: number; p: V3 } | null {
   const end = Math.min(path.duration, path.resolveAt + 0.05);
-  for (let t = 0.06; t <= end; t += 0.01) {
+  for (let t = from; t <= end; t += 0.01) {
     const p = ballAtPath(path, t);
     for (let i = 0; i < defenders.length; i++) {
       const d = defenders[i];
-      if (Math.hypot(p[0] - d.x, p[2] - d.z) < BLOCK_R && p[1] < d.h) return { t, idx: i, p };
+      if (Math.hypot(p[0] - d.x, p[2] - d.z) < (d.r ?? BLOCK_R) && p[1] < d.h) return { t, idx: i, p };
     }
   }
   return null;
 }
-// El remate bloqueado: la pelota va hasta el defensor (le pega) y sale rebotada para la cancha. El arquero mira.
-export function buildBlockedShot(release: V3, spot: { x: number; z: number }, hit: { t: number; p: V3 }, seed: number): FutbolShot {
-  const segs: Seg[] = [], x0 = keeperStart(spot), side = (((seed >> 1) & 1) ? 1 : -1) as 1 | -1;
-  segs.push(...curvedArc(release, hit.p, Math.max(0.06, hit.t), 'board', curveOf(release, hit.p, seed) * 0.5, 1, 8));
-  const to: V3 = [hit.p[0] + side * (1.2 + ((seed >> 2) & 3) * 0.4), BALL_R, hit.p[2] + 1.4 + ((seed >> 3) & 1) * 0.8];
-  segs.push(arc(hit.p, to, 0.55, 'floor'));
-  segs.push(...bounces(to, [to[0] - hit.p[0], to[2] - hit.p[2]], 0.4, 0.6, 3));
-  const events: ShotPath['events'] = []; let acc = 0;
+// El remate bloqueado en el instante t: la pelota sigue su camino de siempre hasta ahí (no salta) y sale rebotada para
+// afuera de la cancha (por el costado más cercano), picando. El arquero sigue con lo suyo (ya no llega).
+export function blockAt(shot: FutbolShot, t: number, seed: number): FutbolShot {
+  const segs: Seg[] = []; let acc = 0;
+  for (const sg of shot.path.segs) {
+    if (acc + sg.T >= t) { segs.push({ p0: sg.p0, v0: sg.v0, T: Math.max(0.01, t - acc), end: 'board' }); break; }
+    segs.push(sg); acc += sg.T;
+  }
+  const hp = segEnd(segs[segs.length - 1]), side = (Math.abs(hp[0]) > 0.6 ? Math.sign(hp[0]) : ((seed >> 1) & 1) ? 1 : -1) as 1 | -1;
+  const to: V3 = [side * (7.9 + ((seed >> 2) & 3) * 0.4), BALL_R, hp[2] + 1.6 + ((seed >> 3) & 1) * 1.2]; // (afuera de la línea del costado)
+  const T = Math.max(0.55, Math.hypot(to[0] - hp[0], to[2] - hp[2]) / 9);
+  segs.push(arc(hp, to, T, 'floor'));
+  segs.push(...bounces(to, [side, 0.4], 0.35, 0.8, 3));
+  const events: ShotPath['events'] = []; acc = 0;
   for (const x of segs) { acc += x.T; if (x.end) events.push({ t: acc, type: x.end }); }
-  return { outcome: 'block', keeper: { x0, x: x0, y: 1.1, at: 0.05, dur: 0.3, dive: 'step', save: false, hold: false, side }, path: { segs, duration: acc, resolveAt: hit.t + 0.12, made: false, events, enterNet: null } };
+  return { outcome: 'block', keeper: { ...shot.keeper, save: false, hold: false }, path: { segs, duration: acc, resolveAt: t + 0.12, made: false, events, enterNet: null } };
 }
+export function ballAtPathT(path: ShotPath, t: number): V3 { return ballAtPath(path, t); }
 function ballAtPath(path: ShotPath, t: number): V3 {
   let acc = 0;
   for (const s of path.segs) { if (t <= acc + s.T) { const u = t - acc; return [s.p0[0] + s.v0[0] * u, s.p0[1] + s.v0[1] * u - 0.5 * GRAV * u * u, s.p0[2] + s.v0[2] * u]; } acc += s.T; }

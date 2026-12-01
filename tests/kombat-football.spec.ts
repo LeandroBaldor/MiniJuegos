@@ -12,6 +12,11 @@ async function shootAtCenter(page: Page, how: 'key' | 'button') {
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: -0.01, dir: 1, speed: 0.005 }; });
   if (how === 'key') await page.keyboard.press('Space'); else await page.getByTestId('kb-shoot').dispatchEvent('pointerdown');
 }
+// Se mueve un círculo (con la tecla o el botón de la flecha), cuando ya llegó al anterior.
+async function step(page: Page, how: string) {
+  await page.waitForFunction(() => (window as unknown as W).__kbFlow().moveT >= 1);
+  if (how.startsWith('Arrow')) await page.keyboard.press(how); else await page.getByTestId(how).click();
+}
 async function friendly(page: Page) {
   await page.goto(`${BASE}#/juegos/kombat`);
   await page.getByRole('button', { name: 'Amistoso' }).click();
@@ -27,9 +32,9 @@ async function friendly(page: Page) {
 // Deja a todos con 9 lanzamientos hechos (para llegar rápido al final).
 const nineEach = (page: Page) => page.evaluate(() => {
   const f = (window as unknown as W).__kbFlow(), g = f.game;
-  // (dos tiros como mucho por lugar: queda libre el del medio del área; 0-4: área grande, 5-11: afuera)
-  const spots = [5, 5, 6, 6, 7, 7, 0, 0, 1];
-  g.players.forEach((p: { shots: unknown[]; human: boolean }, i: number) => { p.shots = spots.map((sp, k) => ({ points: sp >= 5 ? 3 : 2, spot: sp, error: 0.5, grade: k < 3 + i ? 'clean' : 'miss', made: k < 3 + i, tie: false })); });
+  // (0-13: las dos filas de cerca, 2 puntos; 14-28: las de lejos, 3 puntos)
+  const spots = [14, 14, 15, 15, 16, 16, 0, 0, 1];
+  g.players.forEach((p: { shots: unknown[]; human: boolean }, i: number) => { p.shots = spots.map((sp, k) => ({ points: sp >= 14 ? 3 : 2, spot: sp, error: 0.5, grade: k < 3 + i ? 'clean' : 'miss', made: k < 3 + i, tie: false })); });
   g.turn = g.players.length * 9; f.opts = { ...f.opts, fast: true, quickDeaths: true, replay: false };
 });
 
@@ -42,37 +47,57 @@ test('Kombat Football aparece en MiniJuegos y abre su menú', async ({ page }) =
   for (const m of ['Amistoso', 'Mundial', 'Multiplayer', 'Opciones']) await expect(page.getByRole('button', { name: m })).toBeVisible();
 });
 
-test('Kombat Football · Amistoso: elegir tipo y lugar mueve al luchador, el centro es gol y el marcador suma', async ({ page }) => {
+test('Kombat Football · Amistoso: avanza de a un círculo con las flechas, hay reloj, el centro es gol y el marcador suma', async ({ page }) => {
   test.setTimeout(90_000);
   await friendly(page);
   await page.waitForFunction(() => (window as unknown as W).__kbFlow().phase === 'choose');
-  // arranca en la mitad de la cancha (fila 3, al medio: el 19); 4 filas: área (0-4), alrededor (5-11), lejos (12-16), mitad (17-21)
+  // arranca en la mitad de la cancha (fila 4, al medio: el 26); 5 filas: cerca (0-6), afuera (7-13), lejos (14-18), muy lejos (19-23), mitad (24-28)
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.mates = []; f.defs = []; }); // (que no haya nadie en los círculos de esta prueba)
-  expect(await flow(page, 'f.camTo.id')).toBe(19);
-  await expect(page.getByTestId('kb-row-3')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('kb-controls').getByRole('group', { name: 'Posición' }).getByRole('button')).toHaveCount(5);
-  await page.getByTestId('kb-row-1').click();
-  await expect(page.getByTestId('kb-controls').getByRole('group', { name: 'Posición' }).getByRole('button')).toHaveCount(7);
-  expect(await flow(page, 'f.camTo.id')).toBe(8);
-  await page.getByTestId('kb-side-0').click();
-  expect(await flow(page, 'f.camTo.id')).toBe(5);
-  await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(6);
-  await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(7);
-  await page.keyboard.press('ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(1); // ↑: una fila más cerca del arco (el de enfrente)
-  await page.keyboard.press('ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(7); // ↓: una más lejos
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('1'); await page.keyboard.press('ArrowLeft');
-  expect(await flow(page, 'f.camTo.id')).toBe(0);
-  // la pelotita se mueve
-  const a = await flow(page, 'f.bar && f.time'); await page.waitForTimeout(250);
-  expect(await flow(page, 'f.time')).toBeGreaterThan(a as number);
+  expect(await flow(page, 'f.camTo.id')).toBe(26);
+  await expect(page.getByTestId('kb-clock')).toBeVisible(); await expect(page.getByTestId('kb-where')).toContainText('MITAD');
+  await step(page, 'kb-move-up'); expect(await flow(page, 'f.camTo.id')).toBe(21); // ▲: la fila de adelante (el de enfrente)
+  await step(page, 'ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(16);
+  await step(page, 'ArrowLeft'); expect(await flow(page, 'f.camTo.id')).toBe(15);
+  await step(page, 'ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(20); // ▼: una más lejos
+  await step(page, 'ArrowUp'); await step(page, 'ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(9);
+  await step(page, 'kb-move-up'); expect(await flow(page, 'f.camTo.id')).toBe(2);
+  await expect(page.getByTestId('kb-where')).toContainText('CERCA');
+  // la pelotita se mueve y el reloj corre
+  const a = await flow(page, 'f.clock'); await page.waitForTimeout(400);
+  expect(await flow(page, 'f.clock')).toBeLessThan(a as number);
   await shootAtCenter(page, 'key');
   await page.waitForFunction(() => !!(window as unknown as W).__kbFlow().shot);
   expect(await flow(page, 'f.shot.points')).toBe(2);
   await expect(page.getByTestId('kb-points-0')).toHaveText('2', { timeout: 15_000 });
   await expect(page.getByTestId('kb-shots-0')).toHaveText('1/10');
-  // después tira la máquina
+  // después ataca la máquina (y defendés)
   await expect(page.getByTestId('kb-turn')).toBeVisible({ timeout: 15_000 });
+});
+
+test('Kombat Football · defensa: cuando ataca la máquina, ESPACIO cambia de defensor, las flechas lo mueven y doble ESPACIO salta', async ({ page }) => {
+  test.setTimeout(90_000);
+  await friendly(page);
+  await page.waitForFunction(() => (window as unknown as W).__kbFlow().phase === 'choose');
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.defs = []; });
+  await shootAtCenter(page, 'button');
+  await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose' && f.ctl >= 0; }, null, { timeout: 20_000 });
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.ai = { decideAt: 1e9, pressAt: null }; }); // (la máquina espera)
+  await expect(page.getByTestId('kb-where')).toHaveText('DEFENDÉS'); await expect(page.getByTestId('kb-jump')).toBeVisible(); await expect(page.getByTestId('kb-switch')).toBeVisible();
+  expect(await flow(page, 'f.ctl')).toBe(0);
+  await page.keyboard.press('Space'); expect(await flow(page, 'f.ctl')).toBe(1);
+  await page.waitForTimeout(450);
+  await page.getByTestId('kb-switch').click(); expect(await flow(page, 'f.ctl')).toBe(2);
+  // mover al defensor elegido: alguna de las flechas lo lleva a un círculo libre de al lado
+  const before = await flow(page, 'f.defs[f.ctl].spot');
+  for (const d of ['left', 'right', 'up', 'down']) { await page.getByTestId(`kb-move-${d}`).click(); if (await flow(page, 'f.defs[f.ctl].spot') !== before) break; }
+  expect(await flow(page, 'f.defs[f.ctl].spot')).not.toBe(before);
+  await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.defs[f.ctl].k >= 1; });
+  // doble ESPACIO: salta el que estaba elegido
+  await page.waitForTimeout(450);
+  await page.keyboard.press('Space'); await page.keyboard.press('Space');
+  expect(await flow(page, 'f.ctl')).toBe(2); expect(await flow(page, 'f.defs[2].jumpAt !== null')).toBe(true);
+  await page.waitForTimeout(1200); expect(await flow(page, 'f.defs[f.ctl].jumpAt')).toBeNull(); // (ya cayó)
+  await page.getByTestId('kb-jump').dispatchEvent('pointerdown'); expect(await flow(page, 'f.defs[f.ctl].jumpAt !== null')).toBe(true);
 });
 
 test('Kombat Football · Amistoso: un tiro muy lejos del centro se va afuera (sin árbitro ni muertes) y al final hay estadísticas y revancha', async ({ page }) => {
@@ -80,6 +105,7 @@ test('Kombat Football · Amistoso: un tiro muy lejos del centro se va afuera (si
   await friendly(page);
   await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose'; });
   await nineEach(page);
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.defs = []; }); // (sin defensores que la bloqueen)
   // aprieta con la pelotita en una punta (se la deja casi quieta ahí: el navegador de las pruebas puede tardar en tocar)
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: -0.98, dir: 1, speed: 0.0001 }; });
   await page.getByTestId('kb-shoot').dispatchEvent('pointerdown');
@@ -206,16 +232,18 @@ test('Kombat Football · Mundial con 4 jugadores: hasta 4 personas, no se cruzan
   expect(secondLine).not.toBe(firstLine);
 });
 
-test('Kombat Football · 4 contra 4: compañeros y defensores en círculos (ocupados), X + flecha pasa la pelota y el que recibe patea', async ({ page }) => {
+test('Kombat Football · 4 contra 4: el defensor marca adelante (no se pasa), X + flecha pasa la pelota y el que recibe patea', async ({ page }) => {
   test.setTimeout(90_000);
   await friendly(page);
   await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose' && f.mates.length === 3 && f.defs.length === 3; });
-  const spots = await flow(page, '[f.sel.row * 100 + f.sel.side, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)]') as number[];
-  expect(new Set(spots.slice(1)).size).toBe(6);
-  // los botones de los círculos ocupados (de la fila elegida) no se pueden usar
-  const occ = await flow(page, '[...f.mates, ...f.defs].map(m => m.spot).filter(id => id >= [0, 5, 12, 17][f.sel.row] && id < [0, 5, 12, 17][f.sel.row] + [5, 7, 5, 5][f.sel.row]).map(id => id - [0, 5, 12, 17][f.sel.row])') as number[];
-  for (const sd of occ) await expect(page.getByTestId(`kb-side-${sd}`)).toBeDisabled();
+  const spots = await flow(page, '[26, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)]') as number[];
+  expect(new Set(spots).size).toBe(7);
+  // un defensor parado en el círculo de adelante: ▲ no pasa
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); const d = f.defs[0]; d.spot = 21; d.x = d.fx = 0; d.z = d.fz = 17.7; d.k = 1; d.wait = 0; });
+  await step(page, 'kb-move-up'); await page.waitForTimeout(150);
+  expect(await flow(page, 'f.camTo.id')).toBe(26);
   // el pase: X + flecha (prueba las cuatro direcciones hasta que haya un compañero de ese lado)
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); for (const d of f.defs) { d.x = 50; d.z = 50; d.k = 1; } }); // (que nadie lo robe)
   const before = await flow(page, 'f.sel.row * 100 + f.sel.side') as number;
   for (const d of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
     await page.keyboard.down('KeyX'); await page.keyboard.press(d); await page.keyboard.up('KeyX');
