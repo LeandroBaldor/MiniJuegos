@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_R, SPOTS, ballAt, gradeOf, planShot, segAt, type Points } from './kombatBasket';
 import { CORNER_X } from './kombatBasket';
-import { ARC_R, BIG, FOOT_AHEAD, FOOT_SIDE, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet, buildFutbolShot, footRelease, futbolOutcome, insideMouth, keeperAt, KEEPER_REACH } from './kombatFutbol';
+import { ARC_R, BIG, FOOT_AHEAD, FOOT_SIDE, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet, buildFutbolShot, footRelease, futbolOutcome, insideMouth, keeperAt, KEEPER_REACH, F_SPOTS, CENTER_SIDE, SIDES, fSpotOf, closestSide } from './kombatFutbol';
 
 // Recorre la trayectoria y anota cada vez que cruza la boca del arco (z = GOAL.z, de la cancha hacia la red).
 function crossings(path: ReturnType<typeof buildFutbolShot>['path']) {
@@ -22,6 +22,16 @@ describe('Kombat Football: el arco en vez del aro', () => {
     expect(SMALL.hw).toBeGreaterThan(POST_X); expect(BIG.hw).toBeGreaterThan(SMALL.hw); expect(BIG.d).toBeGreaterThan(SMALL.d);
     expect(BIG.hw).toBeLessThan(CORNER_X); expect(GOAL.z + BIG.d).toBeLessThan(14);
     expect(PEN_SPOT).toBeGreaterThan(SMALL.d); expect(PEN_SPOT).toBeLessThan(BIG.d); expect(PEN_SPOT + ARC_R).toBeGreaterThan(BIG.d);
+  });
+  it('12 lugares: 5 adentro del área grande (afuera del área chica) y 7 alrededor, un poco más lejos de la línea del área', () => {
+    const inBig = F_SPOTS.filter(s => s.points === 2), out = F_SPOTS.filter(s => s.points === 3);
+    expect(inBig).toHaveLength(5); expect(out).toHaveLength(7); expect(F_SPOTS.map(s => s.id)).toEqual([...Array(12).keys()]);
+    for (const s of inBig) { expect(Math.abs(s.x)).toBeLessThan(BIG.hw - 0.5); expect(s.z).toBeLessThan(GOAL.z + BIG.d - 0.5); expect(Math.abs(s.x) > SMALL.hw || s.z > GOAL.z + SMALL.d).toBe(true); }
+    // afuera: a más de 0,8 m de la línea del área grande (y adentro de la cancha)
+    const gap = (s: { x: number; z: number }) => { const dx = Math.max(0, Math.abs(s.x) - BIG.hw), dz = Math.max(0, s.z - GOAL.z - BIG.d); return Math.hypot(dx, dz); };
+    for (const s of out) { expect(gap(s)).toBeGreaterThan(0.8); expect(Math.abs(s.x)).toBeLessThan(7.5); }
+    for (const p of [2, 3] as const) { const row = F_SPOTS.filter(s => s.points === p); for (let i = 1; i < row.length; i++) expect(row[i].x).toBeGreaterThan(row[i - 1].x); expect(row[CENTER_SIDE[p]].x).toBe(0); expect(row.length).toBe(SIDES[p]); }
+    expect(fSpotOf(3, 3).id).toBe(8); expect(closestSide(3, fSpotOf(2, 0).x)).toBe(2); expect(closestSide(2, fSpotOf(3, 6).x)).toBe(4);
   });
   it('la pelota va en los pies: en el piso, adelante del luchador, hacia el arco; el remate sale de ahí', () => {
     for (const spot of SPOTS) {

@@ -3,14 +3,17 @@ import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { CHARS, CHAR_IDS, STAGES, type CharId, type StageId } from './kombat';
 import {
-  DIFFICULTY_NAMES, KB_CUP_PLAYERS, PRECISION, REGULATION, blockedSpots, SIDE_NAMES, SPOTS, barPosition, basketScore, currentShooter, pointsOf, regularShots, spotOf, standings, statsOf,
-  type Difficulty, type Points, type Side, type Stats,
+  DIFFICULTY_NAMES, KB_CUP_PLAYERS, PRECISION, REGULATION, barPosition, basketScore, currentShooter, pointsOf, regularShots, standings, statsOf,
+  type Difficulty, type Points, type Stats,
 } from './kombatBasket';
 import {
   AIM_T, RELEASE_AT, SHOOT_DUR, SHOT_T, ballOf, canShoot, isHumanTurn, moving, newFlow, select, shoot, skipReplay, stepFlow, takeFlowEvents, type Flow,
 } from './kombatFutbolFlow';
-import { keeperStart } from './kombatFutbol';
-import { camPoseFor, drawBasket, drawBasketBackdrop, drawBasketRefereeLayer, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, refSpot, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatFutbolArt';
+import { CENTER_SIDE, SIDES, fBlockedSpots as blockedSpots, fSpotOf as spotOf, keeperStart } from './kombatFutbol';
+type Side = number; // (de izquierda a derecha: 5 lugares en el área grande, 7 afuera)
+// Los botones de cada lugar de la fila: el del medio dice CENTRO; a los costados, flechas (más flechas, más lejos).
+const sideLabel = (points: Points, s: number) => { const c = CENTER_SIDE[points], d = s - c; return d === 0 ? 'CENTRO' : d < 0 ? '◀'.repeat(-d) : '▶'.repeat(d); };
+import { camPoseFor, drawBasket, drawBasketBackdrop, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatFutbolArt';
 import { CUP_ROUNDS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { FighterCard, Portrait, StatBars } from './KombatPenaltiesGame';
 import { setLowFx } from './kombatFighters';
@@ -33,7 +36,7 @@ import './kombatFutbol.css';
 //
 // (Lo de Kombat Basket:) competencia de lanzamientos con los luchadores y los escenarios de Kombat Penales. 10 lanzamientos
 // por participante (de 2 o de 3, desde la izquierda, el centro o la derecha); cada uno se tira parando la pelotita de
-// la barra de arriba. Si erra, el árbitro le dispara. Amistoso contra la máquina, Mundial de 16 y Multijugador local (2 a 4).
+// la barra de arriba (en Kombat Football: sin árbitro ni muertes; hay arquero). Amistoso contra la máquina, Mundial de 16 y Multijugador local (2 a 4).
 
 // ---------------------------------------------------------------- Lo que se guarda en el navegador
 const RECORD_KEY = 'escritorio-personal-juegos:kombat-football-arco';
@@ -124,8 +127,8 @@ function StageThumb({ stage, w, h }: { stage: StageId; w: number; h: number }) {
     const c = ref.current; if (!c) return;
     const k = pixelRatio(2); c.width = Math.round(w * k); c.height = Math.round(h * k);
     const ctx = c.getContext('2d'); if (!ctx) return;
-    const spot = SPOTS[4], pose = camPoseFor(spot), ref0 = refSpot(spot);
-    const cam = fitCamera(pose, c.width, c.height, { top: 4, bottom: 4, left: 4, right: 4 }, framePoints(spot, 'frost', ref0));
+    const spot = spotOf(2, CENTER_SIDE[2]), pose = camPoseFor(spot);
+    const cam = fitCamera(pose, c.width, c.height, { top: 4, bottom: 4, left: 4, right: 4 }, framePoints(spot, 'frost'));
     drawBasketBackdrop(ctx, stage, cam, null, false);
     drawBasket(ctx, { stage, time: 0, cam, shooter: null, others: [], ball: null, net: null, rimShake: 9, boardHit: 9, ref: { x: 40, z: 40, aim: null }, death: null, deathFull: true, finale: null, shake: 0, flash: 0, human: true });
   }, [stage, w, h, loaded]);
@@ -227,12 +230,11 @@ export function KombatFootball() {
     // la cámara: se acomoda suave hacia el lugar elegido
     const target = camPoseFor(f.camTo);
     camPose.current = camPose.current ? lerpPose(camPose.current, target, 1 - Math.exp(-dt * 7)) : target;
-    const rs = refSpot(f.camTo); refPos.current = { x: refPos.current.x + (rs[0] - refPos.current.x) * (1 - Math.exp(-dt * 5)), z: rs[2] };
     const barEl = hudRef.current?.querySelector('.kb-bar'), top = ((barEl ? barEl.getBoundingClientRect().bottom - el.getBoundingClientRect().top : hudRef.current?.offsetHeight ?? 0) + 10) * k, bottom = (controlsRef.current?.offsetHeight ?? 0) * k + 6 * k;
     const who = f.shot?.shooter ?? currentShooter(f.game) ?? 0, char = f.game.players[who]?.char ?? 'frost';
     const fin = f.finale;
     const pts = fin ? [[-1.5, 0, 5.4], [1.5, 0, 5.4], [-1.5, 3.4, 5.4], [1.5, 6.2, 5.4], [0, 0, 1.0], [0, 4.2, 1.2]] as [number, number, number][]
-      : framePoints(f.pos, char, [refPos.current.x, 0, refPos.current.z]);
+      : framePoints(f.pos, char);
     const cam: Cam = fitCamera(camPose.current, w, h, { top, bottom, left: 10 * k, right: 10 * k }, pts);
     // el fondo y la cancha (su capa se repinta solo si cambió algo)
     if (bg) {
@@ -246,14 +248,7 @@ export function KombatFootball() {
       if (bctx && key !== bgKey.current) { bgKey.current = key; drawBasketBackdrop(bctx, f.stage, cam, sel, !fin, blocked); }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
-    const scene = sceneOf(f, cam, refPos.current.x), referee = refereeRef.current;
-    drawBasket(ctx, scene, !!referee);
-    if (referee) { // el árbitro en su capa, con toda la resolución de la pantalla (si no, se ve pixelado)
-      const rk = Math.min(pixelRatio(3), 3840 / Math.max(1, el.clientWidth), 2160 / Math.max(1, el.clientHeight));
-      const rw = Math.round(el.clientWidth * rk), rh = Math.round(el.clientHeight * rk);
-      if (referee.width !== rw || referee.height !== rh) { referee.width = rw; referee.height = rh; }
-      const rctx = referee.getContext('2d'); if (rctx) drawBasketRefereeLayer(rctx, scene, rw / w);
-    }
+    drawBasket(ctx, sceneOf(f, cam, refPos.current.x)); // (sin árbitro)
     setNoGrain(false);
   }, []);
 
@@ -412,9 +407,9 @@ export function KombatFootball() {
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') {
         e.preventDefault(); const dir = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, who = currentShooter(f.game);
         // al lado siguiente que esté libre (se saltean los bloqueados)
-        for (let sd = side + dir; sd >= 0 && sd <= 2; sd += dir) if (who === null || !blockedSpots(f.game, who).includes(spotOf(f.sel.points, sd as Side).id)) { choose(null, sd as Side); break; }
+        for (let sd = side + dir; sd >= 0 && sd < SIDES[f.sel.points]; sd += dir) if (who === null || !blockedSpots(f.game, who).includes(spotOf(f.sel.points, sd).id)) { choose(null, sd); break; }
       }
-      else if (e.code === 'KeyQ') choose(null, 0); else if (e.code === 'KeyE') choose(null, 2);
+      else if (e.code === 'KeyQ') choose(null, 0); else if (e.code === 'KeyE') choose(null, SIDES[f.sel.points] - 1);
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
@@ -515,23 +510,16 @@ export function KombatFootball() {
   const howto = () => <div className="kf-howto-card" style={{ ['--kf-c' as string]: CHARS[chars[0]].color }}>
     <div className="kf-howto-head"><Portrait char={chars[0]} size={56} square /><div><b>{CHARS[chars[0]].name}</b><small>{mode === 'multi' ? `${chars.length} jugadores, por turnos` : 'Vos'}</small></div></div>
     <ul>
-      <li>Antes de cada tiro elegí <b>2 o 3 puntos</b> (<Keys keys={['↑']} /> 2 puntos / <Keys keys={['↓']} /> 3 puntos, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
-      <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Justo en el centro: gol limpio.</b> Cerca: entra pegando en el palo. Lejos: afuera.</li>
-      <li>En los <b>triples</b> la pelotita va mucho más rápido y el margen es más chico.</li>
+      <li>Antes de cada tiro elegí <b>2 puntos</b> (5 lugares adentro del área grande: <Keys keys={['↑']} /> o <Keys keys={['2']} />) o <b>3 puntos</b> (7 lugares alrededor del área: <Keys keys={['↓']} /> o <Keys keys={['3']} />) y el lugar (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
+      <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Verde: gol seguro.</b> Amarilla: mitad y mitad (el arquero se tira). Naranja: la ataja el arquero. Negra: afuera.</li>
+      <li>En los remates de <b>3 puntos</b> la pelotita va mucho más rápido y el margen es más chico.</li>
       <li>Desde cada lugar se puede tirar <b>solo dos veces</b>: después queda bloqueado (en rojo, o en violeta para el segundo jugador y la máquina).</li>
-      <li>Si errás, <b>el árbitro te dispara</b>. Diez lanzamientos cada uno; si empatan, muerte súbita.</li>
+      <li>Diez remates cada uno; si empatan, muerte súbita (un remate más cada uno).</li>
     </ul>
   </div>;
   const optionsPanel = () => <div className="kb-options">
-    <fieldset><legend>Muertes</legend>
-      <div className="kf-diff" role="group" aria-label="Muertes">
-        <button type="button" className={!options.quickDeaths ? 'kf-chosen' : ''} aria-pressed={!options.quickDeaths} onClick={() => setOptions({ quickDeaths: false })}>Completas</button>
-        <button type="button" className={options.quickDeaths ? 'kf-chosen' : ''} aria-pressed={options.quickDeaths} onClick={() => setOptions({ quickDeaths: true })}>Rápidas</button>
-      </div>
-      <small>Rápidas: la misma animación, más corta (para mantener el ritmo de los 10 lanzamientos).</small>
-    </fieldset>
     <fieldset><legend>Ritmo</legend>
-      <label><input type="checkbox" checked={options.fast} onChange={e => setOptions({ fast: e.target.checked })} /> Modo rápido (transiciones, festejos, muertes y presentaciones más cortas; la barra no cambia)</label>
+      <label><input type="checkbox" checked={options.fast} onChange={e => setOptions({ fast: e.target.checked })} /> Modo rápido (transiciones, festejos y presentaciones más cortas; la barra no cambia)</label>
       <label><input type="checkbox" checked={options.replay} onChange={e => setOptions({ replay: e.target.checked })} /> Repetición en cámara lenta de los triples perfectos (se puede saltar)</label>
     </fieldset>
     <fieldset><legend>Sonido</legend>
@@ -587,10 +575,10 @@ export function KombatFootball() {
       {playing && hud && <div className="kb-controls" ref={controlsRef} data-testid="kb-controls">
         {/* (siempre la misma fila, aunque tire otro: así la cámara no se mueve cuando aparecen o desaparecen los botones) */}
         <div className="kb-group" role="group" aria-label="Tipo de lanzamiento">
-          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human || ([0, 1, 2] as Side[]).every(sd => hud.blocked.includes(spotOf(p, sd).id))} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
+          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human || Array.from({ length: SIDES[p] }, (_, sd) => sd).every(sd => hud.blocked.includes(spotOf(p, sd).id))} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
         </div>
         <div className="kb-group" role="group" aria-label="Posición">
-          {([0, 1, 2] as Side[]).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={s} type="button" data-testid={`kb-side-${s}`} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ya tiraste dos veces desde acá' : undefined} onClick={() => choose(null, s)}>{s === 0 ? '◀ ' : ''}{SIDE_NAMES[s].toUpperCase()}{s === 2 ? ' ▶' : ''}</button>; })}
+          {Array.from({ length: SIDES[hud.points] }, (_, s) => s).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={`${hud.points}-${s}`} type="button" data-testid={`kb-side-${s}`} aria-label={spotOf(hud.points, s).name} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ya tiraste dos veces desde acá' : spotOf(hud.points, s).name} onClick={() => choose(null, s)}>{sideLabel(hud.points, s)}</button>; })}
         </div>
         {hud.human
           ? <button type="button" className="kb-shoot" data-testid="kb-shoot" disabled={!hud.can} onPointerDown={e => { e.preventDefault(); doShoot(e.timeStamp); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>LANZAR<kbd>ESPACIO</kbd></button>
@@ -679,7 +667,7 @@ export function KombatFootball() {
           {screen === 'menu' && <>
             <h2 id="kf-title" className="kf-logo">KOMBAT<br /><span>FOOTBALL</span></h2>
             <svg className="kb-menu-ball" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="kb-mb" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#ffb066" /><stop offset=".55" stopColor="#e8641c" /><stop offset="1" stopColor="#8a2f08" /></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(#kb-mb)" stroke="#000" strokeWidth="3" /><path d="M4 50h92M50 4v92M18 14c16 18 16 54 0 72M82 14c-16 18-16 54 0 72" fill="none" stroke="#190a04" strokeWidth="4" /></svg>
-            <p>Diez lanzamientos cada uno desde seis lugares de la cancha: dobles o triples. Pará la pelotita de la barra justo en el centro para meterla en el arco… y si errás, el árbitro dispara.</p>
+            <p>Diez remates cada uno desde doce lugares de la cancha: de 2 puntos (adentro del área grande) o de 3 (alrededor). Pará la pelotita de la barra justo en el centro para ganarle al arquero.</p>
             <div className="kf-modes">
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('cpu'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }} autoFocus>Amistoso</button>
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('world'); setRound(0); setReveal(0); setPick(0); setPlayers([]); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }}>Mundial</button>

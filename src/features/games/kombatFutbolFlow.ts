@@ -1,16 +1,21 @@
 // Kombat Football (clon de Kombat Basket): el desarrollo del partido en el tiempo (sin dibujo ni React). Es el mismo de
-// Kombat Basket; lo único distinto es que la pelota va al arco (buildShotPath de kombatFutbol.ts) en vez de al aro. Arma cada turno (elegir tipo y lugar,
-// la barra, la máquina que aprieta), el lanzamiento (animación del luchador, trayectoria de la pelota), el resultado
-// (gol y festejo, o el árbitro que dispara y la muerte), la repetición de los triples perfectos y la ejecución
-// final del último con el ovni. Devuelve eventos para el sonido y los carteles.
-import { SIZE, type CharId, type StageId } from './kombat';
+// Kombat Basket, con lo de fútbol: los 12 lugares (5 en el área grande y 7 afuera), la patada al arco con el arquero
+// (buildFutbolShot de kombatFutbol.ts) y sin árbitro ni muertes. Arma cada turno (elegir tipo y lugar, la barra, la
+// máquina que aprieta), el remate, el resultado (gol y festejo, o el lamento si la ataja o se va afuera), la repetición
+// de los perfectos de 3 y el final (el ganador festeja). Devuelve eventos para el sonido y los carteles.
+import { type CharId, type StageId } from './kombat';
 import {
-  AI, QUICK_DEATH_SPEED, deathTail, aiChooseShot, aiPressTime, ballAt, bankAllowed, barPosition, currentShooter, deathDone, gradeOf, newBar, newGame,
-  nearestFree, pickDeath, planShot, reanchorBar, recordShot, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
-  type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type Side, type Spot, type V3,
+  AI, aiPressTime, ballAt, bankAllowed, barPosition, currentShooter, gradeOf, newBar, newGame, planShot, reanchorBar, recordShot, standings, BAR_SPEED,
+  type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type SpotId, type V3,
 } from './kombatBasket';
-import { buildFutbolShot, footRelease, futbolOutcome, type KeeperPlan, type Outcome } from './kombatFutbol';
-import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
+import {
+  CENTER_SIDE, buildFutbolShot, closestSide, fAiChooseShot, fNearestFree, fSpotBlocked, fSpotOf, footRelease, futbolOutcome,
+  type FSpot, type KeeperPlan, type Outcome,
+} from './kombatFutbol';
+import { newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
+type Side = number;
+type Spot = FSpot;
+const spotOf = fSpotOf;
 
 export const SHOOT_DUR = 0.82; // lo que dura el movimiento del remate (toma carrera, echa la pierna atrás y patea)
 export const RELEASE_AT = 0.66 * SHOOT_DUR; // cuándo el pie le pega a la pelota
@@ -49,11 +54,11 @@ const CELEBRATE = (o: FlowOpts) => (o.fast ? 0.45 : 1.0);
 export const AIM_T = 0.32, SHOT_T = 0.3; // el árbitro apunta y después el disparo viaja
 
 export function newFlow(stage: StageId, players: { char: CharId; human: boolean }[], opts: FlowOpts, rand: () => number = Math.random): Flow {
-  const game = newGame(players), first = spotOf(2, 1);
+  const game = newGame(players), first = spotOf(2, CENTER_SIDE[2]);
   const chars: [CharId, CharId] = [players[0].char, players[1]?.char ?? players[0].char];
   const dm = newPenalties(stage, chars, rand); dm.humans = [true, true];
   return {
-    game, stage, opts, rand, time: 0, phase: 'intro', phaseT: 0, sel: { points: 2, side: 1 },
+    game, stage, opts, rand, time: 0, phase: 'intro', phaseT: 0, sel: { points: 2, side: CENTER_SIDE[2] },
     pos: { x: first.x, z: first.z }, from: { x: first.x, z: first.z }, moveT: 1, camFrom: first, camTo: first, camT: 1,
     bar: null, stopped: null, ai: null, shot: null, replayT: 0, dm, deathSpeed: 1, aim: null, finale: null,
     lastSide: players.map(() => null), events: [],
@@ -70,10 +75,10 @@ export const spotNow = (f: Flow) => spotOf(f.sel.points, f.sel.side);
 // Elige tipo o lugar (la persona, con los botones o el teclado; la máquina, cuando decide).
 export function select(f: Flow, points: Points | null, side: Side | null) {
   if (f.phase !== 'choose') return;
-  const np = points ?? f.sel.points; let ns = side ?? f.sel.side;
+  const np = points ?? f.sel.points; let ns = side ?? (np !== f.sel.points ? closestSide(np, spotOf(f.sel.points, f.sel.side).x) : f.sel.side); // (al cambiar de fila: el lugar de enfrente)
   const who = currentShooter(f.game);
-  if (who !== null && spotBlocked(f.game, who, spotOf(np, ns).id)) {
-    if (points !== null && side === null) { const alt = nearestFree(f.game, who, np, ns); if (alt.points !== np) return; ns = alt.side; } // cambió el tipo: al lado libre más cercano
+  if (who !== null && fSpotBlocked(f.game, who, spotOf(np, ns).id)) {
+    if (points !== null && side === null) { const alt = fNearestFree(f.game, who, np, ns); if (alt.points !== np) return; ns = alt.side; } // cambió el tipo: al lado libre más cercano
     else return; // ese lugar ya tiene sus dos tiros: bloqueado
   }
   if (np === f.sel.points && ns === f.sel.side) return;
@@ -94,7 +99,7 @@ function startTurn(f: Flow) {
   const p = f.game.players[who];
   f.dm.chars = [p.char, p.char]; f.dm.humans = [p.human, p.human];
   // si lo que había elegido ya tiene sus dos tiros, pasa al lugar libre más cercano
-  if (spotBlocked(f.game, who, spotOf(f.sel.points, f.sel.side).id)) { const alt = nearestFree(f.game, who, f.sel.points, f.sel.side); f.sel = alt; goTo(f, spotOf(alt.points, alt.side)); }
+  if (fSpotBlocked(f.game, who, spotOf(f.sel.points, f.sel.side).id)) { const alt = fNearestFree(f.game, who, f.sel.points, f.sel.side); f.sel = alt; goTo(f, spotOf(alt.points, alt.side)); }
   f.bar = newBar(f.time, f.sel.points, -1);
   f.ai = p.human ? null : { decideAt: f.time + (f.opts.fast ? 0.35 : 0.55) + f.rand() * 0.4, pressAt: null };
   f.events.push({ type: 'turn', shooter: who, sudden: f.game.phase === 'tiebreak', round: f.game.tie?.round ?? 0 });
@@ -105,7 +110,7 @@ export function shoot(f: Flow, t = f.time): boolean {
   const who = currentShooter(f.game); if (who === null) return false;
   const at = Math.max(f.bar.t0, Math.min(t, f.time)), signed = barPosition(f.bar, at), error = Math.min(1, Math.abs(signed));
   const spot = spotNow(f), points = spot.points, grade = gradeOf(points, error);
-  if (spotBlocked(f.game, who, spot.id)) return false; // (por las dudas: un lugar con sus dos tiros no se puede usar)
+  if (fSpotBlocked(f.game, who, spot.id)) return false; // (por las dudas: un lugar con sus dos tiros no se puede usar)
   const seed = f.game.players[who].shots.length * 7 + who * 3 + spot.id;
   const plan = planShot(points, signed, seed, bankAllowed(spot)), release = footRelease(spot); // (patea la pelota que tiene en los pies)
   f.stopped = signed;
@@ -135,7 +140,7 @@ function stepShotEvents(f: Flow, s: FlowShot, prevT: number, t: number, live: bo
   if (live && !s.recorded && pt >= s.path.resolveAt) {
     s.recorded = true;
     const made = s.outcome === 'goal'; // (gol solo si no la tapa el arquero ni se va afuera)
-    recordShot(f.game, { points: s.points, spot: s.spot.id, error: s.error, grade: s.grade, made });
+    recordShot(f.game, { points: s.points, spot: s.spot.id as SpotId, error: s.error, grade: s.grade, made });
     f.events.push({ type: 'score', made, grade: s.grade, outcome: s.outcome, points: s.points, shooter: s.shooter });
   }
 }
@@ -150,7 +155,7 @@ function beginFinale(f: Flow) {
   const lc = f.game.players[loser].char;
   f.dm.death = null; f.dm.gore = { gibs: [], drops: [], stains: [] }; f.dm.sparks = []; f.dm.fragments = []; f.dm.screenBlood = [];
   f.dm.chars = [lc, lc]; f.dm.humans = [f.game.players[loser].human, f.game.players[loser].human];
-  const c = spotOf(2, 1); f.camFrom = { ...f.camTo }; f.camTo = c; f.camT = 0;
+  const c = spotOf(2, CENTER_SIDE[2]); f.camFrom = { ...f.camTo }; f.camTo = c; f.camT = 0;
   f.events.push({ type: 'finale', loser, winner });
 }
 export function skipReplay(f: Flow) { if (f.phase === 'replay') nextAfterShot(f); }
@@ -170,7 +175,7 @@ export function stepFlow(f: Flow, dt: number) {
       if (f.ai && who !== null && f.game.players[who].human) f.ai = null;
       if (f.ai && who !== null) {
         if (f.ai.pressAt === null && f.time >= f.ai.decideAt) {
-          const c = aiChooseShot(f.game, who, f.opts.difficulty, f.rand, f.lastSide[who]);
+          const c = fAiChooseShot(f.game, who, f.opts.difficulty, f.rand, f.lastSide[who]);
           select(f, c.points, c.side);
           const arrive = f.time + (moving(f) ? (1 - f.moveT) * MOVE(f.opts) : 0);
           f.ai.pressAt = aiPressTime(f.bar!, arrive, c.points, f.opts.difficulty, f.rand); // mira la barra y aprieta (con su error)
@@ -184,8 +189,7 @@ export function stepFlow(f: Flow, dt: number) {
       stepShotEvents(f, s, prev, s.t, true);
       const end = RELEASE_AT + s.path.resolveAt + (s.outcome !== 'goal' ? 0.6 : 0.25); // (si la tapa, se ve al arquero con la pelota)
       if (s.recorded && s.t >= end) {
-        if (s.outcome === 'goal') { f.phase = 'celebrate'; f.phaseT = 0; }
-        else { f.phase = 'punish'; f.phaseT = 0; f.aim = { t: 0, type: pickDeath(f.dm.lastDeath, f.rand) }; f.deathSpeed = f.opts.quickDeaths || f.opts.fast ? QUICK_DEATH_SPEED : 1; f.events.push({ type: 'aim' }); }
+        f.phase = 'celebrate'; f.phaseT = 0; // (gol: festeja; si la atajó o se fue afuera, se lamenta: sin árbitro ni muertes)
       }
       break;
     }
@@ -202,27 +206,9 @@ export function stepFlow(f: Flow, dt: number) {
       if (f.replayT >= RELEASE_AT + (s.path.enterNet ?? s.path.resolveAt) + 0.7) nextAfterShot(f);
       break;
     }
-    case 'punish': {
-      const s = f.shot!; const prev = s.t; s.t += dt; stepShotEvents(f, s, prev, s.t, false);
-      const a = f.aim!; const pa = a.t; a.t += dt;
-      if (pa < AIM_T && a.t >= AIM_T) f.events.push({ type: 'fire' });
-      if (pa < AIM_T + SHOT_T && a.t >= AIM_T + SHOT_T) {
-        const who = s.shooter, char = f.game.players[who].char;
-        startDeath(f.dm, 0, a.type, 2.3 * SIZE[char] * 160);
-        f.events.push({ type: 'deathStart', death: a.type });
-      }
-      if (f.dm.death) for (const ev of stepDeath(f.dm, dt * f.deathSpeed)) f.events.push(ev === 'boom' ? { type: 'boom', death: f.dm.death.type } : { type: ev });
-      if (f.dm.death && deathDone(f.dm, f.deathSpeed > 1 ? 0.55 : deathTail(f.dm.death.type))) nextAfterShot(f);
-      break;
-    }
-    case 'execution': {
+    case 'execution': { // el final: el ganador festeja y el último se lamenta (sin el ovni)
       const fl = f.finale!; fl.t += dt;
-      if (!fl.fired && fl.t >= FINAL_SHOT_AT) {
-        fl.fired = true; const char = f.game.players[fl.loser].char;
-        startDeath(f.dm, 0, 'explosion', 2.3 * SIZE[char] * 160); f.events.push({ type: 'deathStart', death: 'explosion' });
-      }
-      if (f.dm.death) for (const ev of stepDeath(f.dm, dt)) f.events.push(ev === 'boom' ? { type: 'boom', death: f.dm.death.type } : { type: ev });
-      if (fl.t >= FINAL_END_AT + 0.6) { f.phase = 'end'; f.phaseT = 0; f.events.push({ type: 'end' }); }
+      if (fl.t >= (f.opts.fast ? 1.4 : 2.6)) { f.phase = 'end'; f.phaseT = 0; f.events.push({ type: 'end' }); }
       break;
     }
     case 'end': break;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canShoot, newFlow, select, shoot, stepFlow, takeFlowEvents, isHumanTurn, ballOf, skipReplay, type FlowEvent } from './kombatFutbolFlow';
 import { barPosition, nextCenterCrossing, pointsOf, regularShots, type Difficulty } from './kombatBasket';
-import { GOAL, insideMouth } from './kombatFutbol';
+import { F_SPOTS, GOAL, insideMouth } from './kombatFutbol';
 import { CHAR_IDS } from './kombat';
 
 const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -16,42 +16,41 @@ function run(players: number, opts = { difficulty: 1 as Difficulty, fast: true, 
   return { f, events };
 }
 describe('Kombat Football (clon de Kombat Basket): partidos completos', () => {
-  for (const n of [2, 3, 4]) it(`${n} participantes: 10 lanzamientos cada uno, castigo en cada error y ejecución final`, () => {
+  for (const n of [2, 3, 4]) it(`${n} participantes: 10 remates cada uno, sin árbitro ni muertes, y el final`, () => {
     const { f, events } = run(n, undefined, n * 11);
     expect(f.phase).toBe('end');
     for (const p of f.game.players) expect(regularShots(p)).toBe(10);
     const scores = events.filter(e => e.type === 'score'), misses = scores.filter(e => e.type === 'score' && !e.made);
     expect(scores.length).toBe(f.game.players.reduce((s, p) => s + p.shots.length, 0));
-    // cada fallo: el árbitro dispara y empieza una muerte (más la del final)
-    expect(events.filter(e => e.type === 'fire').length).toBe(misses.length);
-    expect(events.filter(e => e.type === 'deathStart').length).toBe(misses.length + 1);
+    // sin árbitro ni muertes: nadie dispara y nadie muere (ni en el final)
+    expect(misses.length).toBeGreaterThan(0);
+    expect(events.filter(e => e.type === 'fire' || e.type === 'aim' || e.type === 'deathStart').length).toBe(0);
     expect(events.filter(e => e.type === 'finale').length).toBe(1);
     expect(f.game.winner).not.toBeNull();
     // nadie tiró más de dos veces desde el mismo lugar en los reglamentarios
-    for (const p of f.game.players) for (let sp = 0; sp < 6; sp++) expect(p.shots.filter(s => !s.tie && s.spot === sp).length).toBeLessThanOrEqual(2);
+    for (const p of f.game.players) for (let sp = 0; sp < 12; sp++) expect(p.shots.filter(s => !s.tie && s.spot === sp).length).toBeLessThanOrEqual(2);
     const top = Math.max(...f.game.players.map(pointsOf));
     expect(pointsOf(f.game.players[f.game.winner!])).toBe(top);
-    // muertes sin repetir dos veces seguidas
-    const deaths = events.filter(e => e.type === 'deathStart').slice(0, -1).map(e => (e as { death: string }).death);
-    for (let i = 1; i < deaths.length; i++) expect(deaths[i]).not.toBe(deaths[i - 1]);
+    // los lugares que se usaron son los 12 de Kombat Football
+    for (const p of f.game.players) for (const sh of p.shots) expect(F_SPOTS[sh.spot].points).toBe(sh.points);
   });
-  it('los partidos se juegan rápido (modo rápido y muertes rápidas)', () => {
+  it('los partidos se juegan rápido (modo rápido)', () => {
     const { f } = run(2, undefined, 5);
     expect(f.time).toBeLessThan(150);
   });
 });
 describe('Kombat Football (clon de Kombat Basket): los controles de la persona', () => {
-  it('parar justo en el centro es canasta limpia; no se puede tirar mientras va al otro lugar', () => {
+  it('parar justo en el centro es gol; no se puede tirar mientras va al otro lugar', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(3));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    select(f, 3, 0); // a la esquina izquierda
+    select(f, 3, 0); // al costado izquierdo, afuera del área
     expect(canShoot(f)).toBe(false); expect(shoot(f)).toBe(false);
     for (let i = 0; i < 40; i++) stepFlow(f, 1 / 60);
     expect(canShoot(f)).toBe(true);
     const tc = nextCenterCrossing(f.bar!, f.time + 0.01);
     while (f.time < tc) stepFlow(f, 1 / 60);
     expect(shoot(f, tc)).toBe(true); // el instante exacto de la pulsación, aunque el cuadro llegue tarde
-    expect(f.shot!.grade).toBe('clean'); expect(f.shot!.points).toBe(3); expect(f.shot!.spot.id).toBe(0);
+    expect(f.shot!.grade).toBe('clean'); expect(f.shot!.points).toBe(3); expect(f.shot!.spot.id).toBe(5);
     expect(Math.abs(barPosition(f.bar!, tc))).toBeLessThan(1e-9);
     // la pelota sale de las manos, vuela y entra al arco (cruza la boca entre los palos y debajo del travesaño)
     let crossed = false, prev = null as null | number[];
@@ -59,15 +58,15 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     expect(crossed).toBe(true);
     expect(pointsOf(f.game.players[0])).toBe(3);
   });
-  it('parar lejos del centro falla y el árbitro castiga', () => {
+  it('parar lejos del centro: afuera, y sigue el próximo sin árbitro ni muerte', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(4));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
     const ev: FlowEvent[] = [];
     expect(shoot(f, f.bar!.t0)).toBe(true); // en la punta
     expect(f.shot!.grade).toBe('miss');
     for (let i = 0; i < 60 * 12 && f.phase !== 'choose'; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
-    expect(ev.some(e => e.type === 'fire')).toBe(true);
-    expect(ev.some(e => e.type === 'deathStart')).toBe(true);
+    expect(ev.some(e => e.type === 'score' && e.outcome === 'out')).toBe(true);
+    expect(ev.some(e => e.type === 'fire' || e.type === 'deathStart')).toBe(false);
     expect(f.phase).toBe('choose'); expect(pointsOf(f.game.players[0])).toBe(0);
   });
   it('primero salta (zapatillas), después suelta la pelota (vuela) y la red suena solo si entra', () => {
@@ -85,13 +84,16 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
   it('la persona no puede elegir un lugar que ya usó dos veces (y si lo tenía elegido, pasa al libre más cercano)', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(9));
     const p = f.game.players[0];
-    p.shots = [4, 4, 0, 0].map(sp => ({ points: (sp < 3 ? 3 : 2) as 2 | 3, spot: sp as 0, error: 0.5, grade: 'miss' as const, made: false, tie: false }));
+    // usados dos veces: el del medio del área (2) y el de afuera al medio (8)
+    p.shots = [2, 2, 8, 8].map(sp => ({ points: F_SPOTS[sp].points, spot: sp as 0, error: 0.5, grade: 'miss' as const, made: false, tie: false }));
     f.game.players[1].shots = [...p.shots]; f.game.turn = 8;
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    expect(f.sel).toEqual({ points: 2, side: 0 }); // estaba en el centro (bloqueado): pasó al doble izquierdo
-    select(f, 3, 0); expect(f.sel).toEqual({ points: 2, side: 0 }); // el triple izquierdo está bloqueado: no se mueve
-    select(f, 3, null); expect(f.sel).toEqual({ points: 3, side: 1 }); // cambiar a triple desde la izquierda: al triple libre más cercano
-    select(f, 2, 1); expect(f.sel).not.toEqual({ points: 2, side: 1 }); // el doble del centro está bloqueado
+    expect(f.sel.points).toBe(2); expect([1, 3]).toContain(f.sel.side); // estaba en el medio del área (bloqueado): pasó al de al lado
+    const before = { ...f.sel };
+    select(f, 3, 3); expect(f.sel).toEqual(before); // el de afuera al medio está bloqueado: no se mueve
+    select(f, 3, null); expect(f.sel.points).toBe(3); expect(f.sel.side).not.toBe(3); // cambiar a 3 puntos: al libre de enfrente más cercano
+    expect(Math.abs(F_SPOTS[5 + f.sel.side].x - F_SPOTS[before.side].x)).toBeLessThan(3.5);
+    select(f, 2, 2); expect(f.sel).not.toEqual({ points: 2, side: 2 }); // el del medio del área está bloqueado
     for (let i = 0; i < 60; i++) stepFlow(f, 1 / 60);
     expect(shoot(f)).toBe(true);
   });

@@ -1,29 +1,22 @@
-// Cómo se ve Kombat Football: un clon de Kombat Basket (este archivo es una copia de kombatBasketArt.ts). Lo único
-// distinto es que en vez del aro, la red de básquet, el tablero y su pie hay un arco de fútbol con su red (ver
-// drawGoal, más abajo); todo lo demás se dibuja exactamente igual que en Kombat Basket.
-//
-// (Lo de Kombat Basket:) La cancha es 3D (en metros, ver kombatBasket.ts) y se proyecta con una cámara que se
-// acomoda a cada uno de los seis lugares: de costado y un poco desde atrás del que tira (en tres cuartos, como el arco
-// de Kombat Penales), así se ve al luchador lanzando hacia el aro desde ese sector. El tablero y el aro son 3D: desde
-// la derecha se ven del otro lado, sin espejar nada. Atrás va el fondo pintado del mismo escenario de Kombat Penales
-// y encima la cancha de básquet con los colores de ese escenario. Los luchadores, el árbitro, las muertes, la sangre
-// y el ovni son los de Kombat Penales (se dibujan con sus mismas funciones, en un marco local de 160 px por metro).
+// Cómo se ve Kombat Football (copia adaptada de kombatBasketArt.ts). La cancha es 3D (en metros) y se proyecta con
+// una cámara que se acomoda a cada uno de los 12 lugares: de costado y un poco desde atrás del que patea, mirando al
+// arco (al medio, casi de frente). Atrás va el fondo pintado del escenario y encima la cancha con solo las líneas de
+// fútbol. El arco de fútbol con su red (drawGoal), el arquero (drawKeeper, el mismo luchador que el rival), la pelota
+// en los pies y la patada. Sin árbitro, sin muertes y sin el ovni. Los luchadores se dibujan con las funciones de
+// Kombat Penales, en un marco local de 160 px por metro.
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
-import { BALL_R, HOOP, SPOTS, hoopDir, type Spot, type SpotId, type V3 } from './kombatBasket';
-import { ARC_R, BIG, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
+import { BALL_R, HOOP, hoopDir, type Spot, type V3 } from './kombatBasket';
+import { ARC_R, BIG, F_SPOTS, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
 import { drawBall as drawSoccerBall } from './kombatPenaltiesArt';
 import { type PenMatch } from './kombatPenalties';
-import { REF_ART } from './kombatPenaltiesArt';
 import { THEMES } from './kombatArt';
 import { PITCH } from './kombatSoccerArt';
 import { SHOOT_RELEASE, drawFighterLit, drawFighterShape, idleFighter } from './kombatFighters';
-import { alpha, bloom, lighten } from './gravityMonsters';
+import { alpha, lighten } from './gravityMonsters';
 import { backdropFloor, backdropImage } from './kombatScenery';
 import { drawPenDeath, drawPenDeathAtmosphere } from './kombatPenDeathsArt';
 import { drawPenBlood, drawPenGib, drawPenProfileSkeleton, drawPenScreenBlood } from './kombatPenGoreArt';
-import { drawPenUfo, preloadPenUfo } from './kombatPenUfo';
-import { drawPenStomp, preloadPenStomp } from './kombatPenStomp';
-import ref1Url from './assets/penales/arbitro-nuevo-1.png';
+import { drawPenStomp } from './kombatPenStomp';
 
 const TAU = Math.PI * 2;
 export const LOCAL = 160; // px por metro del marco local (el mismo de Kombat Penales: así sirven sus muertes y su sangre)
@@ -41,7 +34,7 @@ const lerp3 = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], 
 export const lerpPose = (a: CamPose, b: CamPose, k: number): CamPose => ({ pos: lerp3(a.pos, b.pos, k), target: lerp3(a.target, b.target, k) });
 // La cámara para un lugar: de costado (del lado de la cancha) y un poco desde atrás del que tira. Al centro, casi de frente.
 export function camPoseFor(spot: { x: number; z: number; side: number }): CamPose {
-  const [dx, dz] = hoopDir(spot), center = spot.side === 1;
+  const [dx, dz] = hoopDir(spot), center = Math.abs(spot.x) < 0.5; // (de frente al arco)
   let nx = -dz, nz = dx; if (nz < 0 || (Math.abs(nz) < 1e-6 && nx > 0)) { nx = -nx; nz = -nz; } // hacia la cancha (al centro, a la izquierda)
   if (center) { nx = -1; nz = 0; }
   const back = center ? 5.2 : 3.6, side = center ? 3.4 : 5.4, dist = Math.hypot(HOOP.x - spot.x, HOOP.z - spot.z);
@@ -71,14 +64,12 @@ export function project(cam: Cam, p: V3): Proj | null {
   const q = toCam(cam, p); if (q[2] < 0.15) return null;
   return { x: cam.cx + (cam.f * q[0]) / q[2], y: cam.cy - (cam.f * q[1]) / q[2], z: q[2], s: cam.f / q[2] };
 }
-// Los puntos que tienen que entrar en la pantalla para un lugar (el que tira, el arco y el árbitro).
-export function framePoints(spot: { x: number; z: number }, char: CharId, ref: V3): V3[] {
+// Los puntos que tienen que entrar en la pantalla para un lugar (el que tira, el arco y el arquero; ya no hay árbitro).
+export function framePoints(spot: { x: number; z: number }, char: CharId): V3[] {
   const tall = 2.3 * SIZE[char] * 1.4 + 0.5, mid: V3 = [spot.x / 2, GOAL.h + 1.6, (spot.z + GOAL.z) / 2];
   const around = (x: number, z: number, h: number, r: number): V3[] => [[x - r, 0, z - r], [x + r, 0, z + r], [x - r, h, z + r], [x + r, h, z - r], [x + r, 0, z - r], [x - r, 0, z + r]]; // (el ancho del cuerpo también)
-  return [...around(spot.x, spot.z, tall, 0.75), [-POST_X - 0.2, GOAL.h + 0.3, GOAL.z], [POST_X + 0.2, GOAL.h + 0.3, GOAL.z], [0, 0, GOAL.z + 0.9], mid, ...around(ref[0], ref[2], 3.1, 0.7)];
+  return [...around(spot.x, spot.z, tall, 0.75), [-POST_X - 0.2, GOAL.h + 0.3, GOAL.z], [POST_X + 0.2, GOAL.h + 0.3, GOAL.z], [0, 0, GOAL.z + 0.9], mid, ...around(0, KEEPER_Z, 2.7, 0.7)];
 }
-// Dónde se para el árbitro: al costado del arco (afuera del palo), del lado contrario al que tira (así no tapa el tiro).
-export const refSpot = (spot: { side: number }): V3 => [spot.side === 0 ? POST_X + 0.9 : -POST_X - 0.9, 0, GOAL.z + 0.3];
 
 // ---------------------------------------------------------------- Polígonos en el piso (recortados delante de la cámara)
 export function clipPoly(cam: Cam, pts: V3[], near = 0.2): P2[] {
@@ -110,7 +101,7 @@ export const floorArc = (cx: number, cz: number, r: number, a0: number, a1: numb
 // ---------------------------------------------------------------- El fondo y la cancha (en su capa, se repinta solo si se mueve la cámara)
 export function horizonY(cam: Cam) { const d = norm([cam.fwd[0], 0, cam.fwd[2]]), q: V3 = [dot(d, cam.right), dot(d, cam.up), dot(d, cam.fwd)]; return cam.cy - (cam.f * q[1]) / Math.max(0.05, q[2]); }
 // blocked: los lugares que el que tira ya usó dos veces (en rojo o violeta, con una cruz).
-export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId, cam: Cam, selected: SpotId | null, showSpots = true, blocked: { ids: SpotId[]; color: string } | null = null) {
+export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId, cam: Cam, selected: number | null, showSpots = true, blocked: { ids: number[]; color: string } | null = null) {
   const { w, h } = cam, P = PITCH[stage], im = backdropImage(stage), hy = horizonY(cam);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
   // el fondo pintado: el piso del dibujo queda en el horizonte de la cámara y se corre un poco al girar (paralaje)
@@ -148,8 +139,8 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   line(f, cam, floorArc(0, Z + PEN_SPOT, ARC_R, -Math.PI / 2, Math.PI / 2, 40).filter(p => p[2] >= Z + BIG.d - 1e-6));
   f.fillStyle = 'rgba(255,255,255,0.95)'; if (polyPath(f, cam, floorArc(0, Z + PEN_SPOT, 0.11, 0, Math.PI * 2, 14))) f.fill();
   f.globalCompositeOperation = 'lighter'; f.strokeStyle = alpha(P.glow, 0.18); f.lineWidth = lw * 3; line(f, cam, [[-BIG.hw, 0, Z], [-BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z]]); f.globalCompositeOperation = 'source-over'; // (el brillo que tenía la línea de triples)
-  // los seis lugares (el elegido brilla)
-  if (showSpots) for (const s of SPOTS) {
+  // los 12 lugares (el elegido brilla)
+  if (showSpots) for (const s of F_SPOTS) {
     const on = s.id === selected, off = !!blocked && blocked.ids.includes(s.id), ring = floorArc(s.x, s.z, on ? 0.5 : off ? 0.44 : 0.36, 0, TAU, 28);
     f.fillStyle = off ? alpha(blocked!.color, 0.6) : on ? alpha(P.glow, 0.45) : alpha(P.line, 0.16); polyPath(f, cam, ring); f.fill();
     f.strokeStyle = off ? lighten(blocked!.color, 0.25) : on ? lighten(P.glow, 0.4) : alpha(P.line, 0.6); f.lineWidth = lw * (on || off ? 1.6 : 0.9); line(f, cam, ring);
@@ -170,86 +161,10 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
 let layerCanvas: HTMLCanvasElement | null = null;
 function layer(w: number, h: number) { layerCanvas ??= document.createElement('canvas'); if (layerCanvas.width !== w || layerCanvas.height !== h) { layerCanvas.width = w; layerCanvas.height = h; } return layerCanvas; }
 
-// ---------------------------------------------------------------- El árbitro (el de Kombat Penales)
-let refImg: HTMLImageElement | null = null;
+// ---------------------------------------------------------------- (Sin árbitro ni muertes: no hay imágenes que cargar.)
 const artListeners = new Set<() => void>();
-function refImage() {
-  if (typeof Image === 'undefined') return null;
-  if (!refImg) { refImg = new Image(); refImg.decoding = 'async'; refImg.onload = () => artListeners.forEach(f => f()); refImg.src = ref1Url; }
-  return refImg.complete && refImg.naturalWidth > 0 ? refImg : null;
-}
-// La imagen del árbitro achicada de a mitades (con buena calidad en cada paso): al dibujarla nunca se achica más de
-// la mitad de una vez, así queda nítida y sin dientes de sierra.
-let refLevels: (HTMLImageElement | HTMLCanvasElement)[] = [];
-function refBitmap(targetH: number): HTMLImageElement | HTMLCanvasElement | null {
-  const im = refImage(); if (!im) return null;
-  if (!refLevels.length || refLevels[0] !== im) refLevels = [im];
-  for (;;) {
-    const last = refLevels[refLevels.length - 1], lh = last instanceof HTMLImageElement ? last.naturalHeight : last.height;
-    if (lh / 2 < targetH || lh < 64 || typeof document === 'undefined') break;
-    const lw = last instanceof HTMLImageElement ? last.naturalWidth : last.width, c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(lw / 2)); c.height = Math.max(1, Math.round(lh / 2));
-    const g = c.getContext('2d'); if (!g) break;
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(last, 0, 0, c.width, c.height);
-    refLevels.push(c);
-  }
-  let best = refLevels[0];
-  for (const l of refLevels) { const lh = l instanceof HTMLImageElement ? l.naturalHeight : l.height; if (lh >= targetH) best = l; }
-  return best;
-}
-export function preloadBasketArt() { refImage(); preloadPenUfo(); preloadPenStomp(); }
+export function preloadBasketArt() { /* (nada: el árbitro y el ovni ya no están) */ }
 export function onBasketArtLoad(f: () => void) { artListeners.add(f); return () => { artListeners.delete(f); }; }
-const REF_IW = 1199, REF_IH = 1312, REF_HM = 2.9; // alto del árbitro en metros
-export interface RefAim { to: P2 | null; k: number } // a quién apunta (pantalla) y cuánto (0..1)
-// Dibuja al árbitro con los pies en (x, y) de la pantalla y s px por metro; si apunta, se inclina desde la cintura hacia
-// la víctima (igual que en Kombat Penales). Devuelve dónde está la punta del arma.
-function drawReferee(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, aim: RefAim, victimX: number, paint = true): P2 {
-  const art = REF_ART.ref1, H = REF_HM * s, S = H / REF_IH, flip = victimX < x, tr = ctx.getTransform();
-  const im = paint ? refBitmap(H * Math.hypot(tr.a, tr.b)) : null;
-  const pivot: P2 = [art.hip, art.waist];
-  const toScreen = (q: P2, rot: number): P2 => {
-    const c = Math.cos(rot), sn = Math.sin(rot), dx = q[0] - pivot[0], dy = q[1] - pivot[1];
-    const rx = pivot[0] + dx * c - dy * sn, ry = pivot[1] + dx * sn + dy * c, lx = (rx - art.body) * S;
-    return [x + (flip ? -lx : lx), y - H + ry * S];
-  };
-  let rot = 0;
-  if (aim.to) {
-    const o = toScreen(pivot, 0), dx = (aim.to[0] - o[0]) * (flip ? -1 : 1), dy = aim.to[1] - o[1];
-    rot = Math.max(-0.6, Math.min(0.6, Math.atan2(dy, dx) - art.gun)) * aim.k;
-  }
-  if (paint) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, H * 0.32, H * 0.06, 0, 0, TAU); ctx.fill(); }
-  if (im) {
-    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.translate(x, y - H); ctx.scale(flip ? -S : S, S); ctx.translate(-art.body, 0);
-    const W = REF_IW, Hh = REF_IH, wy = art.waist, gy = art.muzzle[1] + 135, gx = art.front + 35, px = pivot[0], fill = wy - 200;
-    ctx.save(); ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(gx, wy); ctx.lineTo(gx, gy); ctx.lineTo(W, gy); ctx.lineTo(W, Hh); ctx.lineTo(0, Hh); ctx.closePath();
-    if (rot > 0) ctx.rect(0, fill, px, wy - fill); else if (rot < 0) ctx.rect(px, fill, gx - px, wy - fill);
-    ctx.clip(); ctx.drawImage(im, 0, 0, W, Hh); ctx.restore();
-    ctx.save(); ctx.translate(px, pivot[1]); ctx.rotate(rot); ctx.translate(-px, -pivot[1]);
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, gy); ctx.lineTo(gx, gy); ctx.lineTo(gx, wy + 14); ctx.lineTo(0, wy + 14); ctx.closePath(); ctx.clip();
-    ctx.drawImage(im, 0, 0, W, Hh); ctx.restore();
-    ctx.restore();
-  }
-  return toScreen(art.muzzle, rot);
-}
-// El disparo de plasma verde del árbitro (el mismo dibujo que en Kombat Penales). k: 0 sale, 1 llega.
-function drawPlasma(ctx: CanvasRenderingContext2D, from: P2, to: P2, k0: number, z: number, t: number) {
-  if (k0 < 0 || k0 > 1) return;
-  const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-  const k = Math.max(0, k0), hx = from[0] + dx * k, hy = from[1] + dy * k, L = Math.min(350 * z, len * k + 40 * z);
-  const pts: P2[] = []; for (let i = 0; i <= 14; i++) { const f = i / 14, wv = Math.sin(f * 9 - t * 40) * 7 * z * f * (1 - f * 0.4); pts.push([hx - ux * L * f + nx * wv, hy - uy * L * f + ny * wv]); }
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const [wd, c0, c1] of [[112, 'rgba(63,255,12,0.32)', 'rgba(40,255,0,0)'], [70, 'rgba(112,255,18,0.85)', 'rgba(70,255,0,0)'], [34, 'rgba(190,255,90,1)', 'rgba(90,255,10,0)'], [14, 'rgba(248,255,213,1)', 'rgba(180,255,90,0)']] as const) {
-    const g = ctx.createLinearGradient(hx, hy, hx - ux * L, hy - uy * L); g.addColorStop(0, c0); g.addColorStop(1, c1);
-    ctx.strokeStyle = g; ctx.lineWidth = wd * z; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) ctx.lineTo(q[0], q[1]); ctx.stroke();
-  }
-  const pulse = 1 + Math.sin(t * 60) * 0.12;
-  bloom(ctx, hx, hy, 240 * pulse * z, '#55ff0a', 0.85); bloom(ctx, hx, hy, 115 * pulse * z, '#adff27', 0.95);
-  const orb = ctx.createRadialGradient(hx - 18 * z, hy - 20 * z, 3 * z, hx, hy, 64 * pulse * z);
-  orb.addColorStop(0, '#ffffff'); orb.addColorStop(0.22, '#f1ffc1'); orb.addColorStop(0.6, '#b3ff24'); orb.addColorStop(0.88, '#42e600'); orb.addColorStop(1, 'rgba(38,189,0,0.1)');
-  ctx.fillStyle = orb; ctx.beginPath(); ctx.arc(hx, hy, 64 * pulse * z, 0, TAU); ctx.fill();
-  ctx.restore();
-}
 
 // ---------------------------------------------------------------- El arco (en vez del aro, la red de básquet y el tablero)
 // Los palos y el travesaño blancos (con un filo del color del escenario) y la red atrás: hilos en cuadrícula que se inflan
@@ -418,7 +333,7 @@ function drawKeeper(ctx: CanvasRenderingContext2D, cam: Cam, kv: KeeperView, sho
 }
 // Todo lo que va en el lienzo principal: el árbitro, el tablero, el aro, la pelota, el luchador y las muertes, de atrás
 // para adelante (según la profundidad en la cámara).
-export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLayer = false) {
+export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
   const cam = sc.cam, rim = THEMES[sc.stage].light, t = sc.time;
   ctx.save();
   if (sc.shake > 0) ctx.translate((Math.random() - 0.5) * sc.shake * 14, (Math.random() - 0.5) * sc.shake * 14);
@@ -429,13 +344,8 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLa
   const hit = sc.ball && sc.ball.mode === 'free' ? { x: sc.ball.p[0], y: sc.ball.p[1] } : null;
   items.push({ z: depth([0, GOAL.h * 0.5, GOAL.z - GOAL.depth * 0.8]), draw: () => drawGoal(ctx, cam, sc.stage, true, sc.net, hit, sc.rimShake, t) });
   items.push({ z: depth([0, GOAL.h * 0.5, GOAL.z]) - 0.05, draw: () => drawGoal(ctx, cam, sc.stage, false, sc.net, hit, sc.rimShake, t) });
-  // el árbitro
-  const rp = project(cam, [sc.ref.x, 0, sc.ref.z]);
-  let muzzle: P2 | null = null, victim: P2 | null = null;
+  // (sin árbitro)
   const sh = sc.shooter, shFeet = sh ? project(cam, [sh.x, 0, sh.z]) : null;
-  if (shFeet && sh) victim = [shFeet.x, shFeet.y - 2.3 * SIZE[sh.char] * shFeet.s * 0.55];
-  // (con refLayer, el árbitro va en su propia capa de alta resolución, detrás: acá solo se calcula la punta del arma)
-  if (rp) items.push({ z: rp.z, draw: () => { muzzle = drawReferee(ctx, rp.x, rp.y, rp.s, { to: sc.ref.aim ? victim : null, k: sc.ref.aim?.k ?? 0 }, victim ? victim[0] : rp.x + 1, !refLayer); } });
   // el arquero
   if (sc.keeper) { const kv = sc.keeper, kp = project(cam, [kv.plan ? keeperAt(kv.plan, kv.t).x : kv.x0, 0, KEEPER_Z]); if (kp) items.push({ z: kp.z, draw: () => drawKeeper(ctx, cam, kv, shFeet ? shFeet.x : null, t, rim) }); }
   // los que esperan su turno, al costado
@@ -463,41 +373,24 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLa
       items.push({ z: bz - 0.01, draw: () => drawSoccerBall(ctx, bx, by, br, spin) }); // (la pelota de fútbol de Kombat Penales)
     }
   }
-  // el final: el ganador festeja y el ovni fusila al último
+  // el final: el ganador festeja y el último se lamenta (sin el ovni)
   if (sc.finale) {
     const fl = sc.finale, lp = project(cam, [fl.loser.x, 0, fl.loser.z]), wp = project(cam, [fl.winner.x, 0, fl.winner.z]);
     if (wp) items.push({ z: wp.z, draw: () => drawShooter(ctx, cam, fl.winner, t, rim, null) });
     if (lp) items.push({ z: lp.z, draw: () => {
       if (sc.death) { ctx.save(); ctx.translate(lp.x, lp.y); ctx.scale(lp.s / LOCAL, lp.s / LOCAL); drawGore(ctx, sc.death); ctx.restore(); }
       drawShooter(ctx, cam, fl.loser, t, rim, sc.death);
-      ctx.save(); ctx.translate(lp.x, lp.y); ctx.scale(lp.s / LOCAL, lp.s / LOCAL);
-      if (sc.death) drawFlying(ctx, sc.death);
-      drawPenUfo(ctx, fl.t, { x: 0, y: 0, h: 2.3 * SIZE[fl.loser.char] * LOCAL });
-      ctx.restore();
+      if (sc.death) { ctx.save(); ctx.translate(lp.x, lp.y); ctx.scale(lp.s / LOCAL, lp.s / LOCAL); drawFlying(ctx, sc.death); ctx.restore(); }
     } });
   }
   items.sort((a, c) => c.z - a.z);
   for (const it of items) it.draw();
-  // el disparo del árbitro
-  if (sc.ref.aim && muzzle && victim && rp) drawPlasma(ctx, muzzle, victim, sc.ref.aim.shot, rp.s / LOCAL, t);
   ctx.restore();
   // sangre en la pantalla, destello y viñeta
   if (sc.death) drawPenScreenBlood(ctx, sc.death.screenBlood, cam.w, cam.h);
   if (sc.flash > 0) { ctx.fillStyle = `rgba(255,240,220,${sc.flash * 0.45})`; ctx.fillRect(0, 0, cam.w, cam.h); }
   const vg = ctx.createRadialGradient(cam.w / 2, cam.h * 0.55, Math.min(cam.w, cam.h) * 0.45, cam.w / 2, cam.h * 0.55, Math.max(cam.w, cam.h) * 0.8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.3)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, cam.w, cam.h);
-}
-// El árbitro solo, en su capa (que va detrás del lienzo principal), con toda la resolución de la pantalla.
-// scale: cuántos px de esta capa hay por cada px del lienzo principal (las coordenadas de la cámara son las de ese lienzo).
-export function drawBasketRefereeLayer(ctx: CanvasRenderingContext2D, sc: BasketScene, scale: number) {
-  const cam = sc.cam;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  const rp = project(cam, [sc.ref.x, 0, sc.ref.z]); if (!rp) return;
-  const sh = sc.shooter, f = sh ? project(cam, [sh.x, 0, sh.z]) : null, victim: P2 | null = f && sh ? [f.x, f.y - 2.3 * SIZE[sh.char] * f.s * 0.55] : null;
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  if (sc.shake > 0) ctx.translate((Math.random() - 0.5) * sc.shake * 14, (Math.random() - 0.5) * sc.shake * 14);
-  drawReferee(ctx, rp.x, rp.y, rp.s, { to: sc.ref.aim ? victim : null, k: sc.ref.aim?.k ?? 0 }, victim ? victim[0] : rp.x + 1);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 // La pelota sale de las manos en este momento del lanzamiento.
 export const RELEASE_K = SHOOT_RELEASE;

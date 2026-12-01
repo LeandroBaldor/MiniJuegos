@@ -4,7 +4,7 @@
 // Acá están las medidas del arco, la pelota en los pies, el arquero y el remate para cada resultado (que sale de la
 // franja de la barra donde quedó la pelotita: ver futbolOutcome).
 // Lógica pura (sin dibujo): se puede probar sin navegador.
-import { BALL_R, GRAV, type Grade, type Seg, type ShotPath, type ShotPlan, type Spot, type V3 } from './kombatBasket';
+import { AI, BALL_R, GRAV, pointsOf, remainingShots, type Difficulty, type Game, type Grade, type Points, type Seg, type ShotPath, type ShotPlan, type V3 } from './kombatBasket';
 
 // ---------------------------------------------------------------- La pelota en los pies
 // El luchador lleva la pelota en los pies (adelante, hacia el arco) y la patea desde ahí (en vez de tirarla con las manos).
@@ -19,7 +19,7 @@ export function ballAtFeet(x: number, z: number, lift = 0): V3 {
   return [x + d[0] * FOOT_AHEAD + nx * FOOT_SIDE, BALL_R + lift, z + d[1] * FOOT_AHEAD + nz * FOOT_SIDE];
 }
 // De dónde sale el remate: la pelota en el piso, adelante del pie.
-export const footRelease = (spot: Spot): V3 => ballAtFeet(spot.x, spot.z, 0.02);
+export const footRelease = (spot: { x: number; z: number }): V3 => ballAtFeet(spot.x, spot.z, 0.02);
 
 // ---------------------------------------------------------------- El arco (en metros, en la cancha de Kombat Basket)
 // x: a lo ancho (0 = el medio), y: altura, z: desde la línea de fondo. La boca del arco queda en z = GOAL.z (donde
@@ -66,6 +66,53 @@ function underBar(from: V3, to: V3, T: number, ymax = GOAL.h - 0.45): number {
   const room = ymax - (from[1] + (to[1] - from[1]) * f); if (room <= 0.02) return Math.max(0.28, T * 0.4);
   return Math.max(0.28, Math.min(T, Math.sqrt(room / (0.5 * GRAV * f * (1 - f)))));
 }
+// ---------------------------------------------------------------- Los lugares (12: 5 en el área grande y 7 afuera)
+// En vez de los 6 de Kombat Basket: 5 adentro del área grande (de 2 puntos, en arco alrededor del arco, afuera del área
+// chica) y 7 alrededor del área grande, un poco más lejos de su línea (de 3 puntos: dos a los costados, dos en las
+// esquinas del área y tres de frente). side: de izquierda a derecha (0 …).
+export interface FSpot { id: number; points: Points; side: number; x: number; z: number; name: string }
+export const SIDES: Record<Points, number> = { 2: 5, 3: 7 };
+export const CENTER_SIDE: Record<Points, number> = { 2: 2, 3: 3 };
+const IN_R = 4.2, IN_ANG = [-60, -30, 0, 30, 60];
+export const F_SPOTS: FSpot[] = [
+  ...IN_ANG.map((a, i) => ({ id: i, points: 2 as Points, side: i, x: +(IN_R * Math.sin((a * Math.PI) / 180)).toFixed(2), z: +(GOAL.z + IN_R * Math.cos((a * Math.PI) / 180)).toFixed(2), name: ['Área, izquierda', 'Área, media izquierda', 'Área, al medio', 'Área, media derecha', 'Área, derecha'][i] })),
+  ...([[-6.85, 2.2], [-6.4, 6.9], [-2.7, 7.6], [0, 7.85], [2.7, 7.6], [6.4, 6.9], [6.85, 2.2]] as const).map(([x, z], i) => ({ id: 5 + i, points: 3 as Points, side: i, x, z, name: ['Afuera, costado izquierdo', 'Afuera, esquina izquierda del área', 'Afuera, frente izquierdo', 'Afuera, al medio', 'Afuera, frente derecho', 'Afuera, esquina derecha del área', 'Afuera, costado derecho'][i] })),
+];
+export const fSpotOf = (points: Points, side: number): FSpot => F_SPOTS[(points === 2 ? 0 : 5) + Math.max(0, Math.min(SIDES[points] - 1, side))];
+// El lado de la otra fila más cercano (a lo ancho) a un lugar: para ↑ / ↓.
+export const closestSide = (points: Points, x: number) => F_SPOTS.filter(s => s.points === points).reduce((a, s) => (Math.abs(s.x - x) < Math.abs(a.x - x) ? s : a)).side;
+// Dos tiros por lugar en los 10 reglamentarios (12 lugares × 2: alcanza siempre); en la muerte súbita, cualquiera.
+export const MAX_PER_SPOT = 2;
+export const fSpotBlocked = (g: Game, i: number, id: number) => g.phase === 'regulation' && g.players[i].shots.filter(s => !s.tie && s.spot === id).length >= MAX_PER_SPOT;
+export const fBlockedSpots = (g: Game, i: number): number[] => F_SPOTS.filter(s => fSpotBlocked(g, i, s.id)).map(s => s.id);
+// El lugar libre más parecido al elegido: el mismo tipo (el lado más cercano) y si no, el otro tipo.
+export function fNearestFree(g: Game, i: number, points: Points, side: number): { points: Points; side: number } {
+  const x = fSpotOf(points, side).x;
+  for (const p of [points, points === 2 ? 3 : 2] as Points[]) {
+    const order = F_SPOTS.filter(s => s.points === p).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+    for (const s of order) if (!fSpotBlocked(g, i, s.id)) return { points: p, side: s.side };
+  }
+  return { points, side };
+}
+// La máquina elige tipo y lugar como en Kombat Basket (arriesga de 3 si va perdiendo), entre sus lugares libres.
+export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () => number, lastSide: number | null = null): { points: Points; side: number } {
+  let p3 = AI[diff].p3;
+  const mine = pointsOf(g.players[me]), best = Math.max(...g.players.map((p, i) => (i === me ? -Infinity : pointsOf(p)))), left = remainingShots(g, me), behind = best - mine;
+  if (g.phase === 'regulation') {
+    if (behind > 2 * left) p3 = 1;
+    else if (behind > 0 && left <= 3) p3 += 0.35;
+    else if (behind > 4) p3 += 0.15;
+    else if (behind < -4) p3 -= 0.25;
+  } else p3 = Math.max(0.15, p3 - 0.15);
+  let points: Points = rand() < Math.min(1, Math.max(0, p3)) ? 3 : 2;
+  const free = (pt: Points) => F_SPOTS.filter(s => s.points === pt && !fSpotBlocked(g, me, s.id)).map(s => s.side);
+  if (!free(points).length) points = points === 3 ? 2 : 3;
+  const sides = free(points); if (!sides.length) return { points, side: CENTER_SIDE[points] };
+  let side = sides[Math.min(sides.length - 1, Math.floor(rand() * sides.length))];
+  if (side === lastSide && sides.length > 1 && rand() < 0.5) side = sides.filter(x => x !== lastSide)[Math.floor(rand() * (sides.length - 1))] ?? side;
+  return { points, side };
+}
+
 // ---------------------------------------------------------------- El arquero y el resultado de cada remate
 // El arquero es el mismo luchador que el rival (el que patea después). El resultado sale de dónde quedó la pelotita de
 // la barra (las franjas de Kombat Basket):
