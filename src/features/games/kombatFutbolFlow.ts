@@ -11,7 +11,7 @@ import {
 } from './kombatBasket';
 import { SIZE } from './kombat';
 import {
-  CENTER_SIDE, F_SPOTS, FIG, blockAlong, buildBlockedShot, buildFutbolShot, closestSide, fAiChooseShot, fSpotOf, footRelease, futbolOutcome, laneCover,
+  CENTER_SIDE, F_SPOTS, FIG, START_ROW, blockAlong, buildBlockedShot, buildFutbolShot, closestSide, fAiChooseShot, fSpotOf, footRelease, futbolOutcome, laneCover,
   mover, moveTo, passTarget, pickDefense, pickMates, stepMover, type FSpot, type KeeperPlan, type Mover, type Outcome, type PassDir,
 } from './kombatFutbol';
 import { newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
@@ -39,7 +39,7 @@ export type FlowEvent =
 export interface Flow {
   game: Game; stage: StageId; opts: FlowOpts; rand: () => number;
   time: number; phase: FlowPhase; phaseT: number;
-  sel: { points: Points; side: Side }; // lo que eligió el que tira
+  sel: { row: number; side: Side }; // dónde está el que patea (la fila: 0 el área … 3 la mitad de cancha)
   pos: { x: number; z: number }; from: { x: number; z: number }; moveT: number; // dónde está (y si está yendo a otro lugar)
   camFrom: Spot; camTo: Spot; camT: number;
   bar: Bar | null; stopped: number | null; // la barra y dónde quedó la pelotita
@@ -62,11 +62,11 @@ const CELEBRATE = (o: FlowOpts) => (o.fast ? 0.45 : 1.0);
 export const AIM_T = 0.32, SHOT_T = 0.3; // el árbitro apunta y después el disparo viaja
 
 export function newFlow(stage: StageId, players: { char: CharId; human: boolean }[], opts: FlowOpts, rand: () => number = Math.random): Flow {
-  const game = newGame(players), first = spotOf(2, CENTER_SIDE[2]);
+  const game = newGame(players), first = spotOf(START_ROW, CENTER_SIDE[START_ROW]);
   const chars: [CharId, CharId] = [players[0].char, players[1]?.char ?? players[0].char];
   const dm = newPenalties(stage, chars, rand); dm.humans = [true, true];
   return {
-    game, stage, opts, rand, time: 0, phase: 'intro', phaseT: 0, sel: { points: 2, side: CENTER_SIDE[2] },
+    game, stage, opts, rand, time: 0, phase: 'intro', phaseT: 0, sel: { row: START_ROW, side: CENTER_SIDE[START_ROW] },
     pos: { x: first.x, z: first.z }, from: { x: first.x, z: first.z }, moveT: 1, camFrom: first, camTo: first, camT: 1,
     bar: null, stopped: null, ai: null, shot: null, replayT: 0, dm, deathSpeed: 1, aim: null, finale: null,
     lastSide: players.map(() => null), mates: [], defs: [], pass: null, passes: 0, events: [],
@@ -111,29 +111,30 @@ function finishPass(f: Flow) {
   f.pass = null;
   // el que recibe pasa a ser el que patea; el que pasó se queda en su círculo (como compañero)
   m.spot = old; m.x = m.fx = F_SPOTS[old].x; m.z = m.fz = F_SPOTS[old].z; m.k = 1;
-  if (ns.points !== f.sel.points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[ns.points]);
-  f.sel = { points: ns.points, side: ns.side };
+  if (ns.points !== spotNow(f).points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[ns.points]);
+  f.sel = { row: ns.row, side: ns.side };
   f.pos = { x: ns.x, z: ns.z }; f.from = { ...f.pos }; f.moveT = 1; f.camFrom = { ...f.camTo, x: f.camTo.x, z: f.camTo.z } as Spot; f.camTo = ns; f.camT = 0;
   f.events.push({ type: 'receive' });
   redefend(f);
 }
-export const spotNow = (f: Flow) => spotOf(f.sel.points, f.sel.side);
+export const spotNow = (f: Flow) => spotOf(f.sel.row, f.sel.side);
 
-// Elige tipo o lugar (la persona, con los botones o el teclado; la máquina, cuando decide).
-export function select(f: Flow, points: Points | null, side: Side | null) {
+// Elige fila o lugar (la persona, con los botones o el teclado; la máquina, cuando decide).
+export function select(f: Flow, row: number | null, side: Side | null) {
   if (f.phase !== 'choose') return;
-  const np = points ?? f.sel.points; let ns = side ?? (np !== f.sel.points ? closestSide(np, spotOf(f.sel.points, f.sel.side).x) : f.sel.side); // (al cambiar de fila: el lugar de enfrente)
+  const np = row ?? f.sel.row; let ns = side ?? (np !== f.sel.row ? closestSide(np, spotNow(f).x) : f.sel.side); // (al cambiar de fila: el lugar de enfrente)
   if (f.pass) return;
   const taken = occupied(f);
   if (taken.includes(spotOf(np, ns).id)) { // ocupado por un compañero o un defensor
-    if (points !== null && side === null) { // cambió de fila: al libre más cercano de esa fila
-      const x = spotOf(f.sel.points, f.sel.side).x, alt = F_SPOTS.filter(s => s.points === np && !taken.includes(s.id)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+    if (row !== null && side === null) { // cambió de fila: al libre más cercano de esa fila
+      const x = spotNow(f).x, alt = F_SPOTS.filter(s => s.row === np && !taken.includes(s.id)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
       if (!alt) return; ns = alt.side;
     } else return;
   }
-  if (np === f.sel.points && ns === f.sel.side) return;
-  if (np !== f.sel.points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[np]); // la barra cambia de velocidad sin saltar
-  f.sel = { points: np, side: ns };
+  if (np === f.sel.row && ns === f.sel.side) return;
+  const pts = spotOf(np, ns).points;
+  if (pts !== spotNow(f).points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[pts]); // la barra cambia de velocidad sin saltar
+  f.sel = { row: np, side: ns };
   goTo(f, spotOf(np, ns));
   redefend(f);
 }
@@ -151,11 +152,12 @@ function startTurn(f: Flow) {
   f.dm.chars = [p.char, p.char]; f.dm.humans = [p.human, p.human];
   // los equipos: 3 compañeros repartidos en otros círculos y 3 defensores tapando líneas (aparecen ya parados)
   f.pass = null; f.passes = 0;
+  f.sel = { row: START_ROW, side: CENTER_SIDE[START_ROW] }; f.camTo = spotNow(f); f.camT = 1; // (la jugada arranca en la mitad de la cancha)
   const me = spotNow(f).id;
   f.pos = { x: F_SPOTS[me].x, z: F_SPOTS[me].z }; f.from = { ...f.pos }; f.moveT = 1;
   f.mates = pickMates(me, f.rand).map(mover);
   f.defs = pickDefense(me, f.mates.map(m => m.spot), f.rand, skillOf(f)).map(mover);
-  f.bar = newBar(f.time, f.sel.points, -1);
+  f.bar = newBar(f.time, spotNow(f).points, -1);
   f.ai = p.human ? null : { decideAt: f.time + (f.opts.fast ? 0.35 : 0.55) + f.rand() * 0.4, pressAt: null };
   f.events.push({ type: 'turn', shooter: who, sudden: f.game.phase === 'tiebreak', round: f.game.tie?.round ?? 0 });
 }
@@ -217,7 +219,7 @@ function beginFinale(f: Flow) {
   const lc = f.game.players[loser].char;
   f.dm.death = null; f.dm.gore = { gibs: [], drops: [], stains: [] }; f.dm.sparks = []; f.dm.fragments = []; f.dm.screenBlood = [];
   f.dm.chars = [lc, lc]; f.dm.humans = [f.game.players[loser].human, f.game.players[loser].human];
-  const c = spotOf(2, CENTER_SIDE[2]); f.camFrom = { ...f.camTo }; f.camTo = c; f.camT = 0;
+  const c = spotOf(0, CENTER_SIDE[0]); f.camFrom = { ...f.camTo }; f.camTo = c; f.camT = 0;
   f.events.push({ type: 'finale', loser, winner });
 }
 export function skipReplay(f: Flow) { if (f.phase === 'replay') nextAfterShot(f); }
@@ -244,10 +246,10 @@ export function stepFlow(f: Flow, dt: number) {
           const mine = cover(f.pos), bestMate = f.mates.map((m, i) => ({ i, c: cover(m) })).sort((a, b) => a.c - b.c)[0];
           const wantPass = (mine > 0.25 && bestMate && bestMate.c < mine - 0.1 && f.rand() < 0.4 + skillOf(f) * 0.5) || (f.passes === 0 && f.rand() < 0.15); // (a veces pasa igual: juega con los compañeros)
           if (wantPass && f.passes < 2 && bestMate) { passTo(f, bestMate.i); f.ai.decideAt = f.time + PASS_KICK + 1.1; break; }
-          const c = mine > 0.25 || f.rand() < 0.3 ? fAiChooseShot(f.game, who, f.opts.difficulty, f.rand, occupied(f), f.defs) : f.sel;
-          select(f, c.points, c.side);
+          const c = f.sel.row >= 2 || mine > 0.25 || f.rand() < 0.3 ? fAiChooseShot(f.game, who, f.opts.difficulty, f.rand, occupied(f), f.defs) : f.sel;
+          select(f, c.row, c.side);
           const arrive = f.time + (moving(f) ? (1 - f.moveT) * MOVE(f.opts) : 0);
-          f.ai.pressAt = aiPressTime(f.bar!, arrive, c.points, f.opts.difficulty, f.rand); // mira la barra y aprieta (con su error)
+          f.ai.pressAt = aiPressTime(f.bar!, arrive, spotNow(f).points, f.opts.difficulty, f.rand); // mira la barra y aprieta (con su error)
         }
         if (f.ai && f.ai.pressAt !== null && f.time >= f.ai.pressAt && !moving(f) && !f.pass) shoot(f, f.ai.pressAt);
       }

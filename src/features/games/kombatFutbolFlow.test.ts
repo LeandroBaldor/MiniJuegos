@@ -43,7 +43,8 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
   it('parar justo en el centro es gol; no se puede tirar mientras va al otro lugar', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(3));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    select(f, 3, 0); // al costado izquierdo, afuera del área
+    f.mates = []; f.defs = []; // (sin nadie en los círculos)
+    select(f, 1, 0); // al costado izquierdo, afuera del área
     expect(canShoot(f)).toBe(false); expect(shoot(f)).toBe(false);
     for (let i = 0; i < 40; i++) stepFlow(f, 1 / 60);
     expect(canShoot(f)).toBe(true);
@@ -89,7 +90,7 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     expect(new Set(all).size).toBe(7); // (cada uno en su círculo)
     // un círculo ocupado no se puede elegir
     const occ = F_SPOTS[f.mates[0].spot], before = { ...f.sel };
-    select(f, occ.points, occ.side); expect(f.sel).toEqual(before);
+    select(f, occ.row, occ.side); expect(f.sel).toEqual(before);
     // el pase: al compañero de la derecha (si hay), con la pelota rodando; mientras va, no se puede patear
     const dir = (['right', 'left', 'up', 'down'] as const).find(d => passTarget(f.pos, f.mates, d) >= 0)!;
     const to = passTarget(f.pos, f.mates, dir), target = f.mates[to].spot, from = spotNow(f).id;
@@ -108,7 +109,7 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     // el mismo remate dos veces (mismo partido, misma semilla): sin defensores en el camino es gol; con uno parado en
     // medio del camino de la pelota, bloqueado
     const setup = (g: typeof f, def: { x: number; z: number } | null) => {
-      const me = fSpotOf(3, 3); g.sel = { points: 3, side: 3 }; g.pos = { x: me.x, z: me.z }; g.from = { ...g.pos }; g.camTo = me;
+      const me = fSpotOf(1, 3); g.sel = { row: 1, side: 3 }; g.pos = { x: me.x, z: me.z }; g.from = { ...g.pos }; g.camTo = me;
       g.mates = [0, 4, 6].map(mover); g.defs = [2, 1, 3].map(mover);
       for (const d of g.defs) { d.x = 50; d.z = 50; }
       if (def) { g.defs[0].x = def.x; g.defs[0].z = def.z; }

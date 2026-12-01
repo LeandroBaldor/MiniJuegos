@@ -46,19 +46,22 @@ test('Kombat Football · Amistoso: elegir tipo y lugar mueve al luchador, el cen
   test.setTimeout(90_000);
   await friendly(page);
   await page.waitForFunction(() => (window as unknown as W).__kbFlow().phase === 'choose');
-  // doce lugares: 5 en el área grande (2 puntos, 0-4) y 7 afuera (3 puntos, 5-11), con botones y con teclado
+  // arranca en la mitad de la cancha (fila 3, al medio: el 19); 4 filas: área (0-4), alrededor (5-11), lejos (12-16), mitad (17-21)
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.mates = []; f.defs = []; }); // (que no haya nadie en los círculos de esta prueba)
+  expect(await flow(page, 'f.camTo.id')).toBe(19);
+  await expect(page.getByTestId('kb-row-3')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('kb-controls').getByRole('group', { name: 'Posición' }).getByRole('button')).toHaveCount(5);
-  await page.getByTestId('kb-type-3').click();
+  await page.getByTestId('kb-row-1').click();
   await expect(page.getByTestId('kb-controls').getByRole('group', { name: 'Posición' }).getByRole('button')).toHaveCount(7);
+  expect(await flow(page, 'f.camTo.id')).toBe(8);
   await page.getByTestId('kb-side-0').click();
   expect(await flow(page, 'f.camTo.id')).toBe(5);
   await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(6);
   await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(7);
-  await page.keyboard.press('ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(1); // ↑: adentro del área (2 puntos), el de enfrente
-  await page.keyboard.press('ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(7); // ↓: afuera (3 puntos)
+  await page.keyboard.press('ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(1); // ↑: una fila más cerca del arco (el de enfrente)
+  await page.keyboard.press('ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(7); // ↓: una más lejos
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('2'); await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('1'); await page.keyboard.press('ArrowLeft');
   expect(await flow(page, 'f.camTo.id')).toBe(0);
   // la pelotita se mueve
   const a = await flow(page, 'f.bar && f.time'); await page.waitForTimeout(250);
@@ -77,7 +80,8 @@ test('Kombat Football · Amistoso: un tiro muy lejos del centro se va afuera (si
   await friendly(page);
   await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose'; });
   await nineEach(page);
-  // aprieta enseguida (la pelotita arranca en una punta)
+  // aprieta con la pelotita en una punta (se la deja casi quieta ahí: el navegador de las pruebas puede tardar en tocar)
+  await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: -0.98, dir: 1, speed: 0.0001 }; });
   await page.getByTestId('kb-shoot').dispatchEvent('pointerdown');
   await page.waitForFunction(() => !!(window as unknown as W).__kbFlow().shot);
   expect(await flow(page, 'f.shot.outcome')).toBe('out');
@@ -206,20 +210,20 @@ test('Kombat Football · 4 contra 4: compañeros y defensores en círculos (ocup
   test.setTimeout(90_000);
   await friendly(page);
   await page.waitForFunction(() => { const f = (window as unknown as W).__kbFlow(); return f.phase === 'choose' && f.mates.length === 3 && f.defs.length === 3; });
-  const spots = await flow(page, '[f.sel.points * 100 + f.sel.side, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)]') as number[];
+  const spots = await flow(page, '[f.sel.row * 100 + f.sel.side, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)]') as number[];
   expect(new Set(spots.slice(1)).size).toBe(6);
   // los botones de los círculos ocupados (de la fila elegida) no se pueden usar
-  const occ = await flow(page, '[...f.mates, ...f.defs].map(m => m.spot).filter(id => (f.sel.points === 2 ? id < 5 : id >= 5)).map(id => f.sel.points === 2 ? id : id - 5)') as number[];
+  const occ = await flow(page, '[...f.mates, ...f.defs].map(m => m.spot).filter(id => id >= [0, 5, 12, 17][f.sel.row] && id < [0, 5, 12, 17][f.sel.row] + [5, 7, 5, 5][f.sel.row]).map(id => id - [0, 5, 12, 17][f.sel.row])') as number[];
   for (const sd of occ) await expect(page.getByTestId(`kb-side-${sd}`)).toBeDisabled();
   // el pase: X + flecha (prueba las cuatro direcciones hasta que haya un compañero de ese lado)
-  const before = await flow(page, 'f.sel.points * 100 + f.sel.side') as number;
+  const before = await flow(page, 'f.sel.row * 100 + f.sel.side') as number;
   for (const d of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
     await page.keyboard.down('KeyX'); await page.keyboard.press(d); await page.keyboard.up('KeyX');
     if (await flow(page, '!!f.pass')) break;
   }
   expect(await flow(page, '!!f.pass')).toBe(true);
   await page.waitForFunction(() => !(window as unknown as W).__kbFlow().pass, null, { timeout: 5_000 });
-  expect(await flow(page, 'f.sel.points * 100 + f.sel.side')).not.toBe(before);
+  expect(await flow(page, 'f.sel.row * 100 + f.sel.side')).not.toBe(before);
   // patea el que recibió
   await page.waitForFunction(() => (window as unknown as W).__kbFlow().moveT >= 1);
   await shootAtCenter(page, 'key');
