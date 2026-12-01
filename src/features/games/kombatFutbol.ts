@@ -11,6 +11,12 @@ import { BALL_R, GRAV, animMade, type Seg, type ShotPath, type ShotPlan, type V3
 // estaba el tablero) y la red va hacia atrás. (Más grande que uno real, a la escala de los luchadores, como el aro.)
 export const GOAL = { z: 0.6, w: 5.2, h: 2.45, depth: 1.25, post: 0.09 };
 export const POST_X = GOAL.w / 2; // los palos
+// Las líneas de fútbol en el piso (desde la línea del arco, z = GOAL.z), además de las de la cancha de Kombat Basket:
+// el área chica, el área grande (adentro de los triples de las esquinas), el punto del penal y la medialuna.
+export const SMALL = { hw: POST_X + 1.0, d: 1.9 };
+export const BIG = { hw: 6.0, d: 5.2 };
+export const PEN_SPOT = 3.9; // (desde la línea del arco)
+export const ARC_R = 2.2; // la medialuna (la parte de afuera del área grande)
 // Un punto está adentro de la boca del arco (entre los palos y debajo del travesaño, con la pelota entera).
 export const insideMouth = (x: number, y: number) => Math.abs(x) < POST_X - BALL_R * 0.9 && y < GOAL.h - BALL_R * 0.9 && y > 0;
 

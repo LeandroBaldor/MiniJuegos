@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_R, SPOTS, planShot, releasePoint, segAt, type Points, type ShotAnim } from './kombatBasket';
 import { CHAR_IDS } from './kombat';
-import { GOAL, POST_X, buildShotPath, insideMouth } from './kombatFutbol';
+import { CORNER_X } from './kombatBasket';
+import { ARC_R, BIG, GOAL, PEN_SPOT, POST_X, SMALL, buildShotPath, insideMouth } from './kombatFutbol';
 
 // Recorre la trayectoria y anota cada vez que cruza la boca del arco (z = GOAL.z, de la cancha hacia la red).
 function crossings(path: ReturnType<typeof buildShotPath>) {
@@ -17,6 +18,11 @@ describe('Kombat Football: el arco en vez del aro', () => {
   it('el arco está en la línea de fondo, centrado, más alto que los luchadores agachados y con la red atrás', () => {
     expect(GOAL.w).toBeGreaterThan(4); expect(GOAL.h).toBeGreaterThan(2); expect(POST_X).toBeCloseTo(GOAL.w / 2);
     expect(GOAL.z - GOAL.depth).toBeLessThan(0);
+  });
+  it('las líneas de fútbol: el área chica abarca el arco, el área grande abarca el área chica y entra en la cancha; el penal adentro y la medialuna afuera', () => {
+    expect(SMALL.hw).toBeGreaterThan(POST_X); expect(BIG.hw).toBeGreaterThan(SMALL.hw); expect(BIG.d).toBeGreaterThan(SMALL.d);
+    expect(BIG.hw).toBeLessThan(CORNER_X); expect(GOAL.z + BIG.d).toBeLessThan(14);
+    expect(PEN_SPOT).toBeGreaterThan(SMALL.d); expect(PEN_SPOT).toBeLessThan(BIG.d); expect(PEN_SPOT + ARC_R).toBeGreaterThan(BIG.d);
   });
   it('desde los seis lugares: los que entran cruzan la boca entre los palos y debajo del travesaño; los que fallan nunca entran', () => {
     const anims = new Set<ShotAnim>();

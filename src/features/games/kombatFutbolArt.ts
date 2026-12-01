@@ -10,7 +10,7 @@
 // y el ovni son los de Kombat Penales (se dibujan con sus mismas funciones, en un marco local de 160 px por metro).
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
 import { BALL_R, CORNER_X, HOOP, SPOTS, THREE_R, hoopDir, type Spot, type SpotId, type V3 } from './kombatBasket';
-import { GOAL, POST_X } from './kombatFutbol';
+import { ARC_R, BIG, GOAL, PEN_SPOT, POST_X, SMALL } from './kombatFutbol';
 import { type PenMatch } from './kombatPenalties';
 import { REF_ART } from './kombatPenaltiesArt';
 import { THEMES } from './kombatArt';
@@ -145,6 +145,14 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   line(f, cam, floorArc(HOOP.x, HOOP.z, 1.25, -Math.PI / 2, Math.PI / 2, 24));
   line(f, cam, floorArc(0, 14, 1.8, Math.PI / 2, Math.PI * 1.5));
   f.globalCompositeOperation = 'lighter'; f.strokeStyle = alpha(P.glow, 0.18); f.lineWidth = lw * 3; line(f, cam, threeLine()); f.globalCompositeOperation = 'source-over';
+  // las líneas de fútbol (blancas): la línea del arco, el área chica, el área grande, el punto del penal y la medialuna
+  const Z = GOAL.z;
+  f.strokeStyle = 'rgba(255,255,255,0.95)'; f.lineWidth = lw * 1.15;
+  line(f, cam, [[-BIG.hw, 0, Z], [BIG.hw, 0, Z]]);
+  line(f, cam, [[-SMALL.hw, 0, Z], [-SMALL.hw, 0, Z + SMALL.d], [SMALL.hw, 0, Z + SMALL.d], [SMALL.hw, 0, Z]]);
+  line(f, cam, [[-BIG.hw, 0, Z], [-BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z]]);
+  line(f, cam, floorArc(0, Z + PEN_SPOT, ARC_R, -Math.PI / 2, Math.PI / 2, 40).filter(p => p[2] >= Z + BIG.d - 1e-6));
+  f.fillStyle = 'rgba(255,255,255,0.95)'; if (polyPath(f, cam, floorArc(0, Z + PEN_SPOT, 0.11, 0, Math.PI * 2, 14))) f.fill();
   // los seis lugares (el elegido brilla)
   if (showSpots) for (const s of SPOTS) {
     const on = s.id === selected, off = !!blocked && blocked.ids.includes(s.id), ring = floorArc(s.x, s.z, on ? 0.5 : off ? 0.44 : 0.36, 0, TAU, 28);
