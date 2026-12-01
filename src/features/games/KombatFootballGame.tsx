@@ -4,11 +4,13 @@ import { GamePad } from './GamePad';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { Link } from 'react-router-dom';
 import { CHARS, CHAR_IDS, STAGES, STATS, type CharId, type StageId } from './kombat';
-import { HALF, ROLE_NAME, barPower, clockText, ctrlOf, futbolScore, newMatch, noFInput, passZone, shotZone, stepMatch, takeEvents, tapNode, tapPlayer, type FInput, type FMatch } from './kombatFutbol';
+import { HALF, SPOTS, clockText, futbolScore, newMatch, noFInput, startMatch, stepMatch, takeEvents, tapSpot, type FInput, type FMatch } from './kombatFutbol';
+import { cpuHand, rpsWinner, type Hand } from './kombatPenalties';
 import { drawFutbol, hitTest, lastCam } from './kombatFutbolArt';
 import { project } from './kombatBasketArt';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { KombatShootout } from './KombatShootout';
+import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
 import { drawSoccerThumb } from './kombatSoccerArt';
 import { drawFighterCard, drawPortrait, setLowFx } from './kombatFighters';
 import { setNoGrain } from './gravityMonsters';
@@ -17,7 +19,7 @@ import menuBg from './assets/fondos/kf-menu.webp';
 import { onBackdropLoad, preloadBackdrops } from './kombatScenery';
 import {
   playGameOver, playKfBlock, playKfBall, playKfButton, playKfEnergy, playKfSelectVoice, playKfThunder, playKfGoal, playKfVsSentence, playKfHit, playKfKickoffVoice, playKfName, playKfPost,
-  playRefWhistle, playStart, playWinFanfare, preloadKombatSounds, preloadKombatUi, setCrowd, setKfMusic,
+  playPenArm, playRefWhistle, playStart, playWinFanfare, preloadKombatSounds, preloadKombatUi, setCrowd, setKfMusic,
 } from './sounds';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -48,26 +50,20 @@ const PEN_REACH = [0.12, 0.3, 0.5];
 const cupPenReach = (n: number) => 0.18 + n * 0.1;
 const cupChars = (cup: Cup, n: number): [CharId, CharId] => nextHumanMatch(cup, n)?.chars ?? [cup.humans[0], CHAR_IDS.find(c => !isHuman(cup, c))!];
 
-// Teclas (por la tecla física). Un jugador: flechas o WASD para ir de un círculo a otro, ESPACIO (mantener y soltar)
-// para pasar o patear, X quitar la pelota, C barrida, Q cambiar de jugador, SHIFT correr y ESC pausa. Dos jugadores:
-// J1 con WASD + ESPACIO / X / C / Q / SHIFT izq. y J2 con las flechas + ENTER / . / , / - / SHIFT der.
+// Teclas (por la tecla física). Un jugador: flechas o WASD para ir de un círculo a otro (y apuntar), ESPACIO: un toque
+// o dos. Dos jugadores: J1 con WASD + ESPACIO y J2 con las flechas + ENTER.
 type Key = keyof FInput;
-const KEYS_SOLO: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'kick', KeyX: 'steal', KeyC: 'slide', KeyQ: 'swap', ShiftLeft: 'turbo', ShiftRight: 'turbo' };
-const KEYS_P1: Record<string, Key> = { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'kick', KeyX: 'steal', KeyC: 'slide', KeyQ: 'swap', ShiftLeft: 'turbo' };
-const KEYS_P2: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'kick', NumpadEnter: 'kick', Period: 'steal', Comma: 'slide', Slash: 'swap', Minus: 'swap', ShiftRight: 'turbo', Numpad0: 'kick', Numpad1: 'steal', Numpad2: 'slide', Numpad3: 'swap' };
-interface KeyHelp { move: string[]; kick: string; steal: string; slide: string; swap: string; turbo: string }
-const helpFor = (two: boolean, side: 0 | 1): KeyHelp => two
-  ? side === 0 ? { move: ['W', 'A', 'S', 'D'], kick: 'ESPACIO', steal: 'X', slide: 'C', swap: 'Q', turbo: 'SHIFT izq.' } : { move: ['↑', '←', '↓', '→'], kick: 'ENTER', steal: '.', slide: ',', swap: '-', turbo: 'SHIFT der.' }
-  : { move: ['↑', '←', '↓', '→'], kick: 'ESPACIO', steal: 'X', slide: 'C', swap: 'Q', turbo: 'SHIFT' };
+const KEYS_SOLO: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'act' };
+const KEYS_P1: Record<string, Key> = { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'act' };
+const KEYS_P2: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'act', NumpadEnter: 'act', Numpad0: 'act' };
+interface KeyHelp { move: string[]; act: string }
+const helpFor = (two: boolean, side: 0 | 1): KeyHelp => two ? side === 0 ? { move: ['W', 'A', 'S', 'D'], act: 'ESPACIO' } : { move: ['↑', '←', '↓', '→'], act: 'ENTER' } : { move: ['↑', '←', '↓', '→'], act: 'ESPACIO' };
 
-// La barra de potencia de cada persona (mientras carga): la fuerza (0 a 1) y quién es.
-interface HudBar { side: 0 | 1; power: number }
-interface Hud { score: [number, number]; clock: string; half: string; intro: boolean; bars: HudBar[]; ctrl: [string, string] }
-const hudOf = (m: FMatch, humans: (0 | 1)[]): Hud => ({
+// El marcador: los goles, el reloj del tiempo, la cuenta de 30 del ataque y quién ataca.
+interface Hud { score: [number, number]; clock: string; half: string; poss: number; attack: 0 | 1; live: boolean }
+const hudOf = (m: FMatch): Hud => ({
   score: [m.teams[0].goals, m.teams[1].goals], clock: clockText(m.clock), half: m.half === 1 ? '1T' : '2T',
-  intro: m.phase === 'intro' && m.half === 1 && m.time < 2.4,
-  bars: humans.flatMap(t => { const p = ctrlOf(m, t); return p.charge !== null && m.ball.owner === p.id ? [{ side: t, power: Math.round(barPower(m, p) * 100) / 100 }] : []; }),
-  ctrl: [ROLE_NAME[ctrlOf(m, 0).role], ROLE_NAME[ctrlOf(m, 1).role]],
+  poss: Math.max(0, Math.ceil(m.poss)), attack: m.attack, live: m.phase === 'play' || m.phase === 'shot' || m.phase === 'setup',
 });
 const humansOf = (m: FMatch) => ([0, 1] as const).filter(t => m.teams[t].human);
 const QUALITY = [1, 0.82, 0.68, 0.55]; // escalones de resolución del partido
@@ -90,20 +86,23 @@ function Portrait({ char, size, mirror = false, square = false }: { char: CharId
 // Las barras de velocidad, fuerza y salto (0 a 100). A la izquierda: nombre, barra y número; a la derecha (el
 // rival) al revés: número, barra y nombre, y la barra se llena desde la derecha.
 const STAT_ROWS = [['Velocidad', 'speed'], ['Fuerza', 'strength'], ['Salto', 'jump']] as const;
-// El equipo visto desde arriba: el arquero (A), el defensor (D), el mediocampista (M) y el delantero (DL), los cuatro
-// del mismo luchador, sobre la grilla de círculos de la cancha.
+// El equipo: atacando son cuatro delanteros; defendiendo, tres defensores y el arquero (los cuatro del mismo luchador).
+// La media cancha desde arriba con los 13 círculos: 3 en el área chica, 5 en el área grande y 5 afuera.
 function TeamMini({ color, testId }: { color: string; testId?: string }) {
-  const W = 300, H = 140, pad = 8;
-  const spots: [string, number, number][] = [['A', 0.04, 0.5], ['D', 0.26, 0.35], ['M', 0.5, 0.62], ['DL', 0.76, 0.42]];
-  return <svg className="kf-formation-mini" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Arquero, defensor, mediocampista y delantero" data-testid={testId}>
-    {Array.from({ length: 10 }, (_, i) => <rect key={i} x={pad + i * (W - pad * 2) / 10} y={pad} width={(W - pad * 2) / 10} height={H - pad * 2} fill={i % 2 ? '#2f7d32' : '#358a38'} />)}
+  const W = 300, H = 170, sx = (x: number) => W / 2 + x * 6.6, sz = (z: number) => 12 + z * 7.6;
+  const att = [10, 9, 11, 3], def = [4, 5, 6];
+  return <svg className="kf-formation-mini" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Media cancha con 13 círculos: atacando, cuatro delanteros; defendiendo, tres defensores y el arquero" data-testid={testId}>
+    <rect x="6" y="6" width={W - 12} height={H - 12} fill="#2f7d32" />
     <g fill="none" stroke="#e8f5e9" strokeWidth="1.4" opacity="0.85">
-      <rect x={pad} y={pad} width={W - pad * 2} height={H - pad * 2} />
-      <line x1={W / 2} y1={pad} x2={W / 2} y2={H - pad} />
-      <circle cx={W / 2} cy={H / 2} r={(H - pad * 2) * 0.17} />
+      <rect x="6" y="6" width={W - 12} height={H - 12} />
+      <rect x={sx(-13.5)} y={sz(0)} width={27 * 6.6} height={10.5 * 7.6} />
+      <rect x={sx(-6)} y={sz(0)} width={12 * 6.6} height={3.6 * 7.6} />
+      <line x1={sx(-4)} y1={sz(0) - 2} x2={sx(4)} y2={sz(0) - 2} strokeWidth="4" stroke="#fff" />
     </g>
-    {Array.from({ length: 25 }, (_, i) => <circle key={`n${i}`} cx={pad + (0.15 + (i % 5) * 0.175) * (W - pad * 2)} cy={pad + (0.14 + Math.floor(i / 5) * 0.18) * (H - pad * 2)} r="4" fill="none" stroke="#ffffff88" strokeWidth="1.2" />)}
-    {spots.map(([t, x, y]) => <g key={t}><circle cx={pad + x * (W - pad * 2)} cy={pad + y * (H - pad * 2)} r="10" fill={t === 'A' ? '#fde047' : color} stroke="#000" strokeWidth="1.5" /><text x={pad + x * (W - pad * 2)} y={pad + y * (H - pad * 2) + 3.5} textAnchor="middle" fontSize={t === 'DL' ? 8 : 10} fontWeight="900" fill="#000">{t}</text></g>)}
+    {SPOTS.map(sp => <circle key={sp.id} cx={sx(sp.x)} cy={sz(sp.z)} r="7" fill="none" stroke="#ffffffaa" strokeWidth="1.4" />)}
+    {att.map((id, i) => <g key={`a${i}`}><circle cx={sx(SPOTS[id].x)} cy={sz(SPOTS[id].z)} r="7" fill={color} stroke="#000" strokeWidth="1.3" /><text x={sx(SPOTS[id].x)} y={sz(SPOTS[id].z) + 3} textAnchor="middle" fontSize="8" fontWeight="900" fill="#000">DL</text></g>)}
+    {def.map((id, i) => <g key={`d${i}`}><circle cx={sx(SPOTS[id].x) + 6} cy={sz(SPOTS[id].z) - 5} r="6" fill="#ef4444" stroke="#000" strokeWidth="1.2" /><text x={sx(SPOTS[id].x) + 6} y={sz(SPOTS[id].z) - 2} textAnchor="middle" fontSize="7" fontWeight="900" fill="#000">D</text></g>)}
+    <circle cx={sx(0)} cy={sz(0.9)} r="6" fill="#fde047" stroke="#000" strokeWidth="1.2" /><text x={sx(0)} y={sz(0.9) + 3} textAnchor="middle" fontSize="7" fontWeight="900">A</text>
   </svg>;
 }
 
@@ -221,7 +220,7 @@ export function KombatFootball() {
     const w = window as unknown as { __kfMatch?: () => FMatch | null; __kfNodeAt?: (i: number) => { x: number; y: number } | null };
     w.__kfMatch = () => matchRef.current;
     w.__kfNodeAt = i => { // dónde se ve un círculo en la pantalla (para las pruebas con el mouse)
-      const m = matchRef.current, c = canvasRef.current, cam = m && lastCam(m), n = m?.grid[i]; if (!m || !c || !cam || !n) return null;
+      const m = matchRef.current, c = canvasRef.current, cam = m && lastCam(m), n = SPOTS[i]; if (!m || !c || !cam || !n) return null;
       const p = project(cam, [n.x, 0, n.z]), r = c.getBoundingClientRect(); if (!p) return null;
       return { x: r.left + p.x * (r.width / c.width), y: r.top + p.y * (r.height / c.height) };
     };
@@ -249,13 +248,20 @@ export function KombatFootball() {
   const [record, setRecord] = useState(readKombatRecord);
   const [result, setResult] = useState<{ winner: 0 | 1; score: [number, number]; pens?: [number, number] } | null>(null);
   const [fighting, setFighting] = useState<[CharId, CharId]>(['cometa', 'inferno']);
-  const [stageName, setStageName] = useState('');
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && fitViewport().w < 700);
   const [vp, setVp] = useState(() => typeof window !== 'undefined' ? fitViewport() : { w: 1280, h: 720 });
   const screenRef = useRef(screen); useEffect(() => { screenRef.current = screen; }, [screen]);
   const modeRef = useRef(mode); useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { const on = () => { setNarrow(fitViewport().w < 700); setVp(fitViewport()); }; window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   const labelsRef = useRef<string[]>(['VOS', 'CPU']); // la marca arriba del que maneja cada persona
+  // El piedra, papel o tijera del principio (como en Kombat Penales): el que gana elige atacar o defender primero.
+  const [rps, setRpsState] = useState<Rps | null>(null);
+  const rpsRef = useRef<Rps | null>(null);
+  const setRps = useCallback((r: Rps | null) => { rpsRef.current = r; setRpsState(r); }, []);
+  const rpsTimers = useRef<number[]>([]);
+  const startRpsRef = useRef<() => void>(() => {});
+  const later = (ms: number, f: () => void) => { rpsTimers.current.push(window.setTimeout(f, ms)); };
+  useEffect(() => () => { rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
   const shoutId = useRef(0);
   const shout = useCallback((text: string, kind: Shout['kind'], sub?: string, ms = 1800) => {
     const id = ++shoutId.current;
@@ -280,7 +286,7 @@ export function KombatFootball() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
     const humans = humansOf(m), inPlay = screenRef.current === 'playing' || screenRef.current === 'paused';
     const top = Math.round(Math.min(110, el.clientHeight * 0.16) * k);
-    drawFutbol(ctx, m, w, h, { humans: inPlay ? humans : [], labels: labelsRef.current, safe: { top, bottom: Math.round(8 * k), left: 0, right: 0 }, nodes: inPlay });
+    drawFutbol(ctx, m, w, h, { humans: inPlay ? humans : [], labels: labelsRef.current, safe: { top, bottom: Math.round(14 * k), left: Math.round(10 * k), right: Math.round(10 * k) }, inputs: inputs.current });
     setNoGrain(false); // (los otros juegos sí la usan)
   }, []);
 
@@ -290,10 +296,10 @@ export function KombatFootball() {
   useLayoutEffect(() => {
     if (!menuish) return;
     const m = newMatch(demoStage, [p1, p2], [0.6, 0.6]);
-    m.introLen = 0.3;
+    startMatch(m, 0);
     matchRef.current = m;
     let frame = 0, last = performance.now();
-    const tick = (now: number) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; stepMatch(m, [noFInput(), noFInput()], dt); takeEvents(m); if (m.clock < 5) m.clock = HALF; if (screenRef.current !== 'select' && screenRef.current !== 'ladder' && screenRef.current !== 'menu') paint(); /* (detrás del menú no se ve) */ frame = requestAnimationFrame(tick); }; // tapado por la selección: no se dibuja
+    const tick = (now: number) => { const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; stepMatch(m, [noFInput(), noFInput()], dt); takeEvents(m); if (m.clock < 5) m.clock = HALF; if (screenRef.current !== 'select' && screenRef.current !== 'ladder' && screenRef.current !== 'menu') paint(); /* (detrás del menú no se ve) */ frame = requestAnimationFrame(tick); }; // tapado por la selección: no se dibuja
     frame = requestAnimationFrame(tick);
     const observer = new ResizeObserver(paint); if (stageRef.current) observer.observe(stageRef.current);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
@@ -311,11 +317,9 @@ export function KombatFootball() {
     matchRef.current = m; setFighting(pair);
     inputs.current = [noFInput(), noFInput()];
     labelsRef.current = both ? ['J1', 'J2'] : ['VOS', 'CPU'];
-    setHud(hudOf(m, humansOf(m))); setResult(null); setShouts([]); setPens(null);
-    const def = STAGES.find(s => s.id === st)!;
-    setStageName(`${world ? `Mundial · ${ROUNDS[n]} · ` : ''}${def.name}`);
+    setHud(hudOf(m)); setResult(null); setShouts([]); setPens(null); setRps(null);
     setScreen('playing');
-  }, [mode, stage, p1, p2, difficulty, round, cup]);
+  }, [mode, stage, p1, p2, difficulty, round, cup, setRps]);
   // Termina el partido (en el tiempo, o en los penales): el récord, el resultado y, en el mundial, se anota en el cuadro.
   const finishMatch = useCallback((winner: 0 | 1, score: [number, number], penScore?: [number, number]) => {
     const both = pvpRef.current, win = winner === 0, rec = readKombatRecord();
@@ -415,29 +419,31 @@ export function KombatFootball() {
       if (acc > 1 / 60) acc = 0;
       bounceT -= dt;
       if (m.stage === 'storm') { const k = Math.floor(m.time / 4.2); if (k !== lastBolt) { if (lastBolt >= 0) playKfThunder(0.6, 0.15); lastBolt = k; } } // los relámpagos del fondo con su trueno
+      if (m.phase === 'rps' && !rpsRef.current) startRpsRef.current();
       for (const e of takeEvents(m)) {
         switch (e.type) {
-          case 'kick':
-            if (e.kind === 'shot') { playKfBall(Math.min(1.4, 0.7 + e.power * 0.6)); if (e.zone === 'max') playKfEnergy(0.6, 1.2); }
-            else playKfBall(0.45 + e.power * 0.5, 1.15);
-            break;
-          case 'touch': playKfBall(0.12, 1.4); break;
-          case 'control': playKfBall(0.3, 1.3); if (e.intercept && human(e.side)) shout('¡INTERCEPTADA!', 'info', undefined, 700); break;
-          case 'steal': if (e.ok) { playKfBlock(); playKfHit(0.6); if (human(e.side)) shout('¡RECUPERADA!', 'info', undefined, 700); } else playKfBall(0.2, 0.8); break;
-          case 'slide': playKfBall(0.2, 0.6); break;
+          case 'move': if (human(e.side)) playKfBall(0.08, 1.6); break;
+          case 'pass': playKfBall(0.5, 1.15); break;
+          case 'receive': playKfBall(0.3, 1.3); break;
+          case 'cut': playKfBlock(); shout('¡CORTADA!', 'info', undefined, 900); break;
+          case 'shoot': playKfBall(1.1); if (e.ring === 2) playKfEnergy(0.4, 1.2); break;
           case 'bounce': if (bounceT <= 0 && e.power >= 0.1) { playKfBall(Math.min(0.7, 0.12 + e.power * 0.5), 1.12); bounceT = 0.08; } break;
-          case 'post': playKfPost(); shout(e.bar ? '¡TRAVESAÑO!' : '¡PALO!', 'info', undefined, 900); break;
-          case 'goal': playKfGoal(); shout(e.own ? '¡GOL EN CONTRA!' : '¡GOL!', 'goal', `${CHARS[e.scorer].name} · ${m.teams[0].goals} - ${m.teams[1].goals}`, 2400); break;
-          case 'save': playKfBlock(); shout(e.parry ? '¡RECHAZO!' : '¡ATAJADA!', 'info', undefined, 900); break;
-          case 'out': playRefWhistle('penalty'); break;
+          case 'post': playKfPost(); shout('¡PALO!', 'info', undefined, 1000); break;
+          case 'miss': shout(e.over ? '¡POR ARRIBA!' : '¡AFUERA!', 'info', undefined, 1000); break;
+          case 'block': playKfBlock(); playKfHit(0.5); shout('¡TAPADA!', 'info', undefined, 1000); break;
+          case 'goal': playKfGoal(); shout('¡GOL!', 'goal', `${CHARS[e.scorer].name} · ${m.teams[0].goals} - ${m.teams[1].goals}`, 2400); break;
+          case 'save': playKfBlock(); shout('¡ATAJADA!', 'info', undefined, 1000); break;
+          case 'clear': if (e.ok) { playKfBall(1.3, 0.8); playKfThunder(0.4); shout('¡AFUERA DEL ESTADIO!', 'block', undefined, 1400); } else playKfBall(0.2, 0.8); break;
+          case 'timeout': playRefWhistle('penalty'); shout('¡SE ACABARON LOS 30 SEGUNDOS!', 'info', undefined, 1400); break;
           case 'switch': if (human(e.side)) playKfButton(0.3); break;
-          case 'whistle': playRefWhistle(e.kind); if (e.kind === 'kickoff' && m.teams[0].goals + m.teams[1].goals === 0) { playKfKickoffVoice(m.half, 0.7); shout(m.half === 1 ? '¡A JUGAR!' : 'SEGUNDO TIEMPO', 'extra', undefined, 1100); } break;
-          case 'halftime': shout('ENTRETIEMPO', 'extra', 'Cambio de lado', 2400); break;
+          case 'possession': if (m.phase !== 'rps') shout(`ATACA ${CHARS[m.chars[e.side]].name}`, 'extra', pvpRef.current ? `Jugador ${e.side + 1}: 30 segundos` : human(e.side) ? 'Te toca atacar: 30 segundos' : 'Te toca defender', 1300); break;
+          case 'whistle': playRefWhistle(e.kind); if (e.kind === 'kickoff') playKfKickoffVoice(m.half, 0.7); break;
+          case 'halftime': shout('ENTRETIEMPO', 'extra', 'En el segundo tiempo ataca primero el otro', 2400); break;
           case 'penalties': shout('¡PENALES!', 'extra', `Terminó empatado ${m.teams[0].goals} - ${m.teams[1].goals}: se define por penales`, 2600); break;
         }
       }
       paint();
-      const next = hudOf(m, humansOf(m));
+      const next = hudOf(m);
       setHud(prev => prev && sameHud(prev, next) ? prev : next);
       if (m.phase === 'end' && m.penalties && m.phaseT > 2.8) { // empate: a los penales (la tanda de Kombat Penales)
         goalsRef.current = [m.teams[0].goals, m.teams[1].goals];
@@ -459,6 +465,34 @@ export function KombatFootball() {
   }, [screen, paint, shout, round, pens, difficulty, finishMatch]);
   useEffect(() => () => setCrowd(0), []);
 
+  // El piedra, papel o tijera (igual que en Kombat Penales; el que gana elige atacar o defender primero).
+  const startRps = useCallback(() => { const two2 = pvpRef.current; setRps({ stage: 'pick', picker: 0, hands: [null, two2 ? null : cpuHand(Math.random)], frame: 0, winner: null, cpuOrder: null }); }, [setRps]);
+  useEffect(() => { startRpsRef.current = startRps; }, [startRps]);
+  const finishOrder = useCallback((winner: 0 | 1, order: 'first' | 'second') => {
+    const m = matchRef.current; if (!m) return;
+    rpsRef.current = null; setRpsState(null);
+    startMatch(m, order === 'first' ? winner : winner === 0 ? 1 : 0);
+  }, []);
+  const pickHand = useCallback((h: Hand) => {
+    const r = rpsRef.current; if (!r || r.stage !== 'pick' || screenRef.current !== 'playing') return;
+    playKfButton(0.7);
+    const hands: [Hand | null, Hand | null] = [...r.hands]; hands[r.picker] = h;
+    if (pvpRef.current && r.picker === 0) { setRps({ ...r, hands, picker: 1 }); return; }
+    setRps({ ...r, hands, stage: 'anim', frame: 0 });
+    for (let f = 1; f <= 5; f++) later(f * RPS_STEP, () => { const cur = rpsRef.current; if (!cur) return; setRps({ ...cur, frame: f }); playPenArm(f === 5); });
+    later(5 * RPS_STEP + 1400, () => {
+      const cur = rpsRef.current; if (!cur) return;
+      const w = rpsWinner(hands[0]!, hands[1]!);
+      if (w === null) { startRps(); return; }
+      const cpuWins = !pvpRef.current && w === 1, cpuOrder = cpuWins ? (Math.random() < 0.6 ? 'first' : 'second') : null;
+      setRps({ ...cur, stage: 'order', winner: w, cpuOrder });
+      if (cpuWins && cpuOrder) later(1600, () => finishOrder(1, cpuOrder));
+    });
+  }, [setRps, startRps, finishOrder]);
+  const chooseOrder = useCallback((o: 'first' | 'second') => {
+    const r = rpsRef.current; if (!r || r.stage !== 'order' || r.winner === null || r.cpuOrder) return;
+    playKfButton(0.7); finishOrder(r.winner, o);
+  }, [finishOrder]);
   // Teclado del partido.
   useEffect(() => {
     const map = (code: string): [0 | 1, Key] | null => {
@@ -468,23 +502,29 @@ export function KombatFootball() {
     const down = (e: KeyboardEvent) => {
       const s = screenRef.current;
       if ((e.code === 'Escape' || e.code === 'KeyP') && (s === 'playing' || s === 'paused')) { setScreen(s === 'playing' ? 'paused' : 'playing'); return; }
+      const r = rpsRef.current;
+      if (r && s === 'playing') { // piedra (←), papel (↓) o tijera (→); después, atacar (←) o defender (→) primero
+        if (e.repeat) return;
+        if (r.stage === 'pick' && HAND_KEYS[e.code]) { e.preventDefault(); pickHand(HAND_KEYS[e.code]); }
+        else if (r.stage === 'order' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); chooseOrder(e.code === 'ArrowLeft' ? 'first' : 'second'); }
+        return;
+      }
       const hit = map(e.code);
       if (!hit || s !== 'playing') return;
       e.preventDefault();
-      if (e.repeat) return; // (la tecla mantenida no se repite: la barra mide el tiempo entre apretar y soltar)
+      if (e.repeat) return;
       inputs.current[hit[0]][hit[1]] = true; latch.current[hit[0]][hit[1]] = true;
     };
     const up = (e: KeyboardEvent) => { const hit = map(e.code); if (hit) inputs.current[hit[0]][hit[1]] = false; };
     const blur = () => { inputs.current = [noFInput(), noFInput()]; }; // (si se va de la ventana con una tecla apretada)
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
-  }, []);
-  // El mouse o el dedo sobre la cancha: un círculo (ir ahí), un compañero (pasarle / manejarlo) o un rival (ir a quitarle).
+  }, [pickHand, chooseOrder]);
+  // El mouse o el dedo sobre la cancha: tocar un círculo = ir ahí (como con las flechas).
   const onCanvasPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const m = matchRef.current, c = canvasRef.current; if (!m || !c || screenRef.current !== 'playing') return;
     const r = c.getBoundingClientRect(), x = (e.clientX - r.left) * (c.width / r.width), y = (e.clientY - r.top) * (c.height / r.height);
-    const hit = hitTest(m, x, y); if (!hit) return;
-    if (hit.player !== undefined) tapPlayer(m, 0, hit.player); else if (hit.node !== undefined) tapNode(m, 0, hit.node);
+    const hit = hitTest(m, x, y); if (hit !== null) tapSpot(m, 0, hit);
   };
   useEffect(() => { const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
 
@@ -496,13 +536,6 @@ export function KombatFootball() {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
-  // los botones de las pantallas táctiles (además de PATEAR y la cruz)
-  const touchExtra = <>
-    <button type="button" className="kf-cast kf-cast--txt" aria-label="Quitar la pelota" {...hold('steal')}>QUITAR</button>
-    <button type="button" className="kf-cast kf-cast--txt" aria-label="Barrida" {...hold('slide')}>BARRIDA</button>
-    <button type="button" className="kf-cast kf-cast--txt" aria-label="Cambiar de jugador" {...hold('swap')}>CAMBIAR</button>
-    <button type="button" className="kf-cast kf-cast--txt" aria-label="Turbo" {...hold('turbo')}>TURBO</button>
-  </>;
   const inMatch = screen === 'playing' || screen === 'paused' || screen === 'result';
   const world = mode === 'world';
   const two = inMatch ? pvp : mode === 'versus' || (world && !!nextHumanMatch(cup, round)?.humans[1]);
@@ -536,12 +569,11 @@ export function KombatFootball() {
   const howto = (side: 0 | 1) => { const c = CHARS[chars[side]], k = helpFor(two, side); return <div className="kf-howto-card" style={{ ['--kf-c' as string]: c.color }}>
     <div className="kf-howto-head"><Portrait char={chars[side]} size={56} square mirror={side === 1} /><div><b>{c.name}</b><small>{two ? `${label(side)[0]}${label(side).slice(1).toLowerCase()}` : 'Vos'} · equipo de 4 {c.name}</small></div></div>
     <ul>
-      <li><b>Tu equipo:</b> cuatro {c.name}: el defensor, el mediocampista, el delantero y el arquero. Manejás al del <b style={{ color: '#22c55e' }}>círculo verde</b>; los demás se mueven solos (y el arquero ataja solo).</li>
-      <li><Keys keys={k.move} /> <b>ir de un círculo a otro</b> (si la mantenés, sigue de círculo en círculo). {side === 0 && <>También podés <b>tocar un círculo</b> con el mouse o el dedo. </>}Círculos: <b>blanco</b> libre, <b style={{ color: '#facc15' }}>amarillo</b> adonde vas, <b style={{ color: '#fb923c' }}>naranja</b> con un rival cerca, <b style={{ color: '#ef4444' }}>rojo</b> rival.</li>
-      <li><Keys keys={[k.kick]} /> <b>mantené y soltá</b> para pasar o patear: arriba aparece la barra. Hasta la mitad (<b style={{ color: '#4ade80' }}>verde</b>) es un <b>PASE</b> (corto, medio o largo según la fuerza) al compañero de <b style={{ color: '#38bdf8' }}>círculo celeste</b>; desde la mitad (<b style={{ color: '#f87171' }}>rojo</b>) es un <b>REMATE</b> al arco. Mientras cargás, las flechas eligen a quién pasás o a qué zona del arco pateás (arriba / abajo, izquierda / medio / derecha). Al 100 % sale a máxima potencia: muy fuerte, pero se puede ir afuera.{side === 0 && <> Tocando a un compañero elegís a quién pasarle.</>}</li>
-      <li>Cuando un compañero recibe tu pase, <b>pasás a manejarlo</b> solo.</li>
-      <li><Keys keys={[k.steal]} /> <b>quitar la pelota</b> (si el rival está un poco lejos, vas a buscarlo) · <Keys keys={[k.slide]} /> <b>barrida</b>: llega más lejos, pero si fallás tardás en levantarte · <Keys keys={[k.swap]} /> <b>cambiar</b> al compañero más cerca de la pelota · <Keys keys={[k.turbo]} /> <b>correr</b> más rápido (se cansa)</li>
-      <li><b>Dos tiempos de 1:30.</b> Si terminan empatados, <b>penales</b> como en Kombat Penales.</li>
+      <li><b>Por turnos:</b> el que ataca tiene <b>30 segundos</b> para patear al arco. Después (gol, atajada, afuera, la cortan o la revientan) ataca el otro.</li>
+      <li><Keys keys={k.move} /> <b>de un círculo a otro</b> (como en Kombat Basket): 3 en el área chica, 5 en el área grande y 5 afuera.{side === 0 && <> También podés tocar un círculo.</>} No podés pasar por un círculo ocupado por un rival.</li>
+      <li><b>Atacando</b> (cuatro delanteros; manejás al que tiene la pelota): <Keys keys={[k.act]} /> <b>un toque = pase</b> (con la flecha elegís a quién) · <b>dos toques = remate al arco</b> (con las flechas apuntás: ← → de costado, ↑ arriba). Tus compañeros buscan lugares libres para recibir.</li>
+      <li><b>Defendiendo</b> (tres defensores y el arquero): ponete en los círculos para tapar a los delanteros y los pases · <Keys keys={[k.act]} /> <b>un toque = cambiar de jugador</b> · <b>dos toques = sacar la pelota afuera del estadio</b> (tenés que estar al lado del que la tiene; si fallás, quedás en el piso un momento).</li>
+      <li><b>Dos tiempos de 3:00.</b> Antes del primero, piedra, papel o tijera: el que gana elige atacar o defender; en el segundo empieza el otro. Si empatan, <b>penales</b> como en Kombat Penales.</li>
     </ul>
   </div>; };
 
@@ -553,7 +585,7 @@ export function KombatFootball() {
   const cell = narrow ? Math.max(56, Math.min(99, Math.floor((vp.w - 40) / 4))) : Math.max(70, Math.min(156, Math.floor((vp.h - 230) / 4)));
   const cardH = narrow ? 225 : Math.round(Math.min(375, cell * 4 * 0.98, Math.max(150, vp.h - 360))) /* (pantallas bajas: más chico, así entra con sus barras) */, cardW = Math.round(cardH * 0.76);
   return <section className="runner kf" style={fit} aria-label="Kombat Football" onClickCapture={e => { if ((e.target as Element).closest('button, a')) playKfButton(); }}>
-    <TouchGrips actionLabel={screen === 'playing' ? <b className="kf-patear">PATEAR</b> : 'Elegir'} extra={playing && !two && !pens ? touchExtra : undefined} />
+    <TouchGrips actionLabel={screen === 'playing' ? <b className="kf-patear">PATEAR</b> : 'Elegir'} />
     <div className="runner-bar">
       <Link className="runner-back" to="/juegos">‹ Juegos</Link>
       <h1>Kombat Football</h1>
@@ -580,19 +612,10 @@ export function KombatFootball() {
         </div>
         {sideBar(1)}
       </div>}
-      {playing && hud && !pens && hud.bars.length > 0 && <div className="kf-powers">
-        {hud.bars.map(b => { const pct = Math.round(b.power * 100), shot = b.power > 0.5, max = b.power > 0.9;
-          return <div key={b.side} className={`kf-power${shot ? ' kf-power--shot' : ''}${max ? ' kf-power--max' : ''}`} data-testid={`kf-power-${b.side}`} role="meter" aria-label={`Potencia ${two ? `J${b.side + 1}` : ''}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            <div className="kf-power-head"><b data-testid={`kf-power-label-${b.side}`}>{max ? 'MÁXIMA POTENCIA' : shot ? 'REMATE' : 'PASE'}</b><small>{two ? `J${b.side + 1} · ` : ''}{shot ? { normal: 'normal', strong: 'potente', max: 'a fondo' }[shotZone(b.power)] : { short: 'corto', mid: 'medio', long: 'largo' }[passZone(b.power)]} · {pct}%</small></div>
-            <div className="kf-power-track"><i className="kf-power-fill" style={{ width: `${pct}%` }} /><span className="kf-power-mid" /></div>
-            <div className="kf-power-legend"><span>PASE</span><span>REMATE</span></div>
-          </div>; })}
+      {playing && hud && !pens && !rps && hud.live && <div className={`kf-poss${hud.poss <= 5 ? ' kf-poss--hurry' : ''}`} data-testid="kf-poss" style={{ ['--kf-c' as string]: CHARS[chars[hud.attack]].color }}>
+        <small>ATACA {CHARS[chars[hud.attack]].name}{two ? ` · J${hud.attack + 1}` : hud.attack === 0 ? ' · VOS' : ''}</small><b>{hud.poss}</b>
       </div>}
-      {playing && hud?.intro && <div className="kf-vs" aria-hidden="true">
-        <div className="kf-vs-side" style={{ ['--kf-c' as string]: CHARS[chars[0]].color }}><FighterCard char={chars[0]} w={150} h={190} /><b>{CHARS[chars[0]].name}</b></div>
-        <div className="kf-vs-mid"><strong>VS</strong><small>{stageName}</small></div>
-        <div className="kf-vs-side" style={{ ['--kf-c' as string]: CHARS[chars[1]].color }}><FighterCard char={chars[1]} w={150} h={190} mirror /><b>{CHARS[chars[1]].name}</b></div>
-      </div>}
+      {playing && rps && !pens && <RpsBox rps={rps} two={two} chars={fighting} labels={[label(0), label(1)]} onHand={pickHand} onOrder={chooseOrder} order={{ first: 'Atacar primero', second: 'Defender primero', ask: '¿Atacar primero o defender?', firstIcon: '⚽', secondIcon: '🛡️' }} />}
       {playing && <p className="kf-rotate">📱 Girá el celular para ver la cancha más grande</p>}
       <div className="kf-shouts" aria-live="assertive">
         {shouts.map(s => <div key={s.id} className={`kf-shout kf-shout--${s.kind}`} role="status">{s.text}{s.sub && <small>{s.sub}</small>}</div>)}
@@ -669,7 +692,7 @@ export function KombatFootball() {
         <div>
           {screen === 'menu' && <>
             <h2 id="kf-title" className="kf-logo">KOMBAT<br /><span>FOOTBALL</span></h2>
-            <p>Fútbol arcade 2.5D, 4 contra 4: tu equipo son cuatro luchadores iguales (defensor, mediocampista, delantero y arquero). Corré de círculo en círculo con la pelota, y con un solo botón pasá (barra verde) o rematá al arco (barra roja). Dos tiempos de 1:30 y, si empatan, penales como en Kombat Penales.</p>
+            <p>Fútbol por turnos, como Kombat Basket: media cancha con 13 círculos, 30 segundos para atacar y patear al arco, y después defendés. Cuatro luchadores iguales por equipo. Un toque de ESPACIO pasa, dos patean. Dos tiempos de 3:00 y, si empatan, penales como en Kombat Penales.</p>
             <div className="kf-modes">
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('cpu'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }} autoFocus>Contra la máquina</button>
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('versus'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }}>2 jugadores</button>
@@ -690,7 +713,7 @@ export function KombatFootball() {
           </>}
           {screen === 'tactics' && <>
             <h2 id="kf-title" className="kf-title-mk">{two ? 'LOS EQUIPOS' : 'TU EQUIPO'}</h2>
-            <p className="kf-note">Cuatro de cada lado, todos del mismo luchador: defensor, mediocampista, delantero y arquero.</p>
+            <p className="kf-note">Cuatro de cada lado, todos del mismo luchador: atacando son cuatro delanteros; defendiendo, tres defensores y el arquero.</p>
             <div className="kf-tactics">{(two ? [0, 1] as const : [0] as const).map(t => <div key={t} className="kf-tactics-team" data-testid={`kf-tactics-${t}`}>
               <b className="kf-tactics-name" style={{ color: CHARS[chars[t]].color }}>{CHARS[chars[t]].name}{two ? ` · ${label(t)}` : ''}</b>
               <TeamMini color={CHARS[chars[t]].color} testId={`kf-mini-${t}`} />
@@ -736,6 +759,6 @@ export function KombatFootball() {
         </div>
       </div>}
     </div>
-    {playing && !two && !pens && <GamePad className="kf-pad" action={{ hold: hold('kick'), label: 'PATEAR', aria: 'Patear (mantener y soltar)' }} actionLabel={<b className="kf-patear">PATEAR</b>} dirs={{ left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' }, up: { hold: hold('up'), aria: 'Arriba' }, down: { hold: hold('down'), aria: 'Abajo' } }} extra={touchExtra} />}
+    {playing && !two && !pens && <GamePad className="kf-pad" action={{ hold: hold('act'), label: 'PATEAR', aria: 'Un toque: pase / cambiar · dos toques: remate / sacarla' }} actionLabel={<b className="kf-patear">PATEAR</b>} dirs={{ left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' }, up: { hold: hold('up'), aria: 'Arriba' }, down: { hold: hold('down'), aria: 'Abajo' } }} />}
   </section>;
 }
