@@ -292,9 +292,10 @@ test('Kombat Football: se abre desde Juegos, se eligen los luchadores como en un
     for (let i = 0; i < 13; i++) { if (taken.has(i)) continue; const pt = w.__kfNodeAt(i); if (!pt) continue; const el = document.elementFromPoint(pt.x, pt.y) as HTMLElement | null; if (el?.dataset.testid === 'kf-canvas') return { i, pt }; }
     return null;
   });
-  if (pick) {
+  if (pick) { // (va de círculo en círculo: con que salte al primero ya está)
+    const before = (await km()).spot;
     await page.mouse.click(pick.pt.x, pick.pt.y);
-    await expect.poll(async () => { const k = await km(); return k.spot === pick.i || k.phase !== 'play'; }).toBe(true);
+    await expect.poll(async () => { const k = await km(); return k.spot === pick.i || k.spot !== before || k.phase !== 'play'; }).toBe(true);
   }
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible();

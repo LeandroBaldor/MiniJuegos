@@ -11,7 +11,7 @@ import { drawBall as drawPenBall } from './kombatPenaltiesArt';
 import { drawFighterLit, idleFighter } from './kombatFighters';
 import { alpha, lighten } from './gravityMonsters';
 import { backdropFloor, backdropImage } from './kombatScenery';
-import { BALL_R, BIG, FIELD, GOAL, PEN_SPOT, SMALL, SPOTS, ZONE_X, ZONE_Y, carrier, ctrlOf, keeperOf, occupant, preview, type FInput, type FMatch, type FPlayer } from './kombatFutbol';
+import { BALL_R, BIG, FIELD, GOAL, PEN_SPOT, SMALL, SPOTS, ZONE_X, ZONE_Y, carrier, ctrlOf, occupant, preview, type FInput, type FMatch, type FPlayer } from './kombatFutbol';
 
 type V3 = [number, number, number];
 const TAU = Math.PI * 2;
@@ -20,30 +20,31 @@ const NOFX = { power: 0, frozen: false, poison: false, burn: false, zap: false, 
 export const RING = { free: '#f8fafc', me: '#22c55e', mate: '#38bdf8', dest: '#facc15', foe: '#ef4444' };
 const SPOT_R = 0.9;
 
-// ---------------------------------------------------------------- La cámara (la de Kombat Basket)
-// La pose para un lugar: de costado (del lado de la cancha) y un poco desde atrás, mirando al arco. Al medio, casi de frente.
-export function camPoseFor(x: number, z: number): CamPose {
-  const d = Math.hypot(x, z) || 1, dx = -x / d, dz = -z / d, center = Math.abs(x) < 2;
-  let nx = -dz, nz = dx; if (nz < 0 || (Math.abs(nz) < 1e-6 && nx > 0)) { nx = -nx; nz = -nz; }
-  if (center) { nx = -1; nz = 0; }
-  const back = center ? 7 : 5.5, side = center ? 4 : 6;
-  return { pos: [x - dx * back + nx * side, 3.6, z - dz * back + nz * side], target: [x + dx * d * 0.5, 1.4, z + dz * d * 0.5] };
+// ---------------------------------------------------------------- La cámara (la de Kombat Basket, más alta y más lejos)
+// Se ve toda la media cancha: la cámara gira alrededor del arco y se pone del lado del que tiene la pelota (desde atrás de
+// él, mirando al arco), lo bastante alta y lejos para que entren los 13 círculos, el arco y todos los jugadores.
+export const FIG = 0.74; // los luchadores, un poco más chicos que en tamaño real (así se ve todo el equipo)
+const CAM_CENTER: V3 = [0, 0.8, 8];
+export function camPoseFor(x: number, z: number, tall = 0): CamPose { // tall: 0 pantalla ancha … 1 celular vertical (más desde arriba)
+  const a = Math.max(-0.62, Math.min(0.62, Math.atan2(x, z + 7) * 1.25)) * (1 - tall * 0.5), R = 27 - tall * 9, H = 13 + tall * 15;
+  return { pos: [CAM_CENTER[0] + Math.sin(a) * R, H, CAM_CENTER[2] + Math.cos(a) * R], target: CAM_CENTER };
 }
 interface CamState { pose: CamPose | null; t: number; facing: Map<number, 1 | -1>; cam: Cam | null }
 const STATE = new WeakMap<FMatch, CamState>();
 const stateOf = (m: FMatch): CamState => { let s = STATE.get(m); if (!s) { s = { pose: null, t: m.time, facing: new Map(), cam: null }; STATE.set(m, s); } return s; };
-// A quién sigue la cámara: al que maneja la persona (al que ataca si juegan dos); si no, al que tiene la pelota.
-export function focusOf(m: FMatch, humans: (0 | 1)[]): FPlayer {
-  if (humans.includes(m.attack)) return ctrlOf(m, m.attack);
-  if (humans.length) return ctrlOf(m, humans[0]);
-  return carrier(m) ?? m.players.find(p => p.team === m.attack)!;
+// A quién sigue la cámara: al que tiene la pelota (ataque o defensa, juegue quien juegue); con la pelota en el aire, a la pelota.
+export function focusOf(m: FMatch): { x: number; z: number } {
+  const c = carrier(m); if (c) return c;
+  const b = m.ball; return Number.isFinite(b.x) && Number.isFinite(b.z) ? { x: Math.max(-FIELD.hw, Math.min(FIELD.hw, b.x)), z: Math.max(0, Math.min(FIELD.len, b.z)) } : { x: 0, z: 14 };
 }
-export function futbolCam(m: FMatch, w: number, h: number, safe: Safe, humans: (0 | 1)[]): Cam {
+export function futbolCam(m: FMatch, w: number, h: number, safe: Safe): Cam {
   const st = stateOf(m), dt = Math.max(0, Math.min(0.1, m.time - st.t)); st.t = m.time;
-  const f = focusOf(m, humans), target = camPoseFor(f.x, Math.max(1.5, f.z));
-  st.pose = st.pose ? lerpPose(st.pose, target, 1 - Math.exp(-dt * 4)) : target;
-  const gk = keeperOf(m), tall = 2.3 * SIZE[f.char] * 1.4 + 0.4, around = (x: number, z: number, hh: number, r: number): V3[] => [[x - r, 0, z - r], [x + r, 0, z + r], [x - r, hh, z + r], [x + r, hh, z - r]];
-  const pts: V3[] = [...around(f.x, f.z, tall, 1), [-GOAL.w / 2 - 0.6, GOAL.h + 0.5, 0], [GOAL.w / 2 + 0.6, GOAL.h + 0.5, 0], [0, 0, -0.5], ...around(gk.x, gk.z, 2.6, 0.6)];
+  const f = focusOf(m), target = camPoseFor(f.x, Math.max(1.5, f.z), Math.max(0, Math.min(1, (h / Math.max(1, w) - 0.9) * 1.6)));
+  st.pose = st.pose ? lerpPose(st.pose, target, 1 - Math.exp(-dt * 2.2)) : target; // (gira despacio: no marea)
+  const around = (x: number, z: number, hh: number, r: number): V3[] => [[x - r, 0, z - r], [x + r, 0, z + r], [x - r, hh, z + r], [x + r, hh, z - r], [x + r, 0, z - r], [x - r, 0, z + r]];
+  const pts: V3[] = [[-GOAL.w / 2 - 0.6, GOAL.h + 0.5, 0], [GOAL.w / 2 + 0.6, GOAL.h + 0.5, 0], [0, 0, -GOAL.depth]];
+  for (const s of SPOTS) pts.push(...around(s.x, s.z, 2.3 * 1.15 * FIG + 0.3, SPOT_R + 0.2)); // (los 13 círculos, con alguien parado encima)
+  for (const p of m.players) pts.push(...around(p.x, p.z, 2.3 * SIZE[p.char] * FIG + 0.4, 0.6)); // (y todos los jugadores, estén donde estén)
   const cam = fitCamera(st.pose, w, h, safe, pts);
   st.cam = cam;
   return cam;
@@ -139,12 +140,12 @@ function facingOf(st: CamState, cam: Cam, p: FPlayer): 1 | -1 {
 }
 function drawPlayer(ctx: CanvasRenderingContext2D, cam: Cam, m: FMatch, st: CamState, p: FPlayer, rim: string, label: string | null) {
   const feet = project(cam, [p.x, 0, p.z]); if (!feet) return;
-  const f = idleFighter(p.char), k = feet.s / LOCAL, t = m.time + p.id * 0.37;
+  const f = idleFighter(p.char), k = (feet.s / LOCAL) * FIG, t = m.time + p.id * 0.37;
   f.facing = facingOf(st, cam, p); f.action = p.action; f.actionT = p.actionT;
   if (p.action === 'kick') f.kickT = p.kickT;
   let rot = 0;
   if (p.action === 'dive' && p.dive) { const a = project(cam, [p.dive.x0, 0, p.z]), b = project(cam, [p.dive.tx, 0, p.z]); const side = a && b && b.x < a.x ? -1 : 1; f.facing = side as 1 | -1; rot = side * Math.min(1.25, p.actionT * 2.2) * (p.dive.ty < 1.4 ? 1 : 0.6); f.actionT = Math.min(1, p.actionT * 1.6); }
-  const h = 2.3 * SIZE[p.char] * LOCAL;
+  const h = 2.3 * SIZE[p.char] * LOCAL; // (en el marco local; k ya lo achica)
   ctx.save();
   const near = feet.y - cam.h * 0.88; if (near > 0 && !label) ctx.globalAlpha = Math.max(0.3, 1 - near / (cam.h * 0.12)); // (los que pasan pegados a la cámara no tapan)
   ctx.translate(feet.x, feet.y); ctx.scale(k, k);
@@ -163,7 +164,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, cam: Cam, m: FMatch, st: CamS
 // ---------------------------------------------------------------- Todo el cuadro
 export interface FutbolDrawOpts { humans: (0 | 1)[]; labels: string[]; safe: Safe; inputs: [FInput, FInput] }
 export function drawFutbol(ctx: CanvasRenderingContext2D, m: FMatch, w: number, h: number, o: FutbolDrawOpts) {
-  const cam = futbolCam(m, w, h, o.safe, o.humans), st = stateOf(m), rim = THEMES[m.stage].light;
+  const cam = futbolCam(m, w, h, o.safe), st = stateOf(m), rim = THEMES[m.stage].light;
   drawFutbolBackdrop(ctx, m.stage, cam);
   const att = o.humans.includes(m.attack) ? m.attack : null, inp = att !== null ? o.inputs[att] : null;
   const pv = att !== null && inp ? preview(m, att, inp) : null;
@@ -198,7 +199,7 @@ export function hitTest(m: FMatch, x: number, y: number): number | null {
   for (const s of SPOTS) {
     const c = project(cam, [s.x, 0, s.z]); if (!c) continue;
     const d = Math.hypot((x - c.x) / (c.s * 1.6), (y - c.y) / (c.s * 1.1));
-    const o = occupant(m, s.id), feet = o ? project(cam, [o.x, 0, o.z]) : null, hh = o && feet ? 2.3 * SIZE[o.char] * feet.s : 0; // (también vale tocar al que está parado ahí)
+    const o = occupant(m, s.id), feet = o ? project(cam, [o.x, 0, o.z]) : null, hh = o && feet ? 2.3 * SIZE[o.char] * FIG * feet.s : 0; // (también vale tocar al que está parado ahí)
     const onBody = !!feet && x > feet.x - hh * 0.3 && x < feet.x + hh * 0.3 && y > feet.y - hh && y < feet.y;
     const score = onBody ? 0.5 : d;
     if (score < 1 && score < bd) { bd = score; best = s.id; }

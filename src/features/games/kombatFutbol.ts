@@ -63,6 +63,8 @@ export interface FPlayer {
   spot: number | null; tx: number; tz: number; // el lugar al que va (el arquero no tiene)
   action: PAction; actionT: number; kickT: number; stun: number; thinkT: number;
   dive: { t: number; dur: number; x0: number; tx: number; ty: number } | null; lift: number;
+  hop: { fx: number; fz: number; t: number; dur: number } | null; // el salto de un círculo al de al lado (como en Kombat Basket)
+  path: number[]; // los próximos círculos (de a uno; −1 = el arco, para el arquero)
 }
 export type Outcome = 'goal' | 'save' | 'block' | 'post' | 'wide' | 'over';
 export type BallState = 'held' | 'pass' | 'shot' | 'clear' | 'loose' | 'dead';
@@ -133,7 +135,7 @@ export function newMatch(stage: StageId, chars: [CharId, CharId], levels: [numbe
   const players: FPlayer[] = [];
   for (const t of [0, 1] as const) for (let i = 0; i < 4; i++) players.push({
     id: players.length, team: t, role: 'fwd', char: chars[t], x: 0, z: FIELD.len - 2, vx: 0, vz: 0, hx: 0, hz: -1,
-    spot: null, tx: 0, tz: FIELD.len - 2, action: 'idle', actionT: 0, kickT: 0, stun: 0, thinkT: rand(), dive: null, lift: 0,
+    spot: null, tx: 0, tz: FIELD.len - 2, action: 'idle', actionT: 0, kickT: 0, stun: 0, thinkT: rand(), dive: null, lift: 0, hop: null, path: [],
   });
   const m: FMatch = {
     stage, chars, teams, players,
@@ -153,17 +155,47 @@ const START_ATT = [10, 9, 11, 3], START_DEF = [4, 5, 6];
 function setupPossession(m: FMatch, team: 0 | 1, snap = false) {
   m.attack = team; m.poss = POSSESSION; m.phase = 'setup'; m.phaseT = 0; m.taps = [null, null]; m.pend = [null, null]; m.net = null; m.cmd = [null, null];
   const att = m.players.filter(p => p.team === team), def = m.players.filter(p => p.team !== team);
-  att.forEach((p, i) => { p.role = 'fwd'; goTo(p, START_ATT[i]); });
-  def.forEach((p, i) => { if (i < 3) { p.role = 'def'; goTo(p, START_DEF[i]); } else { p.role = 'gk'; p.spot = null; p.tx = 0; p.tz = 0.9; } });
-  for (const p of m.players) { p.stun = 0; p.dive = null; p.lift = 0; p.kickT = 0; p.thinkT = 0.4 + m.rand() * 0.6; if (snap) { p.x = p.tx; p.z = p.tz; p.vx = p.vz = 0; } }
+  att.forEach((p, i) => { p.role = 'fwd'; routeTo(m, p, START_ATT[i], snap); });
+  def.forEach((p, i) => { if (i < 3) { p.role = 'def'; routeTo(m, p, START_DEF[i], snap); } else { p.role = 'gk'; routeTo(m, p, -1, snap); } });
+  for (const p of m.players) { p.stun = 0; p.dive = null; p.lift = 0; p.kickT = 0; p.thinkT = 0.4 + m.rand() * 0.6; if (snap) { p.x = p.tx; p.z = p.tz; p.vx = p.vz = 0; p.hop = null; p.path = []; } }
   const b = m.ball; b.owner = att[0].id; b.state = 'held'; b.outcome = null; b.receiver = null; b.by = null; b.vx = b.vy = b.vz = 0;
   if (snap) { b.x = att[0].x; b.z = att[0].z - 0.6; b.y = BALL_R; }
   m.teams[team].ctrl = att[0].id; m.teams[(1 - team) as 0 | 1].ctrl = def[1].id; // (la persona maneja al que tiene la pelota / al defensor del medio)
   emit(m, { type: 'possession', side: team });
 }
-function goTo(p: FPlayer, spot: number) { p.spot = spot; [p.tx, p.tz] = p.role === 'def' ? guardPos(spot) : [SPOTS[spot].x, SPOTS[spot].z]; }
-// El defensor no se para encima del círculo sino un poco más cerca del arco (tapa al que viene).
-function guardPos(spot: number): [number, number] { const s = SPOTS[spot], d = hyp(s.x, s.z) || 1, k = s.ring === 0 ? 0.35 : 1.0; return [s.x - (s.x / d) * k, s.z - (s.z / d) * k]; }
+// Todos se paran justo encima de su círculo y pasan de uno al de al lado de un salto (nunca corren por la cancha).
+export const GK_POS: [number, number] = [0, 0.9];
+export const HOP = 0.55; // lo que dura un salto (el MOVE de Kombat Basket); los rápidos un poco menos, los pesados un poco más
+export const hopDur = (c: CharId) => clamp(HOP * 4.6 / speedOf(c), 0.42, 0.72);
+function goTo(p: FPlayer, spot: number) {
+  p.spot = spot < 0 ? null : spot;
+  const [x, z] = spot < 0 ? GK_POS : [SPOTS[spot].x, SPOTS[spot].z];
+  p.tx = x; p.tz = z;
+  if (hyp(x - p.x, z - p.z) > 0.05) p.hop = { fx: p.x, fz: p.z, t: 0, dur: hopDur(p.char) }; else p.hop = null;
+}
+export const hopping = (p: FPlayer) => !!p.hop || p.path.length > 0;
+// Los vecinos de cada círculo (los de las flechas) y el camino más corto de círculo en círculo.
+const ADJ: number[][] = SPOTS.map(a => SPOTS.filter(b => b.id !== a.id && adjacent(a.id, b.id)).map(b => b.id));
+export function spotPath(from: number, to: number, avoid: (s: number) => boolean = () => false): number[] | null {
+  if (from === to) return [];
+  const prev = new Map<number, number>([[from, from]]), q = [from];
+  while (q.length) {
+    const a = q.shift()!;
+    for (const b of ADJ[a]) { if (prev.has(b) || (b !== to && avoid(b))) continue; prev.set(b, a); if (b === to) { const out = [b]; let c = a; while (c !== from) { out.unshift(c); c = prev.get(c)!; } return out; } q.push(b); }
+  }
+  return null;
+}
+const nearestSpot = (x: number, z: number) => SPOTS.reduce((a, s) => (hyp(s.x - x, s.z - z) < hyp(a.x - x, a.z - z) ? s : a)).id;
+// A un lugar (o al arco, −1) de salto en salto (en el armado de cada ataque; nadie lo puede bloquear).
+function routeTo(m: FMatch, p: FPlayer, goal: number, snap: boolean) {
+  p.hop = null; p.path = [];
+  if (snap) { goTo(p, goal); p.hop = null; return; }
+  const start = p.spot ?? nearestSpot(p.x, p.z), end = goal < 0 ? 1 : goal; // (al arco se llega pasando por el círculo del medio del área chica)
+  const path = spotPath(start, end) ?? [end];
+  if (p.spot === null && hyp(p.x - SPOTS[start].x, p.z - SPOTS[start].z) > 0.3) path.unshift(start);
+  if (goal < 0) path.push(-1);
+  p.path = path;
+}
 
 // ---------------------------------------------------------------- Pasos
 export function stepMatch(m: FMatch, inputs: [FInput, FInput], dt: number) {
@@ -198,13 +230,13 @@ export function stepMatch(m: FMatch, inputs: [FInput, FInput], dt: number) {
   ballStep(m, dt);
   done();
 }
-const settled = (m: FMatch) => m.players.every(p => hyp(p.x - p.tx, p.z - p.tz) < 1.2);
+const settled = (m: FMatch) => m.players.every(p => !hopping(p));
 function endHalf(m: FMatch) {
   if (m.half === 1) { m.phase = 'half'; m.phaseT = 0; emit(m, { type: 'whistle', kind: 'half' }); emit(m, { type: 'halftime' }); return; }
   m.phase = 'end'; m.phaseT = 0; emit(m, { type: 'whistle', kind: 'end' });
   const [a, b] = [m.teams[0].goals, m.teams[1].goals];
   if (a === b) { m.penalties = true; m.winner = null; emit(m, { type: 'penalties' }); } else m.winner = a > b ? 0 : 1;
-  for (const p of m.players) { p.action = m.winner === null ? 'idle' : p.team === m.winner ? 'celebrate' : 'sad'; p.tx = p.x; p.tz = p.z; }
+  for (const p of m.players) { p.action = m.winner === null ? 'idle' : p.team === m.winner ? 'celebrate' : 'sad'; p.path = []; }
 }
 // Termina el ataque (el resultado ya se vio): después de un momento, ataca el otro.
 function finish(m: FMatch, outcome: FBall['outcome']) { m.phase = 'after'; m.phaseT = 0; if (outcome) m.ball.outcome = outcome; if (m.ball.state === 'held') m.ball.state = 'dead'; m.ball.owner = null; m.taps = [null, null]; }
@@ -219,9 +251,9 @@ function human(m: FMatch, t: 0 | 1, i: FInput, prev: FInput) {
   for (const d of DIRS) if (i[d] && !prev[d]) { if (tap) tap.aim[d] = true; else m.pend[t] = { dir: d, t0: m.time }; }
   const pm = m.pend[t];
   if (pm && pressed && i[pm.dir]) m.pend[t] = null; // (tocó ESPACIO con la flecha apretada: era para apuntar)
-  else if (pm && m.time - pm.t0 >= AIM_WAIT) { m.pend[t] = null; if (p.spot !== null) tryMove(m, p, pm.dir); }
+  else if (pm && m.time - pm.t0 >= AIM_WAIT && !p.hop) { m.pend[t] = null; p.path = []; if (p.spot !== null) tryMove(m, p, pm.dir); } // (si está saltando, la flecha espera a que llegue)
   const c = m.cmd[t]; m.cmd[t] = null;
-  if (c !== null && p.spot !== null && c !== p.spot) tryMoveTo(m, p, c);
+  if (c !== null && p.spot !== null && c !== p.spot) { const path = spotPath(p.spot, c, s => blockedFor(m, t, s)); if (path) { p.path = path; m.pend[t] = null; } } // (tocó un círculo lejos: va de salto en salto)
   // ESPACIO: un toque o dos
   if (pressed) {
     if (tap && m.time - tap.t0 < DOUBLE) { m.taps[t] = null; const aim = merge(tap.aim, i); if (att) { if (m.ball.owner === p.id) shoot(m, p, aimOf(aim)); } else clearBall(m, p); return; }
@@ -239,12 +271,19 @@ function tryMove(m: FMatch, p: FPlayer, d: 'left' | 'right' | 'up' | 'down') {
   return tryMoveTo(m, p, to);
 }
 function tryMoveTo(m: FMatch, p: FPlayer, to: number) {
+  if (p.spot === null || !adjacent(p.spot, to) || p.hop) return false; // (de a un círculo, y solo cuando llegó)
   const o = occupant(m, to, p);
   if (o && o.team !== p.team) return false; // (bloqueado por un rival)
-  if (o && p.spot !== null) goTo(o, p.spot); // (con un compañero, cambian de lugar)
+  if (o) { o.path = []; goTo(o, p.spot); } // (con un compañero, cambian de lugar)
   goTo(p, to);
   emit(m, { type: 'move', side: p.team });
   return true;
+}
+// La máquina: un solo salto hacia el lugar que quiere (el próximo círculo del camino).
+function stepToward(m: FMatch, p: FPlayer, goal: number) {
+  if (p.spot === null || goal === p.spot) return false;
+  const path = spotPath(p.spot, goal, s => blockedFor(m, p.team, s));
+  return !!path && path.length > 0 && tryMoveTo(m, p, path[0]);
 }
 function switchDefender(m: FMatch, t: 0 | 1) {
   const b = m.ball, cur = ctrlOf(m, t);
@@ -272,7 +311,7 @@ function pass(m: FMatch, p: FPlayer, dir: [number, number] | null) {
   const to: [number, number, number] = cutter ? [cutter.x, BALL_R, cutter.z] : [q.tx, BALL_R, q.tz];
   launch(m, p, to, cutter ? 'cut' : 'pass', 0.05);
   b.receiver = cutter ? cutter.id : q.id; b.by = p.id; b.state = 'pass';
-  b.dur = Math.max(0.35, hyp(to[0] - b.x, to[2] - b.z) / 17);
+  b.dur = Math.max(0.55, hyp(to[0] - b.x, to[2] - b.z) / 9.5); // (los pases van tranquilos)
   m.teams[p.team].stats.passes++;
   emit(m, { type: 'pass', side: p.team });
 }
@@ -315,9 +354,9 @@ function shoot(m: FMatch, p: FPlayer, aim: { col: -1 | 0 | 1; row: 0 | 1 }) {
     gk.dive = { t: 0, dur: 0, x0: gk.x, tx: clamp(wrong ? gk.x - Math.sign(to[0] - gk.x || 1) * 1.6 : reach, -GOAL.w / 2 + 0.3, GOAL.w / 2 - 0.3), ty: to[1] };
   }
   launch(m, p, to, outcome, 0);
-  const d = hyp(to[0] - b.x, to[2] - b.z), speed = clamp(19 + kickPowerOf(p.char) * 9, 18, 34);
-  b.dur = Math.max(0.32, d / speed); b.state = 'shot'; b.by = p.id; b.receiver = blocker?.id ?? null;
-  if (gk.dive) { gk.dive.dur = Math.max(0.15, b.dur - 0.06); gk.dive.t = -0.1 - (1 - glv) * 0.08; } // (reacciona cuando sale la pelota, no antes)
+  const d = hyp(to[0] - b.x, to[2] - b.z), speed = clamp(32 + kickPowerOf(p.char) * 12, 32, 50); // (los remates salen como balas)
+  b.dur = Math.max(0.2, d / speed); b.state = 'shot'; b.by = p.id; b.receiver = blocker?.id ?? null;
+  if (gk.dive) { gk.dive.dur = Math.max(0.14, b.dur - 0.02); gk.dive.t = -0.02 - (1 - glv) * 0.03; } // (reacciona cuando sale la pelota, no antes)
   m.phase = 'shot'; m.phaseT = 0;
   m.teams[p.team].stats.shots++; if (outcome === 'goal' || outcome === 'save') m.teams[p.team].stats.onTarget++;
   emit(m, { type: 'shoot', side: p.team, ring: o.ring });
@@ -330,9 +369,8 @@ function clearBall(m: FMatch, p: FPlayer) {
   if (!canClear(m, p)) { emit(m, { type: 'clear', side: p.team, ok: false }); p.stun = 0.45; return; } // (muy lejos: no llega)
   const lv = isHuman(m, p.team) ? 0.6 : m.teams[p.team].level;
   const ok = m.rand() < clamp(0.42 + lv * 0.2 + (STATS[p.char].strength - STATS[c.char].strength) / 400 - (c.spot !== null && SPOTS[c.spot].ring === 2 ? 0.08 : 0), 0.2, 0.75);
-  if (!ok) { p.stun = 1.0; p.action = 'slide'; p.actionT = 0; p.tx = lerp(p.x, c.x, 0.7); p.tz = lerp(p.z, c.z, 0.7); emit(m, { type: 'clear', side: p.team, ok: false }); return; }
+  if (!ok) { p.stun = 1.0; p.action = 'slide'; p.actionT = 0; emit(m, { type: 'clear', side: p.team, ok: false }); return; }
   // ¡afuera del estadio! (bien alto, hacia la tribuna)
-  p.x = lerp(p.x, c.x, 0.75); p.z = lerp(p.z, c.z, 0.75); p.tx = p.x; p.tz = p.z;
   const b = m.ball, side = c.x === 0 ? (m.rand() < 0.5 ? -1 : 1) : Math.sign(c.x);
   launch(m, p, [side * (FIELD.hw + 14), 0, c.z + 8 + m.rand() * 8], 'clear', 22);
   b.dur = 1.5; b.state = 'clear'; b.by = p.id; c.stun = 0.6;
@@ -403,12 +441,12 @@ function keeper(m: FMatch, dt: number) {
     if (dv.t > dv.dur + 0.9) { gk.dive = null; gk.lift = 0; }
     return;
   }
-  if (m.phase === 'play' || m.phase === 'setup') { gk.tx = clamp(b.x * 0.22, -GOAL.w / 2 + 0.7, GOAL.w / 2 - 0.7); gk.tz = 0.9; }
+  if ((m.phase === 'play' || m.phase === 'setup') && !hopping(gk)) { gk.tx = clamp(b.x * 0.22, -GOAL.w / 2 + 0.7, GOAL.w / 2 - 0.7); gk.tz = 0.9; }
 }
 
 // ---------------------------------------------------------------- La máquina
 function brain(m: FMatch, p: FPlayer, dt: number) {
-  if (p.role === 'gk' || p.stun > 0 || m.ball.state !== 'held') return;
+  if (p.role === 'gk' || p.stun > 0 || m.ball.state !== 'held' || hopping(p)) return;
   const lv = m.teams[p.team].level;
   p.thinkT -= dt;
   if (p.thinkT > 0) return;
@@ -441,10 +479,10 @@ function offBall(m: FMatch, p: FPlayer) {
   for (const s of SPOTS) {
     if (s.id !== p.spot && (occupant(m, s.id, p) || blockedFor(m, p.team, s.id))) continue;
     const lane = laneRisk(m, p.team, c.x, c.z, s.x, s.z), d = hyp(s.x - c.x, s.z - c.z);
-    const sc = -s.ring * 0.7 - lane * 2.2 - Math.abs(d - 9) / 8 - hyp(s.x - p.x, s.z - p.z) / 14 + (m.rand() - 0.5) * 0.8 + (s.id === p.spot ? 0.3 : 0);
+    const sc = -s.ring * 0.7 - lane * 2.2 - Math.abs(d - 9) / 8 - hyp(s.x - p.x, s.z - p.z) / 9 + (m.rand() - 0.5) * 0.8 + (s.id === p.spot ? 0.3 : 0);
     if (sc > bs) { bs = sc; best = s.id; }
   }
-  if (best !== null && best !== p.spot) tryMoveTo(m, p, best);
+  if (best !== null && best !== p.spot) stepToward(m, p, best);
 }
 // Defender: uno se pega al que tiene la pelota (en el lugar de al lado, hacia el arco); los otros tapan los lugares
 // libres más peligrosos. Si está al lado del que la tiene, a veces intenta sacarla afuera.
@@ -461,7 +499,7 @@ function defendAI(m: FMatch, p: FPlayer, lv: number) {
   const others = cpu.filter(q => q !== marker), taken = defs.filter(q => !cpu.includes(q)).map(q => q.spot);
   const free = want.filter(id => !taken.includes(id));
   const mine = p === marker ? free[0] : free.filter(id => id !== free[0])[others.indexOf(p)];
-  if (mine !== undefined && mine !== p.spot) tryMoveTo(m, p, mine);
+  if (mine !== undefined && mine !== p.spot) stepToward(m, p, mine);
 }
 
 // ---------------------------------------------------------------- Moverse (caminar / correr de un lugar a otro)
@@ -470,11 +508,23 @@ function moveAll(m: FMatch, dt: number) {
     p.actionT += dt; if (p.kickT > 0) p.kickT = Math.max(0, p.kickT - dt);
     if (p.stun > 0) p.stun = Math.max(0, p.stun - dt);
     if (p.role === 'gk' && p.dive && p.dive.t > 0) { p.vx = p.vz = 0; continue; }
+    if (!p.hop && p.path.length && p.stun <= 0) { // el próximo salto del camino
+      const nx = p.path.shift()!;
+      if (m.phase === 'setup' || m.phase === 'half' || nx < 0) goTo(p, nx); // (armando el ataque nadie bloquea)
+      else if (!tryMoveTo(m, p, nx)) p.path = []; // (se lo bloquearon: se queda donde está)
+    }
+    if (p.hop) {
+      const hp = p.hop; hp.t += dt; const k = clamp(hp.t / hp.dur, 0, 1), e = k * k * (3 - 2 * k), ox = p.x, oz = p.z;
+      p.x = lerp(hp.fx, p.tx, e); p.z = lerp(hp.fz, p.tz, e); p.vx = (p.x - ox) / dt; p.vz = (p.z - oz) / dt;
+      if (k >= 1) { p.hop = null; p.x = p.tx; p.z = p.tz; }
+    } else if (p.role !== 'gk') { p.vx = p.vz = 0; p.x = p.tx; p.z = p.tz; }
+    else {
     const dx = p.tx - p.x, dz = p.tz - p.z, d = hyp(dx, dz), max = speedOf(p.char) * (m.ball.owner === p.id ? 0.88 : 1) * (p.role === 'gk' ? 0.8 : 1) * (p.action === 'slide' ? 1.8 : 1);
     let wx = 0, wz = 0; if (d > 0.08) { const sp = Math.min(max, d * 3.4); wx = (dx / d) * sp; wz = (dz / d) * sp; }
     const ax = wx - p.vx, az = wz - p.vz, an = hyp(ax, az), step = 18 * dt;
     if (an <= step) { p.vx = wx; p.vz = wz; } else { p.vx += (ax / an) * step; p.vz += (az / an) * step; }
     p.x += p.vx * dt; p.z += p.vz * dt;
+    }
     const sp = hyp(p.vx, p.vz);
     if (sp > 0.4) { p.hx = p.vx / sp; p.hz = p.vz / sp; }
     else if (p.role === 'gk') { p.hx = 0; p.hz = 1; }

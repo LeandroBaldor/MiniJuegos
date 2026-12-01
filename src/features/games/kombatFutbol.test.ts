@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from './kombat';
 import {
-  AIM_WAIT, BIG, DOUBLE, FIELD, HALF, POSSESSION, SMALL, SPOTS, ctrlOf, keeperOf, neighbor, newMatch, noFInput, occupant, startMatch, stepMatch, takeEvents,
+  AIM_WAIT, BIG, adjacent, DOUBLE, FIELD, HALF, POSSESSION, SMALL, SPOTS, ctrlOf, keeperOf, neighbor, newMatch, noFInput, occupant, startMatch, stepMatch, takeEvents,
   type FEvent, type FInput, type FMatch,
 } from './kombatFutbol';
 
@@ -43,9 +43,10 @@ describe('Kombat Football por turnos', () => {
     const to = neighbor(from, 'left')!; expect(occupant(m, to)?.team ?? 0).toBe(0); // (libre o de un compañero: si es de un compañero, cambian de lugar)
     run(m, DT * 2, { left: true }); run(m, AIM_WAIT + 0.05);
     expect(p.spot).toBe(to);
-    let maxStep = 0, x = p.x; for (let t = 0; t < 3.5; t += DT) { stepMatch(m, [noFInput(), noFInput()], DT); maxStep = Math.max(maxStep, Math.abs(p.x - x)); x = p.x; }
-    expect(Math.hypot(p.x - SPOTS[to].x, p.z - SPOTS[to].z)).toBeLessThan(0.5);
-    expect(maxStep).toBeLessThan(0.15);
+    let maxStep = 0, x = p.x, t = 0; for (; t < 0.8 && p.hop; t += DT) { stepMatch(m, [noFInput(), noFInput()], DT); maxStep = Math.max(maxStep, Math.abs(p.x - x)); x = p.x; }
+    expect(p.hop).toBeNull(); // (un salto, como en Kombat Basket: en poco más de medio segundo ya está)
+    expect(Math.hypot(p.x - SPOTS[to].x, p.z - SPOTS[to].z)).toBeLessThan(0.01);
+    expect(maxStep).toBeLessThan(0.6); expect(maxStep).toBeGreaterThan(0);
     // ↑ hacia un círculo ocupado por un defensor: no se mueve
     const up = neighbor(p.spot!, 'up')!, d = m.players.find(q => q.team === 1 && q.role === 'def')!;
     for (const q of m.players) if (q.spot === up) q.spot = null;
@@ -113,5 +114,18 @@ describe('Kombat Football por turnos', () => {
     expect(m.phase).toBe('end');
     expect(m.winner !== null || m.penalties).toBe(true);
     expect(keeperOf(m).role).toBe('gk');
+  });
+  it('todos se mueven solo de círculo en círculo (de a un salto, al vecino) y quedan parados encima del círculo', () => {
+    const m = newMatch('industrial', ['inferno', 'frost'], [0.8, 0.8], seeded(7)); startMatch(m, 0);
+    const last = m.players.map(p => p.spot);
+    for (let t = 0; t < 40; t += DT) {
+      stepMatch(m, [noFInput(), noFInput()], DT);
+      if (m.phase !== 'play' && m.phase !== 'shot') { m.players.forEach((p, i) => { last[i] = p.spot; }); continue; }
+      m.players.forEach((p, i) => {
+        if (p.spot !== null && last[i] !== null && p.spot !== last[i]) expect(adjacent(last[i]!, p.spot)).toBe(true);
+        if (!p.hop && p.spot !== null) expect(Math.hypot(p.x - SPOTS[p.spot].x, p.z - SPOTS[p.spot].z)).toBeLessThan(0.01);
+        last[i] = p.spot;
+      });
+    }
   });
 });
