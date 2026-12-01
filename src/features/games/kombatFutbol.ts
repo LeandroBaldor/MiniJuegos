@@ -8,7 +8,7 @@ import { AI, BALL_R, GRAV, pointsOf, remainingShots, type Difficulty, type Game,
 
 // ---------------------------------------------------------------- La pelota en los pies
 // El luchador lleva la pelota en los pies (adelante, hacia el arco) y la patea desde ahí (en vez de tirarla con las manos).
-export const FOOT_AHEAD = 0.42, FOOT_SIDE = 0.3; // qué tan adelante del luchador va la pelota, y corrida al pie que patea
+export const FOOT_AHEAD = 0.36, FOOT_SIDE = 0.26; // qué tan adelante del luchador va la pelota, y corrida al pie que patea
 const toGoal = (x: number, z: number): [number, number] => { const dx = -x, dz = GOAL.z - z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 // Dónde está la pelota en los pies de alguien parado (o caminando) en x, z: adelante, hacia el arco, y un poco hacia el
 // lado de la cancha donde está la cámara (como en camPoseFor de Kombat Basket), así no la tapan las piernas.
@@ -81,21 +81,72 @@ export const F_SPOTS: FSpot[] = [
 export const fSpotOf = (points: Points, side: number): FSpot => F_SPOTS[(points === 2 ? 0 : 5) + Math.max(0, Math.min(SIDES[points] - 1, side))];
 // El lado de la otra fila más cercano (a lo ancho) a un lugar: para ↑ / ↓.
 export const closestSide = (points: Points, x: number) => F_SPOTS.filter(s => s.points === points).reduce((a, s) => (Math.abs(s.x - x) < Math.abs(a.x - x) ? s : a)).side;
-// Dos tiros por lugar en los 10 reglamentarios (12 lugares × 2: alcanza siempre); en la muerte súbita, cualquiera.
-export const MAX_PER_SPOT = 2;
-export const fSpotBlocked = (g: Game, i: number, id: number) => g.phase === 'regulation' && g.players[i].shots.filter(s => !s.tie && s.spot === id).length >= MAX_PER_SPOT;
-export const fBlockedSpots = (g: Game, i: number): number[] => F_SPOTS.filter(s => fSpotBlocked(g, i, s.id)).map(s => s.id);
-// El lugar libre más parecido al elegido: el mismo tipo (el lado más cercano) y si no, el otro tipo.
-export function fNearestFree(g: Game, i: number, points: Points, side: number): { points: Points; side: number } {
-  const x = fSpotOf(points, side).x;
-  for (const p of [points, points === 2 ? 3 : 2] as Points[]) {
-    const order = F_SPOTS.filter(s => s.points === p).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
-    for (const s of order) if (!fSpotBlocked(g, i, s.id)) return { points: p, side: s.side };
-  }
-  return { points, side };
+// (Ya no hay regla de dos tiros por lugar: se puede patear desde cualquier círculo libre, las veces que sea.)
+
+// ---------------------------------------------------------------- Los equipos: 4 contra 4
+// El que patea tiene 3 compañeros parados en otros círculos (puede pasarles la pelota). El rival defiende con 3
+// defensores (también en círculos) y el arquero. Los defensores solo bloquean remates: se ponen en la línea entre el que
+// tiene la pelota (o un compañero peligroso) y el arco, y si la pelota les pega, la tapan.
+export const FIG = 0.8; // los luchadores se dibujan más chicos (el arco, la cancha y la cámara siguen igual)
+export interface Mover { spot: number; x: number; z: number; fx: number; fz: number; k: number } // k: cuánto del salto al círculo hizo (0…1)
+export const mover = (spot: number): Mover => ({ spot, x: F_SPOTS[spot].x, z: F_SPOTS[spot].z, fx: F_SPOTS[spot].x, fz: F_SPOTS[spot].z, k: 1 });
+export function moveTo(m: Mover, spot: number) { if (spot === m.spot) return; m.fx = m.x; m.fz = m.z; m.spot = spot; m.k = 0; }
+export function stepMover(m: Mover, dt: number, dur: number) {
+  if (m.k >= 1) return; m.k = Math.min(1, m.k + dt / dur);
+  const e = m.k * m.k * (3 - 2 * m.k), s = F_SPOTS[m.spot]; m.x = m.fx + (s.x - m.fx) * e; m.z = m.fz + (s.z - m.fz) * e;
 }
-// La máquina elige tipo y lugar como en Kombat Basket (arriesga de 3 si va perdiendo), entre sus lugares libres.
-export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () => number, lastSide: number | null = null): { points: Points; side: number } {
+// Qué tanto tapa alguien parado en d la línea de un remate desde p hacia el arco (0 nada … 1 justo en el medio).
+export function laneCover(p: { x: number; z: number }, d: { x: number; z: number }): number {
+  const gx = -p.x, gz = GOAL.z - p.z, L2 = gx * gx + gz * gz || 1, u = ((d.x - p.x) * gx + (d.z - p.z) * gz) / L2;
+  if (u < 0.1 || u > 0.95) return 0;
+  return Math.max(0, 1 - Math.hypot(d.x - (p.x + gx * u), d.z - (p.z + gz * u)) / 1.1);
+}
+// Los compañeros: 3 círculos bien repartidos (lejos del que patea y entre ellos), con algo de azar.
+export function pickMates(shooter: number, rand: () => number): number[] {
+  const out: number[] = [];
+  for (let n = 0; n < 3; n++) {
+    let best = -1, bv = -Infinity;
+    for (const s of F_SPOTS) {
+      if (s.id === shooter || out.includes(s.id)) continue;
+      const d = Math.min(...[shooter, ...out].map(o => Math.hypot(F_SPOTS[o].x - s.x, F_SPOTS[o].z - s.z)));
+      const v = Math.min(d, 6) + rand() * 2.2; if (v > bv) { bv = v; best = s.id; }
+    }
+    out.push(best);
+  }
+  return out;
+}
+// Los defensores: el primero tapa la línea del que tiene la pelota; los otros dos, las de los compañeros con la línea
+// más abierta (así un pase no siempre deja el arco libre). skill (0…1): qué tan bien eligen.
+export function pickDefense(carrier: number, mates: number[], rand: () => number, skill = 0.7): number[] {
+  const taken = new Set([carrier, ...mates]), out: number[] = [];
+  const threat = (sp: number) => 1 - Math.min(1, Math.hypot(F_SPOTS[sp].x, F_SPOTS[sp].z - GOAL.z) / 12);
+  const targets = [carrier, ...[...mates].sort((a, b) => threat(b) - threat(a)).slice(0, 2)];
+  for (const tg of targets) {
+    const p = F_SPOTS[tg]; let best = -1, bv = -Infinity;
+    for (const s of F_SPOTS) {
+      if (taken.has(s.id) || out.includes(s.id)) continue;
+      const v = laneCover(p, s) * 2 - Math.hypot(s.x - p.x, s.z - p.z) * 0.05 + (rand() - 0.5) * (1.2 - skill);
+      if (v > bv) { bv = v; best = s.id; }
+    }
+    out.push(best);
+  }
+  return out;
+}
+// A quién se le pasa con una flecha (en la cancha: ← −x, → +x, ↑ hacia el arco, ↓ hacia la mitad de cancha): el compañero
+// que mejor queda en esa dirección (y si hay dos, el más cerca). −1: nadie.
+export type PassDir = 'left' | 'right' | 'up' | 'down';
+const DIRV: Record<PassDir, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+export function passTarget(from: { x: number; z: number }, mates: { x: number; z: number }[], dir: PassDir): number {
+  let best = -1, bv = -Infinity;
+  mates.forEach((m, i) => {
+    const dx = m.x - from.x, dz = m.z - from.z, l = Math.hypot(dx, dz) || 1, c = (dx * DIRV[dir][0] + dz * DIRV[dir][1]) / l;
+    if (c < 0.35) return; const v = c * 2 - l * 0.08; if (v > bv) { bv = v; best = i; }
+  });
+  return best;
+}
+// La máquina: desde dónde patea (tipo y lugar libre), como en Kombat Basket (arriesga de 3 si va perdiendo) y buscando
+// un círculo con la línea libre de defensores.
+export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () => number, taken: number[], defenders: { x: number; z: number }[]): { points: Points; side: number } {
   let p3 = AI[diff].p3;
   const mine = pointsOf(g.players[me]), best = Math.max(...g.players.map((p, i) => (i === me ? -Infinity : pointsOf(p)))), left = remainingShots(g, me), behind = best - mine;
   if (g.phase === 'regulation') {
@@ -105,12 +156,12 @@ export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () =>
     else if (behind < -4) p3 -= 0.25;
   } else p3 = Math.max(0.15, p3 - 0.15);
   let points: Points = rand() < Math.min(1, Math.max(0, p3)) ? 3 : 2;
-  const free = (pt: Points) => F_SPOTS.filter(s => s.points === pt && !fSpotBlocked(g, me, s.id)).map(s => s.side);
+  const free = (pt: Points) => F_SPOTS.filter(s => s.points === pt && !taken.includes(s.id));
   if (!free(points).length) points = points === 3 ? 2 : 3;
-  const sides = free(points); if (!sides.length) return { points, side: CENTER_SIDE[points] };
-  let side = sides[Math.min(sides.length - 1, Math.floor(rand() * sides.length))];
-  if (side === lastSide && sides.length > 1 && rand() < 0.5) side = sides.filter(x => x !== lastSide)[Math.floor(rand() * (sides.length - 1))] ?? side;
-  return { points, side };
+  const opts = free(points); if (!opts.length) return { points, side: CENTER_SIDE[points] };
+  const open = (s: FSpot) => 1 - Math.max(0, ...defenders.map(d => laneCover(s, d)));
+  const pick = opts.map(s => ({ s, v: open(s) * (0.4 + AI[diff].p3) + rand() })).sort((a, b) => b.v - a.v)[0].s;
+  return { points, side: pick.side };
 }
 
 // ---------------------------------------------------------------- El arquero y el resultado de cada remate
@@ -120,7 +171,7 @@ export function fAiChooseShot(g: Game, me: number, diff: Difficulty, rand: () =>
 //   naranja → el arquero la tapa;
 //   amarilla → 50 % gol, 50 % el arquero la tapa tirándose fuerte;
 //   verde → remate fuerte: gol seguro.
-export type Outcome = 'goal' | 'save' | 'out';
+export type Outcome = 'goal' | 'save' | 'out' | 'block'; // block: le pegó a un defensor
 export function futbolOutcome(grade: Grade, roll: number): Outcome {
   if (grade === 'clean') return 'goal';
   if (grade === 'soft') return roll < 0.5 ? 'goal' : 'save';
@@ -128,7 +179,7 @@ export function futbolOutcome(grade: Grade, roll: number): Outcome {
   return 'out';
 }
 export const KEEPER_Z = GOAL.z + 0.32; // el arquero se para un poco adelante de la línea
-export const KEEPER_REACH = 1.1; // tirado de costado, las manos quedan así de lejos de donde está (a lo ancho)
+export const KEEPER_REACH = 1.1 * 0.82; // tirado de costado, las manos quedan así de lejos de donde está (a lo ancho; los luchadores van más chicos)
 export const keeperStart = (spot: { x: number }) => Math.max(-0.7, Math.min(0.7, spot.x * 0.12)); // (se cierra un poco hacia el lado del que patea)
 // Lo que hace el arquero (en segundos desde que el pie le pega a la pelota): a los `at` arranca y en `dur` llega a (x, y)
 // (y: la altura de las manos). dive: 'strong' se tira fuerte (vuela de costado), 'step' da un paso y la agarra, 'late' se
@@ -201,4 +252,35 @@ export function keeperAt(k: KeeperPlan, t: number): { x: number; lift: number; t
   const reachY = Math.max(0, k.y - 0.9), fall = Math.max(0, t - k.at - k.dur), down = Math.min(1, fall / 0.3);
   const lift = (reachY * e + Math.sin(Math.PI * u) * 0.25) * (1 - down), tilt = k.side * Math.min(1.35, 0.3 + 1.1 * e) * (k.dive === 'late' ? 0.8 : 1);
   return { x: k.x0 + (k.x - k.x0) * e, lift, tilt: down > 0 ? k.side * 1.45 : tilt, phase: down >= 1 ? 'down' : 'dive' };
+}
+
+// ---------------------------------------------------------------- El bloqueo de un defensor
+// Recorre el remate y se fija si la pelota le pega a algún defensor (el cuerpo y los brazos abiertos). Devuelve el primero.
+export const BLOCK_R = 0.55;
+export function blockAlong(path: ShotPath, defenders: { x: number; z: number; h: number }[]): { t: number; idx: number; p: V3 } | null {
+  const end = Math.min(path.duration, path.resolveAt + 0.05);
+  for (let t = 0.06; t <= end; t += 0.01) {
+    const p = ballAtPath(path, t);
+    for (let i = 0; i < defenders.length; i++) {
+      const d = defenders[i];
+      if (Math.hypot(p[0] - d.x, p[2] - d.z) < BLOCK_R && p[1] < d.h) return { t, idx: i, p };
+    }
+  }
+  return null;
+}
+// El remate bloqueado: la pelota va hasta el defensor (le pega) y sale rebotada para la cancha. El arquero mira.
+export function buildBlockedShot(release: V3, spot: { x: number; z: number }, hit: { t: number; p: V3 }, seed: number): FutbolShot {
+  const segs: Seg[] = [], x0 = keeperStart(spot), side = (((seed >> 1) & 1) ? 1 : -1) as 1 | -1;
+  segs.push(arc(release, hit.p, Math.max(0.06, hit.t), 'board'));
+  const to: V3 = [hit.p[0] + side * (1.2 + ((seed >> 2) & 3) * 0.4), BALL_R, hit.p[2] + 1.4 + ((seed >> 3) & 1) * 0.8];
+  segs.push(arc(hit.p, to, 0.55, 'floor'));
+  segs.push(...bounces(to, [to[0] - hit.p[0], to[2] - hit.p[2]], 0.4, 0.6, 3));
+  const events: ShotPath['events'] = []; let acc = 0;
+  for (const x of segs) { acc += x.T; if (x.end) events.push({ t: acc, type: x.end }); }
+  return { outcome: 'block', keeper: { x0, x: x0, y: 1.1, at: 0.05, dur: 0.3, dive: 'step', save: false, hold: false, side }, path: { segs, duration: acc, resolveAt: hit.t + 0.12, made: false, events, enterNet: null } };
+}
+function ballAtPath(path: ShotPath, t: number): V3 {
+  let acc = 0;
+  for (const s of path.segs) { if (t <= acc + s.T) { const u = t - acc; return [s.p0[0] + s.v0[0] * u, s.p0[1] + s.v0[1] * u - 0.5 * GRAV * u * u, s.p0[2] + s.v0[2] * u]; } acc += s.T; }
+  return segEnd(path.segs[path.segs.length - 1]);
 }

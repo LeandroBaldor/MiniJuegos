@@ -7,13 +7,13 @@ import {
   type Difficulty, type Points, type Stats,
 } from './kombatBasket';
 import {
-  AIM_T, RELEASE_AT, SHOOT_DUR, SHOT_T, ballOf, canShoot, isHumanTurn, moving, newFlow, select, shoot, skipReplay, stepFlow, takeFlowEvents, type Flow,
+  AIM_T, PASS_KICK, RELEASE_AT, SHOOT_DUR, SHOT_T, ballOf, canShoot, isHumanTurn, moving, newFlow, occupied, passBallOf, passDir, passTo, select, shoot, skipReplay, stepFlow, takeFlowEvents, type Flow,
 } from './kombatFutbolFlow';
-import { CENTER_SIDE, SIDES, fBlockedSpots as blockedSpots, fSpotOf as spotOf, keeperStart } from './kombatFutbol';
+import { CENTER_SIDE, SIDES, fSpotOf as spotOf, keeperStart, type PassDir } from './kombatFutbol';
 type Side = number; // (de izquierda a derecha: 5 lugares en el área grande, 7 afuera)
 // Los botones de cada lugar de la fila: el del medio dice CENTRO; a los costados, flechas (más flechas, más lejos).
 const sideLabel = (points: Points, s: number) => { const c = CENTER_SIDE[points], d = s - c; return d === 0 ? 'CENTRO' : d < 0 ? '◀'.repeat(-d) : '▶'.repeat(d); };
-import { camPoseFor, drawBasket, drawBasketBackdrop, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatFutbolArt';
+import { camPoseFor, drawBasket, drawBasketBackdrop, fitCamera, framePoints, lerpPose, mateAt, onBasketArtLoad, preloadBasketArt, project, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatFutbolArt';
 import { CUP_ROUNDS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { FighterCard, Portrait, StatBars } from './KombatPenaltiesGame';
 import { setLowFx } from './kombatFighters';
@@ -63,8 +63,7 @@ interface Shout { id: number; text: string; sub?: string; kind: 'goal' | 'fatal'
 interface HudPlayer { char: CharId; label: string; points: number; shots: number; dots: (0 | 2 | 3 | -1)[]; now: boolean }
 interface Hud { blocked: number[]; blockColor: string; players: HudPlayer[]; sudden: number; human: boolean; points: Points; side: Side; can: boolean; moving: boolean; phase: string; shooterLabel: string; stopped: number | null; grade: string | null }
 // El color de los lugares bloqueados de cada uno: el primer usuario en rojo; el segundo usuario y la máquina, en violeta.
-const BLOCK_RED = '#ef4444', BLOCK_VIOLET = '#a855f7';
-const blockColorOf = (humans: boolean[], i: number) => humans[i] && humans.slice(0, i).filter(Boolean).length % 2 === 0 ? BLOCK_RED : BLOCK_VIOLET;
+const OCCUPIED = '#64748b'; // (el color de los botones de los círculos ocupados por un compañero o un defensor)
 interface Result { order: number[]; stats: Stats[]; chars: CharId[]; labels: string[]; winner: number; humans: boolean[]; points: number[] }
 
 // La copa del mundial (una pelota de básquet arriba).
@@ -157,6 +156,7 @@ export function KombatFootball() {
   const flowRef = useRef<Flow | null>(null);
   const camPose = useRef<CamPose | null>(null);
   const refPos = useRef<{ x: number; z: number }>({ x: -2.6, z: 0.75 });
+  const lastCamRef = useRef<Cam | null>(null); // (la cámara del último cuadro: para saber a quién se tocó)
   const bgKey = useRef('');
   const perfAt = useRef(0); // performance.now() del último paso (para saber el instante exacto de cada pulsación)
   const [screen, setScreen] = useState<Screen>('menu');
@@ -240,14 +240,12 @@ export function KombatFootball() {
     if (bg) {
       if (bg.width !== w || bg.height !== h) { bg.width = w; bg.height = h; bgKey.current = ''; }
       const sel = f.phase === 'choose' ? spotOf(f.sel.points, f.sel.side).id : null;
-      // los lugares bloqueados del que tira (persona o máquina), con su color, durante todo su turno: mientras elige y mientras tira
-      const bw = !fin && f.phase !== 'intro' ? (f.shot && f.phase !== 'choose' ? f.shot.shooter : currentShooter(f.game)) : null;
-      const blocked = bw !== null ? { ids: blockedSpots(f.game, bw), color: blockColorOf(f.game.players.map(p => p.human), bw) } : null;
-      const key = `${f.stage}|${tick.current}|${w}x${h}|${cam.pos.map(v => v.toFixed(2))}|${cam.fwd.map(v => v.toFixed(3))}|${cam.f.toFixed(1)}|${cam.cx.toFixed(1)}|${cam.cy.toFixed(1)}|${sel}|${!fin}|${blocked ? blocked.ids.join(',') + blocked.color : ''}`;
+      const key = `${f.stage}|${tick.current}|${w}x${h}|${cam.pos.map(v => v.toFixed(2))}|${cam.fwd.map(v => v.toFixed(3))}|${cam.f.toFixed(1)}|${cam.cx.toFixed(1)}|${cam.cy.toFixed(1)}|${sel}|${!fin}`;
       const bctx = bg.getContext('2d');
-      if (bctx && key !== bgKey.current) { bgKey.current = key; drawBasketBackdrop(bctx, f.stage, cam, sel, !fin, blocked); }
+      if (bctx && key !== bgKey.current) { bgKey.current = key; drawBasketBackdrop(bctx, f.stage, cam, sel, !fin, null); }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+    lastCamRef.current = cam;
     drawBasket(ctx, sceneOf(f, cam, refPos.current.x)); // (sin árbitro)
     setNoGrain(false);
   }, []);
@@ -316,13 +314,16 @@ export function KombatFootball() {
           }
           case 'move': playKbSneaker(); break;
           case 'jump': playKbSneaker(true); break;
-          case 'release': playPenKick(); break; // (el pie le pega a la pelota: el ruido del remate de Kombat Penales)
+          case 'release': playPenKick(); break;
+          case 'pass': setTimeout(() => playPenKick(), PASS_KICK * 1000); break; // (el pase)
+          case 'block': playKbBounce(1); break; // (el pie le pega a la pelota: el ruido del remate de Kombat Penales)
           case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playPenSave(); /* (las manos del arquero) */ else if (e.contact === 'net') { playKbSwish(f.shot?.points ?? 2); playKbCrowd(true); } /* la red, la voz (doble o triple) y el festejo */ else playKbBounce(e.power); break;
           case 'score':
             if (e.made) {
               if (e.grade === 'clean') { playKbPerfect(); shout('PERFECT SHOT', 'goal', `+${e.points}`); }
               else shout(e.points === 3 ? '¡GOLAZO DE TRES!' : '¡GOL!', 'goal', `+${e.points}`);
-            } else if (e.outcome === 'save') { playKbCrowd(false); shout('¡ATAJÓ!', 'fatal', 'El arquero la tapó', 1100); }
+            } else if (e.outcome === 'block') { playKbCrowd(false); shout('¡BLOQUEADO!', 'fatal', 'Le pegó a un defensor', 1100); }
+            else if (e.outcome === 'save') { playKbCrowd(false); shout('¡ATAJÓ!', 'fatal', 'El arquero la tapó', 1100); }
             else { playKbMiss(); playKbCrowd(false); shout('¡AFUERA!', 'fatal', undefined, 1100); }
             break;
           case 'fire': playKfLaser(); break;
@@ -346,7 +347,7 @@ export function KombatFootball() {
       }
       const g = f.game, who = f.shot?.shooter ?? currentShooter(g), chars = g.players.map(x => x.char), hums = g.players.map(x => x.human);
       const next: Hud = {
-        blocked: who !== null && f.phase !== 'intro' && f.phase !== 'execution' && f.phase !== 'end' ? blockedSpots(g, who) : [], blockColor: who !== null ? blockColorOf(hums, who) : BLOCK_VIOLET,
+        blocked: who !== null && f.phase === 'choose' ? occupied(f) : [], blockColor: OCCUPIED, // (los círculos con un compañero o un defensor)
         players: g.players.map((p, i) => {
           const tie = p.shots.filter(s => s.tie), shown = g.phase !== 'regulation' && tie.length ? tie.slice(-REGULATION) : p.shots.filter(s => !s.tie);
           const dots = Array.from({ length: Math.max(REGULATION, shown.length) }, (_, j) => (j < shown.length ? (shown[j].made ? shown[j].points : -1) : 0) as 0 | 2 | 3 | -1);
@@ -382,6 +383,7 @@ export function KombatFootball() {
   }, [menuish, screen, demoStage, mode, multi, p1, p2, paint]);
 
   // ---------------------------------------------------------------- Los controles del partido
+  const passArm = useRef(0), xHeld = useRef(false); // (X recién apretada / apretada: la flecha que sigue es un pase)
   const doShoot = useCallback((stamp?: number) => {
     const f = flowRef.current; if (!f || screenRef.current !== 'playing' || !canShoot(f)) return;
     // el instante exacto de la pulsación (no el del próximo cuadro)
@@ -399,7 +401,15 @@ export function KombatFootball() {
       if (s !== 'playing' || !f) return;
       if (f.phase === 'replay' && !e.repeat) { e.preventDefault(); skipReplay(f); return; }
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (!e.repeat) doShoot(e.timeStamp); return; }
+      if (e.code === 'KeyX') { e.preventDefault(); passArm.current = performance.now(); return; }
       if (e.repeat) return;
+      // X + flecha (o X y enseguida la flecha): pase al compañero de esa dirección
+      const dirOf: Record<string, PassDir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down' };
+      if (dirOf[e.code] && (xHeld.current || performance.now() - passArm.current < 900)) {
+        e.preventDefault(); passArm.current = 0;
+        if (isHumanTurn(f)) passDir(f, dirOf[e.code]);
+        return;
+      }
       const side = f.sel.side;
       // ↑ adentro de la línea (2 puntos), ↓ afuera (3 puntos)
       if (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); choose(2, null); }
@@ -407,12 +417,14 @@ export function KombatFootball() {
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') {
         e.preventDefault(); const dir = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, who = currentShooter(f.game);
         // al lado siguiente que esté libre (se saltean los bloqueados)
-        for (let sd = side + dir; sd >= 0 && sd < SIDES[f.sel.points]; sd += dir) if (who === null || !blockedSpots(f.game, who).includes(spotOf(f.sel.points, sd).id)) { choose(null, sd); break; }
+        for (let sd = side + dir; sd >= 0 && sd < SIDES[f.sel.points]; sd += dir) if (who === null || !occupied(f).includes(spotOf(f.sel.points, sd).id)) { choose(null, sd); break; } // (se saltean los ocupados)
       }
       else if (e.code === 'KeyQ') choose(null, 0); else if (e.code === 'KeyE') choose(null, SIDES[f.sel.points] - 1);
     };
+    const keyX = (e: KeyboardEvent) => { if (e.code === 'KeyX') xHeld.current = e.type === 'keydown'; };
     window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
+    window.addEventListener('keydown', keyX); window.addEventListener('keyup', keyX);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keydown', keyX); window.removeEventListener('keyup', keyX); };
   }, [doShoot, choose]);
   useEffect(() => { const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
 
@@ -513,7 +525,8 @@ export function KombatFootball() {
       <li>Antes de cada tiro elegí <b>2 puntos</b> (5 lugares adentro del área grande: <Keys keys={['↑']} /> o <Keys keys={['2']} />) o <b>3 puntos</b> (7 lugares alrededor del área: <Keys keys={['↓']} /> o <Keys keys={['3']} />) y el lugar (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
       <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Verde: gol seguro.</b> Amarilla: mitad y mitad (el arquero se tira). Naranja: la ataja el arquero. Negra: afuera.</li>
       <li>En los remates de <b>3 puntos</b> la pelotita va mucho más rápido y el margen es más chico.</li>
-      <li>Desde cada lugar se puede tirar <b>solo dos veces</b>: después queda bloqueado (en rojo, o en violeta para el segundo jugador y la máquina).</li>
+      <li><b>4 contra 4:</b> tenés 3 compañeros en otros círculos. Para pasarle la pelota a uno: <Keys keys={['X']} /> + la flecha de su lado (o tocalo en la pantalla); el que la recibe pasa a patear.</li>
+      <li>El rival defiende con 3 defensores y el arquero. Los defensores solo bloquean: se paran en la línea del remate y, si la pelota les pega, la tapan. Pasá a un compañero con la línea libre.</li>
       <li>Diez remates cada uno; si empatan, muerte súbita (un remate más cada uno).</li>
     </ul>
   </div>;
@@ -534,7 +547,18 @@ export function KombatFootball() {
     r.chars.forEach((_, i) => { if (i !== r.winner && r.humans[i]) out.push(r.labels[i] === 'VOS' ? `Quedaste afuera en ${ph}.` : `${r.labels[i]} quedó afuera.`); });
     return out.join(' ');
   };
-  const tapShoot = (e: React.PointerEvent) => { if (screenRef.current === 'playing') { const f = flowRef.current; if (f?.phase === 'replay') { skipReplay(f); return; } doShoot(e.timeStamp); } };
+  const tapShoot = (e: React.PointerEvent) => {
+    if (screenRef.current !== 'playing') return;
+    const f = flowRef.current; if (f?.phase === 'replay') { skipReplay(f); return; }
+    // tocar a un compañero: pase (si no, patea)
+    const c = canvasRef.current, cam = lastCamRef.current;
+    if (f && c && cam && isHumanTurn(f) && f.phase === 'choose') {
+      const r = c.getBoundingClientRect(), k = cam.w / Math.max(1, r.width), who = currentShooter(f.game) ?? 0;
+      const i = mateAt(cam, f.mates.map(m => ({ char: f.game.players[who].char, x: m.x, z: m.z })), (e.clientX - r.left) * k, (e.clientY - r.top) * k);
+      if (i >= 0) { passTo(f, i); return; }
+    }
+    doShoot(e.timeStamp);
+  };
 
   return <section className="runner kf kv kp kb kf-futbol" style={fit} aria-label="Kombat Football" onClickCapture={e => { if ((e.target as Element).closest('button, a')) playKfButton(); }}>
     <div className="runner-bar">
@@ -578,7 +602,7 @@ export function KombatFootball() {
           {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human || Array.from({ length: SIDES[p] }, (_, sd) => sd).every(sd => hud.blocked.includes(spotOf(p, sd).id))} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
         </div>
         <div className="kb-group" role="group" aria-label="Posición">
-          {Array.from({ length: SIDES[hud.points] }, (_, s) => s).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={`${hud.points}-${s}`} type="button" data-testid={`kb-side-${s}`} aria-label={spotOf(hud.points, s).name} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ya tiraste dos veces desde acá' : spotOf(hud.points, s).name} onClick={() => choose(null, s)}>{sideLabel(hud.points, s)}</button>; })}
+          {Array.from({ length: SIDES[hud.points] }, (_, s) => s).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={`${hud.points}-${s}`} type="button" data-testid={`kb-side-${s}`} aria-label={spotOf(hud.points, s).name} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ocupado: hay un compañero o un defensor' : spotOf(hud.points, s).name} onClick={() => choose(null, s)}>{sideLabel(hud.points, s)}</button>; })}
         </div>
         {hud.human
           ? <button type="button" className="kb-shoot" data-testid="kb-shoot" disabled={!hud.can} onPointerDown={e => { e.preventDefault(); doShoot(e.timeStamp); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>LANZAR<kbd>ESPACIO</kbd></button>
@@ -754,9 +778,14 @@ function sceneOf(f: Flow, cam: Cam, refX: number): BasketScene {
       if (t < SHOOT_DUR) { action = 'shoot'; actionT = t / SHOOT_DUR; }
       else if (s.recorded || replay) action = s.outcome !== 'goal' ? 'sad' : 'celebrate';
     }
+    if (f.phase === 'choose' && f.pass) { // el pase: patea (sin cargar tanto) y la pelota va rodando al compañero
+      action = 'shoot'; actionT = 0.42 + Math.min(0.58, (f.pass.t / Math.max(0.05, PASS_KICK)) * 0.24);
+      const a = project(cam, [f.pos.x, 0, f.pos.z]), m = f.mates[f.pass.to], b2 = project(cam, [m.x, 0, m.z]); if (a && b2) facing = b2.x < a.x ? -1 : 1;
+    }
     shooter = { char: p.char, x: s ? s.spot.x : f.pos.x, z: s ? s.spot.z : f.pos.z, action, actionT, facing };
-    const b = s && f.phase !== 'choose' ? ballOf(f, t) : null;
-    ball = b ? { mode: 'free', p: b, spin: (t - RELEASE_AT) * -14, blend: Math.min(1, (t - RELEASE_AT) / 0.1), size: Math.min(1, (t - RELEASE_AT) / 0.35) } : { mode: 'held' };
+    const b = s && f.phase !== 'choose' ? ballOf(f, t) : null, pb = f.phase === 'choose' ? passBallOf(f) : null;
+    ball = b ? { mode: 'free', p: b, spin: (t - RELEASE_AT) * -14, blend: Math.min(1, (t - RELEASE_AT) / 0.1), size: Math.min(1, (t - RELEASE_AT) / 0.35) }
+      : pb ? { mode: 'free', p: pb, spin: f.time * -12, blend: 1, size: 1 } : { mode: 'held' };
   }
   const pt = s ? t - RELEASE_AT : -1;
   const lastOf = (type: string) => { if (!s) return 99; let best = 99; for (const e of s.path.events) if (e.type === type && e.t <= pt) best = pt - e.t; return best; };
@@ -775,8 +804,18 @@ function sceneOf(f: Flow, cam: Cam, refX: number): BasketScene {
     const done = s && s.recorded && pt > s.path.resolveAt + 0.45;
     keeper = { char: rival.char, x0: keeperStart({ x: spotX }), plan: s && f.phase !== 'choose' ? s.keeper : null, t: pt, mood: done ? (s.outcome === 'save' ? 'celebrate' : s.outcome === 'goal' ? 'sad' : 'ready') : 'ready' };
   }
+  // los compañeros (del mismo luchador que el que patea) y los defensores (del mismo que el rival), mirando al que tiene la pelota
+  let mates: ShooterView[] = [], defenders: ShooterView[] = [];
+  if (p && (f.phase === 'choose' || f.phase === 'shot' || f.phase === 'celebrate' || f.phase === 'replay')) {
+    const ball0 = project(cam, [f.pos.x, 0, f.pos.z]), faceTo = (x: number, z: number): 1 | -1 => { const q = project(cam, [x, 0, z]); return q && ball0 && ball0.x < q.x ? -1 : 1; };
+    const rival = g.players[(who + 1) % g.players.length] ?? p, mood = s && s.recorded ? (s.outcome === 'goal' ? 'goal' : 'miss') : null;
+    mates = f.mates.map(m => ({ char: p.char, x: m.x, z: m.z, action: m.k < 1 ? 'run' : mood === 'goal' ? 'celebrate' : 'idle', actionT: 0, facing: faceTo(m.x, m.z) }));
+    const blocker = s && s.outcome === 'block' && pt >= 0 ? f.defs.reduce((bi, d, i) => { const hp = s.path.segs[0]; const e2 = [hp.p0[0] + hp.v0[0] * hp.T, hp.p0[2] + hp.v0[2] * hp.T]; const db = f.defs[bi]; return Math.hypot(d.x - e2[0], d.z - e2[1]) < Math.hypot(db.x - e2[0], db.z - e2[1]) ? i : bi; }, 0) : -1;
+    defenders = f.defs.map((d, i) => ({ char: rival.char, x: d.x, z: d.z, action: d.k < 1 ? 'run' : i === blocker ? 'save' : mood === 'miss' ? 'celebrate' : 'keeper', actionT: 0, facing: faceTo(d.x, d.z) }));
+  }
   const death = f.dm.death ? f.dm : null;
   return {
+    mates, defenders,
     stage: f.stage, time: f.time, cam, shooter, others: [], ball, net, rimShake: lastOf('rim'), boardHit: lastOf('board'),
     ref: { x: refX, z: 0.75, aim }, death, deathFull: !f.opts.quickDeaths, finale, shake: f.dm.shake, flash: f.dm.flash, human: !!p?.human, keeper,
   };

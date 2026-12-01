@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALL_R, SPOTS, ballAt, gradeOf, planShot, segAt, type Points } from './kombatBasket';
 import { CORNER_X } from './kombatBasket';
-import { ARC_R, BIG, FOOT_AHEAD, FOOT_SIDE, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet, buildFutbolShot, footRelease, futbolOutcome, insideMouth, keeperAt, KEEPER_REACH, F_SPOTS, CENTER_SIDE, SIDES, fSpotOf, closestSide } from './kombatFutbol';
+import { ARC_R, BIG, FOOT_AHEAD, FOOT_SIDE, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet, buildFutbolShot, footRelease, futbolOutcome, insideMouth, keeperAt, KEEPER_REACH, F_SPOTS, CENTER_SIDE, SIDES, fSpotOf, closestSide, pickMates, pickDefense, passTarget, laneCover } from './kombatFutbol';
 
 // Recorre la trayectoria y anota cada vez que cruza la boca del arco (z = GOAL.z, de la cancha hacia la red).
 function crossings(path: ReturnType<typeof buildFutbolShot>['path']) {
@@ -32,6 +32,19 @@ describe('Kombat Football: el arco en vez del aro', () => {
     for (const s of out) { expect(gap(s)).toBeGreaterThan(0.8); expect(Math.abs(s.x)).toBeLessThan(7.5); }
     for (const p of [2, 3] as const) { const row = F_SPOTS.filter(s => s.points === p); for (let i = 1; i < row.length; i++) expect(row[i].x).toBeGreaterThan(row[i - 1].x); expect(row[CENTER_SIDE[p]].x).toBe(0); expect(row.length).toBe(SIDES[p]); }
     expect(fSpotOf(3, 3).id).toBe(8); expect(closestSide(3, fSpotOf(2, 0).x)).toBe(2); expect(closestSide(2, fSpotOf(3, 6).x)).toBe(4);
+  });
+  it('4 contra 4: compañeros repartidos, defensores tapando la línea del que patea, y el pase según la flecha', () => {
+    const rnd = (() => { let x = 7; return () => { x = (x * 1664525 + 1013904223) % 4294967296; return x / 4294967296; }; })();
+    for (let shooter = 0; shooter < 12; shooter++) {
+      const mates = pickMates(shooter, rnd), defs = pickDefense(shooter, mates, rnd, 1);
+      expect(new Set([shooter, ...mates, ...defs]).size).toBe(7);
+      // el primer defensor es el que mejor tapa la línea del que patea (entre los círculos libres)
+      const best = Math.max(...F_SPOTS.filter(sp => ![shooter, ...mates].includes(sp.id)).map(sp => laneCover(F_SPOTS[shooter], sp)));
+      expect(laneCover(F_SPOTS[shooter], F_SPOTS[defs[0]])).toBeGreaterThan(best - 0.35);
+    }
+    const from = { x: 0, z: 7 }, m = [{ x: -4, z: 7 }, { x: 4, z: 7.5 }, { x: 0, z: 3 }];
+    expect(passTarget(from, m, 'left')).toBe(0); expect(passTarget(from, m, 'right')).toBe(1); expect(passTarget(from, m, 'up')).toBe(2); expect(passTarget(from, m, 'down')).toBe(-1);
+    expect(laneCover({ x: 0, z: 8 }, { x: 0, z: 4 })).toBeCloseTo(1); expect(laneCover({ x: 0, z: 8 }, { x: 5, z: 4 })).toBe(0);
   });
   it('la pelota va en los pies: en el piso, adelante del luchador, hacia el arco; el remate sale de ahí', () => {
     for (const spot of SPOTS) {

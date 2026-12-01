@@ -6,7 +6,7 @@
 // Kombat Penales, en un marco local de 160 px por metro.
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
 import { BALL_R, HOOP, hoopDir, type Spot, type V3 } from './kombatBasket';
-import { ARC_R, BIG, F_SPOTS, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
+import { ARC_R, BIG, F_SPOTS, FIG, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
 import { drawBall as drawSoccerBall } from './kombatPenaltiesArt';
 import { type PenMatch } from './kombatPenalties';
 import { THEMES } from './kombatArt';
@@ -148,8 +148,6 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
       f.strokeStyle = '#fff'; f.lineWidth = lw * 1.4; const k = 0.24;
       line(f, cam, [[s.x - k, 0, s.z - k], [s.x + k, 0, s.z + k]]); line(f, cam, [[s.x - k, 0, s.z + k], [s.x + k, 0, s.z - k]]);
     }
-    const c = project(cam, [s.x, 0, s.z]);
-    if (c && !off) { f.fillStyle = on ? '#fff' : alpha(P.line, 0.85); f.font = `900 ${Math.max(10, c.s * 0.34)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText(String(s.points), c.x, c.y); }
   }
   // la sombra del arco en el piso (en vez de la del tablero y el pie del aro)
   f.fillStyle = 'rgba(0,0,0,0.3)'; polyPath(f, cam, [[-POST_X, 0, GOAL.z], [POST_X, 0, GOAL.z], [POST_X + 0.2, 0, GOAL.z - GOAL.depth], [-POST_X - 0.2, 0, GOAL.z - GOAL.depth]]); f.fill();
@@ -224,7 +222,7 @@ export function drawBasketball(ctx: CanvasRenderingContext2D, x: number, y: numb
 
 // ---------------------------------------------------------------- La escena
 export interface ShooterView {
-  char: CharId; x: number; z: number; action: 'idle' | 'run' | 'shoot' | 'celebrate' | 'sad'; actionT: number;
+  char: CharId; x: number; z: number; action: 'idle' | 'run' | 'shoot' | 'celebrate' | 'sad' | 'keeper' | 'save'; actionT: number;
   facing?: 1 | -1; // si no viene, mira hacia el aro
 }
 export interface BasketScene {
@@ -237,6 +235,7 @@ export interface BasketScene {
   finale: { t: number; loser: ShooterView; winner: ShooterView } | null;
   shake: number; flash: number; human: boolean;
   keeper?: KeeperView | null; // el arquero (el mismo luchador que el rival)
+  mates?: ShooterView[]; defenders?: ShooterView[]; // los 3 compañeros del que patea y los 3 defensores del rival
 }
 // El arquero: t = segundos desde la patada (negativo: todavía no pateó); plan: lo que hace en este remate (null: esperando).
 export interface KeeperView { char: CharId; x0: number; plan: KeeperPlan | null; t: number; mood: 'ready' | 'celebrate' | 'sad' }
@@ -267,7 +266,7 @@ function footBallAt(cam: Cam, v: ShooterView, t: number): { x: number; y: number
 }
 function drawShooter(ctx: CanvasRenderingContext2D, cam: Cam, v: ShooterView, t: number, rim: string, death: PenMatch | null) {
   const feet = project(cam, [v.x, 0, v.z]); if (!feet) return;
-  const k = feet.s / LOCAL, f = fighterOf(cam, v), jump = 0, h = 2.3 * SIZE[v.char] * LOCAL; // (patea: no salta)
+  const k = (feet.s / LOCAL) * FIG, f = fighterOf(cam, v), jump = 0, h = 2.3 * SIZE[v.char] * LOCAL; // (patea: no salta; FIG: más chicos)
   ctx.save(); ctx.translate(feet.x, feet.y); ctx.scale(k, k);
   if (jump > 0) { ctx.fillStyle = `rgba(0,0,0,${0.4 - jump * 0.4})`; ctx.beginPath(); ctx.ellipse(0, 0, 0.55 * h * 0.45, 0.1 * h * 0.45, 0, 0, TAU); ctx.fill(); }
   const d = death?.death;
@@ -313,7 +312,7 @@ function drawFlying(ctx: CanvasRenderingContext2D, m: PenMatch) {
 function drawKeeper(ctx: CanvasRenderingContext2D, cam: Cam, kv: KeeperView, shooterX: number | null, t: number, rim: string) {
   const st = kv.plan ? keeperAt(kv.plan, kv.t) : { x: kv.x0, lift: 0, tilt: 0, phase: 'ready' as const };
   const feet = project(cam, [st.x, 0, KEEPER_Z]); if (!feet) return;
-  const f = idleFighter(kv.char), k = feet.s / LOCAL, h = 2.3 * SIZE[kv.char] * LOCAL;
+  const f = idleFighter(kv.char), k = (feet.s / LOCAL) * FIG, h = 2.3 * SIZE[kv.char] * LOCAL;
   f.facing = shooterX !== null && shooterX < feet.x ? -1 : 1;
   let tilt = 0;
   if (kv.mood !== 'ready' && (st.phase === 'down' || st.phase === 'step' || st.phase === 'ready')) { f.action = kv.mood; f.actionT = 0; } // (después: festeja si la tapó, o se lamenta)
@@ -348,6 +347,8 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
   const sh = sc.shooter, shFeet = sh ? project(cam, [sh.x, 0, sh.z]) : null;
   // el arquero
   if (sc.keeper) { const kv = sc.keeper, kp = project(cam, [kv.plan ? keeperAt(kv.plan, kv.t).x : kv.x0, 0, KEEPER_Z]); if (kp) items.push({ z: kp.z, draw: () => drawKeeper(ctx, cam, kv, shFeet ? shFeet.x : null, t, rim) }); }
+  // los compañeros y los defensores (cada uno en su círculo)
+  for (const o of [...(sc.mates ?? []), ...(sc.defenders ?? [])]) { const p = project(cam, [o.x, 0, o.z]); if (p) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
   // los que esperan su turno, al costado
   for (const o of sc.others) { const p = project(cam, [o.x, 0, o.z]); if (p) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
   // el que tira (y su muerte)
@@ -396,3 +397,13 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
 export const RELEASE_K = SHOOT_RELEASE;
 export const charColor = (c: CharId) => CHARS[c].color;
 export { type Spot };
+// ¿Tocó a un compañero en la pantalla? Devuelve cuál (−1: ninguno). (Para pasarle la pelota tocándolo.)
+export function mateAt(cam: Cam, mates: { char: CharId; x: number; z: number }[], x: number, y: number): number {
+  let best = -1, bd = Infinity;
+  mates.forEach((m, i) => {
+    const p = project(cam, [m.x, 0, m.z]); if (!p) return;
+    const h = 2.3 * SIZE[m.char] * FIG * p.s, w = h * 0.32;
+    if (Math.abs(x - p.x) < w && y < p.y + h * 0.08 && y > p.y - h) { const d = Math.abs(x - p.x) + Math.abs(y - (p.y - h / 2)) * 0.5; if (d < bd) { bd = d; best = i; } }
+  });
+  return best;
+}

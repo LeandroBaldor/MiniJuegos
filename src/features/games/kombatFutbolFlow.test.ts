@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canShoot, newFlow, select, shoot, stepFlow, takeFlowEvents, isHumanTurn, ballOf, skipReplay, type FlowEvent } from './kombatFutbolFlow';
-import { barPosition, nextCenterCrossing, pointsOf, regularShots, type Difficulty } from './kombatBasket';
-import { F_SPOTS, GOAL, insideMouth } from './kombatFutbol';
+import { canShoot, newFlow, passBallOf, passDir, select, shoot, spotNow, stepFlow, takeFlowEvents, isHumanTurn, ballOf, skipReplay, type FlowEvent } from './kombatFutbolFlow';
+import { ballAt, barPosition, nextCenterCrossing, pointsOf, regularShots, type Difficulty } from './kombatBasket';
+import { F_SPOTS, GOAL, fSpotOf, insideMouth, mover, passTarget } from './kombatFutbol';
 import { CHAR_IDS } from './kombat';
 
 const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -27,8 +27,8 @@ describe('Kombat Football (clon de Kombat Basket): partidos completos', () => {
     expect(events.filter(e => e.type === 'fire' || e.type === 'aim' || e.type === 'deathStart').length).toBe(0);
     expect(events.filter(e => e.type === 'finale').length).toBe(1);
     expect(f.game.winner).not.toBeNull();
-    // nadie tiró más de dos veces desde el mismo lugar en los reglamentarios
-    for (const p of f.game.players) for (let sp = 0; sp < 12; sp++) expect(p.shots.filter(s => !s.tie && s.spot === sp).length).toBeLessThanOrEqual(2);
+    // 4 contra 4: la máquina a veces pasa y los defensores a veces bloquean
+    expect(events.some(e => e.type === 'pass')).toBe(true);
     const top = Math.max(...f.game.players.map(pointsOf));
     expect(pointsOf(f.game.players[f.game.winner!])).toBe(top);
     // los lugares que se usaron son los 12 de Kombat Football
@@ -81,21 +81,51 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     expect(at('jump')).toBeLessThan(at('release'));
     expect(at('release')).toBeLessThan(at('net'));
   });
-  it('la persona no puede elegir un lugar que ya usó dos veces (y si lo tenía elegido, pasa al libre más cercano)', () => {
+  it('4 contra 4: compañeros y defensores en círculos; no se puede ir a un círculo ocupado; X + flecha pasa al compañero', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(9));
-    const p = f.game.players[0];
-    // usados dos veces: el del medio del área (2) y el de afuera al medio (8)
-    p.shots = [2, 2, 8, 8].map(sp => ({ points: F_SPOTS[sp].points, spot: sp as 0, error: 0.5, grade: 'miss' as const, made: false, tie: false }));
-    f.game.players[1].shots = [...p.shots]; f.game.turn = 8;
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    expect(f.sel.points).toBe(2); expect([1, 3]).toContain(f.sel.side); // estaba en el medio del área (bloqueado): pasó al de al lado
-    const before = { ...f.sel };
-    select(f, 3, 3); expect(f.sel).toEqual(before); // el de afuera al medio está bloqueado: no se mueve
-    select(f, 3, null); expect(f.sel.points).toBe(3); expect(f.sel.side).not.toBe(3); // cambiar a 3 puntos: al libre de enfrente más cercano
-    expect(Math.abs(F_SPOTS[5 + f.sel.side].x - F_SPOTS[before.side].x)).toBeLessThan(3.5);
-    select(f, 2, 2); expect(f.sel).not.toEqual({ points: 2, side: 2 }); // el del medio del área está bloqueado
+    expect(f.mates).toHaveLength(3); expect(f.defs).toHaveLength(3);
+    const all = [spotNow(f).id, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)];
+    expect(new Set(all).size).toBe(7); // (cada uno en su círculo)
+    // un círculo ocupado no se puede elegir
+    const occ = F_SPOTS[f.mates[0].spot], before = { ...f.sel };
+    select(f, occ.points, occ.side); expect(f.sel).toEqual(before);
+    // el pase: al compañero de la derecha (si hay), con la pelota rodando; mientras va, no se puede patear
+    const dir = (['right', 'left', 'up', 'down'] as const).find(d => passTarget(f.pos, f.mates, d) >= 0)!;
+    const to = passTarget(f.pos, f.mates, dir), target = f.mates[to].spot, from = spotNow(f).id;
+    expect(passDir(f, dir)).toBe(true);
+    expect(shoot(f)).toBe(false);
+    let rolled = false; for (let i = 0; i < 120 && f.pass; i++) { stepFlow(f, 1 / 60); if (passBallOf(f)) rolled = true; }
+    expect(rolled).toBe(true); expect(f.pass).toBeNull();
+    expect(spotNow(f).id).toBe(target); // el que recibe pasa a patear
+    expect(f.mates.map(m => m.spot)).toContain(from); // el que pasó se queda en su círculo
     for (let i = 0; i < 60; i++) stepFlow(f, 1 / 60);
     expect(shoot(f)).toBe(true);
+  });
+  it('los defensores solo bloquean: un remate que entraba, si le pega a un defensor en la línea, es bloqueado (no es gol)', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(5));
+    while (f.phase !== 'choose') stepFlow(f, 1 / 60);
+    // el mismo remate dos veces (mismo partido, misma semilla): sin defensores en el camino es gol; con uno parado en
+    // medio del camino de la pelota, bloqueado
+    const setup = (g: typeof f, def: { x: number; z: number } | null) => {
+      const me = fSpotOf(3, 3); g.sel = { points: 3, side: 3 }; g.pos = { x: me.x, z: me.z }; g.from = { ...g.pos }; g.camTo = me;
+      g.mates = [0, 4, 6].map(mover); g.defs = [2, 1, 3].map(mover);
+      for (const d of g.defs) { d.x = 50; d.z = 50; }
+      if (def) { g.defs[0].x = def.x; g.defs[0].z = def.z; }
+      const tc = nextCenterCrossing(g.bar!, g.time + 0.01); while (g.time < tc) stepFlow(g, 1 / 60);
+      expect(shoot(g, tc)).toBe(true);
+    };
+    const g0 = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(5));
+    while (g0.phase !== 'choose') stepFlow(g0, 1 / 60);
+    setup(g0, null);
+    expect(g0.shot!.grade).toBe('clean'); expect(g0.shot!.outcome).toBe('goal');
+    const mid = ballAt(g0.shot!.path, g0.shot!.path.resolveAt * 0.4);
+    setup(f, { x: mid[0], z: mid[2] });
+    expect(f.shot!.grade).toBe('clean'); expect(f.shot!.outcome).toBe('block');
+    const ev: FlowEvent[] = []; for (let i = 0; i < 240 && !f.shot!.recorded; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
+    expect(ev.some(e => e.type === 'block')).toBe(true);
+    expect(ev.some(e => e.type === 'score' && !e.made && e.outcome === 'block')).toBe(true);
+    expect(pointsOf(f.game.players[0])).toBe(0);
   });
 });
 
