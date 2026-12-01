@@ -10,7 +10,7 @@
 // y el ovni son los de Kombat Penales (se dibujan con sus mismas funciones, en un marco local de 160 px por metro).
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
 import { BALL_R, HOOP, SPOTS, hoopDir, type Spot, type SpotId, type V3 } from './kombatBasket';
-import { ARC_R, BIG, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet } from './kombatFutbol';
+import { ARC_R, BIG, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
 import { drawBall as drawSoccerBall } from './kombatPenaltiesArt';
 import { type PenMatch } from './kombatPenalties';
 import { REF_ART } from './kombatPenaltiesArt';
@@ -321,7 +321,10 @@ export interface BasketScene {
   death: PenMatch | null; deathFull: boolean; // la muerte del que tiró (en su lugar)
   finale: { t: number; loser: ShooterView; winner: ShooterView } | null;
   shake: number; flash: number; human: boolean;
+  keeper?: KeeperView | null; // el arquero (el mismo luchador que el rival)
 }
+// El arquero: t = segundos desde la patada (negativo: todavía no pateó); plan: lo que hace en este remate (null: esperando).
+export interface KeeperView { char: CharId; x0: number; plan: KeeperPlan | null; t: number; mood: 'ready' | 'celebrate' | 'sad' }
 const NOFX = { power: 0, frozen: false, poison: false, burn: false, zap: false, shield: false, speed: false, aura: null };
 // Cuánto salta cada uno (los grandotes, menos) en el momento k del lanzamiento.
 export const jumpOf = (char: CharId, k: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, (k - 0.36) / 0.56))) * 0.42 / Math.pow(SIZE[char], 0.6);
@@ -390,6 +393,29 @@ function drawFlying(ctx: CanvasRenderingContext2D, m: PenMatch) {
   ctx.restore();
 }
 
+// El arquero: parado esperando (agachado, los brazos adelante), da un paso y la agarra, o se tira de costado volando
+// hacia la pelota y cae al piso. Mira al que patea.
+function drawKeeper(ctx: CanvasRenderingContext2D, cam: Cam, kv: KeeperView, shooterX: number | null, t: number, rim: string) {
+  const st = kv.plan ? keeperAt(kv.plan, kv.t) : { x: kv.x0, lift: 0, tilt: 0, phase: 'ready' as const };
+  const feet = project(cam, [st.x, 0, KEEPER_Z]); if (!feet) return;
+  const f = idleFighter(kv.char), k = feet.s / LOCAL, h = 2.3 * SIZE[kv.char] * LOCAL;
+  f.facing = shooterX !== null && shooterX < feet.x ? -1 : 1;
+  let tilt = 0;
+  if (kv.mood !== 'ready' && (st.phase === 'down' || st.phase === 'step' || st.phase === 'ready')) { f.action = kv.mood; f.actionT = 0; } // (después: festeja si la tapó, o se lamenta)
+  else if (st.phase === 'dive' || st.phase === 'down') {
+    f.action = 'dive'; f.actionT = 1;
+    // hacia qué lado de la pantalla se tira
+    const to = kv.plan ? project(cam, [kv.plan.x, 0, KEEPER_Z]) : null, from = kv.plan ? project(cam, [kv.plan.x0, 0, KEEPER_Z]) : null;
+    const dir = to && from ? (to.x >= from.x ? 1 : -1) : 1;
+    tilt = dir * Math.abs(st.tilt); f.facing = dir as 1 | -1;
+  } else if (st.phase === 'step') { f.action = 'save'; f.actionT = 0; }
+  else f.action = 'keeper';
+  ctx.save(); ctx.translate(feet.x, feet.y);
+  ctx.fillStyle = `rgba(0,0,0,${0.35 / (1 + st.lift)})`; ctx.beginPath(); ctx.ellipse(0, 0, 0.5 * h * 0.45 * k * (1 + Math.abs(tilt) * 0.6), 0.1 * h * 0.45 * k, 0, 0, TAU); ctx.fill();
+  ctx.scale(k, k); ctx.translate(0, -st.lift * LOCAL - h * 0.45); ctx.rotate(tilt); ctx.translate(0, h * 0.45); // (gira desde la cadera: tirado de costado)
+  drawFighterLit(ctx, f, t, NOFX, 0, 0, LOCAL, rim, true);
+  ctx.restore();
+}
 // Todo lo que va en el lienzo principal: el árbitro, el tablero, el aro, la pelota, el luchador y las muertes, de atrás
 // para adelante (según la profundidad en la cámara).
 export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLayer = false) {
@@ -410,6 +436,8 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene, refLa
   if (shFeet && sh) victim = [shFeet.x, shFeet.y - 2.3 * SIZE[sh.char] * shFeet.s * 0.55];
   // (con refLayer, el árbitro va en su propia capa de alta resolución, detrás: acá solo se calcula la punta del arma)
   if (rp) items.push({ z: rp.z, draw: () => { muzzle = drawReferee(ctx, rp.x, rp.y, rp.s, { to: sc.ref.aim ? victim : null, k: sc.ref.aim?.k ?? 0 }, victim ? victim[0] : rp.x + 1, !refLayer); } });
+  // el arquero
+  if (sc.keeper) { const kv = sc.keeper, kp = project(cam, [kv.plan ? keeperAt(kv.plan, kv.t).x : kv.x0, 0, KEEPER_Z]); if (kp) items.push({ z: kp.z, draw: () => drawKeeper(ctx, cam, kv, shFeet ? shFeet.x : null, t, rim) }); }
   // los que esperan su turno, al costado
   for (const o of sc.others) { const p = project(cam, [o.x, 0, o.z]); if (p) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
   // el que tira (y su muerte)

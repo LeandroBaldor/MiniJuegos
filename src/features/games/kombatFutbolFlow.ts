@@ -9,7 +9,7 @@ import {
   nearestFree, pickDeath, planShot, reanchorBar, recordShot, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
   type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type Side, type Spot, type V3,
 } from './kombatBasket';
-import { buildShotPath, footRelease } from './kombatFutbol';
+import { buildFutbolShot, footRelease, futbolOutcome, type KeeperPlan, type Outcome } from './kombatFutbol';
 import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
 
 export const SHOOT_DUR = 0.82; // lo que dura el movimiento del remate (toma carrera, echa la pierna atrás y patea)
@@ -19,12 +19,13 @@ export interface FlowOpts { difficulty: Difficulty; fast: boolean; quickDeaths: 
 export type FlowPhase = 'intro' | 'choose' | 'shot' | 'celebrate' | 'punish' | 'replay' | 'execution' | 'end';
 export interface FlowShot {
   shooter: number; spot: Spot; points: Points; signed: number; error: number; grade: Grade; plan: ShotPlan; path: ShotPath; release: V3;
+  outcome: Outcome; keeper: KeeperPlan; // (el resultado según la franja de la barra y lo que hace el arquero)
   t: number; recorded: boolean; contacts: number; // contacts: cuántos contactos ya sonaron
 }
 export type FlowEvent =
   | { type: 'turn'; shooter: number; sudden: boolean; round: number } | { type: 'move' } | { type: 'jump' } | { type: 'release' }
   | { type: 'contact'; contact: 'rim' | 'board' | 'net' | 'floor'; power: number }
-  | { type: 'score'; made: boolean; grade: Grade; points: Points; shooter: number }
+  | { type: 'score'; made: boolean; grade: Grade; outcome: Outcome; points: Points; shooter: number }
   | { type: 'aim' } | { type: 'fire' } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'scream' } | { type: 'boom'; death: PenDeathType }
   | { type: 'replay' } | { type: 'finale'; loser: number; winner: number } | { type: 'end' };
 export interface Flow {
@@ -108,7 +109,8 @@ export function shoot(f: Flow, t = f.time): boolean {
   const seed = f.game.players[who].shots.length * 7 + who * 3 + spot.id;
   const plan = planShot(points, signed, seed, bankAllowed(spot)), release = footRelease(spot); // (patea la pelota que tiene en los pies)
   f.stopped = signed;
-  f.shot = { shooter: who, spot, points, signed, error, grade, plan, path: buildShotPath(release, plan), release, t: 0, recorded: false, contacts: 0 };
+  const outcome = futbolOutcome(grade, f.rand()), fs = buildFutbolShot(release, spot, grade, outcome, plan, seed);
+  f.shot = { shooter: who, spot, points, signed, error, grade, plan, path: fs.path, release, outcome, keeper: fs.keeper, t: 0, recorded: false, contacts: 0 };
   f.lastSide[who] = f.sel.side;
   f.phase = 'shot'; f.phaseT = 0; f.ai = null;
   return true;
@@ -132,8 +134,9 @@ function stepShotEvents(f: Flow, s: FlowShot, prevT: number, t: number, live: bo
   });
   if (live && !s.recorded && pt >= s.path.resolveAt) {
     s.recorded = true;
-    recordShot(f.game, { points: s.points, spot: s.spot.id, error: s.error, grade: s.grade, made: s.grade !== 'miss' });
-    f.events.push({ type: 'score', made: s.grade !== 'miss', grade: s.grade, points: s.points, shooter: s.shooter });
+    const made = s.outcome === 'goal'; // (gol solo si no la tapa el arquero ni se va afuera)
+    recordShot(f.game, { points: s.points, spot: s.spot.id, error: s.error, grade: s.grade, made });
+    f.events.push({ type: 'score', made, grade: s.grade, outcome: s.outcome, points: s.points, shooter: s.shooter });
   }
 }
 function nextAfterShot(f: Flow) {
@@ -179,9 +182,9 @@ export function stepFlow(f: Flow, dt: number) {
     case 'shot': {
       const s = f.shot!; const prev = s.t; s.t += dt;
       stepShotEvents(f, s, prev, s.t, true);
-      const end = RELEASE_AT + s.path.resolveAt + (s.grade === 'miss' ? 0.35 : 0.25);
+      const end = RELEASE_AT + s.path.resolveAt + (s.outcome !== 'goal' ? 0.6 : 0.25); // (si la tapa, se ve al arquero con la pelota)
       if (s.recorded && s.t >= end) {
-        if (s.grade !== 'miss') { f.phase = 'celebrate'; f.phaseT = 0; }
+        if (s.outcome === 'goal') { f.phase = 'celebrate'; f.phaseT = 0; }
         else { f.phase = 'punish'; f.phaseT = 0; f.aim = { t: 0, type: pickDeath(f.dm.lastDeath, f.rand) }; f.deathSpeed = f.opts.quickDeaths || f.opts.fast ? QUICK_DEATH_SPEED : 1; f.events.push({ type: 'aim' }); }
       }
       break;

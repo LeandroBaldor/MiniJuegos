@@ -9,6 +9,7 @@ import {
 import {
   AIM_T, RELEASE_AT, SHOOT_DUR, SHOT_T, ballOf, canShoot, isHumanTurn, moving, newFlow, select, shoot, skipReplay, stepFlow, takeFlowEvents, type Flow,
 } from './kombatFutbolFlow';
+import { keeperStart } from './kombatFutbol';
 import { camPoseFor, drawBasket, drawBasketBackdrop, drawBasketRefereeLayer, fitCamera, framePoints, lerpPose, onBasketArtLoad, preloadBasketArt, project, refSpot, type BasketScene, type Cam, type CamPose, type ShooterView } from './kombatFutbolArt';
 import { CUP_ROUNDS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { FighterCard, Portrait, StatBars } from './KombatPenaltiesGame';
@@ -20,7 +21,7 @@ import menuBg from './assets/fondos/kf-menu.webp';
 import {
   playGameOver, playKfButton, playKfLaser, playKfName, playKfSelectVoice, playKfVsSentence, playPenDeathStart, playPenExplosion, playPenScream, playPenStomp, playRefWhistle, playStart,
   playVampBurn, playWinFanfare, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds, setCrowd, setSoundsVolume, syncPenDeathAudio, syncPenaltySceneAudio,
-  playKbBoard, playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playPenKick, playKbRim, playKbSneaker, playKbSwish, preloadKbSounds, setKbMusic, stopKbCrowd,
+  playKbBounce, playKbCrowd, playKbMiss, playKbPerfect, playPenKick, playPenSave, playKbRim, playKbSneaker, playKbSwish, preloadKbSounds, setKbMusic, stopKbCrowd,
 } from './sounds';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -321,12 +322,13 @@ export function KombatFootball() {
           case 'move': playKbSneaker(); break;
           case 'jump': playKbSneaker(true); break;
           case 'release': playPenKick(); break; // (el pie le pega a la pelota: el ruido del remate de Kombat Penales)
-          case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playKbBoard(); else if (e.contact === 'net') { playKbSwish(f.shot?.points ?? 2); playKbCrowd(true); } /* la red, la voz (doble o triple) y el festejo */ else playKbBounce(e.power); break;
+          case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playPenSave(); /* (las manos del arquero) */ else if (e.contact === 'net') { playKbSwish(f.shot?.points ?? 2); playKbCrowd(true); } /* la red, la voz (doble o triple) y el festejo */ else playKbBounce(e.power); break;
           case 'score':
             if (e.made) {
               if (e.grade === 'clean') { playKbPerfect(); shout('PERFECT SHOT', 'goal', `+${e.points}`); }
               else shout(e.points === 3 ? '¡GOLAZO DE TRES!' : '¡GOL!', 'goal', `+${e.points}`);
-            } else { playKbMiss(); playKbCrowd(false); shout('¡ERRÓ!', 'fatal', undefined, 1100); }
+            } else if (e.outcome === 'save') { playKbCrowd(false); shout('¡ATAJÓ!', 'fatal', 'El arquero la tapó', 1100); }
+            else { playKbMiss(); playKbCrowd(false); shout('¡AFUERA!', 'fatal', undefined, 1100); }
             break;
           case 'fire': playKfLaser(); break;
           case 'deathStart': playPenDeathStart(e.death); break;
@@ -762,7 +764,7 @@ function sceneOf(f: Flow, cam: Cam, refX: number): BasketScene {
       const a = project(cam, [f.from.x, 0, f.from.z]), b = project(cam, [f.camTo.x, 0, f.camTo.z]); if (a && b) facing = b.x < a.x ? -1 : 1;
     } else if (s && f.phase !== 'choose') {
       if (t < SHOOT_DUR) { action = 'shoot'; actionT = t / SHOOT_DUR; }
-      else if (s.recorded || replay) action = s.grade === 'miss' ? 'sad' : 'celebrate';
+      else if (s.recorded || replay) action = s.outcome !== 'goal' ? 'sad' : 'celebrate';
     }
     shooter = { char: p.char, x: s ? s.spot.x : f.pos.x, z: s ? s.spot.z : f.pos.z, action, actionT, facing };
     const b = s && f.phase !== 'choose' ? ballOf(f, t) : null;
@@ -778,9 +780,16 @@ function sceneOf(f: Flow, cam: Cam, refX: number): BasketScene {
     const fl = f.finale;
     finale = { t: fl.t, loser: { char: g.players[fl.loser].char, x: 1.4, z: 5.4, action: 'sad', actionT: 0, facing: -1 }, winner: { char: g.players[fl.winner].char, x: -1.4, z: 5.4, action: 'celebrate', actionT: 0, facing: 1 } };
   }
+  // el arquero: el mismo luchador que el rival (el que patea después)
+  let keeper: BasketScene['keeper'] = null;
+  if (p && f.phase !== 'execution' && f.phase !== 'end' && f.phase !== 'intro') {
+    const rival = g.players[(who + 1) % g.players.length] ?? p, spotX = s ? s.spot.x : f.pos.x;
+    const done = s && s.recorded && pt > s.path.resolveAt + 0.45;
+    keeper = { char: rival.char, x0: keeperStart({ x: spotX }), plan: s && f.phase !== 'choose' ? s.keeper : null, t: pt, mood: done ? (s.outcome === 'save' ? 'celebrate' : s.outcome === 'goal' ? 'sad' : 'ready') : 'ready' };
+  }
   const death = f.dm.death ? f.dm : null;
   return {
     stage: f.stage, time: f.time, cam, shooter, others: [], ball, net, rimShake: lastOf('rim'), boardHit: lastOf('board'),
-    ref: { x: refX, z: 0.75, aim }, death, deathFull: !f.opts.quickDeaths, finale, shake: f.dm.shake, flash: f.dm.flash, human: !!p?.human,
+    ref: { x: refX, z: 0.75, aim }, death, deathFull: !f.opts.quickDeaths, finale, shake: f.dm.shake, flash: f.dm.flash, human: !!p?.human, keeper,
   };
 }

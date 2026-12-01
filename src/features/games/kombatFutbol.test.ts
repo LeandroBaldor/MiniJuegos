@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_R, SPOTS, planShot, segAt, type Points, type ShotAnim } from './kombatBasket';
+import { BALL_R, SPOTS, ballAt, gradeOf, planShot, segAt, type Points } from './kombatBasket';
 import { CORNER_X } from './kombatBasket';
-import { ARC_R, BIG, FOOT_AHEAD, FOOT_SIDE, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet, buildShotPath, footRelease, insideMouth } from './kombatFutbol';
+import { ARC_R, BIG, FOOT_AHEAD, FOOT_SIDE, GOAL, PEN_SPOT, POST_X, SMALL, ballAtFeet, buildFutbolShot, footRelease, futbolOutcome, insideMouth, keeperAt, KEEPER_REACH } from './kombatFutbol';
 
 // Recorre la trayectoria y anota cada vez que cruza la boca del arco (z = GOAL.z, de la cancha hacia la red).
-function crossings(path: ReturnType<typeof buildShotPath>) {
+function crossings(path: ReturnType<typeof buildFutbolShot>['path']) {
   const out: { x: number; y: number; inside: boolean }[] = []; let prev: number[] | null = null;
   for (const s of path.segs) for (let i = 0; i <= 60; i++) {
     const p = segAt(s, (s.T * i) / 60);
@@ -31,17 +31,34 @@ describe('Kombat Football: el arco en vez del aro', () => {
       expect(r[1]).toBeLessThan(BALL_R + 0.05);
     }
   });
-  it('desde los seis lugares: los que entran cruzan la boca entre los palos y debajo del travesaño; los que fallan nunca entran', () => {
-    const anims = new Set<ShotAnim>();
-    for (const spot of SPOTS) for (let k = 0; k <= 40; k++) {
-      const signed = -1 + k / 20, points = spot.points as Points, plan = planShot(points, signed, k + spot.id);
-      anims.add(plan.anim);
-      const path = buildShotPath(footRelease(spot), plan), cs = crossings(path);
-      if (path.made) { expect(cs.length).toBeGreaterThan(0); expect(cs[0].inside).toBe(true); expect(path.enterNet).not.toBeNull(); }
+  it('el resultado sale de la franja de la barra: negra afuera, naranja la tapa el arquero, amarilla 50 % y verde gol seguro', () => {
+    expect(futbolOutcome('miss', 0.1)).toBe('out'); expect(futbolOutcome('miss', 0.9)).toBe('out');
+    expect(futbolOutcome('hard', 0.1)).toBe('save'); expect(futbolOutcome('hard', 0.9)).toBe('save');
+    expect(futbolOutcome('soft', 0.2)).toBe('goal'); expect(futbolOutcome('soft', 0.7)).toBe('save');
+    expect(futbolOutcome('clean', 0.1)).toBe('goal'); expect(futbolOutcome('clean', 0.99)).toBe('goal');
+    let goals = 0; for (let i = 0; i < 1000; i++) if (futbolOutcome('soft', (i + 0.5) / 1000) === 'goal') goals++;
+    expect(goals).toBe(500);
+  });
+  it('desde los seis lugares: los goles entran por la boca del arco; las atajadas y los de afuera nunca entran; el arquero llega donde la tapa', () => {
+    const kinds = new Set<string>();
+    for (const spot of SPOTS) for (let k = 0; k <= 40; k++) for (const roll of [0.2, 0.8]) {
+      const signed = -1 + k / 20, points = spot.points as Points, grade = gradeOf(points, Math.abs(signed)), outcome = futbolOutcome(grade, roll);
+      const shot = buildFutbolShot(footRelease(spot), spot, grade, outcome, planShot(points, signed, k + spot.id), k * 7 + spot.id), path = shot.path, cs = crossings(path);
+      kinds.add(`${grade}-${outcome}-${shot.keeper.dive}`);
+      expect(path.made).toBe(outcome === 'goal');
+      if (outcome === 'goal') { expect(cs.length).toBeGreaterThan(0); expect(cs[0].inside).toBe(true); expect(path.enterNet).not.toBeNull(); expect(shot.keeper.save).toBe(false); }
       else expect(cs.some(c => c.inside)).toBe(false);
-      for (const s of path.segs) for (let i = 0; i <= 20; i++) expect(segAt(s, (s.T * i) / 20)[1]).toBeGreaterThanOrEqual(BALL_R - 1e-6); // (nunca atraviesa el piso)
+      if (outcome === 'save') { // la pelota llega a las manos del arquero justo cuando él llega ahí
+        const hit = path.events.find(e => e.type === 'board')!; expect(hit).toBeTruthy();
+        const b = ballAt(path, hit.t), kp = keeperAt(shot.keeper, hit.t);
+        const hands = shot.keeper.x + (shot.keeper.dive === 'strong' ? shot.keeper.side * KEEPER_REACH : 0); expect(Math.abs(b[0] - hands)).toBeLessThan(0.05); expect(Math.abs(kp.x - shot.keeper.x)).toBeLessThan(0.25);
+        expect(shot.keeper.dive).toBe(grade === 'soft' ? 'strong' : 'step');
+      }
+      if (outcome === 'goal' && grade === 'soft') expect(shot.keeper.dive).toBe('strong'); // (en la amarilla se tira fuerte aunque sea gol)
+      if (outcome === 'goal' && grade === 'clean') expect(path.segs[0].T).toBeLessThan(0.75); // (el verde es un remate fuerte)
+      for (const sg of path.segs) for (let i = 0; i <= 20; i++) expect(segAt(sg, (sg.T * i) / 20)[1]).toBeGreaterThanOrEqual(BALL_R - 1e-6);
       expect(path.resolveAt).toBeGreaterThan(0); expect(path.resolveAt).toBeLessThanOrEqual(path.duration + 1e-9);
     }
-    expect(anims.size).toBeGreaterThan(8);
+    for (const k of ['clean-goal-late', 'soft-goal-strong', 'soft-save-strong', 'hard-save-step', 'miss-out-step']) expect(kinds.has(k)).toBe(true);
   });
 });
