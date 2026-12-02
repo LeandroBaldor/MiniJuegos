@@ -59,6 +59,13 @@ function bounces(from: V3, dir: [number, number], h0: number, step0: number, n =
     const T = 2 * Math.sqrt((2 * h) / GRAV), q: V3 = [p[0] + (dir[0] / l) * step, BALL_R, p[2] + (dir[1] / l) * step];
     out.push(arc(p, q, T, 'floor')); p = q; h *= 0.42; step *= 0.55;
   }
+  out.push(...rollSegs(p, dir, step * 5)); // (y después rueda por el piso hasta frenar)
+  return out;
+}
+// La pelota rueda por el piso desde from hacia dir, frenando de a poco (en tramos cortitos: casi no pica).
+export function rollSegs(from: V3, dir: [number, number], speed: number, n = 14): Seg[] {
+  const out: Seg[] = [], l = Math.hypot(dir[0], dir[1]) || 1; let p: V3 = [from[0], BALL_R, from[2]], v = speed;
+  for (let i = 0; i < n && v > 0.25; i++) { const T = 0.06, q: V3 = [p[0] + (dir[0] / l) * v * T, BALL_R, p[2] + (dir[1] / l) * v * T]; out.push(arc(p, q, T)); p = q; v *= 0.86; }
   return out;
 }
 // Dónde cruza la boca del arco (z = GOAL.z) la recta de a hacia b, a lo ancho.
@@ -78,26 +85,28 @@ function underBar(from: V3, to: V3, T: number, ymax = GOAL.h - 0.45): number {
   const room = ymax - (from[1] + (to[1] - from[1]) * f); if (room <= 0.02) return Math.max(0.28, T * 0.4);
   return Math.max(0.28, Math.min(T, Math.sqrt(room / (0.5 * GRAV * f * (1 - f)))));
 }
-// ---------------------------------------------------------------- Los lugares (29, en 5 filas)
-// La cancha es larga (FIELD_LEN metros desde la línea del arco hasta la mitad de cancha). Los círculos más cercanos al
-// arco quedan bien afuera del área grande (así nadie patea pegado al arquero). Fila 0: 7 círculos frente al área (2
-// puntos); fila 1: 7 un poco más lejos (2 puntos); filas 2, 3 y 4: tres filas de 5 hasta la mitad de cancha (3 puntos).
-// La jugada arranca en la fila 4, al medio. side: de izquierda a derecha (0 …).
-export const FIELD_LEN = 22;
+// ---------------------------------------------------------------- Los lugares (46, en 6 filas)
+// La cancha es larga y ancha (FIELD_LEN metros desde la línea del arco hasta la mitad de cancha; FIELD_HW de cada lado
+// del medio). Los círculos más cercanos al arco quedan bien afuera del área grande. Filas 0 y 1: 9 círculos cada una
+// (2 puntos); filas 2 a 5: 7 cada una (3 puntos). La fila 5 está sobre la línea de la mitad de cancha: el del medio es el
+// punto del saque. side: de izquierda a derecha (0 …).
+export const FIELD_LEN = 24.2, FIELD_HW = 10.5;
+export const CENTER_R = 2.6; // el círculo central
 export interface FSpot { id: number; row: number; points: Points; side: number; x: number; z: number; name: string }
-export const SIDES = [7, 7, 5, 5, 5]; // cuántos lugares tiene cada fila
-export const CENTER_SIDE = [3, 3, 2, 2, 2]; // el del medio de cada fila
-export const ROW_POINTS: Points[] = [2, 2, 3, 3, 3];
-export const ROW_NAMES = ['CERCA', 'AFUERA', 'LEJOS', 'MUY LEJOS', 'MITAD'];
-export const START_ROW = 4; // (arranca en la mitad de la cancha)
-const ROW_START = [0, 7, 14, 19, 24];
-const ROW_Z = [8.2, 11.4, 14.6, 17.7, 20.8];
-const L7 = ['izquierda', 'izquierda', 'media izquierda', 'al medio', 'media derecha', 'derecha', 'derecha'], L5 = ['izquierda', 'media izquierda', 'al medio', 'media derecha', 'derecha'];
-const ROW_LABEL = ['Cerca', 'Afuera', 'Lejos', 'Muy lejos', 'Mitad de cancha'];
+export const SIDES = [9, 9, 7, 7, 7, 7]; // cuántos lugares tiene cada fila
+export const CENTER_SIDE = [4, 4, 3, 3, 3, 3]; // el del medio de cada fila
+export const ROW_POINTS: Points[] = [2, 2, 3, 3, 3, 3];
+export const ROW_NAMES = ['CERCA', 'AFUERA', 'LEJOS', 'MUY LEJOS', 'LEJÍSIMOS', 'MITAD'];
+export const START_ROW = 5; // (el saque es en la mitad de la cancha)
+const ROW_START = [0, 9, 18, 25, 32, 39];
+const ROW_Z = [8.2, 11.4, 14.6, 17.8, 21.0, FIELD_LEN];
+const X9 = [-8, -6, -4, -2, 0, 2, 4, 6, 8], X7 = [-9, -6, -3, 0, 3, 6, 9];
+const sideName = (x: number) => (x === 0 ? 'al medio' : `${x < 0 ? 'izquierda' : 'derecha'} ${Math.abs(x)} m`);
+const ROW_LABEL = ['Cerca', 'Afuera', 'Lejos', 'Muy lejos', 'Lejísimos', 'Mitad de cancha'];
 export const F_SPOTS: FSpot[] = [];
-[[-6.3, -4.2, -2.1, 0, 2.1, 4.2, 6.3], [-6.3, -4.2, -2.1, 0, 2.1, 4.2, 6.3], [-5.6, -2.8, 0, 2.8, 5.6], [-5.6, -2.8, 0, 2.8, 5.6], [-5.6, -2.8, 0, 2.8, 5.6]].forEach((xs, row) => xs.forEach((x, side) => F_SPOTS.push({
-  id: ROW_START[row] + side, row, points: ROW_POINTS[row], side, x, z: +(ROW_Z[row] + (row === 0 ? 0.12 * Math.abs(x) : 0)).toFixed(2),
-  name: `${ROW_LABEL[row]}, ${(xs.length === 7 ? L7 : L5)[side]}`,
+[X9, X9, X7, X7, X7, X7].forEach((xs, row) => xs.forEach((x, side) => F_SPOTS.push({
+  id: ROW_START[row] + side, row, points: ROW_POINTS[row], side, x, z: +(ROW_Z[row] + (row === 0 ? 0.1 * Math.abs(x) : 0)).toFixed(2),
+  name: `${ROW_LABEL[row]}, ${sideName(x)}`,
 })));
 export const START_SPOT = ROW_START[START_ROW] + CENTER_SIDE[START_ROW];
 export const fSpotOf = (row: number, side: number): FSpot => F_SPOTS[ROW_START[row] + Math.max(0, Math.min(SIDES[row] - 1, side))];
@@ -112,21 +121,55 @@ export function stepSpot(id: number, dir: PassDir): number {
   const r = s.row + (dir === 'up' ? -1 : 1); if (r < 0 || r >= SIDES.length) return -1;
   return fSpotOf(r, closestSide(r, s.x)).id;
 }
-// ---------------------------------------------------------------- Los equipos: 4 contra 4
-// El que patea tiene 3 compañeros parados en otros círculos (puede pasarles la pelota). El rival defiende con 3
-// defensores (también en círculos) y el arquero. Los defensores solo bloquean remates: se ponen en la línea entre el que
-// tiene la pelota (o un compañero peligroso) y el arco, y si la pelota les pega, la tapan.
+// Los círculos de alrededor (los de las 4 direcciones).
+export const neighbors = (id: number): number[] => (['left', 'right', 'up', 'down'] as PassDir[]).map(d => stepSpot(id, d)).filter(n => n >= 0);
+
+// ---------------------------------------------------------------- Las formaciones
+// Cada equipo tiene 5 jugadores de campo y el arquero, en una formación (defensores-delanteros) y con un modo:
+// defensivo (se quedan atrás y tapan cerca del arco), tenencia (se acercan al que tiene la pelota para tocar) u ofensivo
+// (van todos para adelante y presionan).
+export type FormationId = '4-1' | '3-2' | '2-3' | '1-4';
+export type StyleId = 'def' | 'pos' | 'off';
+export interface Tactic { formation: FormationId; style: StyleId }
+export const FORMATIONS: { id: FormationId; defs: number; fwds: number; name: string }[] = [
+  { id: '4-1', defs: 4, fwds: 1, name: '4 defensores + 1 delantero' },
+  { id: '3-2', defs: 3, fwds: 2, name: '3 defensores + 2 delanteros' },
+  { id: '2-3', defs: 2, fwds: 3, name: '2 defensores + 3 delanteros' },
+  { id: '1-4', defs: 1, fwds: 4, name: '1 defensor + 4 delanteros' },
+];
+export const STYLES: { id: StyleId; name: string; desc: string }[] = [
+  { id: 'def', name: 'Defensivo', desc: 'Se quedan atrás y tapan cerca del arco' },
+  { id: 'pos', name: 'Tenencia', desc: 'Se acercan para tocar y no perder la pelota' },
+  { id: 'off', name: 'Ofensivo', desc: 'Van todos para adelante y presionan' },
+];
+export const DEFAULT_TACTIC: Tactic = { formation: '3-2', style: 'pos' };
+export const fwdsOf = (t: Tactic) => FORMATIONS.find(f => f.id === t.formation)!.fwds;
+// Los roles de los 4 compañeros del que tiene la pelota (él es uno de los delanteros): 'fwd' o 'back'.
+export const mateRoles = (t: Tactic): ('fwd' | 'back')[] => [0, 1, 2, 3].map(i => (i < Math.max(0, fwdsOf(t) - 1) ? 'fwd' : 'back'));
+// La fila adonde quiere ir cada compañero según su rol y el modo (0 cerca del arco … 5 la mitad).
+export function wantRow(role: 'fwd' | 'back', style: StyleId): number {
+  if (role === 'fwd') return style === 'off' ? 0.6 : style === 'pos' ? 1.6 : 2.2;
+  return style === 'off' ? 2.6 : style === 'pos' ? 3.4 : 4.4;
+}
+// Dónde se paran los compañeros en el saque: sobre la línea del medio, a los costados del que saca.
+export const KICKOFF_MATES = [ROW_START[5] + 1, ROW_START[5] + 5, ROW_START[5], ROW_START[5] + 6];
+
+// ---------------------------------------------------------------- Los equipos: 5 contra 5 (y los arqueros)
+// El que tiene la pelota y sus 4 compañeros, parados en círculos (se mueven buscando espacio para recibir); el rival
+// defiende con 5 defensores (también en círculos) y el arquero. Los defensores marcan, tapan líneas, roban pases y
+// bloquean remates.
 export const FIG = 0.62; // los luchadores se dibujan más chicos (el arco, la cancha y la cámara siguen igual)
 // k: cuánto del camino al círculo hizo (0…1); wait: cuánto tarda en reaccionar antes de arrancar; jumpAt: cuándo saltó
 // (en el reloj del partido; null: no está saltando).
-export interface Mover { spot: number; x: number; z: number; fx: number; fz: number; k: number; wait: number; jumpAt: number | null }
-export const mover = (spot: number): Mover => ({ spot, x: F_SPOTS[spot].x, z: F_SPOTS[spot].z, fx: F_SPOTS[spot].x, fz: F_SPOTS[spot].z, k: 1, wait: 0, jumpAt: null });
-export function moveTo(m: Mover, spot: number, wait = 0) { if (spot === m.spot) return; m.fx = m.x; m.fz = m.z; m.spot = spot; m.k = 0; m.wait = wait; }
+// dur: lo que tarda en llegar (0: el de siempre; las corridas largas, más).
+export interface Mover { spot: number; x: number; z: number; fx: number; fz: number; k: number; wait: number; jumpAt: number | null; dur: number }
+export const mover = (spot: number): Mover => ({ spot, x: F_SPOTS[spot].x, z: F_SPOTS[spot].z, fx: F_SPOTS[spot].x, fz: F_SPOTS[spot].z, k: 1, wait: 0, jumpAt: null, dur: 0 });
+export function moveTo(m: Mover, spot: number, wait = 0, dur = 0) { if (spot === m.spot) return; m.fx = m.x; m.fz = m.z; m.spot = spot; m.k = 0; m.wait = wait; m.dur = dur; }
 // El salto de un defensor para bloquear: dura JUMP_LEN y sube hasta JUMP_H (metros).
 export const JUMP_LEN = 0.7, JUMP_H = 0.75;
 export const jumpLift = (m: { jumpAt: number | null }, time: number) => { if (m.jumpAt === null) return 0; const u = (time - m.jumpAt) / JUMP_LEN; return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) * JUMP_H; };
 export function stepMover(m: Mover, dt: number, dur: number) {
-  if (m.k >= 1) return; if (m.wait > 0) { m.wait -= dt; return; } m.k = Math.min(1, m.k + dt / dur);
+  if (m.k >= 1) return; if (m.wait > 0) { m.wait -= dt; return; } m.k = Math.min(1, m.k + dt / (m.dur || dur));
   const e = m.k * m.k * (3 - 2 * m.k), s = F_SPOTS[m.spot]; m.x = m.fx + (s.x - m.fx) * e; m.z = m.fz + (s.z - m.fz) * e;
 }
 // Qué tanto tapa alguien parado en d la línea de un remate desde p hacia el arco (0 nada … 1 justo en el medio).
@@ -135,37 +178,69 @@ export function laneCover(p: { x: number; z: number }, d: { x: number; z: number
   if (u < 0.1 || u > 0.95) return 0;
   return Math.max(0, 1 - Math.hypot(d.x - (p.x + gx * u), d.z - (p.z + gz * u)) / 1.1);
 }
-// Los compañeros: 3 círculos bien repartidos (lejos del que patea y entre ellos), con algo de azar. Nunca en la fila
-// de adelante de todo (así no hay nadie solo frente al arquero desde el arranque).
-export function pickMates(shooter: number, rand: () => number): number[] {
-  const out: number[] = [];
-  for (let n = 0; n < 3; n++) {
-    let best = -1, bv = -Infinity;
-    for (const s of F_SPOTS) {
-      if (s.id === shooter || out.includes(s.id) || s.row === 0) continue;
-      const d = Math.min(...[shooter, ...out].map(o => Math.hypot(F_SPOTS[o].x - s.x, F_SPOTS[o].z - s.z)));
-      const v = Math.min(d, 6) + rand() * 2.2; if (v > bv) { bv = v; best = s.id; }
-    }
-    out.push(best);
-  }
-  return out;
+// Qué tan lejos pasa d de la línea de un pase de a hacia b (en el medio del pase; lejos de las puntas: Infinity).
+export function passLaneDist(a: { x: number; z: number }, b: { x: number; z: number }, d: { x: number; z: number }): number {
+  const gx = b.x - a.x, gz = b.z - a.z, L2 = gx * gx + gz * gz || 1, u = ((d.x - a.x) * gx + (d.z - a.z) * gz) / L2;
+  if (u < 0.08 || u > 0.92) return Infinity;
+  return Math.hypot(d.x - (a.x + gx * u), d.z - (a.z + gz * u));
+}
+// Dónde conviene que se pare un compañero (buscando la pelota): de los círculos libres de alrededor (o el suyo), el que
+// está más solo, con la línea de pase libre desde el que tiene la pelota, en la fila que le toca según su rol y el modo
+// (en tenencia, cerca del que tiene la pelota). taken: los círculos ocupados (sin el suyo).
+export function mateBest(cur: number, carrier: { x: number; z: number }, taken: Set<number>, defs: { x: number; z: number }[], role: 'fwd' | 'back', style: StyleId, rand: () => number, anywhere = false): number {
+  const score = (id: number) => {
+    const s = F_SPOTS[id], free = Math.min(4, ...defs.map(d => Math.hypot(d.x - s.x, d.z - s.z))), dc = Math.hypot(s.x - carrier.x, s.z - carrier.z);
+    const lane = Math.min(Infinity, ...defs.map(d => passLaneDist(carrier, s, d)));
+    let v = free * 0.55 + (lane > 0.9 ? 1.2 : 0) - Math.abs(s.row - wantRow(role, style)) * 0.9 - Math.abs(s.x - carrier.x) * 0.05;
+    if (dc < 2.6) v -= 2.5; // (no se le pega al que tiene la pelota)
+    if (style === 'pos') v -= Math.max(0, dc - 8) * 0.35; // (tenencia: cerquita para tocar)
+    return v + rand() * 0.8 + (id === cur ? 0.15 : 0); // (se mueven seguido; si está bien donde está, se queda)
+  };
+  let best = cur, bv = score(cur);
+  for (const n of anywhere ? F_SPOTS.map(q => q.id) : neighbors(cur)) { if (taken.has(n) || n === cur) continue; const v = score(n); if (v > bv) { bv = v; best = n; } }
+  return best;
+}
+// Está solo y pide la pelota (levanta la mano): ningún defensor cerca y la línea del pase libre.
+export function isOpen(m: { x: number; z: number }, carrier: { x: number; z: number }, defs: { x: number; z: number }[]): boolean {
+  if (Math.hypot(m.x - carrier.x, m.z - carrier.z) < 2.6) return false;
+  return defs.every(d => Math.hypot(d.x - m.x, d.z - m.z) > 1.8 && passLaneDist(carrier, m, d) > 0.8);
 }
 // Los defensores: el primero marca al que tiene la pelota (se para en el círculo de adelante, así no puede avanzar
-// derecho: tiene que ir de costado o pasarla); los otros dos tapan a los compañeros más peligrosos (el círculo de
-// adelante de cada uno, o su línea al arco). skill (0…1): qué tan bien eligen. exclude: círculos que no pueden usar.
-export function pickDefense(carrier: number, mates: number[], rand: () => number, skill = 0.7, exclude: number[] = [], count = 3): number[] {
+// derecho: tiene que ir de costado o pasarla). Después, según la formación del que defiende: sus delanteros marcan a
+// los compañeros más peligrosos (el círculo de adelante de cada uno) y sus defensores tapan la zona cerca del arco (las
+// líneas de remate). Ofensivo: dos presionan al de la pelota; defensivo: nadie marca a los compañeros, todos atrás.
+// skill (0…1): qué tan bien eligen. exclude: círculos que no pueden usar. count: cuántos (5, o 4 si la persona maneja uno).
+// noise: un número fijo por jugada (las dudas se resuelven siempre igual: así no titubean).
+export function pickDefense(carrier: number, mates: number[], noise = 0, skill = 0.7, exclude: number[] = [], count = 5, tac: Tactic = DEFAULT_TACTIC): number[] {
+  const nz = (id: number) => (((id + 1) * 2654435761 + Math.floor(noise * 1e6)) >>> 0) % 1000 / 1000;
   const taken = new Set([carrier, ...mates, ...exclude]), out: number[] = [];
-  const threat = (sp: number) => 1 - Math.min(1, Math.hypot(F_SPOTS[sp].x, F_SPOTS[sp].z - GOAL.z) / 22);
-  const targets = [carrier, ...[...mates].sort((a, b) => threat(b) - threat(a))].slice(0, count);
-  for (const tg of targets) {
-    const front = stepSpot(tg, 'up');
-    if (front >= 0 && !taken.has(front) && !out.includes(front) && rand() < 0.55 + skill * 0.45) { out.push(front); continue; }
-    const p = F_SPOTS[tg]; let best = -1, bv = -Infinity;
+  const threat = (sp: number) => 1 - Math.min(1, Math.hypot(F_SPOTS[sp].x, F_SPOTS[sp].z - GOAL.z) / 26);
+  const byThreat = [...mates].sort((a, b) => threat(b) - threat(a));
+  const jobs: ({ kind: 'press'; who: number } | { kind: 'zone' })[] = [{ kind: 'press', who: carrier }];
+  if (tac.style === 'off') jobs.push({ kind: 'press', who: carrier });
+  const marks = tac.style === 'def' ? 0 : Math.max(0, fwdsOf(tac) - 1);
+  for (let i = 0; i < marks && i < byThreat.length; i++) jobs.push({ kind: 'press', who: byThreat[i] });
+  while (jobs.length < 5) jobs.push({ kind: 'zone' });
+  const free = (id: number) => id >= 0 && !taken.has(id) && !out.includes(id);
+  const cp = F_SPOTS[carrier];
+  for (const job of jobs.slice(0, count)) {
+    if (job.kind === 'press') {
+      const front = stepSpot(job.who, 'up');
+      if (free(front)) { out.push(front); continue; }
+      // (el de adelante ya está tomado: se pone al lado, en la fila de adelante, o en su línea al arco)
+      const near = neighbors(front >= 0 ? front : job.who).filter(free).sort((a, b) => Math.hypot(F_SPOTS[a].x - F_SPOTS[job.who].x, F_SPOTS[a].z - F_SPOTS[job.who].z) - Math.hypot(F_SPOTS[b].x - F_SPOTS[job.who].x, F_SPOTS[b].z - F_SPOTS[job.who].z));
+      if (near.length && F_SPOTS[near[0]].z <= F_SPOTS[job.who].z + 0.5) { out.push(near[0]); continue; }
+    }
+    // la zona: cerca del arco (o adelante del que tiene la pelota), tapando su línea de remate o la del más peligroso, sin amontonarse
+    const maxRow = Math.max(1, Math.min(tac.style === 'off' ? 3 : 2, cp.row - 1));
+    let best = -1, bv = -Infinity;
     for (const s of F_SPOTS) {
-      if (taken.has(s.id) || out.includes(s.id)) continue;
-      const v = laneCover(p, s) * 2 - Math.hypot(s.x - p.x, s.z - p.z) * 0.08 + (rand() - 0.5) * (1.2 - skill);
+      if (!free(s.id) || s.row > maxRow) continue;
+      const crowd = out.reduce((a, o) => a + Math.max(0, 3 - Math.hypot(F_SPOTS[o].x - s.x, F_SPOTS[o].z - s.z)), 0);
+      const v = laneCover(cp, s) * 2 + (byThreat[0] !== undefined ? laneCover(F_SPOTS[byThreat[0]], s) : 0) - crowd * 0.6 - Math.abs(s.x) * 0.04 + (nz(s.id) - 0.5) * (1.2 - skill);
       if (v > bv) { bv = v; best = s.id; }
     }
+    if (best < 0) best = F_SPOTS.find(s => free(s.id))!.id;
     out.push(best);
   }
   return out;
@@ -232,18 +307,26 @@ export function buildFutbolShot(release: V3, spot: { x: number; z: number }, gra
       ? { x0, x: x0 + side * 0.25, y: Math.min(y, 1.2), at: arrive * 0.75, dur: 0.42, dive: 'late', save: false, hold: false, side } // (se tira tarde: no llega)
       : { x0, x: m[0] - side * (KEEPER_REACH + 0.55), y, at: 0.04, dur: arrive * 0.95, dive: 'strong', save: false, hold: false, side }; // (vuela, pero le pasa por la punta de los dedos)
   } else if (outcome === 'save') {
-    if (grade === 'soft') { // se tira fuerte y la saca: la pelota sale despedida al costado (al córner)
+    // la ataja y la saca: la pelota sale rebotada para afuera de la cancha (por la línea de fondo, al costado del arco),
+    // hacia el lado donde se tiró el arquero
+    // (primero se abre al costado, por afuera del palo, y después cruza la línea de fondo: nunca se mete en el arco)
+    const out = (h: V3, side: 1 | -1, k: number) => {
+      const m = push(arc(h, [side * (POST_X + 0.9 + k * 0.6), Math.max(BALL_R + 0.1, h[1] * 0.7 + 0.3), GOAL.z + 0.15], 0.2));
+      const f = push(arc(m, [side * (POST_X + 2.4 + k * 2.4), BALL_R, -1.0 - k * 0.8], 0.45 + k * 0.15, 'floor'));
+      segs.push(...bounces(f, [side * 0.9, -0.7], 0.4, 0.7, 3));
+    };
+    if (grade === 'soft') { // se tira fuerte y la saca
       const y = high ? 1.6 : 0.6, aim: V3 = [sg * (POST_X - 0.7), y, KEEPER_Z];
       const T = Math.max(0.48, dist(aim) / 13.5), side = (Math.sign(aim[0] - x0) || sg) as 1 | -1;
       let h: V3 = release; for (const sgm of curvedArc(release, aim, T, 'board', curveOf(release, aim, seed))) h = push(sgm); resolveAt = total() + 0.12;
-      const f = push(arc(h, [side * (POST_X + 1.6), BALL_R, GOAL.z + 1.4], 0.55, 'floor'));
-      segs.push(...bounces(f, [side, 0.6], 0.4, 0.6, 3));
+      out(h, side, ((seed >> 4) & 3) / 3);
       keeper = { x0, x: aim[0] - side * KEEPER_REACH, y, at: 0.03, dur: T - 0.02, dive: 'strong', save: true, hold: false, side }; // (las manos llegan justo a la pelota)
-    } else { // naranja: va hacia el arquero, da un paso y la agarra (se queda con ella)
-      const y = high ? 1.3 : 0.9, hands: V3 = [x0 + sg * 0.55, y, KEEPER_Z + 0.25];
+    } else { // naranja: va cerca del arquero, se tira un poco y la manda afuera (para el lado donde se tiró)
+      const y = high ? 1.3 : 0.8, side = sg, hands: V3 = [x0 + side * (KEEPER_REACH * 0.8 + 0.3), y, KEEPER_Z + 0.2];
       const T = Math.max(0.55, dist(hands) / 11);
-      for (const sgm of curvedArc(release, hands, T, 'board', curveOf(release, hands, seed) * 0.6)) push(sgm); resolveAt = total(); // (queda en sus manos)
-      keeper = { x0, x: hands[0], y, at: 0.05, dur: T * 0.8, dive: 'step', save: true, hold: true, side: sg };
+      let h: V3 = release; for (const sgm of curvedArc(release, hands, T, 'board', curveOf(release, hands, seed) * 0.6)) h = push(sgm); resolveAt = total() + 0.1;
+      out(h, side, ((seed >> 4) & 3) / 3);
+      keeper = { x0, x: hands[0] - side * KEEPER_REACH, y, at: 0.05, dur: T * 0.85, dive: 'strong', save: true, hold: false, side };
     }
   } else { // negra: afuera del arco (por arriba o al costado)
     const m = plan.miss, xIn = inside(release, sg, 1).at(0)!;
@@ -297,8 +380,8 @@ export function blockAt(shot: FutbolShot, t: number, seed: number): FutbolShot {
     segs.push(sg); acc += sg.T;
   }
   const hp = segEnd(segs[segs.length - 1]), side = (Math.abs(hp[0]) > 0.6 ? Math.sign(hp[0]) : ((seed >> 1) & 1) ? 1 : -1) as 1 | -1;
-  const to: V3 = [side * (7.9 + ((seed >> 2) & 3) * 0.4), BALL_R, hp[2] + 1.6 + ((seed >> 3) & 1) * 1.2]; // (afuera de la línea del costado)
-  const T = Math.max(0.55, Math.hypot(to[0] - hp[0], to[2] - hp[2]) / 9);
+  const to: V3 = [side * (FIELD_HW + 0.5 + ((seed >> 2) & 3) * 0.4), BALL_R, hp[2] + 1.6 + ((seed >> 3) & 1) * 1.2]; // (afuera de la línea del costado)
+  const T = Math.max(0.55, Math.hypot(to[0] - hp[0], to[2] - hp[2]) / 11);
   segs.push(arc(hp, to, T, 'floor'));
   segs.push(...bounces(to, [side, 0.4], 0.35, 0.8, 3));
   const events: ShotPath['events'] = []; acc = 0;

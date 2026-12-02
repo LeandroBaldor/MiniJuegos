@@ -6,7 +6,7 @@
 // Kombat Penales, en un marco local de 160 px por metro.
 import { CHARS, SIZE, type CharId, type StageId } from './kombat';
 import { BALL_R, HOOP, hoopDir, type Spot, type V3 } from './kombatBasket';
-import { ARC_R, BIG, FIELD_LEN, F_SPOTS, FIG, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
+import { ARC_R, BIG, CENTER_R, FIELD_HW, FIELD_LEN, F_SPOTS, FIG, GOAL, KEEPER_Z, PEN_SPOT, POST_X, SMALL, ballAtFeet, keeperAt, type KeeperPlan } from './kombatFutbol';
 import { drawBall as drawSoccerBall } from './kombatPenaltiesArt';
 import { type PenMatch } from './kombatPenalties';
 import { THEMES } from './kombatArt';
@@ -46,6 +46,10 @@ export function camPoseFor(spot: { x: number; z: number; side?: number }, defend
   const target: V3 = [spot.x + dx * dist * lerp(0.5, 0.8, far), lerp(2.0, 1.05, far), spot.z + dz * dist * lerp(0.5, 0.8, far)];
   return { pos, target };
 }
+// El saque del medio: desde atrás y arriba del que saca, para que se vean la línea del medio, el círculo y los equipos.
+export function kickoffPose(): CamPose {
+  return { pos: [-4.5, 5.2, FIELD_LEN + 6.5], target: [0.5, 0.4, FIELD_LEN - 7] };
+}
 function basis(p: CamPose) {
   const fwd = norm(sub(p.target, p.pos)), right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
   return { fwd, right, up };
@@ -58,6 +62,7 @@ export function fitCamera(pose: CamPose, w: number, h: number, safe: Safe, pts: 
   const b = basis(pose), c = { pos: pose.pos, ...b };
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const p of pts) { const q = toCam(c, p); if (q[2] < 0.3) continue; const x = q[0] / q[2], y = q[1] / q[2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (!Number.isFinite(x0 + x1 + y0 + y1)) { x0 = -1; x1 = 1; y0 = -1; y1 = 1; } // (ningún punto adelante de la cámara: un cuadro neutro, nunca valores inválidos)
   const sw = Math.max(50, w - safe.left - safe.right), sh = Math.max(50, h - safe.top - safe.bottom);
   const f = Math.min(sw / Math.max(0.05, x1 - x0), sh / Math.max(0.05, y1 - y0));
   return { ...c, f, cx: safe.left + sw / 2 - (f * (x0 + x1)) / 2, cy: safe.top + sh / 2 + (f * (y0 + y1)) / 2, w, h };
@@ -124,9 +129,10 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   if (im) { const fy = backdropFloor(stage); f.globalAlpha = 0.55; f.drawImage(im, 0, fy + 8, im.naturalWidth, im.naturalHeight - fy - 8, 0, Math.max(0, hy), w, h - Math.max(0, hy)); f.globalAlpha = 1; }
   // la cancha: tablones a lo largo (sin la pintura ni la zona de triples de básquet) y solo las líneas de fútbol
   f.save();
-  if (polyPath(f, cam, [[-7.5, 0, 0], [7.5, 0, 0], [7.5, 0, FIELD_LEN], [-7.5, 0, FIELD_LEN]])) {
+  const W = FIELD_HW, END = FIELD_LEN + 8; // (se ve también un pedazo del otro campo: la línea del medio y el círculo enteros)
+  if (polyPath(f, cam, [[-W, 0, 0], [W, 0, 0], [W, 0, END], [-W, 0, END]])) {
     f.globalAlpha = 0.72; f.fillStyle = P.a; f.fill(); f.clip();
-    f.globalAlpha = 0.32; for (let i = -15; i < 15; i++) { if (i % 2) continue; f.fillStyle = lighten(P.b, 0.12); polyPath(f, cam, [[i * 0.5, 0, 0], [(i + 1) * 0.5, 0, 0], [(i + 1) * 0.5, 0, FIELD_LEN], [i * 0.5, 0, FIELD_LEN]]); f.fill(); }
+    f.globalAlpha = 0.32; for (let i = -Math.ceil(W * 2); i < Math.ceil(W * 2); i++) { if (i % 2) continue; f.fillStyle = lighten(P.b, 0.12); polyPath(f, cam, [[i * 0.5, 0, 0], [(i + 1) * 0.5, 0, 0], [(i + 1) * 0.5, 0, END], [i * 0.5, 0, END]]); f.fill(); }
   }
   f.restore();
   f.globalAlpha = 1; f.lineJoin = 'round'; f.lineCap = 'round';
@@ -135,15 +141,17 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
   // penal, la medialuna y el círculo de la mitad de cancha (sin las de básquet: ni la pintura, ni los triples, ni el semicírculo)
   const Z = GOAL.z;
   f.strokeStyle = 'rgba(255,255,255,0.95)'; f.lineWidth = lw * 1.15;
-  line(f, cam, [[-7.5, 0, 0], [7.5, 0, 0], [7.5, 0, FIELD_LEN], [-7.5, 0, FIELD_LEN], [-7.5, 0, 0]]);
-  line(f, cam, floorArc(0, FIELD_LEN, 2.6, Math.PI / 2, Math.PI * 1.5));
+  line(f, cam, [[-W, 0, END], [-W, 0, 0], [W, 0, 0], [W, 0, END]]);
+  line(f, cam, [[-W, 0, FIELD_LEN], [W, 0, FIELD_LEN]]); // la línea del medio
+  line(f, cam, floorArc(0, FIELD_LEN, CENTER_R, 0, TAU, 64)); // el círculo central
+  f.fillStyle = 'rgba(255,255,255,0.95)'; if (polyPath(f, cam, floorArc(0, FIELD_LEN, 0.13, 0, TAU, 14))) f.fill(); // el punto del medio
   line(f, cam, [[-BIG.hw, 0, Z], [BIG.hw, 0, Z]]);
   line(f, cam, [[-SMALL.hw, 0, Z], [-SMALL.hw, 0, Z + SMALL.d], [SMALL.hw, 0, Z + SMALL.d], [SMALL.hw, 0, Z]]);
   line(f, cam, [[-BIG.hw, 0, Z], [-BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z]]);
   line(f, cam, floorArc(0, Z + PEN_SPOT, ARC_R, -Math.PI / 2, Math.PI / 2, 40).filter(p => p[2] >= Z + BIG.d - 1e-6));
   f.fillStyle = 'rgba(255,255,255,0.95)'; if (polyPath(f, cam, floorArc(0, Z + PEN_SPOT, 0.11, 0, Math.PI * 2, 14))) f.fill();
   f.globalCompositeOperation = 'lighter'; f.strokeStyle = alpha(P.glow, 0.18); f.lineWidth = lw * 3; line(f, cam, [[-BIG.hw, 0, Z], [-BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z + BIG.d], [BIG.hw, 0, Z]]); f.globalCompositeOperation = 'source-over'; // (el brillo que tenía la línea de triples)
-  // los 29 lugares (el elegido brilla)
+  // los 46 lugares (el elegido brilla)
   if (showSpots) for (const s of F_SPOTS) {
     const on = s.id === selected, off = !!blocked && blocked.ids.includes(s.id), ring = floorArc(s.x, s.z, on ? 0.5 : off ? 0.44 : 0.36, 0, TAU, 28);
     f.fillStyle = off ? alpha(blocked!.color, 0.6) : on ? alpha(P.glow, 0.45) : alpha(P.line, 0.16); polyPath(f, cam, ring); f.fill();
@@ -230,6 +238,7 @@ export interface ShooterView {
   facing?: 1 | -1; // si no viene, mira hacia el aro
   lift?: number; // salta (metros: el defensor que salta a bloquear)
   mark?: string; // una flechita arriba de la cabeza, de ese color (el defensor que maneja la persona)
+  call?: boolean; // levanta la mano: está solo y pide la pelota
 }
 export interface BasketScene {
   stage: StageId; time: number; cam: Cam;
@@ -281,6 +290,20 @@ function drawShooter(ctx: CanvasRenderingContext2D, cam: Cam, v: ShooterView, t:
   if (d && death) {
     if (!(d.finished && d.type !== 'acid')) drawPenDeath(ctx, d, 0, 0, h, body, c => drawPenProfileSkeleton(c, f, d.clock, 0, 0, LOCAL));
   } else body(ctx);
+  if (v.call) { // levanta la mano: pide la pelota (el brazo arriba, con un brillo que late)
+    const fc = f.facing, sx = fc * h * 0.1, sy = -jump * LOCAL - h * 0.7, hx = fc * h * 0.2, hy = -jump * LOCAL - h * 1.1 - Math.sin(t * 9) * h * 0.02;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#000'; ctx.lineWidth = h * 0.085; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = CHARS[v.char].color; ctx.lineWidth = h * 0.06; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    const glow = 0.5 + 0.5 * Math.sin(t * 8);
+    ctx.fillStyle = `rgba(253,224,71,${0.25 + glow * 0.3})`; ctx.beginPath(); ctx.arc(hx, hy, h * (0.11 + glow * 0.03), 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = h * 0.015; ctx.beginPath(); ctx.arc(hx, hy, h * 0.05, 0, TAU); ctx.fill(); ctx.stroke();
+    // un globito con «!» arriba de la cabeza (nunca más chico que unos 20 px: se ve aunque esté lejos)
+    const r = Math.max(h * 0.1, 11 / k), by = -jump * LOCAL - h * 1.05 - r * 1.6 - Math.abs(Math.sin(t * 7)) * r * 0.35;
+    ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#000'; ctx.lineWidth = r * 0.22;
+    ctx.beginPath(); ctx.arc(0, by, r, 0, TAU); ctx.moveTo(-r * 0.35, by + r * 0.85); ctx.lineTo(0, by + r * 1.55); ctx.lineTo(r * 0.35, by + r * 0.85); ctx.stroke(); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.font = `900 ${r * 1.5}px Impact, "Arial Black", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', 0, by + r * 0.08);
+  }
   if (v.mark) { // la flechita del defensor elegido (rebota un poco)
     const w = Math.max(34, 11 / k), y = -jump * LOCAL - h * 1.08 - Math.abs(Math.sin(t * 6)) * w * 0.5; // (nunca más chiquita que unos pocos px)
     ctx.fillStyle = v.mark; ctx.strokeStyle = '#000'; ctx.lineWidth = 5;
@@ -360,11 +383,12 @@ export function drawBasket(ctx: CanvasRenderingContext2D, sc: BasketScene) {
   // el arquero
   if (sc.keeper) { const kv = sc.keeper, kp = project(cam, [kv.plan ? keeperAt(kv.plan, kv.t).x : kv.x0, 0, KEEPER_Z]); if (kp) items.push({ z: kp.z, draw: () => drawKeeper(ctx, cam, kv, shFeet ? shFeet.x : null, t, rim) }); }
   // los compañeros y los defensores (cada uno en su círculo)
-  for (const o of [...(sc.mates ?? []), ...(sc.defenders ?? [])]) { const p = project(cam, [o.x, 0, o.z]); if (p) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
+  const NEAR = 1.6; // (los que quedan pegados a la cámara, cuando sigue a la pelota, no se dibujan: taparían todo)
+  for (const o of [...(sc.mates ?? []), ...(sc.defenders ?? [])]) { const p = project(cam, [o.x, 0, o.z]); if (p && p.z > NEAR) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
   // los que esperan su turno, al costado
   for (const o of sc.others) { const p = project(cam, [o.x, 0, o.z]); if (p) items.push({ z: p.z, draw: () => drawShooter(ctx, cam, o, t, rim, null) }); }
   // el que tira (y su muerte)
-  if (sh && shFeet) items.push({
+  if (sh && shFeet && (shFeet.z > NEAR || !sc.ball || sc.ball.mode === 'held')) items.push({
     z: shFeet.z, draw: () => {
       if (sc.death) { ctx.save(); ctx.translate(shFeet.x, shFeet.y); ctx.scale(shFeet.s / LOCAL, shFeet.s / LOCAL); drawGore(ctx, sc.death); ctx.restore(); }
       drawShooter(ctx, cam, sh, t, rim, sc.death);

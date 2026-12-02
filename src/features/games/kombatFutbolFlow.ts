@@ -8,14 +8,14 @@
 // Devuelve eventos para el sonido y los carteles.
 import { type CharId, type StageId } from './kombat';
 import {
-  AI, aiPressTime, ballAt, bankAllowed, barPosition, currentShooter, gradeOf, newBar, newGame, planShot, reanchorBar, recordShot, standings, BAR_SPEED,
+  AI, BALL_R, aiPressTime, ballAt, bankAllowed, barPosition, currentShooter, gradeOf, newBar, newGame, planShot, reanchorBar, recordShot, standings, BAR_SPEED,
   type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type SpotId, type V3,
 } from './kombatBasket';
 import { SIZE } from './kombat';
 export { JUMP_LEN };
 import {
-  BLOCK_R, CENTER_SIDE, F_SPOTS, FIG, JUMP_H, JUMP_LEN, START_ROW, ballAtPathT, blockAlong, blockAt, buildFutbolShot, closestSide, fSpotOf, footRelease, futbolOutcome, jumpLift, laneCover,
-  mover, moveTo, passTarget, pickDefense, pickMates, stepMover, stepSpot, type FSpot, type KeeperPlan, type Mover, type Outcome, type PassDir,
+  BLOCK_R, CENTER_SIDE, DEFAULT_TACTIC, F_SPOTS, FIG, FORMATIONS, JUMP_H, JUMP_LEN, KICKOFF_MATES, START_ROW, START_SPOT, STYLES, ballAtPathT, blockAlong, blockAt, buildFutbolShot, closestSide, fSpotOf, footRelease, futbolOutcome, isOpen, jumpLift, laneCover,
+  mateBest, mateRoles, mover, moveTo, passTarget, pickDefense, stepMover, stepSpot, type FSpot, type KeeperPlan, type Mover, type Outcome, type PassDir, type Tactic,
 } from './kombatFutbol';
 import { newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
 type Side = number;
@@ -26,7 +26,7 @@ export const SHOOT_DUR = 0.82; // lo que dura el movimiento del remate (toma car
 export const RELEASE_AT = 0.66 * SHOOT_DUR; // cuándo el pie le pega a la pelota
 export const JUMP_AT = 0.36 * SHOOT_DUR; // cuándo planta el pie de apoyo (el ruido de la zapatilla)
 export interface FlowOpts { difficulty: Difficulty; fast: boolean; quickDeaths: boolean; replay: boolean }
-export type FlowPhase = 'intro' | 'choose' | 'shot' | 'celebrate' | 'lost' | 'punish' | 'replay' | 'execution' | 'end';
+export type FlowPhase = 'intro' | 'kickoff' | 'choose' | 'shot' | 'celebrate' | 'lost' | 'punish' | 'replay' | 'execution' | 'end';
 export interface FlowShot {
   shooter: number; spot: Spot; points: Points; signed: number; error: number; grade: Grade; plan: ShotPlan; path: ShotPath; release: V3;
   outcome: Outcome; keeper: KeeperPlan; // (el resultado según la franja de la barra y lo que hace el arquero)
@@ -38,7 +38,7 @@ export type FlowEvent =
   | { type: 'score'; made: boolean; grade: Grade; outcome: Outcome; points: Points; shooter: number }
   | { type: 'aim' } | { type: 'fire' } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'scream' } | { type: 'boom'; death: PenDeathType }
   | { type: 'replay' } | { type: 'finale'; loser: number; winner: number } | { type: 'end' }
-  | { type: 'pass' } | { type: 'receive' } | { type: 'block' } | { type: 'lost'; reason: 'time' | 'steal' } | { type: 'defJump' } | { type: 'switch' } | { type: 'bump' };
+  | { type: 'pass' } | { type: 'receive' } | { type: 'block' } | { type: 'lost'; reason: 'time' | 'steal' } | { type: 'defJump' } | { type: 'switch' } | { type: 'bump' } | { type: 'whistle' } | { type: 'call' };
 export interface Flow {
   game: Game; stage: StageId; opts: FlowOpts; rand: () => number;
   time: number; phase: FlowPhase; phaseT: number;
@@ -52,7 +52,10 @@ export interface Flow {
   aim: { t: number; type: PenDeathType } | null; // el árbitro apunta y dispara
   finale: { t: number; loser: number; winner: number; fired: boolean } | null;
   lastSide: (Side | null)[];
-  mates: Mover[]; defs: Mover[]; // los 3 compañeros del que patea y los 3 defensores del rival (cada uno en un círculo)
+  mates: Mover[]; defs: Mover[]; // los 4 compañeros del que tiene la pelota y los 5 defensores del rival (cada uno en un círculo)
+  roles: ('fwd' | 'back')[]; think: number[]; // el rol de cada compañero y cuándo vuelve a pensar adónde ir
+  tacs: Tactic[]; // la formación y el modo de cada participante
+  noise: number; // (fijo en cada jugada: para que los defensores no titubeen)
   pass: { from: { x: number; z: number }; to: number; t: number; dur: number } | null; // un pase en camino (to: qué compañero)
   passes: number; // cuántos pases hizo en este turno (la máquina)
   clock: number; // los segundos que le quedan a la jugada
@@ -62,16 +65,17 @@ export interface Flow {
   events: FlowEvent[];
 }
 export const PASS_KICK = 0.22; // lo que tarda en patear el pase antes de que salga la pelota
-const passDur = (d: number) => Math.max(0.35, Math.min(0.9, d / 11));
+const passDur = (d: number) => Math.max(0.35, Math.min(1.1, d / 12));
 const MOVE = (o: FlowOpts) => (o.fast ? 0.32 : 0.5);
-export const CLOCK = (o: FlowOpts) => (o.fast ? 12 : 15); // los segundos de cada jugada
+export const CLOCK = () => 30; // los segundos de cada jugada para patear al arco
+export const KICKOFF = (o: FlowOpts) => (o.fast ? 0.9 : 1.7); // el saque del medio: todos en su lugar hasta el pitido
 const LOST_T = (o: FlowOpts) => (o.fast ? 0.8 : 1.4);
 const DOUBLE = 0.32; // dos ESPACIOS en este tiempo: salta
 export const INTRO = (o: FlowOpts) => (o.fast ? 0.8 : 1.6);
 const CELEBRATE = (o: FlowOpts) => (o.fast ? 0.45 : 1.0);
 export const AIM_T = 0.32, SHOT_T = 0.3; // el árbitro apunta y después el disparo viaja
 
-export function newFlow(stage: StageId, players: { char: CharId; human: boolean }[], opts: FlowOpts, rand: () => number = Math.random): Flow {
+export function newFlow(stage: StageId, players: { char: CharId; human: boolean; tac?: Tactic }[], opts: FlowOpts, rand: () => number = Math.random): Flow {
   const game = newGame(players), first = spotOf(START_ROW, CENTER_SIDE[START_ROW]);
   const chars: [CharId, CharId] = [players[0].char, players[1]?.char ?? players[0].char];
   const dm = newPenalties(stage, chars, rand); dm.humans = [true, true];
@@ -79,7 +83,9 @@ export function newFlow(stage: StageId, players: { char: CharId; human: boolean 
     game, stage, opts, rand, time: 0, phase: 'intro', phaseT: 0, sel: { row: START_ROW, side: CENTER_SIDE[START_ROW] },
     pos: { x: first.x, z: first.z }, from: { x: first.x, z: first.z }, moveT: 1, camFrom: first, camTo: first, camT: 1,
     bar: null, stopped: null, ai: null, shot: null, replayT: 0, dm, deathSpeed: 1, aim: null, finale: null,
-    lastSide: players.map(() => null), mates: [], defs: [], pass: null, passes: 0, clock: CLOCK(opts), ctl: -1, prevCtl: -1, lastSpace: -9, lost: null, stealTry: [], events: [],
+    lastSide: players.map(() => null), mates: [], defs: [], roles: [], think: [], noise: 0, pass: null,
+    // (la máquina elige su formación y su modo al azar)
+    tacs: players.map(p => p.tac ?? (p.human ? DEFAULT_TACTIC : { formation: FORMATIONS[Math.floor(rand() * FORMATIONS.length)].id, style: STYLES[Math.floor(rand() * STYLES.length)].id })), passes: 0, clock: CLOCK(), ctl: -1, prevCtl: -1, lastSpace: -9, lost: null, stealTry: [], events: [],
   };
 }
 export const takeFlowEvents = (f: Flow) => { const e = f.events; f.events = []; return e; };
@@ -92,6 +98,9 @@ export const canShoot = (f: Flow) => f.phase === 'choose' && isHumanTurn(f) && !
 export const occupied = (f: Flow): number[] => [...f.mates, ...f.defs].map(m => m.spot);
 const rivalIdx = (f: Flow, who: number) => (who + 1) % f.game.players.length;
 const rivalOf = (f: Flow, who: number) => f.game.players[rivalIdx(f, who)] ?? f.game.players[who];
+const tacOf = (f: Flow, who: number) => f.tacs[who] ?? DEFAULT_TACTIC;
+const defTac = (f: Flow) => { const who = currentShooter(f.game) ?? 0; return f.game.players.length > 1 ? tacOf(f, rivalIdx(f, who)) : DEFAULT_TACTIC; };
+const atkTac = (f: Flow) => tacOf(f, currentShooter(f.game) ?? 0);
 const skillOf = (f: Flow) => [0.35, 0.65, 0.9][f.opts.difficulty] ?? 0.65;
 // Defiende una persona: ataca la máquina y el rival (el que defiende) es una persona.
 export const humanDefends = (f: Flow) => { const s = currentShooter(f.game); return s !== null && !f.game.players[s].human && !!rivalOf(f, s)?.human && f.game.players.length > 1; };
@@ -106,7 +115,7 @@ export function blockedSpot(f: Flow, id: number, self: Mover | null = null, carr
 // con un poquito de demora (menos en difícil). El que maneja la persona no se mueve solo.
 function redefend(f: Flow, snap = false) {
   const autos = f.defs.filter((_, i) => i !== f.ctl), fixed = f.ctl >= 0 && f.defs[f.ctl] ? [f.defs[f.ctl].spot] : [];
-  const want = pickDefense(spotNow(f).id, f.mates.map(m => m.spot), f.rand, skillOf(f), fixed, autos.length);
+  const want = pickDefense(spotNow(f).id, f.mates.map(m => m.spot), f.noise, skillOf(f), fixed, autos.length, defTac(f));
   // (cada defensor va al lugar nuevo más cercano: así no se cruzan)
   const free = [...want];
   for (const d of autos) { const i = free.indexOf(d.spot); if (i >= 0) free.splice(i, 1); }
@@ -117,7 +126,7 @@ function redefend(f: Flow, snap = false) {
 // Pasa la pelota al compañero de esa dirección (la persona: X + flecha; o tocando al compañero).
 export function passDir(f: Flow, dir: PassDir): boolean { return passTo(f, passTarget(f.pos, f.mates, dir)); }
 export function passTo(f: Flow, mate: number): boolean {
-  if (f.phase !== 'choose' || f.pass || moving(f) || mate < 0 || mate >= f.mates.length || f.mates[mate].k < 1) return false;
+  if (f.phase !== 'choose' || f.pass || moving(f) || mate < 0 || mate >= f.mates.length) return false; // (también al que va corriendo: la pelota va adonde está)
   const m = f.mates[mate];
   f.pass = { from: { ...f.pos }, to: mate, t: 0, dur: passDur(Math.hypot(m.x - f.pos.x, m.z - f.pos.z)) }; f.passes++; f.stealTry = [];
   f.events.push({ type: 'pass' });
@@ -127,7 +136,7 @@ export function passTo(f: Flow, mate: number): boolean {
 export function passBallOf(f: Flow): V3 | null {
   const p = f.pass; if (!p || p.t < PASS_KICK) return null;
   const k = Math.min(1, (p.t - PASS_KICK) / p.dur), m = f.mates[p.to], a = footRelease(p.from), b = footRelease(m);
-  return [a[0] + (b[0] - a[0]) * k, 0.2 + Math.sin(Math.PI * k) * 0.25, a[2] + (b[2] - a[2]) * k];
+  return [a[0] + (b[0] - a[0]) * k, BALL_R, a[2] + (b[2] - a[2]) * k]; // (rueda por el piso)
 }
 // Un defensor que está cerca de la pelota del pase prueba robarla (una vez por pase; el de la persona casi siempre la roba).
 function trySteal(f: Flow) {
@@ -141,13 +150,14 @@ function trySteal(f: Flow) {
   }
 }
 function finishPass(f: Flow) {
-  const p = f.pass!, m = f.mates[p.to], old = spotNow(f).id, ns = F_SPOTS[m.spot];
+  const p = f.pass!, m = f.mates[p.to], old = spotNow(f).id, ns = F_SPOTS[m.spot], at = { x: m.x, z: m.z }, still = m.k >= 1;
   f.pass = null;
-  // el que recibe pasa a ser el que patea; el que pasó se queda en su círculo (como compañero)
-  m.spot = old; m.x = m.fx = F_SPOTS[old].x; m.z = m.fz = F_SPOTS[old].z; m.k = 1;
+  // el que recibe pasa a ser el que patea (si todavía estaba corriendo, termina de llegar con la pelota); el que pasó se
+  // queda en su círculo (como compañero)
+  m.spot = old; m.x = m.fx = F_SPOTS[old].x; m.z = m.fz = F_SPOTS[old].z; m.k = 1; m.dur = 0; f.think[p.to] = f.time + 0.8;
   if (ns.points !== spotNow(f).points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[ns.points]);
   f.sel = { row: ns.row, side: ns.side };
-  f.pos = { x: ns.x, z: ns.z }; f.from = { ...f.pos }; f.moveT = 1; f.camFrom = { ...f.camTo, x: f.camTo.x, z: f.camTo.z } as Spot; f.camTo = ns; f.camT = 0;
+  f.pos = still ? { x: ns.x, z: ns.z } : at; f.from = { ...f.pos }; f.moveT = still ? 1 : 0; f.camFrom = { ...f.camTo, x: f.camTo.x, z: f.camTo.z } as Spot; f.camTo = ns; f.camT = 0;
   f.events.push({ type: 'receive' });
   redefend(f);
 }
@@ -210,25 +220,55 @@ function goTo(f: Flow, s: Spot) {
   f.from = { ...f.pos }; f.moveT = 0; f.camFrom = { ...f.camTo, x: f.pos.x, z: f.pos.z } as Spot; f.camT = 0; f.camTo = s;
   f.events.push({ type: 'move' });
 }
-// Arranca el turno del que sigue (la persona mantiene lo que había elegido la vez anterior).
+// Arranca el turno del que sigue: saque del medio. El que ataca en el punto del medio y sus compañeros sobre la línea;
+// los defensores ya en su lugar. Con el pitido (KICKOFF después) arranca el reloj y los compañeros corren al campo rival.
 function startTurn(f: Flow) {
   const who = currentShooter(f.game); if (who === null) return;
-  f.phase = 'choose'; f.phaseT = 0; f.shot = null; f.stopped = null; f.aim = null; f.replayT = 0;
+  f.phase = 'kickoff'; f.phaseT = 0; f.shot = null; f.stopped = null; f.aim = null; f.replayT = 0;
   f.dm.death = null; f.dm.gore = { gibs: [], drops: [], stains: [] }; f.dm.sparks = []; f.dm.fragments = []; f.dm.screenBlood = []; f.dm.shake = 0; f.dm.flash = 0;
   const p = f.game.players[who];
   f.dm.chars = [p.char, p.char]; f.dm.humans = [p.human, p.human];
-  // los equipos: 3 compañeros repartidos en otros círculos y 3 defensores tapando líneas (aparecen ya parados)
-  f.pass = null; f.passes = 0; f.lost = null; f.clock = CLOCK(f.opts); f.stealTry = [];
-  f.sel = { row: START_ROW, side: CENTER_SIDE[START_ROW] }; f.camTo = spotNow(f); f.camT = 1; // (la jugada arranca en la mitad de la cancha)
-  const me = spotNow(f).id;
+  f.pass = null; f.passes = 0; f.lost = null; f.clock = CLOCK(); f.stealTry = []; f.noise = f.rand();
+  f.sel = { row: START_ROW, side: CENTER_SIDE[START_ROW] }; f.camTo = spotNow(f); f.camT = 1;
+  const me = START_SPOT;
   f.pos = { x: F_SPOTS[me].x, z: F_SPOTS[me].z }; f.from = { ...f.pos }; f.moveT = 1;
-  f.mates = pickMates(me, f.rand).map(mover);
-  f.defs = pickDefense(me, f.mates.map(m => m.spot), f.rand, skillOf(f)).map(mover);
+  f.mates = KICKOFF_MATES.map(mover); f.roles = mateRoles(atkTac(f)); f.think = f.mates.map(() => 0);
+  f.defs = pickDefense(me, f.mates.map(m => m.spot), f.noise, skillOf(f), [], 5, defTac(f)).map(mover);
   f.ctl = humanDefends(f) ? 0 : -1; f.prevCtl = f.ctl; f.lastSpace = -9; // (la persona que defiende arranca con el que marca)
-  f.bar = newBar(f.time, spotNow(f).points, -1);
-  f.ai = p.human ? null : { decideAt: f.time + (f.opts.fast ? 0.5 : 0.9) + f.rand() * 0.4, pressAt: null };
+  f.bar = null; f.ai = null;
   f.events.push({ type: 'turn', shooter: who, sudden: f.game.phase === 'tiebreak', round: f.game.tie?.round ?? 0 });
 }
+// El pitido: arranca la jugada. Los compañeros corren a buscar espacio en el campo rival (según la formación y el modo).
+function kickoffGo(f: Flow) {
+  const who = currentShooter(f.game); if (who === null) return;
+  f.phase = 'choose'; f.phaseT = 0; f.clock = CLOCK();
+  f.bar = newBar(f.time, spotNow(f).points, -1);
+  const st = atkTac(f).style, taken = new Set([spotNow(f).id, ...f.defs.map(d => d.spot)]);
+  f.mates.forEach((m, i) => {
+    const to = mateBest(m.spot, f.pos, taken, f.defs, f.roles[i], st, f.rand, true); taken.add(to);
+    const d = Math.hypot(F_SPOTS[to].x - m.x, F_SPOTS[to].z - m.z);
+    moveTo(m, to, 0.05 + f.rand() * 0.25, Math.max(MOVE(f.opts), d / (f.opts.fast ? 11 : 7.5))); // (corren: más lejos, más tarda)
+    f.think[i] = f.time + 2 + f.rand();
+  });
+  redefend(f);
+  f.ai = f.game.players[who].human ? null : { decideAt: f.time + (f.opts.fast ? 0.6 : 1.1) + f.rand() * 0.4, pressAt: null };
+  f.events.push({ type: 'whistle' });
+}
+// Los compañeros que no maneja nadie se mueven buscando la pelota: cada tanto miran los círculos de alrededor y se van
+// al que quede más solo (con la línea del pase libre). Los defensores se reacomodan detrás.
+function stepMates(f: Flow) {
+  const st = atkTac(f).style; let moved = false;
+  f.mates.forEach((m, i) => {
+    if (m.k < 1 || f.time < f.think[i] || (f.pass && f.pass.to === i)) return;
+    f.think[i] = f.time + (f.opts.fast ? 0.6 : 0.9) + f.rand() * (f.opts.fast ? 0.5 : 0.8);
+    const taken = new Set([spotNow(f).id, ...f.mates.filter(o => o !== m).map(o => o.spot), ...f.defs.map(d => d.spot)]);
+    const to = mateBest(m.spot, f.pos, taken, f.defs, f.roles[i], st, f.rand);
+    if (to !== m.spot && !blockedSpot(f, to, m, true)) { moveTo(m, to, 0, MOVE(f.opts) * 1.15); moved = true; }
+  });
+  if (moved) redefend(f);
+}
+// Los compañeros que están solos y piden la pelota (levantan la mano).
+export const mateCalls = (f: Flow): boolean[] => f.mates.map(m => f.phase === 'choose' && !f.pass && m.k >= 1 && isOpen(m, f.pos, f.defs));
 // Para la pelotita en el instante t (el de la pulsación) y lanza. Devuelve false si todavía no se puede.
 export function shoot(f: Flow, t = f.time): boolean {
   if (f.phase !== 'choose' || !f.bar || moving(f)) return false;
@@ -243,7 +283,7 @@ export function shoot(f: Flow, t = f.time): boolean {
   let fs = buildFutbolShot(release, spot, grade, outcome, plan, seed);
   // los defensores bloquean: si la pelota les pega en el camino, la tapan. Los de la máquina que están cerca de la
   // línea a veces saltan (y tapan más alto); el de la persona solo salta cuando ella aprieta.
-  const h = defH(f), jumps = f.defs.map((d, i) => i !== f.ctl && laneCover(spot, d) > 0.2 && f.rand() < 0.2 + skillOf(f) * 0.4);
+  const h = defH(f), jumps = f.defs.map((d, i) => i !== f.ctl && laneCover(spot, d) > 0.2 && f.rand() < 0.1 + skillOf(f) * 0.25);
   const hit = blockAlong(fs.path, f.defs.map((d, i) => ({ x: d.x, z: d.z, h: jumps[i] ? h + JUMP_H * 0.9 : h + jumpLift(d, f.time + RELEASE_AT), r: jumps[i] ? 0.72 : BLOCK_R })));
   if (hit) {
     if (jumps[hit.idx]) f.defs[hit.idx].jumpAt = f.time + RELEASE_AT + hit.t - JUMP_LEN / 2; // (salta justo para taparla)
@@ -317,9 +357,11 @@ export function stepFlow(f: Flow, dt: number) {
   f.pos = { x: f.from.x + (f.camTo.x - f.from.x) * e, z: f.from.z + (f.camTo.z - f.from.z) * e };
   switch (f.phase) {
     case 'intro': if (f.phaseT >= INTRO(f.opts)) startTurn(f); break;
+    case 'kickoff': if (f.phaseT >= KICKOFF(f.opts)) kickoffGo(f); break;
     case 'choose': {
       const who = currentShooter(f.game);
       if (who !== null && f.phaseT > 0.05) { f.clock = Math.max(0, f.clock - dt); if (f.clock <= 0 && !f.pass && !moving(f) && !(f.ai && f.ai.pressAt !== null)) { lose(f, 'time'); break; } }
+      stepMates(f);
       if (!f.ai && who !== null && !f.game.players[who].human) f.ai = { decideAt: f.time + 0.3, pressAt: null }; // (le toca a la máquina)
       if (f.ai && who !== null && f.game.players[who].human) f.ai = null;
       if (f.ai && who !== null) aiAttack(f);
@@ -361,16 +403,18 @@ export function stepFlow(f: Flow, dt: number) {
 // La máquina ataca: avanza de a un círculo hacia el arco; si la marcan, va de costado o la pasa a un compañero que esté
 // más adelante (con la línea libre); patea cuando tiene la línea libre cerca del arco, o antes de que se acabe el tiempo.
 function aiAttack(f: Flow) {
-  const ai = f.ai!; if (ai.pressAt !== null || f.time < ai.decideAt || f.pass || moving(f)) return;
-  const here = spotNow(f), sk = skillOf(f), diff = f.opts.difficulty, think = (f.opts.fast ? 0.2 : 0.35) + (1 - sk) * 0.35 + f.rand() * 0.25;
+  const ai = f.ai!; if (ai.pressAt !== null || f.time < ai.decideAt || f.pass || moving(f) || !f.bar) return;
+  const here = spotNow(f), sk = skillOf(f), diff = f.opts.difficulty, st = atkTac(f).style, think = (f.opts.fast ? 0.12 : 0.22) + (1 - sk) * 0.25 + f.rand() * 0.2;
   const cover = (p: { x: number; z: number }) => Math.max(0, ...f.defs.map(d => laneCover(p, d))), mine = cover(f.pos);
   const press = () => { ai.pressAt = aiPressTime(f.bar!, f.time, here.points, diff, f.rand); };
-  if (f.clock < 3.2 + (1 - sk) || here.row === 0 || (here.row === 1 && mine < 0.3) || (here.row === 2 && mine < 0.15 && f.rand() < AI[diff].p3 * 0.35)) { press(); return; }
-  const up = stepSpot(here.id, 'up');
-  if (up >= 0 && !blockedSpot(f, up)) { goSpot(f, up); ai.decideAt = f.time + MOVE(f.opts) + think; return; }
-  // pase a un compañero más adelante (o igual de adelante pero con la línea más libre)
-  const best = f.mates.map((m, i) => ({ i, row: F_SPOTS[m.spot].row, c: cover(m) })).filter(c => c.row < here.row || (c.row === here.row && c.c < mine - 0.25)).sort((a, b) => a.row - b.row || a.c - b.c)[0];
-  if (best && f.passes < 3 && f.rand() < 0.45 + sk * 0.35) { passTo(f, best.i); ai.decideAt = f.time + PASS_KICK + 1.0 + think; return; }
+  const hurry = f.clock < 3 + (1 - sk) * 2 || (CLOCK() - f.clock > 9 && here.row <= 4); // (no hace esperar: se apura)
+  if (hurry || here.row === 0 || (here.row === 1 && mine < 0.45) || (here.row === 2 && mine < 0.25 && f.rand() < 0.45 + AI[diff].p3 * 0.3)) { press(); return; }
+  // pase a un compañero que pide la pelota y está más adelante (en tenencia, también de costado)
+  const calls = mateCalls(f), maxPasses = st === 'pos' ? 6 : st === 'off' ? 3 : 4;
+  const best = f.mates.map((m, i) => ({ i, row: F_SPOTS[m.spot].row, c: cover(m), open: calls[i] })).filter(c => c.open && (c.row < here.row || (st === 'pos' && c.row <= here.row && c.c < mine))).sort((a, b) => a.row - b.row || a.c - b.c)[0];
+  const up = stepSpot(here.id, 'up'), upFree = up >= 0 && !blockedSpot(f, up);
+  if (best && f.passes < maxPasses && f.rand() < (upFree ? 0.35 : 0.75) + (st === 'pos' ? 0.2 : 0)) { passTo(f, best.i); ai.decideAt = f.time + PASS_KICK + 1.1 + think; return; }
+  if (upFree) { goSpot(f, up); ai.decideAt = f.time + MOVE(f.opts) + think; return; }
   // de costado: hacia el lado que tenga el de adelante libre
   const sides = (['left', 'right'] as PassDir[]).map(d => stepSpot(here.id, d)).filter(id => id >= 0 && !blockedSpot(f, id));
   if (sides.length) {

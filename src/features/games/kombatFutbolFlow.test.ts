@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canShoot, newFlow, passBallOf, passDir, passTo, select, shoot, spotNow, stepFlow, takeFlowEvents, isHumanTurn, ballOf, skipReplay, moveDir, defSpace, defMove, humanDefends, CLOCK, RELEASE_AT, type FlowEvent } from './kombatFutbolFlow';
+import { canShoot, newFlow, passBallOf, passDir, passTo, select, shoot, spotNow, stepFlow, takeFlowEvents, isHumanTurn, ballOf, skipReplay, moveDir, moving, defSpace, defMove, humanDefends, mateCalls, CLOCK, KICKOFF, RELEASE_AT, type FlowEvent } from './kombatFutbolFlow';
 import { ballAt, barPosition, nextCenterCrossing, pointsOf, regularShots, type Difficulty } from './kombatBasket';
-import { F_SPOTS, GOAL, JUMP_LEN, START_SPOT, fSpotOf, insideMouth, mover, passTarget, stepSpot } from './kombatFutbol';
+import { F_SPOTS, FIELD_LEN, GOAL, JUMP_LEN, KICKOFF_MATES, START_SPOT, fSpotOf, insideMouth, mover, passTarget, stepSpot } from './kombatFutbol';
 import { CHAR_IDS } from './kombat';
 
 const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -27,8 +27,8 @@ describe('Kombat Football (clon de Kombat Basket): partidos completos', () => {
     expect(events.filter(e => e.type === 'fire' || e.type === 'aim' || e.type === 'deathStart').length).toBe(0);
     expect(events.filter(e => e.type === 'finale').length).toBe(1);
     expect(f.game.winner).not.toBeNull();
-    // 4 contra 4: la máquina a veces pasa y los defensores a veces bloquean
-    expect(events.some(e => e.type === 'pass')).toBe(true);
+    // 5 contra 5: la máquina a veces pasa; cada jugada arranca con el saque del medio y el pitido
+    expect(events.some(e => e.type === 'pass')).toBe(true); expect(events.filter(e => e.type === 'whistle').length).toBe(events.filter(e => e.type === 'turn').length);
     const top = Math.max(...f.game.players.map(pointsOf));
     expect(pointsOf(f.game.players[f.game.winner!])).toBe(top);
     // la máquina avanza de a un círculo y patea más cerca del arco que la mitad de cancha
@@ -38,7 +38,7 @@ describe('Kombat Football (clon de Kombat Basket): partidos completos', () => {
   });
   it('los partidos se juegan rápido (modo rápido)', () => {
     const { f } = run(2, undefined, 5);
-    expect(f.time).toBeLessThan(500);
+    expect(f.time).toBeLessThan(1000);
   });
 });
 describe('Kombat Football (clon de Kombat Basket): los controles de la persona', () => {
@@ -53,7 +53,7 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     const tc = nextCenterCrossing(f.bar!, f.time + 0.01);
     while (f.time < tc) stepFlow(f, 1 / 60);
     expect(shoot(f, tc)).toBe(true); // el instante exacto de la pulsación, aunque el cuadro llegue tarde
-    expect(f.shot!.grade).toBe('clean'); expect(f.shot!.points).toBe(2); expect(f.shot!.spot.id).toBe(7);
+    expect(f.shot!.grade).toBe('clean'); expect(f.shot!.points).toBe(2); expect(f.shot!.spot.id).toBe(fSpotOf(1, 0).id);
     expect(Math.abs(barPosition(f.bar!, tc))).toBeLessThan(1e-9);
     // la pelota sale de las manos, vuela y entra al arco (cruza la boca entre los palos y debajo del travesaño)
     let crossed = false, prev = null as null | number[];
@@ -84,12 +84,13 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     expect(at('jump')).toBeLessThan(at('release'));
     expect(at('release')).toBeLessThan(at('net'));
   });
-  it('4 contra 4: compañeros y defensores en círculos; no se puede ir a un círculo ocupado; X + flecha pasa al compañero', () => {
+  it('5 contra 5: compañeros y defensores en círculos; no se puede ir a un círculo ocupado; X + flecha pasa al compañero (rodando)', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(9));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    expect(f.mates).toHaveLength(3); expect(f.defs).toHaveLength(3);
+    expect(f.mates).toHaveLength(4); expect(f.defs).toHaveLength(5);
     const all = [spotNow(f).id, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)];
-    expect(new Set(all).size).toBe(7); // (cada uno en su círculo)
+    expect(new Set(all).size).toBe(10); // (cada uno en su círculo)
+    for (let i = 0; i < 180; i++) stepFlow(f, 1 / 60); f.think = f.think.map(() => 1e9); // (que lleguen y se queden quietos)
     // un círculo ocupado no se puede elegir
     const occ = F_SPOTS[f.mates[0].spot], before = { ...f.sel };
     select(f, occ.row, occ.side); expect(f.sel).toEqual(before);
@@ -99,7 +100,7 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     const to = passTarget(f.pos, f.mates, dir), target = f.mates[to].spot, from = spotNow(f).id;
     expect(passDir(f, dir)).toBe(true);
     expect(shoot(f)).toBe(false);
-    let rolled = false; for (let i = 0; i < 120 && f.pass; i++) { stepFlow(f, 1 / 60); if (passBallOf(f)) rolled = true; }
+    let rolled = false; for (let i = 0; i < 120 && f.pass; i++) { stepFlow(f, 1 / 60); const b = passBallOf(f); if (b) { rolled = true; expect(b[1]).toBeLessThan(0.25); } } // (por el piso: a la altura del radio de la pelota)
     expect(rolled).toBe(true); expect(f.pass).toBeNull();
     expect(spotNow(f).id).toBe(target); // el que recibe pasa a patear
     expect(f.mates.map(m => m.spot)).toContain(from); // el que pasó se queda en su círculo
@@ -135,7 +136,7 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 2, fast: true, quickDeaths: true, replay: false }, seeded(2));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
     expect(spotNow(f).id).toBe(START_SPOT);
-    const front = stepSpot(START_SPOT, 'up'); f.mates = [0, 1, 2].map(mover); f.defs = [front, 4, 5].map(mover);
+    const front = stepSpot(START_SPOT, 'up'); f.mates = [0, 1, 2].map(mover); f.think = [1e9, 1e9, 1e9]; f.defs = [front, 4, 5].map(mover);
     takeFlowEvents(f);
     expect(moveDir(f, 'up')).toBe(false); expect(takeFlowEvents(f).some(e => e.type === 'bump')).toBe(true);
     expect(moveDir(f, 'down')).toBe(false); // (detrás de la mitad de cancha no hay más)
@@ -144,20 +145,20 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     expect(spotNow(f).id).toBe(stepSpot(START_SPOT, 'left'));
     expect(f.defs[0].spot).toBe(stepSpot(spotNow(f).id, 'up')); // (el que marca se corre adelante del nuevo círculo)
   });
-  it('el reloj: si no patea en 15 segundos pierde la pelota (cuenta como errado) y sigue el otro', () => {
+  it('el reloj: si no patea en 30 segundos pierde la pelota (cuenta como errado) y sigue el otro', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: false, quickDeaths: true, replay: false }, seeded(6));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    expect(f.clock).toBe(CLOCK(f.opts)); expect(CLOCK(f.opts)).toBe(15);
-    const ev: FlowEvent[] = []; for (let i = 0; i < 60 * 16 && f.phase === 'choose'; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
+    expect(f.clock).toBe(CLOCK()); expect(CLOCK()).toBe(30);
+    const ev: FlowEvent[] = []; for (let i = 0; i < 60 * 31 && f.phase === 'choose'; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
     expect(f.phase).toBe('lost'); expect(ev.some(e => e.type === 'lost' && e.reason === 'time')).toBe(true);
     expect(f.game.players[0].shots).toHaveLength(1); expect(f.game.players[0].shots[0].made).toBe(false);
-    for (let i = 0; i < 60 * 2; i++) stepFlow(f, 1 / 60);
+    for (let i = 0; i < 60 * 4 && f.phase !== 'choose'; i++) stepFlow(f, 1 / 60);
     expect(f.phase).toBe('choose'); expect(isHumanTurn(f)).toBe(false);
   });
   it('un defensor parado en la línea del pase se lo roba', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(7));
     while (f.phase !== 'choose') stepFlow(f, 1 / 60);
-    const me = F_SPOTS[START_SPOT], m = F_SPOTS[14]; f.mates = [14, 0, 1].map(mover); f.defs = [3, 4, 5].map(mover);
+    const me = F_SPOTS[START_SPOT], m = F_SPOTS[14]; f.mates = [14, 0, 1].map(mover); f.think = [1e9, 1e9, 1e9]; f.defs = [3, 4, 5].map(mover);
     f.defs[0].x = (me.x + m.x) / 2; f.defs[0].z = (me.z + m.z) / 2; f.rand = () => 0;
     const ev: FlowEvent[] = [];
     expect(passTo(f, 0)).toBe(true);
@@ -188,5 +189,48 @@ describe('Kombat Football (clon de Kombat Basket): los controles de la persona',
     const ev: FlowEvent[] = []; for (let i = 0; i < 240 && !f.shot!.recorded; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
     expect(f.shot!.outcome).toBe('block'); expect(ev.some(e => e.type === 'score' && e.outcome === 'block')).toBe(true);
     expect(pointsOf(f.game.players[0])).toBe(0);
+  });
+  it('el saque del medio: todos quietos en su lugar hasta el pitido; después los compañeros corren al campo rival y arranca el reloj', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: false, quickDeaths: true, replay: false }, seeded(12));
+    const ev: FlowEvent[] = [];
+    while (f.phase !== 'kickoff') { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
+    expect(spotNow(f).id).toBe(START_SPOT); expect(f.pos).toEqual({ x: 0, z: FIELD_LEN });
+    expect(f.mates.map(m => m.spot)).toEqual(KICKOFF_MATES); expect(f.bar).toBeNull(); expect(canShoot(f)).toBe(false); expect(moveDir(f, 'left')).toBe(false);
+    expect(f.defs.every(d => F_SPOTS[d.spot].z < FIELD_LEN)).toBe(true); // (los defensores, en su campo)
+    for (let i = 0; i < 60 * KICKOFF(f.opts) + 2; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); }
+    expect(ev.some(e => e.type === 'whistle')).toBe(true); expect(f.phase).toBe('choose'); expect(f.clock).toBeGreaterThan(29.5);
+    expect(f.mates.every(m => F_SPOTS[m.spot].z < FIELD_LEN)).toBe(true); // (corren hacia el arco rival)
+    for (let i = 0; i < 60; i++) stepFlow(f, 1 / 60);
+    expect(f.mates.some(m => m.k < 1 && m.wait <= 0)).toBe(true);
+  });
+  it('los compañeros se mueven solos buscando la pelota y los que quedan solos la piden (levantan la mano)', () => {
+    let calls = 0, moves = 0;
+    for (const seed of [1, 2, 3]) {
+      const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: false, quickDeaths: true, replay: false }, seeded(seed));
+      while (f.phase !== 'choose') stepFlow(f, 1 / 60);
+      for (let i = 0; i < 60 * 3; i++) stepFlow(f, 1 / 60);
+      const before = f.mates.map(m => m.spot);
+      for (let i = 0; i < 60 * 8; i++) { if (i % 90 === 0) moveDir(f, i % 180 ? 'left' : 'right'); stepFlow(f, 1 / 60); if (mateCalls(f).some(Boolean)) calls++; }
+      moves += f.mates.filter((m, i) => m.spot !== before[i]).length;
+      expect(new Set([spotNow(f).id, ...f.mates.map(m => m.spot), ...f.defs.map(d => d.spot)]).size).toBe(10);
+    }
+    expect(moves).toBeGreaterThan(0); expect(calls).toBeGreaterThan(0);
+  });
+  it('cada persona juega con su formación; la máquina elige una', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true, tac: { formation: '1-4', style: 'off' } }, { char: 'bruto', human: false }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(3));
+    expect(f.tacs[0]).toEqual({ formation: '1-4', style: 'off' }); expect(['4-1', '3-2', '2-3', '1-4']).toContain(f.tacs[1].formation);
+    while (f.phase !== 'kickoff') stepFlow(f, 1 / 60);
+    expect(f.roles).toEqual(['fwd', 'fwd', 'fwd', 'back']);
+  });
+  it('se le puede pasar a un compañero mientras corre: la pelota va adonde está y él termina de llegar con ella', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true }, { char: 'bruto', human: false }], { difficulty: 1, fast: false, quickDeaths: true, replay: false }, seeded(4));
+    while (f.phase !== 'choose') stepFlow(f, 1 / 60);
+    for (let i = 0; i < 20; i++) stepFlow(f, 1 / 60);
+    for (const d of f.defs) { d.x = 50; d.z = 50; }
+    const i = f.mates.findIndex(m => m.k < 1 && m.k > 0.05); expect(i).toBeGreaterThanOrEqual(0);
+    const dest = f.mates[i].spot;
+    expect(passTo(f, i)).toBe(true);
+    for (let n = 0; n < 240 && (f.pass || moving(f)); n++) stepFlow(f, 1 / 60);
+    expect(f.pass).toBeNull(); expect(spotNow(f).id).toBe(dest); expect(f.pos).toEqual({ x: F_SPOTS[dest].x, z: F_SPOTS[dest].z });
   });
 });
