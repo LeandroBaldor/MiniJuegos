@@ -10,7 +10,6 @@ import { SharkCity } from '../features/games/SharkCity';
 import { PaperBall } from '../features/games/PaperBallGame';
 import { Invasion } from '../features/games/InvasionGame';
 import { GravitySwap } from '../features/games/GravitySwapGame';
-import { KombatFootball } from '../features/games/KombatFootballGame';
 import { KombatVoley } from '../features/games/KombatVoleyGame';
 import { KombatPenalties } from '../features/games/KombatPenaltiesGame';
 import { KombatBasket } from '../features/games/KombatBasketGame';
@@ -31,7 +30,6 @@ export default function App() {
     <Route path="juegos/cesto" element={<PaperBall />} />
     <Route path="juegos/invasion" element={<Invasion />} />
     <Route path="juegos/gravedad" element={<GravitySwap />} />
-    <Route path="juegos/kombat" element={<KombatFootball />} />
     <Route path="juegos/voley" element={<KombatVoley />} />
     <Route path="juegos/penales" element={<KombatPenalties />} />
     <Route path="juegos/basket" element={<KombatBasket />} />

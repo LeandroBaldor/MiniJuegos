@@ -10,7 +10,6 @@ import sharkCover from './assets/tiburon-portada.webp';
 import terminatorCover from './assets/terminator-portada.webp';
 import invasionCover from './assets/portada-invasion.webp';
 import gravityCover from './assets/portada-gravedad.webp';
-import kombatCover from './assets/portada-kombat.webp';
 import voleyCover from './assets/portada-voley.webp';
 import penalesCover from './assets/portada-penales.webp';
 import basketCover from './assets/portada-basket.webp';
@@ -22,7 +21,6 @@ import { readPaperRecord } from './PaperBallGame';
 import { formatSharkTime, readSharkRecord } from './SharkCity';
 import { invasionRecordPoints, readInvasionRecord } from './InvasionGame';
 import { formatGravityTime, readGravityRecord } from './GravitySwapGame';
-import { readKombatRecord } from './KombatFootballGame';
 import { readVoleyRecord } from './KombatVoleyGame';
 import { readPenRecord } from './KombatPenaltiesGame';
 import { readBasketRecord } from './KombatBasketGame';
@@ -48,7 +46,6 @@ export function Games() {
   const paper = readPaperRecord();
   const invasion = readInvasionRecord();
   const gravity = readGravityRecord();
-  const kombat = readKombatRecord();
   const voley = readVoleyRecord();
   const penales = readPenRecord();
   const basket = readBasketRecord();
@@ -156,20 +153,6 @@ export function Games() {
           </span>
           <span className="game-card-foot">
             {(gravity.unlocked > 1 || gravity.time !== null) && <small><b>Récord</b>{gravity.time !== null ? `🏆 en ${formatGravityTime(gravity.time)}` : `Escenario ${gravity.unlocked}/10`}</small>}
-            <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
-          </span>
-        </Link>
-      </li>
-      <li>
-        <Link onClick={playStart} className="game-card game-card--kf" to="/juegos/kombat">
-          <Cover src={kombatCover} />
-          <span className="game-card-text">
-            <strong>Kombat Football</strong>
-            <span>☠️ Fútbol 5 contra 5 donde vale todo: 16 luchadores al estilo Mortal Kombat con ataques especiales que revientan a los rivales. Contra la máquina o entre dos.</span>
-            <span className="game-card-win"><b>Cómo se gana:</b> Ganá cada partido metiendo más goles en dos tiempos de 1:30 y completá el torneo venciendo a los 15 rivales, del más fácil al más difícil.</span>
-          </span>
-          <span className="game-card-foot">
-            {kombat.wins + kombat.losses > 0 && <small><b>Récord</b>{kombat.cups ? `🏆 ${kombat.cups} · ` : ''}{kombat.wins}G {kombat.losses}P</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
           </span>
         </Link>
