@@ -14,7 +14,7 @@ import {
 } from './kombatBasket';
 import { SIZE } from './kombat';
 import {
-  BLOCK_R, DEFAULT_TACTIC, F_SPOTS, FIG, FORMATIONS, JUMP_H, JUMP_LEN, KICKOFF_MATES, START_SPOT, STYLES, ballAtPathT, blockAlong, blockAt, buildFutbolShot, footRelease, futbolOutcome, isOpen, jumpLift, laneCover,
+  BLOCK_R, DEFAULT_TACTIC, FIELD_HW, FULL, F_SPOTS, FIG, KEEPER_Z, FORMATIONS, JUMP_H, JUMP_LEN, KICKOFF_MATES, START_SPOT, STYLES, ballAtPathT, blockAlong, blockAt, buildFutbolShot, footRelease, futbolOutcome, isOpen, jumpLift, laneCover,
   loc, loftHeight, mateBest, mateRoles, mirrorShot, mover, moveTo, passLaneDist, passTarget, pickDefense, pointsFor, rowFor, spotAt, stepMover, stepSpot, fwd,
   type Dir, type FSpot, type KeeperPlan, type Mover, type Outcome, type PassDir, type Tactic,
 } from './kombatFutbol';
@@ -32,7 +32,7 @@ export interface FlowShot {
   outcome: Outcome; keeper: KeeperPlan; // (el resultado según la franja de la barra y lo que hace el arquero)
   t: number; recorded: boolean; contacts: number;
 }
-export type RestartKind = 'kickoff' | 'goalkick' | 'turnover';
+export type RestartKind = 'kickoff' | 'goalkick' | 'throwin' | 'turnover';
 export type FlowEvent =
   | { type: 'turn'; shooter: number; sudden: boolean; round: number; kind: RestartKind } | { type: 'move' } | { type: 'jump' } | { type: 'release' }
   | { type: 'contact'; contact: 'rim' | 'board' | 'net' | 'floor'; power: number }
@@ -42,6 +42,8 @@ export type FlowEvent =
   | { type: 'pass'; loft: boolean } | { type: 'receive' } | { type: 'block' } | { type: 'lost'; reason: 'time' | 'steal' } | { type: 'defJump' } | { type: 'switch' } | { type: 'bump' }
   | { type: 'whistle' } | { type: 'half' } | { type: 'golden' } | { type: 'passBlock' };
 type Next = { kind: RestartKind; who: number; at: { x: number; z: number } | null };
+// El saque (de arco o lateral): la pelota sale por arriba desde el arquero o la línea del costado y cae en el que la recibe.
+export interface RestartPass { from: { x: number; z: number }; t: number; dur: number }
 export interface Flow {
   game: Game; stage: StageId; opts: FlowOpts; rand: () => number;
   time: number; phase: FlowPhase; phaseT: number;
@@ -63,13 +65,16 @@ export interface Flow {
   lost: { reason: 'time' | 'steal'; at: { x: number; z: number } | null } | null;
   stealTry: number[]; jumpTry: number[];
   half: 1 | 2; halfT: number; golden: boolean; firstKick: number; // el tiempo, lo que le queda, el gol de oro y quién sacó primero
-  next: Next | null; restartKind: RestartKind;
+  next: Next | null; restartKind: RestartKind; restartPass: RestartPass | null;
   events: FlowEvent[];
 }
-export const PASS_KICK = 0.22;
-const passDur = (d: number) => Math.max(0.35, Math.min(1.1, d / 12));
+// Todo va un 50 % más lento que antes (los jugadores y la pelota): SLOW.
+export const SLOW = 1.5, BALL_SPEED = 1 / SLOW;
+export const PASS_KICK = 0.22; // (en el tiempo del pase, que corre a BALL_SPEED)
+export const PASS_KICK_REAL = PASS_KICK * SLOW; // lo que tarda de verdad en salir la pelota del pie
 const loftDur = (d: number) => Math.max(0.6, Math.min(1.5, 0.3 + d / 11));
-const MOVE = (o: FlowOpts) => (o.fast ? 0.32 : 0.5);
+const MOVE = (o: FlowOpts) => (o.fast ? 0.32 : 0.5) * SLOW;
+const RUN = (o: FlowOpts) => (o.fast ? 11 : 7.5) / SLOW; // (metros por segundo cuando corren lejos)
 export const CLOCK = () => 30; // los segundos de cada jugada para patear al arco
 export const HALF_T = 180; // cada tiempo: 3 minutos
 export const KICKOFF = (o: FlowOpts) => (o.fast ? 0.9 : 1.7);
@@ -78,7 +83,7 @@ const HALFTIME = (o: FlowOpts) => (o.fast ? 1.2 : 2.6);
 const LOST_T = (o: FlowOpts) => (o.fast ? 0.7 : 1.2);
 const DOUBLE = 0.32;
 export const INTRO = (o: FlowOpts) => (o.fast ? 0.8 : 1.6);
-const CELEBRATE = (o: FlowOpts) => (o.fast ? 0.45 : 1.0);
+const CELEBRATE = (o: FlowOpts) => (o.fast ? 0.6 : 1.3);
 export const AIM_T = 0.32, SHOT_T = 0.3;
 
 export function newFlow(stage: StageId, players: { char: CharId; human: boolean; tac?: Tactic }[], opts: FlowOpts, rand: () => number = Math.random): Flow {
@@ -93,7 +98,7 @@ export function newFlow(stage: StageId, players: { char: CharId; human: boolean;
     mates: [], defs: [], roles: [], think: [], noise: 0,
     tacs: players.map(p => p.tac ?? (p.human ? DEFAULT_TACTIC : { formation: FORMATIONS[Math.floor(rand() * FORMATIONS.length)].id, style: STYLES[Math.floor(rand() * STYLES.length)].id })),
     pass: null, passes: 0, clock: CLOCK(), ctl: -1, prevCtl: -1, lastSpace: -9, lost: null, stealTry: [], jumpTry: [],
-    half: 1, halfT: HALF_T, golden: false, firstKick: home, next: null, restartKind: 'kickoff', events: [],
+    half: 1, halfT: HALF_T, golden: false, firstKick: home, next: null, restartKind: 'kickoff', restartPass: null, events: [],
   };
 }
 export const takeFlowEvents = (f: Flow) => { const e = f.events; f.events = []; return e; };
@@ -131,15 +136,15 @@ function redefend(f: Flow) {
   const wait = 0.1 + (1 - skillOf(f)) * 0.5;
   for (const d of autos) if (!want.includes(d.spot)) {
     const s0 = free.sort((a, b) => Math.hypot(F_SPOTS[a].x - d.x, F_SPOTS[a].z - d.z) - Math.hypot(F_SPOTS[b].x - d.x, F_SPOTS[b].z - d.z)).shift();
-    if (s0 !== undefined) { const dist = Math.hypot(F_SPOTS[s0].x - d.x, F_SPOTS[s0].z - d.z); moveTo(d, s0, wait + f.rand() * 0.15, Math.max(MOVE(f.opts) * 1.3, dist / 7)); }
+    if (s0 !== undefined) { const dist = Math.hypot(F_SPOTS[s0].x - d.x, F_SPOTS[s0].z - d.z); moveTo(d, s0, wait + f.rand() * 0.15, Math.max(MOVE(f.opts) * 1.3, dist / (RUN(f.opts) * 0.95))); }
   }
 }
 // ---- Los pases
 export function passDir(f: Flow, d: PassDir): boolean { return passTo(f, passTarget(f.pos, f.mates, d)); }
 export function passTo(f: Flow, mate: number): boolean {
   if (f.phase !== 'choose' || f.pass || moving(f) || mate < 0 || mate >= f.mates.length) return false;
-  const m = f.mates[mate], d = Math.hypot(m.x - f.pos.x, m.z - f.pos.z), loft = isOpen(m, f.pos, f.defs); // (al que está solo, por arriba)
-  f.pass = { from: { ...f.pos }, to: mate, t: 0, dur: loft ? loftDur(d) : passDur(d), loft }; f.passes++; f.stealTry = []; f.jumpTry = [];
+  const m = f.mates[mate], d = Math.hypot(m.x - f.pos.x, m.z - f.pos.z), loft = true; // (todos los pases van por arriba y caen donde está el compañero)
+  f.pass = { from: { ...f.pos }, to: mate, t: 0, dur: loftDur(d), loft }; f.passes++; f.stealTry = []; f.jumpTry = [];
   f.events.push({ type: 'pass', loft });
   return true;
 }
@@ -149,6 +154,12 @@ export function passBallOf(f: Flow): V3 | null {
   const k = Math.min(1, (p.t - PASS_KICK) / p.dur), m = f.mates[p.to], dir = atkDir(f), a = footRelease(p.from, dir), b = footRelease(m, dir);
   const H = p.loft ? loftHeight(Math.hypot(b[0] - a[0], b[2] - a[2])) : 0;
   return [a[0] + (b[0] - a[0]) * k, BALL_R + Math.sin(Math.PI * k) * H, a[2] + (b[2] - a[2]) * k];
+}
+// La pelota del saque de arco o lateral (null: no hay).
+export function restartBallOf(f: Flow): V3 | null {
+  const r = f.restartPass; if (!r || f.phase !== 'restart') return null;
+  const k = Math.min(1, r.t / r.dur), dir = atkDir(f), b = footRelease(F_SPOTS[f.carrier], dir), H = loftHeight(Math.hypot(b[0] - r.from.x, b[2] - r.from.z)) * 1.25;
+  return [r.from.x + (b[0] - r.from.x) * k, BALL_R + 0.6 * (1 - k) + Math.sin(Math.PI * k) * H, r.from.z + (b[2] - r.from.z) * k];
 }
 // Los defensores cortan los pases: los de abajo si pasan cerca (de a uno por pase, con suerte); los de arriba, solo
 // saltando a tiempo (la máquina salta si ve que llega; el de la persona, con doble ESPACIO).
@@ -248,20 +259,23 @@ function startPossession(f: Flow, n: Next) {
   f.shot = null; f.stopped = null; f.aim = null; f.replayT = 0; f.pass = null; f.passes = 0; f.lost = null; f.next = null;
   f.clock = CLOCK(); f.stealTry = []; f.jumpTry = []; f.noise = f.rand(); f.bar = null; f.ai = null;
   f.dm.death = null; f.dm.gore = { gibs: [], drops: [], stains: [] }; f.dm.sparks = []; f.dm.fragments = []; f.dm.screenBlood = []; f.dm.shake = 0; f.dm.flash = 0;
-  const swap = who !== f.att;
+  const swap = who !== f.att; let receiver: { x: number; z: number } | null = null;
   f.att = who; f.game.turn = who; f.restartKind = n.kind; // (currentShooter: el que ataca)
   const p = f.game.players[who]; f.dm.chars = [p.char, p.char]; f.dm.humans = [p.human, p.human];
   const dir = atkDir(f);
-  if (n.kind === 'kickoff' || f.mates.length === 0) {
+  if (n.kind === 'kickoff' || f.mates.length === 0 || f.defs.length === 0) { // (sin equipos armados: como en el saque)
     f.carrier = START_SPOT; f.mates = KICKOFF_MATES.map(mover);
     f.defs = pickDefense(START_SPOT, KICKOFF_MATES, f.noise, skillOf(f), [], 5, defTac(f), dir).map(mover);
   } else {
     // los equipos cambian de papel: los que defendían ahora atacan (y al revés), cada uno desde donde está
     const oldAtk = [{ ...mover(f.carrier), x: f.pos.x, z: f.pos.z }, ...f.mates.map(m => ({ ...m }))], oldDef = f.defs.map(m => ({ ...m }));
     const atkTeam = swap ? oldDef : oldAtk, defTeam = swap ? oldAtk : oldDef;
-    const target = n.kind === 'goalkick' ? F_SPOTS[spotAt(dir === 0 ? 1 : 0, 0)] : (n.at ?? f.pos); // (el saque de arco: adelante de su propia área)
+    // el saque de arco: el arquero se la pasa (por arriba) a uno adelante de su propia área; el lateral: desde la línea del
+    // costado, al más cercano; si la recuperó (robo o tiempo), sigue el que la tiene desde ahí
+    const target = n.kind === 'goalkick' ? F_SPOTS[spotAt(dir === 0 ? 1 : 0, 1, (f.rand() - 0.5) * 10)] : (n.at ?? f.pos);
     const ci = atkTeam.reduce((bi, m, i) => (Math.hypot(m.x - target.x, m.z - target.z) < Math.hypot(atkTeam[bi].x - target.x, atkTeam[bi].z - target.z) ? i : bi), 0);
-    f.carrier = n.kind === 'goalkick' ? (target as FSpot).id : nearestSpot(atkTeam[ci], new Set());
+    f.carrier = n.kind === 'goalkick' ? (target as FSpot).id : nearestSpot(n.kind === 'throwin' ? { x: Math.sign(target.x || 1) * 6, z: target.z } : atkTeam[ci], new Set());
+    receiver = atkTeam[ci];
     const taken = new Set([f.carrier]);
     const keep = (m: Mover): Mover => { const s = taken.has(m.spot) ? nearestSpot(m, taken) : m.spot; taken.add(s); const done = Math.hypot(m.x - F_SPOTS[s].x, m.z - F_SPOTS[s].z) < 0.05; return { ...mover(s), x: m.x, z: m.z, fx: m.x, fz: m.z, k: done ? 1 : 0, dur: MOVE(f.opts) }; };
     f.mates = atkTeam.filter((_, i) => i !== ci).slice(0, 4).map(keep);
@@ -269,6 +283,13 @@ function startPossession(f: Flow, n: Next) {
   }
   const cs = F_SPOTS[f.carrier];
   f.pos = { x: cs.x, z: cs.z }; f.from = { ...f.pos }; f.moveT = 1; f.camFrom = cs; f.camTo = cs; f.camT = 1;
+  f.restartPass = null;
+  if ((n.kind === 'goalkick' || n.kind === 'throwin') && receiver) {
+    // el que la recibe va corriendo hasta su lugar mientras la pelota vuela hacia él
+    f.from = { x: receiver.x, z: receiver.z }; f.pos = { ...f.from }; f.moveT = Math.hypot(receiver.x - cs.x, receiver.z - cs.z) < 0.1 ? 1 : 0;
+    const own: Dir = dir === 0 ? 1 : 0, from = n.kind === 'goalkick' ? { x: 0, z: own === 0 ? KEEPER_Z : FULL - KEEPER_Z } : { x: Math.sign(n.at?.x || 1) * FIELD_HW, z: Math.max(4, Math.min(FULL - 4, n.at?.z ?? cs.z)) };
+    f.restartPass = { from, t: 0, dur: Math.max(1.2, Math.min(2.2, Math.hypot(cs.x - from.x, cs.z - from.z) / 9)) * SLOW };
+  }
   f.roles = mateRoles(atkTac(f)); f.think = f.mates.map(() => 0);
   // la persona que defiende maneja al defensor más cercano a la pelota
   f.ctl = humanDefends(f) ? f.defs.reduce((bi, d, i) => (Math.hypot(d.x - f.pos.x, d.z - f.pos.z) < Math.hypot(f.defs[bi].x - f.pos.x, f.defs[bi].z - f.pos.z) ? i : bi), 0) : -1;
@@ -284,7 +305,7 @@ function playOn(f: Flow) {
   f.mates.forEach((m, i) => {
     const to = mateBest(m.spot, f.pos, taken, f.defs, f.roles[i], st, f.rand, true, dir); taken.add(to);
     const d = Math.hypot(F_SPOTS[to].x - m.x, F_SPOTS[to].z - m.z);
-    moveTo(m, to, 0.05 + f.rand() * 0.25, Math.max(MOVE(f.opts), d / (f.opts.fast ? 11 : 7.5)));
+    moveTo(m, to, 0.05 + f.rand() * 0.25, Math.max(MOVE(f.opts), d / RUN(f.opts)));
     f.think[i] = f.time + 1.5 + f.rand();
   });
   redefend(f);
@@ -357,7 +378,7 @@ function stepShotEvents(f: Flow, s: FlowShot, prevT: number, t: number, live: bo
     // lo que sigue: gol → saca del medio el otro; atajada o afuera → saque de arco del otro; bloqueo → el otro desde el defensor
     const bt = s.path.events.find(e => e.type === 'board')?.t, bp = bt !== undefined ? ballAt(s.path, bt) : null;
     f.next = made ? { kind: 'kickoff', who: other(f, f.att), at: null }
-      : s.outcome === 'block' && bp ? { kind: 'turnover', who: other(f, f.att), at: { x: bp[0], z: bp[2] } }
+      : s.outcome === 'block' && bp ? { kind: 'throwin', who: other(f, f.att), at: { x: ballAt(s.path, s.path.duration)[0], z: bp[2] } } // (salió por el costado: lateral)
       : { kind: 'goalkick', who: other(f, f.att), at: null };
   }
 }
@@ -393,7 +414,7 @@ export function stepFlow(f: Flow, dt: number) {
   if (f.camT < 1) f.camT = Math.min(1, f.camT + dt / (f.phase === 'execution' ? 0.8 : MOVE(f.opts)));
   for (const m of f.mates) stepMover(m, dt, MOVE(f.opts) * 1.1);
   f.defs.forEach((d, i) => { stepMover(d, dt, MOVE(f.opts) * (i === f.ctl ? 0.75 : 1.3)); if (d.jumpAt !== null && f.time - d.jumpAt > JUMP_LEN + 0.3) d.jumpAt = null; });
-  if (f.pass && f.phase === 'choose') { f.pass.t += dt; trySteal(f); if (f.pass && f.pass.t >= PASS_KICK + f.pass.dur) finishPass(f); }
+  if (f.pass && f.phase === 'choose') { f.pass.t += dt * BALL_SPEED; trySteal(f); if (f.pass && f.pass.t >= PASS_KICK + f.pass.dur) finishPass(f); }
   const e = f.moveT * f.moveT * (3 - 2 * f.moveT);
   f.pos = { x: f.from.x + (f.camTo.x - f.from.x) * e, z: f.from.z + (f.camTo.z - f.from.z) * e };
   // el reloj del tiempo corre mientras se juega
@@ -401,7 +422,11 @@ export function stepFlow(f: Flow, dt: number) {
   switch (f.phase) {
     case 'intro': if (f.phaseT >= INTRO(f.opts)) startPossession(f, { kind: 'kickoff', who: f.firstKick, at: null }); break;
     case 'kickoff': if (f.phaseT >= KICKOFF(f.opts)) playOn(f); break;
-    case 'restart': if (f.phaseT >= RESTART(f.opts)) playOn(f); break;
+    case 'restart': {
+      if (f.restartPass) f.restartPass.t += dt;
+      if (f.phaseT >= Math.max(RESTART(f.opts), f.restartPass?.dur ?? 0) && !moving(f)) { if (f.restartPass) f.events.push({ type: 'receive' }); f.restartPass = null; playOn(f); }
+      break;
+    }
     case 'choose': {
       if (!f.golden && f.halfT <= 0 && !f.pass && !moving(f)) { endHalf(f); break; } // (se terminó el tiempo)
       if (f.phaseT > 0.05) { f.clock = Math.max(0, f.clock - dt); if (f.clock <= 0 && !f.pass && !moving(f) && !(f.ai && f.ai.pressAt !== null)) { lose(f, 'time'); break; } }
@@ -414,14 +439,14 @@ export function stepFlow(f: Flow, dt: number) {
       break;
     }
     case 'shot': {
-      const s = f.shot!; const prev = s.t; s.t += dt;
+      const s = f.shot!; const prev = s.t; s.t += dt * BALL_SPEED; // (el remate, más lento)
       if (f.ctl >= 0) liveBlock(f, s);
       stepShotEvents(f, s, prev, s.t, true);
-      if (s.recorded && s.t >= RELEASE_AT + s.path.resolveAt + (s.outcome !== 'goal' ? 0.6 : 0.25)) { f.phase = 'celebrate'; f.phaseT = 0; }
+      if (s.recorded && s.t >= RELEASE_AT + s.path.resolveAt + (s.outcome !== 'goal' ? 0.9 : 0.25)) { f.phase = 'celebrate'; f.phaseT = 0; }
       break;
     }
     case 'celebrate': {
-      const s = f.shot!; const prev = s.t; s.t += dt; stepShotEvents(f, s, prev, s.t, false);
+      const s = f.shot!; const prev = s.t; s.t += dt * BALL_SPEED; stepShotEvents(f, s, prev, s.t, false);
       if (f.phaseT >= CELEBRATE(f.opts)) {
         if (f.opts.replay && s.points === 3 && s.grade === 'clean' && f.game.phase !== 'done') { f.phase = 'replay'; f.phaseT = 0; f.replayT = 0; f.events.push({ type: 'replay' }); }
         else goOn(f);
@@ -431,7 +456,7 @@ export function stepFlow(f: Flow, dt: number) {
     case 'lost': if (f.phaseT >= LOST_T(f.opts)) goOn(f); break;
     case 'halftime': if (f.phaseT >= HALFTIME(f.opts)) { f.half = 2; f.halfT = HALF_T; startPossession(f, { kind: 'kickoff', who: other(f, f.firstKick), at: null }); } break;
     case 'replay': {
-      const s = f.shot!; f.replayT += dt * 0.35;
+      const s = f.shot!; f.replayT += dt * 0.35 * BALL_SPEED;
       if (f.replayT >= RELEASE_AT + (s.path.enterNet ?? s.path.resolveAt) + 0.7) goOn(f);
       break;
     }
@@ -457,7 +482,7 @@ function aiAttack(f: Flow) {
   const rowOf = (m: Mover) => rowFor(F_SPOTS[m.spot], dir);
   const best = f.mates.map((m, i) => ({ i, row: rowOf(m), c: cover(m), open: calls[i] })).filter(c => c.open && (c.row < row || (st === 'pos' && c.row <= row && c.c < mine))).sort((a, b) => a.row - b.row || a.c - b.c)[0];
   const up = stepSpot(here.id, fwd(dir)), upFree = up >= 0 && !blockedSpot(f, up);
-  if (best && f.passes < maxPasses && f.rand() < (upFree ? 0.4 : 0.8) + (st === 'pos' ? 0.15 : 0) + (row > 5 ? 0.2 : 0)) { passTo(f, best.i); ai.decideAt = f.time + PASS_KICK + 1.2 + think; return; }
+  if (best && f.passes < maxPasses && f.rand() < (upFree ? 0.4 : 0.8) + (st === 'pos' ? 0.15 : 0) + (row > 5 ? 0.2 : 0)) { passTo(f, best.i); ai.decideAt = f.time + PASS_KICK_REAL + 1.8 + think; return; }
   if (upFree) { goSpot(f, up); ai.decideAt = f.time + MOVE(f.opts) + think; return; }
   const sides = (['left', 'right'] as PassDir[]).map(d => stepSpot(here.id, d)).filter(id => id >= 0 && !blockedSpot(f, id));
   if (sides.length) {
@@ -467,7 +492,7 @@ function aiAttack(f: Flow) {
   }
   // encerrado: la pasa a cualquiera que esté más adelante, o patea si puede
   const any = f.mates.map((m, i) => ({ i, row: rowOf(m) })).sort((a, b) => a.row - b.row)[0];
-  if (any && any.row < row && f.passes < maxPasses + 2) { passTo(f, any.i); ai.decideAt = f.time + PASS_KICK + 1.2 + think; return; }
+  if (any && any.row < row && f.passes < maxPasses + 2) { passTo(f, any.i); ai.decideAt = f.time + PASS_KICK_REAL + 1.8 + think; return; }
   if (row <= 5) press(); else ai.decideAt = f.time + 0.4;
 }
 export { AI };

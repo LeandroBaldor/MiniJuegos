@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLOCK, HALF_T, KICKOFF, RELEASE_AT, atkDir, ballOf, canShoot, defMove, defSpace, humanDefends, isHumanTurn, mateCalls, moveDir, moving, newFlow, passBallOf, passDir, passTo, shoot, skipReplay, spotNow, stepFlow, takeFlowEvents,
+  CLOCK, HALF_T, KICKOFF, RELEASE_AT, atkDir, ballOf, canShoot, defMove, defSpace, humanDefends, isHumanTurn, mateCalls, moveDir, moving, newFlow, passBallOf, passDir, passTo, restartBallOf, shoot, SLOW, PASS_KICK, skipReplay, spotNow, stepFlow, takeFlowEvents,
   type Flow, type FlowEvent,
 } from './kombatFutbolFlow';
 import { ballAt, nextCenterCrossing, pointsOf, type Difficulty } from './kombatBasket';
-import { F_SPOTS, FIELD_LEN, FULL, GOAL, JUMP_LEN, KICKOFF_MATES, START_SPOT, insideMouth, mover, passTarget, rowFor, spotAt, stepSpot } from './kombatFutbol';
+import { F_SPOTS, FIELD_LEN, FULL, GOAL, JUMP_LEN, KEEPER_Z, KICKOFF_MATES, START_SPOT, insideMouth, mover, passTarget, rowFor, spotAt, stepSpot } from './kombatFutbol';
 import { CHAR_IDS } from './kombat';
 
 const seeded = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -81,9 +81,13 @@ describe('Kombat Football: partido continuo en la cancha entera, dos tiempos de 
     expect(f.att).toBe(1); expect(ev.some(e => e.type === 'turn' && e.kind === 'kickoff' && e.shooter === 1)).toBe(true);
   });
   it('si se la atajan o se va afuera, el rival saca del arco (adelante de su área) y ataca hacia el otro arco', () => {
-    const f = versus(4); toChoose(f); f.defs = [];
+    const f = versus(4); toChoose(f); for (const d of f.defs) { d.x = 50; d.z = 50; } // (que nadie la bloquee)
     expect(shoot(f, f.bar!.t0)).toBe(true); expect(f.shot!.grade).toBe('miss');
-    const ev: FlowEvent[] = []; until(f, () => f.phase === 'choose' && f.att === 1, 60 * 15, ev);
+    const ev: FlowEvent[] = []; until(f, () => f.phase === 'restart', 60 * 15, ev);
+    // el arquero del rival (en su arco, el de arriba) le pasa la pelota por arriba a un compañero
+    expect(f.restartPass!.from).toEqual({ x: 0, z: KEEPER_Z }); expect(f.att).toBe(1);
+    let top = 0; for (let i = 0; i < 400 && f.phase === 'restart'; i++) { stepFlow(f, 1 / 60); ev.push(...takeFlowEvents(f)); const b = restartBallOf(f); if (b) top = Math.max(top, b[1]); }
+    expect(top).toBeGreaterThan(2); expect(f.phase).toBe('choose');
     expect(ev.some(e => e.type === 'turn' && e.kind === 'goalkick')).toBe(true);
     expect(atkDir(f)).toBe(1); expect(rowFor(spotNow(f), 1)).toBeGreaterThan(5); // (desde su propio campo)
     expect(F_SPOTS[spotAt(0, 0)].z).toBeLessThan(FIELD_LEN);
@@ -92,14 +96,14 @@ describe('Kombat Football: partido continuo en la cancha entera, dos tiempos de 
     const f = versus(7); toChoose(f);
     const me = F_SPOTS[START_SPOT], m = F_SPOTS[stepSpot(stepSpot(START_SPOT, 'up'), 'up')];
     place(f, START_SPOT); f.mates = [m.id, 0, 1, 2].map(mover); f.think = [1e9, 1e9, 1e9, 1e9]; f.defs = [3, 4, 5, 6, 7].map(mover);
-    f.defs[0].x = (me.x + m.x) / 2 + 0.2; f.defs[0].z = (me.z + m.z) / 2; f.defs[1].x = m.x + 0.5; f.defs[1].z = m.z; f.rand = () => 0; // (marcado: va por abajo)
     const ev: FlowEvent[] = [];
-    expect(passTo(f, 0)).toBe(true); expect(f.pass!.loft).toBe(false);
+    expect(passTo(f, 0)).toBe(true); expect(f.pass!.loft).toBe(true); // (todos los pases van por arriba)
+    const p = f.pass!, k = 0.15, d0 = f.defs[0]; d0.x = me.x + (m.x - me.x) * k; d0.z = me.z + (m.z - me.z) * k; d0.jumpAt = f.time + (0.22 + k * p.dur) * 1.5 - JUMP_LEN / 2; // (salta justo cuando pasa la pelota)
     until(f, () => f.phase === 'lost', 120, ev);
     expect(ev.some(e => e.type === 'lost' && e.reason === 'steal')).toBe(true);
     until(f, () => f.phase === 'choose', 60 * 5, ev);
     expect(f.att).toBe(1); expect(atkDir(f)).toBe(1); expect(humanDefends(f)).toBe(true); expect(f.ctl).toBeGreaterThanOrEqual(0);
-    expect(Math.hypot(spotNow(f).x - (me.x + m.x) / 2, spotNow(f).z - (me.z + m.z) / 2)).toBeLessThan(2.5);
+    expect(Math.hypot(spotNow(f).x - d0.x, spotNow(f).z - d0.z)).toBeLessThan(2.5);
     expect(ev.some(e => e.type === 'turn' && e.kind === 'turnover')).toBe(true);
   });
   it('al compañero solo, el pase va por arriba (sube y cae); un defensor que salta en el camino lo corta', () => {
@@ -198,5 +202,12 @@ describe('Kombat Football: partido continuo en la cancha entera, dos tiempos de 
     expect(passDir(f, dir)).toBe(true); expect(shoot(f)).toBe(false);
     until(f, () => !f.pass, 200);
     expect(spotNow(f).id).toBe(target); expect(f.mates.map(m => m.spot)).toContain(from);
+  });
+  it('todo va un 50 % más lento: el pase tarda una vez y media lo que dura su vuelo', () => {
+    expect(SLOW).toBe(1.5);
+    const f = versus(9); toChoose(f); for (const d of f.defs) { d.x = 50; d.z = 50; }
+    const t0 = f.time; expect(passTo(f, 0)).toBe(true); const dur = f.pass!.dur;
+    until(f, () => !f.pass, 600);
+    expect(f.time - t0).toBeGreaterThan((PASS_KICK + dur) * 1.5 - 0.05);
   });
 });

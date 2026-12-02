@@ -55,11 +55,12 @@ test('Kombat Football · Amistoso: avanza de a un círculo con las flechas, hay 
   await expect(page.getByTestId('kb-clock')).toBeVisible(); await expect(page.getByTestId('kb-clock')).toContainText('30'); await expect(page.getByTestId('kb-where')).toContainText('MITAD');
   await expect(page.getByTestId('kb-half')).toContainText('1T');
   const z0 = await flow(page, 'f.camTo.z') as number;
-  await step(page, 'kb-move-up'); expect(await flow(page, 'f.camTo.z')).toBeLessThan(z0); expect(await flow(page, 'f.camTo.x')).toBe(0); // ▲: hacia el arco de arriba
-  await step(page, 'ArrowLeft'); expect(await flow(page, 'f.camTo.x')).toBeLessThan(0);
+  // (vista de costado: ▶ hacia el arco rival, a la derecha; ◀ hacia el propio; ▲ ▼ hacia el fondo o el frente de la cancha)
+  await step(page, 'kb-move-right'); expect(await flow(page, 'f.camTo.z')).toBeLessThan(z0); expect(await flow(page, 'f.camTo.x')).toBe(0);
+  await step(page, 'ArrowUp'); expect(await flow(page, 'f.camTo.x')).toBeLessThan(0);
   const z1 = await flow(page, 'f.camTo.z') as number;
-  await step(page, 'ArrowDown'); expect(await flow(page, 'f.camTo.z')).toBeGreaterThan(z1); // ▼: hacia atrás
-  for (let i = 0; i < 6 && (await flow(page, 'f.camTo.z') as number) > 9.5; i++) await step(page, 'ArrowUp');
+  await step(page, 'ArrowLeft'); expect(await flow(page, 'f.camTo.z')).toBeGreaterThan(z1); // ◀: hacia atrás
+  for (let i = 0; i < 6 && (await flow(page, 'f.camTo.z') as number) > 9.5; i++) await step(page, 'ArrowRight');
   await expect(page.getByTestId('kb-where')).toContainText('CERCA');
   // la pelotita se mueve y el reloj corre
   const a = await flow(page, 'f.clock'); await page.waitForTimeout(400);
@@ -234,7 +235,7 @@ test('Kombat Football · 5 contra 5: el defensor marca adelante (no se pasa), X 
   expect(new Set(spots).size).toBe(10); // (5 contra 5: cada uno en su círculo)
   // un defensor parado en el círculo de adelante: ▲ no pasa
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); const d = f.defs[0]; d.spot = 43; d.x = d.fx = 0; d.z = d.fz = 21; d.k = 1; d.wait = 0; });
-  await step(page, 'kb-move-up'); await page.waitForTimeout(150);
+  await step(page, 'kb-move-right'); await page.waitForTimeout(150);
   expect(await flow(page, 'f.camTo.id')).toBe(50);
   // el pase: X + flecha (prueba las cuatro direcciones hasta que haya un compañero de ese lado)
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); for (const d of f.defs) { d.x = 50; d.z = 50; d.k = 1; } }); // (que nadie lo robe)

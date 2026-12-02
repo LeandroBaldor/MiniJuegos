@@ -14,9 +14,7 @@ const toGoal = (x: number, z: number): [number, number] => { const dx = -x, dz =
 // lado de la cancha donde está la cámara (como en camPoseFor de Kombat Basket), así no la tapan las piernas.
 // dir: hacia qué arco ataca (la cuenta se hace en su marco y se da vuelta).
 export function ballAtFeet(x: number, z: number, lift = 0, dir: 0 | 1 = 0): V3 {
-  const lz = dir === 0 ? z : 2 * FIELD_LEN - z, d = toGoal(x, lz); let nx = -d[1], nz = d[0];
-  if (nz < 0 || (Math.abs(nz) < 1e-6 && nx > 0)) { nx = -nx; nz = -nz; }
-  if (Math.abs(x) < 1) { nx = -1; nz = 0; }
+  const lz = dir === 0 ? z : 2 * FIELD_LEN - z, d = toGoal(x, lz); const nx = 1, nz = 0; // (corrida hacia la cámara, que está al costado: no la tapan las piernas)
   const bz = lz + d[1] * FOOT_AHEAD + nz * FOOT_SIDE;
   return [x + d[0] * FOOT_AHEAD + nx * FOOT_SIDE, BALL_R + lift, dir === 0 ? bz : 2 * FIELD_LEN - bz];
 }
@@ -100,7 +98,7 @@ export const toLocal = (z: number, dir: Dir) => (dir === 0 ? z : FULL - z); // (
 export const loc = (p: { x: number; z: number }, dir: Dir) => ({ x: p.x, z: toLocal(p.z, dir) });
 // half: la mitad (0 la de arriba, 1 la de abajo, −1 la línea del medio); lrow: la fila en su mitad (0 cerca del arco … 5 el medio).
 export interface FSpot { id: number; x: number; z: number; half: -1 | 0 | 1; lrow: number; name: string }
-export const ROW_NAMES = ['CERCA', 'AFUERA', 'LEJOS', 'MUY LEJOS', 'LEJÍSIMOS', 'MITAD', 'TU CAMPO'];
+export const ROW_NAMES = ['CERCA', 'AFUERA', 'LEJOS', 'MUY LEJOS', 'LEJÍSIMOS', 'MITAD', 'CAMPO PROPIO'];
 const X9 = [-8, -6, -4, -2, 0, 2, 4, 6, 8], X7 = [-9, -6, -3, 0, 3, 6, 9];
 const sideName = (x: number) => (x === 0 ? 'al medio' : `${x < 0 ? 'izquierda' : 'derecha'} ${Math.abs(x)} m`);
 const ROW_LABEL = ['Cerca', 'Afuera', 'Lejos', 'Muy lejos', 'Lejísimos', 'Mitad de cancha'];

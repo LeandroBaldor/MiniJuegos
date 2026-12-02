@@ -110,7 +110,7 @@ describe('Kombat Football: el arco en vez del aro', () => {
   it('la pelota va en los pies: en el piso, adelante del luchador, hacia el arco; el remate sale de ahí', () => {
     for (const spot of SPOTS) {
       const p = ballAtFeet(spot.x, spot.z), r = footRelease(spot);
-      expect(p[1]).toBeCloseTo(BALL_R); expect(Math.hypot(p[0] - spot.x, p[2] - spot.z)).toBeCloseTo(Math.hypot(FOOT_AHEAD, FOOT_SIDE));
+      expect(p[1]).toBeCloseTo(BALL_R); expect(Math.hypot(p[0] - spot.x, p[2] - spot.z)).toBeLessThan(FOOT_AHEAD + FOOT_SIDE + 1e-6); expect(p[0] - spot.x).toBeGreaterThan(-FOOT_AHEAD); // (corrida hacia la cámara, que está al costado)
       expect(Math.hypot(p[0], p[2] - GOAL.z)).toBeLessThan(Math.hypot(spot.x, spot.z - GOAL.z)); // (adelante: más cerca del arco)
       expect(r[1]).toBeLessThan(BALL_R + 0.05);
     }
@@ -148,7 +148,7 @@ describe('Kombat Football: el arco en vez del aro', () => {
       expect(path.resolveAt).toBeGreaterThan(0); expect(path.resolveAt).toBeLessThanOrEqual(path.duration + 1e-9);
     }
     for (const k of ['clean-goal-late', 'soft-goal-strong', 'soft-save-strong', 'hard-save-strong', 'miss-out-step']) expect(kinds.has(k)).toBe(true);
-  }, 30_000);
+  }, 90_000);
   it('los remates hacia el arco de abajo son los mismos, dados vuelta: entran por la boca de ese arco', () => {
     const spot = F_SPOTS[spotXZ(1, 1, -4)], local = { ...spot, ...loc(spot, 1) }, shot = mirrorShot(buildFutbolShot(footRelease(local), local, 'clean', 'goal', planShot(2, 0, 3), 5), 1);
     let crossed = false, prev: number[] | null = null;

@@ -71,8 +71,17 @@ export function defendPoints(d: { x: number; z: number }, view: Dir = 0, extra: 
   const z = wz(d.z, view), pts: V3[] = [[d.x - 6, 0, z - 11], [d.x + 6, 0, z - 11], [d.x - 4, 0, z + 2], [d.x + 4, 0, z + 2], [d.x, 2.2, z]];
   for (const e of extra) { const ez = wz(e.z, view); pts.push([e.x - 0.6, 0, ez], [e.x + 0.6, 2, ez]); }
   if (z > FULL - 14) pts.push([-POST_X - 0.4, GOAL.h + 0.3, FULL - GOAL.z], [POST_X + 0.4, GOAL.h + 0.3, FULL - GOAL.z], [0, 0, FULL - KEEPER_Z]); // (su arco, abajo)
+  if (z < 17) pts.push([-POST_X - 0.4, GOAL.h + 0.3, GOAL.z], [POST_X + 0.4, GOAL.h + 0.3, GOAL.z], [0, 0, KEEPER_Z]); // (el arco que ataca, arriba: cerca, que se vea)
   return pts.map(p => [p[0], p[1], wz(p[2], view)] as V3);
 }
+// La vista horizontal (de costado, como en la tele): la cámara al costado de la cancha, alta, mirando a lo ancho. La
+// cancha queda acostada: el arco de arriba (z = 0, adonde ataca la persona) a la derecha y el de abajo (el suyo) a la
+// izquierda. Sigue a la pelota a lo largo y siempre encuadra un tramo fijo de cancha (SIDE_WIN metros para cada lado):
+// los jugadores no se achican. Cerca de una punta se ve ese arco entero.
+export const SIDE_WIN = 10;
+const sideZ = (z: number) => Math.max(SIDE_WIN - 2.6, Math.min(FULL - SIDE_WIN + 2.6, z));
+export function sidePose(z: number): CamPose { const c = sideZ(z); return { pos: [FIELD_HW + 26, 18, c], target: [-1, 0, c] }; }
+export function sidePoints(z: number): V3[] { const c = sideZ(z); return [[-FIELD_HW, 0, c - SIDE_WIN], [-FIELD_HW, 0, c + SIDE_WIN], [FIELD_HW + 0.6, 0, c - SIDE_WIN], [FIELD_HW + 0.6, 0, c + SIDE_WIN], [-FIELD_HW, 2.6, c]]; }
 // El remate de la máquina hacia el arco de la persona: desde atrás de ese arco.
 export function goalPose(ball: { x: number; z: number }, end: Dir): CamPose {
   const z = wz(ball.z, end);
