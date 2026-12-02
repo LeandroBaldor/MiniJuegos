@@ -4,9 +4,14 @@
 // luchadores (flotando como astronautas cuando saltan) y la pelota de Kombat Penales.
 import { type StageId } from './kombat';
 import { BAR_T, BR, FIELD, GOAL_D, GOAL_H, P_SCALE, hOf, type FMatch, type FPlayer } from './kombatFutbol';
+import { SIZE } from './kombat';
+import { LOCAL, drawFlying, drawGore } from './kombatBasketArt';
+import { drawPenDeath } from './kombatPenDeathsArt';
+import { drawPenProfileSkeleton, drawPenScreenBlood } from './kombatPenGoreArt';
+import { drawPenUfo } from './kombatPenUfo';
 import { THEMES } from './kombatArt';
 import { PITCH } from './kombatSoccerArt';
-import { drawFighterLit } from './kombatFighters';
+import { drawFighterLit, drawFighterShape } from './kombatFighters';
 import { drawBall } from './kombatPenaltiesArt';
 import { alpha, darken, lighten } from './gravityMonsters';
 import { gradeScenery, paintBackdrop, paintScenery } from './kombatScenery';
@@ -142,6 +147,14 @@ function drawGoal(ctx: CanvasRenderingContext2D, v: FView, left: boolean, part: 
 const NOFX = { power: 0, frozen: false, poison: false, burn: false, zap: false, shield: false, speed: false, aura: null };
 function drawPlayer(ctx: CanvasRenderingContext2D, v: FView, m: FMatch, p: FPlayer, rim: string) {
   const [x, y] = toScreen(v, p.x, p.y), h = hOf(p) * v.s;
+  const d = m.finale?.loser === p.team ? m.dm.death : null;
+  if (d) { // el que perdió, mientras lo fusila el ovni: la muerte de Kombat Penales en su marco local
+    const k = v.s * P_SCALE / LOCAL;
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+    const body = (c: CanvasRenderingContext2D, headScale = 1, silhouette = false) => { const fx = { ...NOFX, headScale }; if (silhouette) drawFighterShape(c, p, d.clock, fx, 0, 0, LOCAL); else drawFighterLit(c, p, d.clock, fx, 0, 0, LOCAL, rim, true); };
+    drawPenDeath(ctx, d, 0, 0, 2.3 * SIZE[p.char] * LOCAL, body, c => drawPenProfileSkeleton(c, p, d.clock, 0, 0, LOCAL));
+    ctx.restore(); return;
+  }
   ctx.save();
   if (p.action === 'float') { // flota: el cuerpo se balancea despacio, como en el espacio
     const tilt = Math.sin(p.actionT * 2.2) * 0.12 - p.vy * 0.012 * p.facing;
@@ -153,7 +166,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, v: FView, m: FMatch, p: FPlay
 export function drawFutbol(ctx: CanvasRenderingContext2D, m: FMatch, w: number, h: number, opts: { backdrop?: boolean } = {}) {
   const v = futbolView(w, h), rim = THEMES[m.stage].light, b = m.ball;
   ctx.save();
-  if (m.shake > 0) ctx.translate((Math.random() - 0.5) * m.shake * v.s * 0.4, (Math.random() - 0.5) * m.shake * v.s * 0.4);
+  const sh = Math.max(m.shake, m.dm.shake);
+  if (sh > 0) ctx.translate((Math.random() - 0.5) * sh * v.s * 0.4, (Math.random() - 0.5) * sh * v.s * 0.4);
   if (opts.backdrop) drawFutbolBackdrop(ctx, m.stage, w, h);
   // si la red de atrás se mueve (gol o pelotazo), se redibuja encima de la del fondo
   for (const [i, left] of [[0, true], [1, false]] as const) { const age = m.time - m.netHit[i]; if (age >= 0 && age < 0.7) drawGoal(ctx, v, left, 'back', age); }
@@ -164,12 +178,17 @@ export function drawFutbol(ctx: CanvasRenderingContext2D, m: FMatch, w: number, 
     if (p.ground) continue; // (el que está parado ya tiene su sombra)
     const [sx, sy] = toScreen(v, p.x, 0); ctx.fillStyle = `rgba(0,0,0,${Math.max(0.1, 0.35 - p.y * 0.06)})`; ctx.beginPath(); ctx.ellipse(sx, sy, v.s * 0.5, v.s * 0.13, 0, 0, TAU); ctx.fill();
   }
-  // los luchadores y la pelota (la pelota adelante)
+  // los luchadores y la pelota (la pelota adelante); al final, la sangre del que perdió va debajo
+  const fl = m.finale, lp = fl ? m.players[fl.loser] : null, k = v.s * P_SCALE / LOCAL;
+  const local = (draw: () => void) => { if (!lp) return; const [lx, ly] = toScreen(v, lp.x, lp.y); ctx.save(); ctx.translate(lx, ly); ctx.scale(k, k); draw(); ctx.restore(); };
+  if (m.dm.death) local(() => drawGore(ctx, m.dm));
   for (const p of m.players) drawPlayer(ctx, v, m, p, rim);
   const [bx, by] = toScreen(v, b.x, b.y);
   drawBall(ctx, bx, by, BR * v.s, b.spin);
   // los arcos de adelante (la pelota que entra queda detrás de la red del costado)
   for (const [i, left] of [[0, true], [1, false]] as const) drawGoal(ctx, v, left, 'front', m.time - m.netHit[i]);
+  // el ovni de Kombat Penales con su rayo, y lo que vuela de la explosión
+  if (fl && lp) local(() => { if (m.dm.death) drawFlying(ctx, m.dm); drawPenUfo(ctx, fl.t, { x: 0, y: 0, h: 2.3 * SIZE[lp.char] * LOCAL }); });
   // chispas y polvo
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const pt of m.particles) { const k = 1 - pt.life / pt.max, sz = Math.max(1.5, pt.size * v.s), [px, py] = toScreen(v, pt.x, pt.y); ctx.fillStyle = alpha(pt.color, k * 0.55); ctx.beginPath(); ctx.arc(px, py, sz / 2, 0, TAU); ctx.fill(); }
@@ -177,6 +196,9 @@ export function drawFutbol(ctx: CanvasRenderingContext2D, m: FMatch, w: number, 
   const vg = ctx.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.5, w / 2, h * 0.55, Math.max(w, h) * 0.85); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.3)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
   ctx.restore();
+  // la pantalla salpicada (si explotó el de una persona) y el destello de la explosión
+  if (m.dm.death) drawPenScreenBlood(ctx, m.dm.screenBlood, w, h);
+  if (m.dm.flash > 0) { ctx.fillStyle = `rgba(255,240,220,${m.dm.flash * 0.45})`; ctx.fillRect(0, 0, w, h); }
 }
 // Miniatura del estadio (para elegirlo): el fondo, la cancha y los arcos.
 export function drawFutbolThumb(ctx: CanvasRenderingContext2D, stage: StageId, w: number, h: number) {

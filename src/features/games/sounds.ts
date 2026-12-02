@@ -14,6 +14,8 @@ import ganasteUrl from './assets/sonidos/ganaste.mp3';
 import jugarUrl from './assets/sonidos/jugar.mp3';
 import golUrl from './assets/sonidos/gol.mp3';
 import penPasosUrl from './assets/sonidos/pen-pasos.mp3';
+import kfuPasosUrl from './assets/sonidos/kfu-pasos.mp3';
+import kfuTravesanoUrl from './assets/sonidos/kfu-travesano.mp3';
 import penPelotaUrl from './assets/sonidos/pen-pelota.mp3';
 import penAtajaUrl from './assets/sonidos/pen-arquero-ataja.mp3';
 import penRedUrl from './assets/sonidos/pen-red.mp3';
@@ -1913,3 +1915,25 @@ export function playKbCrowd(cheer: boolean) {
 export function stopKbCrowd() { const c = ctx; if (!c || !lastCrowdShot) return; try { lastCrowdShot.stop(c.currentTime + 0.1); } catch { /* ya terminó */ } lastCrowdShot = null; }
 // La música del menú de Kombat Basket (la de Kombat Penales) con su volumen (0..1).
 export function setKbMusic(on: boolean, volume = 1) { setKfMusic(on && volume > 0.01, 0.15 * 1.5 * 1.5 * volume); }
+
+// ---------------------------------------------------------------- Kombat Futbol (los sonidos que pasó el usuario)
+// kfu-pasos.mp3: un tramo de su pasos.mp3 (0,40–4,82 s, cortado en silencios para que se repita sin salto) que suena en
+// bucle mientras alguien corre (más fuerte si corren los dos). kfu-travesano.mp3: el primer golpe de su travesaño.mp3.
+export function preloadKfuSounds() { for (const url of [kfuPasosUrl, kfuTravesanoUrl]) loadSample(url); }
+export function playKfuCrossbar(power: number) { if (!playSample(kfuTravesanoUrl, 0.55 + Math.min(1, power) * 0.6)) playPenSave(); }
+let kfuSteps: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+export function setKfuSteps(runners: number) {
+  const c = runners > 0 ? running() : ctx;
+  if (runners <= 0 || !c) {
+    if (kfuSteps && c) { const v = kfuSteps; v.gain.gain.setTargetAtTime(0, c.currentTime, 0.03); try { v.src.stop(c.currentTime + 0.15); } catch { /* ya terminó */ } }
+    kfuSteps = null; return;
+  }
+  const buffer = samples.get(kfuPasosUrl); if (!(buffer instanceof AudioBuffer)) { loadSample(kfuPasosUrl); return; }
+  if (!kfuSteps) {
+    const src = c.createBufferSource(), gain = c.createGain();
+    src.buffer = buffer; src.loop = true; gain.gain.value = 0;
+    src.connect(gain).connect(out(c)); src.start(c.currentTime, Math.random() * buffer.duration);
+    kfuSteps = { src, gain };
+  }
+  kfuSteps.gain.gain.setTargetAtTime(runners > 1 ? 0.55 : 0.4, c.currentTime, 0.04);
+}

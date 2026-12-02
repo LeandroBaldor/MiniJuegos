@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BR, DROP_Y, FIELD, GOAL_D, GOAL_H, HALF_T, KICK_T, clockText, futbolScore, newFutbol, noFInput, stepFutbol, takeFutbolEvents, type FEvent, type FMatch } from './kombatFutbol';
+import { BR, DROP_Y, FIELD, FINALE_DELAY, GOAL_D, GOAL_H, HALF_T, KICK_T, clockText, dirOf, futbolScore, newFutbol, noFInput, stepFutbol, takeFutbolEvents, type FEvent, type FMatch } from './kombatFutbol';
 
 const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const play = (m: FMatch) => { m.phase = 'play'; m.phaseT = 0; };
@@ -67,7 +67,7 @@ describe('Kombat Futbol', () => {
     expect(m.half).toBe(3); expect(ev.some(e => e.type === 'golden')).toBe(true);
     run(m, 4.5); play(m);
     m.ball.x = GOAL_D + 0.2; m.ball.y = 1; m.ball.vx = -6; m.ball.vy = 0; m.players[0].x = 8; m.players[1].x = 12;
-    run(m, 0.6); expect(m.winner).toBe(1);
+    run(m, 0.6); expect(m.winner).toBe(0); // (en el gol de oro siguen cambiados de lado: el de la izquierda ataca el arco izquierdo)
     run(m, 3); expect(m.phase).toBe('end');
   });
   it('si no empatan, termina al final del segundo tiempo', () => {
@@ -89,5 +89,35 @@ describe('Kombat Futbol', () => {
     const r = seeded(9);
     for (let k = 0; k < 200; k++) { const [w, l] = futbolScore(r); expect(w).toBeGreaterThan(l); }
     expect(clockText(180)).toBe('3:00'); expect(clockText(65.2)).toBe('1:06'); expect(clockText(0)).toBe('0:00');
+  });
+  it('en el segundo tiempo cambian de lado (y el gol cuenta para el que ataca ese arco)', () => {
+    const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
+    expect(dirOf(m, 0)).toBe(1);
+    play(m); m.clock = 0.01; m.ball.y = 9; run(m, 0.1); run(m, 4.5);
+    expect(m.half).toBe(2); expect(dirOf(m, 0)).toBe(-1); expect(dirOf(m, 1)).toBe(1);
+    expect(m.players[0].x).toBeGreaterThan(FIELD / 2); expect(m.players[1].x).toBeLessThan(FIELD / 2);
+    expect(m.players[0].facing).toBe(-1);
+    play(m); m.players[0].x = 12; m.players[1].x = 8;
+    m.ball.x = GOAL_D + 0.3; m.ball.y = 1.2; m.ball.vx = -6; m.ball.vy = 0;
+    run(m, 0.6); expect(m.score).toEqual([1, 0]);
+  });
+  it('cada luchador mira para donde corre', () => {
+    const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
+    play(m); m.ball.y = 9;
+    run(m, 0.3, [{ ...noFInput(), left: true }, { ...noFInput(), right: true }]);
+    expect(m.players[0].facing).toBe(-1); expect(m.players[1].facing).toBe(1);
+    run(m, 0.3, [{ ...noFInput(), right: true }, { ...noFInput(), left: true }]);
+    expect(m.players[0].facing).toBe(1); expect(m.players[1].facing).toBe(-1);
+    run(m, 0.3); expect(m.players[0].facing).toBe(1); // (quieto, sigue mirando para el último lado)
+  });
+  it('al final, el ovni le dispara al que perdió y explota (como en Kombat Penales)', () => {
+    const m = newFutbol('industrial', ['cometa', 'inferno'], [null, 0.6]);
+    m.half = 2; m.score = [0, 2]; play(m); m.clock = 0.01; m.ball.y = 9;
+    const ev = run(m, FINALE_DELAY + 8);
+    expect(m.winner).toBe(1); expect(m.finale?.loser).toBe(0);
+    expect(ev.some(e => e.type === 'finale' && e.loser === 0)).toBe(true);
+    expect(ev.some(e => e.type === 'deathStart')).toBe(true);
+    expect(ev.some(e => e.type === 'boom')).toBe(true);
+    expect(ev.some(e => e.type === 'done')).toBe(true); expect(m.done).toBe(true);
   });
 });

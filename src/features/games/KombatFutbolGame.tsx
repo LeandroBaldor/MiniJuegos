@@ -7,6 +7,7 @@ import { CHARS, CHAR_IDS, STAGES, type CharId, type StageId } from './kombat';
 import { HALF_T, clockText, futbolScore, newFutbol, noFInput, stepFutbol, takeFutbolEvents, type FInput, type FMatch } from './kombatFutbol';
 import { drawFutbol, drawFutbolBackdrop, drawFutbolThumb } from './kombatFutbolArt';
 import { onPenaltyArtLoad, preloadPenaltyArt } from './kombatPenaltiesArt';
+import { preloadPenUfo } from './kombatPenUfo';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
 import { FighterCard, Portrait, StatBars } from './KombatPenaltiesGame';
 import { setLowFx } from './kombatFighters';
@@ -17,7 +18,8 @@ import menuBall from './assets/penales/pelota.webp';
 import { onBackdropLoad, preloadBackdrops } from './kombatScenery';
 import {
   playGameOver, playKfBall, playKfBounce, playKfButton, playKfGoal, playKfGoldenRound, playKfJump, playKfKickoffVoice, playKfName, playKfSelectVoice, playKfVsSentence,
-  playPenKick, playPenNet, playPenSave, playPenSteps, playRefWhistle, playStart, playWinFanfare, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds, setCrowd, setPenMusic,
+  playKfuCrossbar, playPenDeathStart, playPenExplosion, playPenKick, playPenNet, playRefWhistle, playStart, playWinFanfare, preloadKfuSounds, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds,
+  setCrowd, setKfuSteps, setPenMusic, syncPenDeathAudio, syncPenaltySceneAudio,
 } from './sounds';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -220,7 +222,7 @@ export function KombatFutbol() {
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       stepFutbol(m, [noFInput(), noFInput()], dt); takeFutbolEvents(m);
-      if (m.phase === 'end') { m.phase = 'kickoff'; m.phaseT = 0; m.half = 1; m.clock = HALF_T; m.score = [0, 0]; m.winner = null; }
+      if (m.phase === 'end') { m.phase = 'kickoff'; m.phaseT = 0; m.half = 1; m.clock = HALF_T; m.score = [0, 0]; m.winner = null; m.finale = null; m.done = false; }
       if (screenRef.current === 'stage' || screenRef.current === 'howto' || screenRef.current === 'vs') paint();
       frame = requestAnimationFrame(tick);
     };
@@ -230,7 +232,7 @@ export function KombatFutbol() {
   }, [menuish, demoStage, p1, p2, paint, mode, cup, round]);
 
   const begin = useCallback((n = round) => {
-    playStart(); preloadKombatSounds(); preloadPenaltySounds(); preloadPenaltyArt();
+    playStart(); preloadKombatSounds(); preloadPenaltySounds(); preloadKfuSounds(); preloadPenaltyArt(); preloadPenUfo();
     const st = mode === 'world' ? cup.stages[n] : stage, cm = mode === 'world' ? nextHumanMatch(cup, n) : null;
     const pair: [CharId, CharId] = cm ? cm.chars : [p1, p2], both = cm ? cm.humans[1] : mode === 'two';
     cupMatch.current = cm ? { index: cm.index, flipped: cm.flipped } : null;
@@ -297,7 +299,7 @@ export function KombatFutbol() {
 
   // ---------------------------------------------------------------- El partido
   useEffect(() => {
-    if (screen !== 'playing') { setCrowd(0); return; }
+    if (screen !== 'playing') { setCrowd(0); setKfuSteps(0); syncPenDeathAudio(null, 0); syncPenaltySceneAudio(null); return; }
     setCrowd(0.55); // el ruido de la cancha
     let slow = 1 / 60, checkT = 0, frame = 0, last = performance.now(), acc = 0, bounceT = 0;
     const tick = (now: number) => {
@@ -321,15 +323,18 @@ export function KombatFutbol() {
           case 'whistle': playRefWhistle(e.kind); break;
           case 'voice':
             if (e.half === 3) playKfGoldenRound(); else playKfKickoffVoice(e.half, 0.25);
-            shout(e.half === 3 ? '¡GOL DE ORO!' : e.half === 1 ? '¡A JUGAR!' : 'SEGUNDO TIEMPO', 'extra', e.half === 3 ? 'El primero que mete gana' : `${HALF_T / 60} minutos`, 1500);
+            shout(e.half === 3 ? '¡GOL DE ORO!' : e.half === 1 ? '¡A JUGAR!' : 'SEGUNDO TIEMPO', 'extra', e.half === 3 ? 'El primero que mete gana' : e.half === 2 ? '¡Cambian de lado!' : `${HALF_T / 60} minutos`, 1700);
             break;
           case 'kick': playPenKick(); break;
           case 'header': playKfBall(1, 1.15); break;
           case 'touch': playKfBall(0.35 + e.power * 0.5, 1.05); break;
           case 'bounce': if (bounceT <= 0) { playKfBounce(e.power); bounceT = 0.08; } break;
-          case 'post': playPenSave(); shout('¡TRAVESAÑO!', 'info', undefined, 800); break;
+          case 'post': playKfuCrossbar(e.power); shout('¡TRAVESAÑO!', 'info', undefined, 800); break;
           case 'jump': playKfJump(); break;
-          case 'steps': playPenSteps(); break;
+          case 'steps': break; // (los pasos suenan en bucle mientras corren: setKfuSteps)
+          case 'finale': setCrowd(0.35); break;
+          case 'deathStart': playPenDeathStart(e.death); break;
+          case 'boom': playPenExplosion(); break;
           case 'goal': {
             playPenNet(); playKfGoal(); setCrowd(1); setTimeout(() => { if (screenRef.current === 'playing') setCrowd(0.55); }, 2200);
             shout(`¡GOOOL DE ${CHARS[m.players[e.side].char].name.toUpperCase()}!`, e.side === 0 || pvpRef.current ? 'goal' : 'block', `${m.score[0]} - ${m.score[1]}`, 2200);
@@ -341,10 +346,14 @@ export function KombatFutbol() {
         }
         if (e.type === 'whistle' && e.kind === 'half' && m.half === 2) shout('ENTRETIEMPO', 'extra', `${m.score[0]} - ${m.score[1]}`, 2600);
       }
+      setKfuSteps(m.phase === 'play' ? m.players.filter(p => p.ground && p.action === 'run').length : 0);
+      syncPenDeathAudio(m.dm.death?.type ?? null, m.dm.death?.t ?? 0);
+      syncPenaltySceneAudio(m.finale && !m.done ? m.finale.t : null);
       paint();
       const next = hudOf(m);
       setHud(prev => prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
-      if (m.phase === 'end' && m.phaseT > 2.6 && m.winner !== null) {
+      if (m.done && m.winner !== null) {
+        setKfuSteps(0); syncPenDeathAudio(null, 0); syncPenaltySceneAudio(null);
         const win = m.winner === 0, both = pvpRef.current, rec = readFutbolRecord(), sc: [number, number] = [m.score[0], m.score[1]];
         if (!both) { if (win) rec.wins++; else rec.losses++; saveRecord(rec); setRecord(rec); }
         const cm = cupMatch.current;
@@ -360,7 +369,7 @@ export function KombatFutbol() {
     const hide = () => { if (document.hidden) setScreen('paused'); };
     document.addEventListener('visibilitychange', hide);
     const observer = new ResizeObserver(paint); if (stageRef.current) observer.observe(stageRef.current);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', hide); observer.disconnect(); };
+    return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', hide); observer.disconnect(); setKfuSteps(0); syncPenDeathAudio(null, 0); syncPenaltySceneAudio(null); };
   }, [screen, paint, shout, round]);
   useEffect(() => () => setCrowd(0), []);
 

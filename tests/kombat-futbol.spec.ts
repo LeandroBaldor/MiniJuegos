@@ -53,7 +53,7 @@ test('Kombat Futbol: amistoso contra la máquina, con gol y revancha', async ({ 
   await expect(page.getByText(/GOOOL DE/)).toBeVisible();
   await inPlay(page);
   await finish(page);
-  await expect(page.getByTestId('kfu-final')).toContainText('2 - 1', { timeout: 10000 });
+  await expect(page.getByTestId('kfu-final')).toContainText('2 - 1', { timeout: 25000 });
   await page.getByRole('button', { name: 'Revancha' }).click();
   await expect(page.getByTestId('kfu-score')).toHaveText('0 : 0');
 });
@@ -68,12 +68,12 @@ test('Kombat Futbol: dos jugadores en la misma compu (A/D y flechas)', async ({ 
   await page.keyboard.down('KeyD'); await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(400); await page.keyboard.up('KeyD'); await page.keyboard.up('ArrowLeft');
   const [a2, b2] = await match(page, '[m.players[0].x, m.players[1].x]') as [number, number];
   expect(a2).toBeGreaterThan(a + 0.5); expect(b2).toBeLessThan(b - 0.5);
-  // empatados al final: gol de oro
+  // empatados al final: gol de oro (ya cambiados de lado: el de la izquierda ataca el arco izquierdo)
   await match(page, '(m.half = 2, m.score = [1, 1], m.clock = 0.01, m.ball.y = 9, m.ball.x = 9, true)');
   await expect(page.getByTestId('kfu-clock')).toHaveText('GOL DE ORO', { timeout: 5000 });
   await inPlay(page);
   await match(page, '(m.players[0].x = 9, m.players[1].x = 12, m.ball.x = 2.1, m.ball.y = 1, m.ball.vx = -6, m.ball.vy = 0, true)');
-  await expect(page.getByTestId('kfu-final')).toContainText('1 - 2', { timeout: 10000 });
+  await expect(page.getByTestId('kfu-final')).toContainText('2 - 1', { timeout: 25000 });
   await expect(page.getByText('gol de oro')).toBeVisible();
 });
 
@@ -90,7 +90,7 @@ test('Kombat Futbol: mundial (cuadro, partido y vuelta al cuadro)', async ({ pag
   await expect(page.getByTestId('kfu-round')).toHaveText('Octavos de final');
   await inPlay(page);
   await finish(page, '[3, 0]');
-  await expect(page.getByTestId('kfu-final')).toContainText('3 - 0', { timeout: 10000 });
+  await expect(page.getByTestId('kfu-final')).toContainText('3 - 0', { timeout: 25000 });
   await page.getByRole('button', { name: 'Ver el cuadro ▶' }).click();
   await expect(page.getByTestId('kfu-bracket')).toBeVisible();
   await expect(page.getByTestId('kfu-ladder-next')).toContainText('Cuartos de final');

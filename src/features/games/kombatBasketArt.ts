@@ -420,7 +420,7 @@ function drawShooter(ctx: CanvasRenderingContext2D, cam: Cam, v: ShooterView, t:
   ctx.restore();
 }
 // La sangre, los huesos y las chispas de una muerte (como en Kombat Penales), en el marco local del que murió.
-function drawGore(ctx: CanvasRenderingContext2D, m: PenMatch) {
+export function drawGore(ctx: CanvasRenderingContext2D, m: PenMatch) {
   for (const st of m.gore.stains) {
     const a = 0.85, r = st.r * Math.min(1, st.t * 8 + 0.3);
     const g = ctx.createRadialGradient(st.x - r * 0.15, st.y - r * 0.1, 0, st.x, st.y, r * 1.2); g.addColorStop(0, `rgba(112,12,25,${a})`); g.addColorStop(0.55, `rgba(66,3,12,${a})`); g.addColorStop(1, `rgba(30,1,7,${a * 0.85})`);
@@ -429,7 +429,7 @@ function drawGore(ctx: CanvasRenderingContext2D, m: PenMatch) {
     ctx.closePath(); ctx.fill();
   }
 }
-function drawFlying(ctx: CanvasRenderingContext2D, m: PenMatch) {
+export function drawFlying(ctx: CanvasRenderingContext2D, m: PenMatch) {
   const U = LOCAL * 1.6 * 0.82;
   if (m.death?.type === 'stomp') drawPenStomp(ctx, m.death); // la pierna gigante (la de Kombat Penales)
   if (m.death) drawPenDeathAtmosphere(ctx, m.death);

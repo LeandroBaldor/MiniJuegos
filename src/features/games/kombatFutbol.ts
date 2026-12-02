@@ -4,6 +4,8 @@
 // flota como en el espacio: poca gravedad y pica mucho. Los saltos de los luchadores también son de astronauta.
 // Medidas en metros: x a lo largo de la cancha (0 a FIELD), y para arriba.
 import { CHARS, SIZE, STATS, heightOf, type CharId, type Fighter, type StageId } from './kombat';
+import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
+import { startDeath, stepDeath } from './kombatBasket';
 
 export const FIELD = 18; // largo de la cancha (de fondo a fondo)
 export const GOAL_D = 1.6; // profundidad del arco (desde el fondo hasta la boca)
@@ -32,32 +34,39 @@ export type FEvent =
   | { type: 'whistle'; kind: 'kickoff' | 'half' | 'end' } | { type: 'voice'; half: 1 | 2 | 3 }
   | { type: 'kick'; side: 0 | 1; power: number } | { type: 'header'; side: 0 | 1 } | { type: 'touch'; side: 0 | 1; power: number }
   | { type: 'bounce'; power: number } | { type: 'post'; power: number } | { type: 'goal'; side: 0 | 1 }
-  | { type: 'jump'; side: 0 | 1 } | { type: 'land'; side: 0 | 1 } | { type: 'steps'; side: 0 | 1 } | { type: 'golden' } | { type: 'end'; winner: 0 | 1 };
+  | { type: 'jump'; side: 0 | 1 } | { type: 'land'; side: 0 | 1 } | { type: 'steps'; side: 0 | 1 } | { type: 'golden' } | { type: 'end'; winner: 0 | 1 }
+  | { type: 'finale'; loser: 0 | 1 } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'scream' } | { type: 'boom'; death: PenDeathType } | { type: 'done' };
 export interface FMatch {
   stage: StageId; players: [FPlayer, FPlayer]; ball: FBall;
   phase: FPhase; phaseT: number; time: number; clock: number; half: 1 | 2 | 3; // 3 = gol de oro
   score: [number, number]; lastGoal: 0 | 1 | null; winner: 0 | 1 | null;
-  events: FEvent[]; rand: () => number; particles: FParticle[]; shake: number; netHit: [number, number]; // (cuándo se movió cada red)
+  events: FEvent[]; rand: () => number; particles: FParticle[]; shake: number; netHit: [number, number]; // (cuándo se movió cada red: 0 el arco de la izquierda)
+  // El final (como en Kombat Penales): el ovni le dispara al que perdió y explota. dm es el contenedor de la muerte
+  // de Kombat Penales (sangre, huesos, chispas), en un marco local de 160 px por unidad con los pies del que perdió en 0, 0.
+  dm: PenMatch; finale: { t: number; loser: 0 | 1; fired: boolean } | null; done: boolean; tick: number;
 }
+export const FINALE_DELAY = 1.2; // (después del silbato final, cuánto festeja el ganador antes de que llegue el ovni)
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const emit = (m: FMatch, e: FEvent) => { m.events.push(e); };
 export function takeFutbolEvents(m: FMatch) { const e = m.events; m.events = []; return e; }
-export const dirOf = (team: 0 | 1) => (team === 0 ? 1 : -1); // hacia dónde está el arco rival
+// Hacia dónde ataca cada uno: en el primer tiempo el de la izquierda (0) va hacia la derecha; en el segundo tiempo
+// (y en el gol de oro) cambian de lado.
+export const dirOf = (m: { half: number }, team: 0 | 1) => ((team === 0) !== (m.half >= 2) ? 1 : -1);
 export const hOf = (p: { char: CharId }) => heightOf(p) * P_SCALE;
 export const rOf = (p: { char: CharId }) => 0.4 * Math.min(1.3, SIZE[p.char]) * P_SCALE;
 export const speedOf = (c: CharId) => 4.2 + STATS[c].speed / 100 * 2.8;
 export const jumpOf = (c: CharId) => 6.0 + STATS[c].jump / 100 * 1.8;
 const kickOf = (c: CharId) => 10 + STATS[c].strength / 100 * 5;
 export const isHuman = (p: FPlayer) => p.level === null;
-const startX = (team: 0 | 1) => (team === 0 ? FIELD * 0.28 : FIELD * 0.72);
+const startX = (m: { half: number }, team: 0 | 1) => (dirOf(m, team) > 0 ? FIELD * 0.28 : FIELD * 0.72);
 
 function newPlayer(team: 0 | 1, char: CharId, level: number | null): FPlayer {
   return {
-    side: team, char, x: startX(team), y: 0, vx: 0, vy: 0, facing: team === 0 ? 1 : -1, ground: true, action: 'idle', actionT: 0,
+    side: team, char, x: team === 0 ? FIELD * 0.28 : FIELD * 0.72, y: 0, vx: 0, vy: 0, facing: team === 0 ? 1 : -1, ground: true, action: 'idle', actionT: 0,
     kickT: 0, kickKind: 'normal', kickHit: false, slideT: 0, charge: 0, kickPow: 1, jumps: 0, headT: 0, stun: 0, stunKind: 'none', poison: 0, inv: 0, stamina: 100, power: 0, cd: 0,
     abilityT: 0, abilityHit: false, burst: 0, burstT: 0, powers: {}, prev: { left: false, right: false, up: false, down: false, kick: false, ability: false }, taps: [], goals: 0, restT: 0,
-    team, level, prevIn: noFInput(), kickCd: 0, kicked: false, aiT: 0, tx: startX(team), wantKick: false, wantJump: false, airT: 0, stepT: 0,
+    team, level, prevIn: noFInput(), kickCd: 0, kicked: false, aiT: 0, tx: 0, wantKick: false, wantJump: false, airT: 0, stepT: 0,
   };
 }
 export function newFutbol(stage: StageId, chars: [CharId, CharId], levels: [number | null, number | null], rand: () => number = Math.random): FMatch {
@@ -66,6 +75,7 @@ export function newFutbol(stage: StageId, chars: [CharId, CharId], levels: [numb
     ball: { x: FIELD / 2, y: DROP_Y, vx: 0, vy: 0, spin: 0, last: null, barCd: 0 },
     phase: 'intro', phaseT: 0, time: 0, clock: HALF_T, half: 1, score: [0, 0], lastGoal: null, winner: null,
     events: [], rand, particles: [], shake: 0, netHit: [-9, -9],
+    dm: newPenalties(stage, chars, rand), finale: null, done: false, tick: 0,
   };
   resetKickoff(m);
   return m;
@@ -73,7 +83,7 @@ export function newFutbol(stage: StageId, chars: [CharId, CharId], levels: [numb
 // Cada uno a su mitad y la pelota arriba, en el medio, quieta (cae cuando arranca el saque).
 function resetKickoff(m: FMatch) {
   for (const p of m.players) {
-    p.x = startX(p.team); p.y = 0; p.vx = 0; p.vy = 0; p.ground = true; p.facing = dirOf(p.team); p.kickT = 0; p.kickCd = 0; p.kicked = false; p.airT = 0;
+    p.x = startX(m, p.team); p.y = 0; p.vx = 0; p.vy = 0; p.ground = true; p.facing = dirOf(m, p.team); p.kickT = 0; p.kickCd = 0; p.kicked = false; p.airT = 0;
     p.action = 'idle'; p.actionT = 0; p.tx = p.x; p.wantJump = false; p.wantKick = false;
   }
   const b = m.ball; b.x = FIELD / 2; b.y = DROP_Y; b.vx = (m.rand() - 0.5) * 0.6; b.vy = 0; b.last = null; b.barCd = 0;
@@ -94,7 +104,8 @@ export function stepFutbol(m: FMatch, inputs: [FInput, FInput], dt: number) {
       if (m.phaseT > 1) { m.phase = 'play'; m.phaseT = 0; }
       break;
     case 'play':
-      for (const p of m.players) { if (isHuman(p)) control(m, p, inputs[p.team], dt); else aiControl(m, p, dt); }
+      m.tick++; // (se alterna quién se mueve primero en cada paso, para que ninguno de los dos tenga ventaja)
+      for (const p of m.tick % 2 ? [m.players[1], m.players[0]] : m.players) { if (isHuman(p)) control(m, p, inputs[p.team], dt); else aiControl(m, p, dt); }
       separate(m);
       for (let k = 0; k < 3; k++) moveBall(m, dt / 3);
       if (m.half < 3 && m.phase === 'play') {
@@ -115,10 +126,28 @@ export function stepFutbol(m: FMatch, inputs: [FInput, FInput], dt: number) {
       for (const p of m.players) idle(m, p, dt);
       if (m.phaseT > 3.2) { resetKickoff(m); startKickoff(m); emit(m, { type: 'voice', half: m.half }); }
       break;
-    case 'end':
+    case 'end': {
       for (const p of m.players) { idle(m, p, dt); p.action = p.team === m.winner ? 'celebrate' : 'sad'; }
       for (let k = 0; k < 2; k++) moveBall(m, dt / 2, true);
+      // el ovni de Kombat Penales le dispara al que perdió (misma animación y mismos sonidos)
+      if (!m.finale && m.phaseT >= FINALE_DELAY && m.winner !== null) {
+        const loser = (1 - m.winner) as 0 | 1, lc = m.players[loser].char, human = isHuman(m.players[loser]);
+        m.finale = { t: 0, loser, fired: false };
+        m.dm.chars = [lc, lc]; m.dm.humans = [human, human];
+        emit(m, { type: 'finale', loser });
+      }
+      const fl = m.finale;
+      if (fl && !m.done) {
+        fl.t += dt;
+        if (!fl.fired && fl.t >= FINAL_SHOT_AT) {
+          fl.fired = true; startDeath(m.dm, 0, 'explosion', 2.3 * SIZE[m.players[fl.loser].char] * 160);
+          emit(m, { type: 'deathStart', death: 'explosion' });
+        }
+        if (m.dm.death) for (const ev of stepDeath(m.dm, dt)) emit(m, ev === 'boom' ? { type: 'boom', death: m.dm.death.type } : { type: ev });
+        if (fl.t >= FINAL_END_AT + 0.6) { m.done = true; emit(m, { type: 'done' }); }
+      }
       break;
+    }
   }
 }
 function startKickoff(m: FMatch) { m.phase = 'kickoff'; m.phaseT = 0; emit(m, { type: 'whistle', kind: 'kickoff' }); }
@@ -139,7 +168,7 @@ function gravityP(m: FMatch, p: FPlayer, dt: number) {
 }
 function idle(m: FMatch, p: FPlayer, dt: number) {
   p.vx *= Math.max(0, 1 - dt * 10); p.x += p.vx * dt; bounds(p); gravityP(m, p, dt);
-  p.kickT = Math.max(0, p.kickT - dt); p.facing = dirOf(p.team);
+  p.kickT = Math.max(0, p.kickT - dt); if (m.phase !== 'end') p.facing = dirOf(m, p.team);
   if (p.action !== 'celebrate' && p.action !== 'sad') setAction(p, p.ground ? 'idle' : 'float', dt); else p.actionT += dt;
 }
 function bounds(p: FPlayer) { const r = rOf(p); p.x = clamp(p.x, GOAL_D * 0.35 + r, FIELD - GOAL_D * 0.35 - r); }
@@ -156,7 +185,8 @@ function movePlayer(m: FMatch, p: FPlayer, dx: number, dt: number) {
   const v = speedOf(p.char) * (p.level === null ? 1 : 0.66 + p.level * 0.42) * (p.ground ? 1 : 0.8);
   p.vx += (dx * v - p.vx) * Math.min(1, dt * (p.ground ? 14 : 4)); // (en el aire cuesta cambiar de dirección: flota)
   p.x += p.vx * dt; bounds(p); gravityP(m, p, dt);
-  p.facing = dirOf(p.team); p.kickCd = Math.max(0, p.kickCd - dt);
+  if (dx !== 0) p.facing = dx > 0 ? 1 : -1; // mira para donde corre
+  p.kickCd = Math.max(0, p.kickCd - dt);
   if (p.kickT > 0) { p.kickT = Math.max(0, p.kickT - dt); if (p.kickT === 0) p.kicked = false; }
   const running = p.ground && Math.abs(p.vx) > 0.6;
   if (running) { p.stepT -= dt; if (p.stepT <= 0) { emit(m, { type: 'steps', side: p.team }); p.stepT = 0.9; } } else p.stepT = 0;
@@ -185,8 +215,11 @@ function moveBall(m: FMatch, dt: number, dead = false) {
   crossbars(m);
   if (dead) return;
   // gol: la pelota entera adentro del arco, debajo del travesaño
-  if (b.y < GOAL_H - BAR_T && (b.x < GOAL_D - BR * 0.9 || b.x > FIELD - GOAL_D + BR * 0.9)) { goal(m, b.x < FIELD / 2 ? 1 : 0); return; }
-  for (const p of m.players) touchPlayer(m, p);
+  if (b.y < GOAL_H - BAR_T && (b.x < GOAL_D - BR * 0.9 || b.x > FIELD - GOAL_D + BR * 0.9)) {
+    const left = b.x < FIELD / 2; // el gol es del que ataca ese arco
+    goal(m, dirOf(m, 0) === (left ? -1 : 1) ? 0 : 1, left); return;
+  }
+  for (const p of m.tick % 2 ? [m.players[1], m.players[0]] : m.players) touchPlayer(m, p); // (también alternado)
 }
 // El travesaño de cada arco: la pelota rebota arriba, abajo o en la punta.
 function crossbars(m: FMatch) {
@@ -203,10 +236,10 @@ function crossbars(m: FMatch) {
     }
   }
 }
-function goal(m: FMatch, side: 0 | 1) {
+function goal(m: FMatch, side: 0 | 1, left: boolean) {
   if (m.phase !== 'play') return;
   m.score[side]++; m.players[side].goals = m.score[side]; m.lastGoal = side;
-  m.phase = 'goal'; m.phaseT = 0; m.shake = 0.6; m.netHit[side === 1 ? 0 : 1] = m.time;
+  m.phase = 'goal'; m.phaseT = 0; m.shake = 0.6; m.netHit[left ? 0 : 1] = m.time;
   const b = m.ball; b.vx *= 0.3; b.vy = Math.min(b.vy, 0);
   if (m.half === 3) m.winner = side;
   for (let k = 0; k < 30; k++) spark(m, b.x, b.y, k % 2 ? '#fde047' : '#ffffff', 4);
@@ -215,7 +248,7 @@ function goal(m: FMatch, side: 0 | 1) {
 // El luchador como una cápsula (del piso a la cabeza): la pelota rebota con lo que traiga el cuerpo; arriba es
 // cabezazo (sale para el arco rival); con la patada armada, el pie le pega fuerte.
 function touchPlayer(m: FMatch, p: FPlayer) {
-  const b = m.ball, h = hOf(p), r = rOf(p), d = dirOf(p.team);
+  const b = m.ball, h = hOf(p), r = rOf(p), d = p.facing; // (patea y cabecea para donde mira)
   // la patada: el pie adelante, desde el piso hasta la rodilla
   if (p.kickT > 0 && !p.kicked && p.kickT < KICK_T - 0.04) {
     const fx = p.x + d * (r + 0.35), fy = p.y + h * 0.22;
@@ -289,7 +322,7 @@ export function predictBall(m: FMatch, t: number) {
   return { x, y };
 }
 function aiControl(m: FMatch, p: FPlayer, dt: number) {
-  const lv = p.level ?? 0.6, b = m.ball, d = dirOf(p.team), own = p.team === 0 ? GOAL_D : FIELD - GOAL_D, h = hOf(p);
+  const lv = p.level ?? 0.6, b = m.ball, d = dirOf(m, p.team), own = d > 0 ? GOAL_D : FIELD - GOAL_D, h = hOf(p);
   p.aiT -= dt;
   if (p.aiT <= 0) {
     p.aiT = 0.26 - lv * 0.18 + m.rand() * 0.06;
@@ -307,7 +340,7 @@ function aiControl(m: FMatch, p: FPlayer, dt: number) {
     if (p.wantJump) p.wantKick = false;
     else {
       // patear: la pelota adelante, baja y cerca
-      const front = (b.x - p.x) * d, near = front > 0 && front < rOf(p) + 1.1 && b.y < p.y + h * 0.75;
+      const front = (b.x - p.x) * d, near = p.facing === d && front > 0 && front < rOf(p) + 1.1 && b.y < p.y + h * 0.75;
       p.wantKick = near && m.rand() < 0.45 + lv * 0.5;
       // saltar: la pelota alta y cerca (para cabecear o tapar)
       const high = b.y > p.y + h * 0.9 && b.y < p.y + h + 3.2, close = Math.abs(f.x - p.x) < 1.2 + lv * 0.4;
@@ -317,8 +350,9 @@ function aiControl(m: FMatch, p: FPlayer, dt: number) {
   aiMove(m, p, dt);
 }
 function aiMove(m: FMatch, p: FPlayer, dt: number) {
-  const dx = p.tx - p.x;
-  movePlayer(m, p, Math.abs(dx) > 0.2 ? Math.sign(dx) : 0, dt);
+  const dx = p.tx - p.x, move = Math.abs(dx) > 0.2 ? Math.sign(dx) : 0;
+  movePlayer(m, p, move, dt);
+  if (!move) p.facing = dirOf(m, p.team); // quieto, se da vuelta hacia el arco rival
   if (p.wantJump && p.ground) { jump(m, p); p.wantJump = false; }
   if (p.wantKick) { startKick(p); p.wantKick = false; }
 }
