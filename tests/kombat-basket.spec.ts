@@ -118,11 +118,9 @@ test('Multiplayer local: 3 jugadores con luchadores distintos, turnos alternados
   for (const n of await flow(page, 'f.game.players.map(p => p.shots.filter(s => !s.tie).length)') as number[]) expect(n).toBe(10);
 });
 
-test('Mundial: cuadro de 16, partido, se guarda y se puede continuar', async ({ page }) => {
+test('Mundial: cuadro de 16, partido y sin "Continuar mundial"', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(`${BASE}#/juegos/basket`);
-  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:kombat-basket-mundial'));
-  await page.reload();
   await page.getByRole('button', { name: 'Mundial', exact: true }).click();
   await page.getByTestId('kb-toggle-player').click();
   await page.getByTestId('kb-start-cup').click();
@@ -138,14 +136,15 @@ test('Mundial: cuadro de 16, partido, se guarda y se puede continuar', async ({ 
   await expect(page.getByTestId('kb-see-cup')).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('kb-see-cup').click();
   await expect(page.getByTestId('kb-bracket')).toBeVisible();
-  // se puede volver al menú y seguir después (si no quedó afuera)
-  const out = await page.getByText(/Quedaste afuera/).count();
-  if (!out) {
-    await page.getByRole('button', { name: 'Salir (se guarda)' }).click();
-    await page.reload();
-    await page.getByTestId('kb-continue-cup').click();
-    await expect(page.getByTestId('kb-ladder-next')).toContainText('Cuartos de final');
-  }
+  // el mundial no se guarda: en el menú no está "Continuar mundial" (tampoco después de recargar)
+  await page.locator('.kv-world').getByRole('button', { name: /^(Salir|VOLVER A JUGAR)$/ }).click(); // (solo el del cuadro: en escritorio-personal hay otro "Salir")
+  await expect(page.getByRole('button', { name: 'Amistoso' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuar mundial' })).toHaveCount(0);
+  await expect(page.getByText(/Mundial guardado/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Amistoso' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuar mundial' })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('escritorio-personal-juegos:kombat-basket-mundial'))).toBeNull();
 });
 
 test('Opciones: muertes rápidas, modo rápido y volúmenes se guardan', async ({ page }) => {
@@ -175,8 +174,6 @@ test('los diez sonidos del usuario cargan y se decodifican completos', async ({ 
 test('Mundial con 4 jugadores: hasta 4 personas, no se cruzan en octavos y cada una juega su partido', async ({ page }) => {
   test.setTimeout(150_000);
   await page.goto(`${BASE}#/juegos/basket`);
-  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:kombat-basket-mundial'));
-  await page.reload();
   await page.getByRole('button', { name: 'Mundial', exact: true }).click();
   await expect(page.getByRole('heading', { name: /HASTA 4/ })).toBeVisible();
   for (const name of ['INFERNO', 'FROST', 'THUNDER', 'SHADOW']) {
@@ -190,11 +187,11 @@ test('Mundial con 4 jugadores: hasta 4 personas, no se cruzan en octavos y cada 
   await page.getByTestId('kb-start-cup').click();
   await expect(page.getByTestId('kb-bracket')).toBeVisible();
   // cada persona en un partido distinto de octavos (siempre contra la máquina)
-  const cup = await page.evaluate(() => JSON.parse(localStorage.getItem('escritorio-personal-juegos:kombat-basket-mundial') ?? 'null'));
-  expect(cup.players).toHaveLength(4);
-  const humansPerMatch = cup.cup.rounds[0].map((m: { a: string; b: string }) => [m.a, m.b].filter(c => cup.players.includes(c)).length);
-  expect(humansPerMatch.filter((n: number) => n === 1)).toHaveLength(4);
-  expect(humansPerMatch.some((n: number) => n > 1)).toBe(false);
+  // (se mira en el cuadro: cada partido de octavos son dos lugares seguidos, 2k y 2k + 1)
+  const humansPerMatch: number[] = [];
+  for (let k = 0; k < 16; k += 2) humansPerMatch.push(await page.locator(`[data-testid="kb-slot-0-${k}"].kv-slot--you, [data-testid="kb-slot-0-${k + 1}"].kv-slot--you`).count());
+  expect(humansPerMatch.filter(n => n === 1)).toHaveLength(4);
+  expect(humansPerMatch.some(n => n > 1)).toBe(false);
   // juega el primer partido de una persona (la máquina tira por ella, para terminar rápido) y después le toca a otra
   const firstLine = await page.getByTestId('kb-ladder-next').textContent();
   expect(firstLine).toMatch(/JUGADOR \d/);

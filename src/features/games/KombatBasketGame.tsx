@@ -32,7 +32,7 @@ import './kombatBasket.css';
 
 // ---------------------------------------------------------------- Lo que se guarda en el navegador
 const RECORD_KEY = 'escritorio-personal-juegos:kombat-basket';
-const CUP_KEY = 'escritorio-personal-juegos:kombat-basket-mundial';
+const CUP_KEY = 'escritorio-personal-juegos:kombat-basket-mundial'; // (ya no se usa: se borra lo que haya quedado guardado)
 const OPTIONS_KEY = 'escritorio-personal-juegos:kombat-basket-opciones';
 export interface BasketRecord { wins: number; losses: number; cups: number; best: number; bestStreak: number; perfects: number; threes: number }
 const EMPTY_RECORD: BasketRecord = { wins: 0, losses: 0, cups: 0, best: 0, bestStreak: 0, perfects: 0, threes: 0 };
@@ -41,8 +41,6 @@ const writeJson = (key: string, v: unknown) => { try { if (v === null) localStor
 export const readBasketRecord = (): BasketRecord => readJson(RECORD_KEY, EMPTY_RECORD);
 interface Options { quickDeaths: boolean; fast: boolean; replay: boolean; fx: number; music: number }
 const DEFAULT_OPTIONS: Options = { quickDeaths: false, fast: false, replay: true, fx: 1, music: 1 };
-interface SavedCup { cup: Cup; round: number; players: CharId[]; difficulty: Difficulty }
-const readSavedCup = (): SavedCup | null => { try { const v = JSON.parse(localStorage.getItem(CUP_KEY) ?? 'null'); return v && v.cup && Array.isArray(v.players) ? v : null; } catch { return null; } };
 
 type Mode = 'cpu' | 'world' | 'multi';
 type Screen = 'menu' | 'options' | 'select' | 'vs' | 'stage' | 'ladder' | 'howto' | 'playing' | 'paused' | 'result' | 'champion';
@@ -163,7 +161,7 @@ export function KombatBasket() {
   const [cup, setCup] = useState<Cup>(() => newCup('cometa'));
   const [players, setPlayers] = useState<CharId[]>([]);
   const [cupOut, setCupOut] = useState(false);
-  const [saved, setSaved] = useState<SavedCup | null>(readSavedCup);
+  useEffect(() => { writeJson(CUP_KEY, null); }, []); // (el mundial ya no se guarda: sin "Continuar mundial")
   const cupMatch = useRef<{ index: number; flipped: boolean } | null>(null);
   const cupRef = useRef(cup); useEffect(() => { cupRef.current = cup; }, [cup]);
   const [options, setOptionsState] = useState<Options>(() => readJson(OPTIONS_KEY, DEFAULT_OPTIONS));
@@ -429,21 +427,14 @@ export function KombatBasket() {
     if (pick === 0) { setP1(id); setPick(1); const other = CHAR_IDS.indexOf(p2 === id ? CHAR_IDS[(idx + 1) % 16] : p2); setCursor(other); if (p2 === id) setP2(CHAR_IDS[other]); }
     else { setP2(id); setScreen('vs'); playKfVsSentence(p1, id); }
   }, [mode, multi, pick, multiCount, p1, p2]);
-  const saveCup = useCallback((c: Cup, r: number, list: CharId[], d: Difficulty) => { const s: SavedCup = { cup: c, round: r, players: list, difficulty: d }; writeJson(CUP_KEY, s); setSaved(s); }, []);
-  const clearCup = useCallback(() => { writeJson(CUP_KEY, null); setSaved(null); }, []);
   const startCup = useCallback(() => {
     const list = players.length ? players : [CHAR_IDS[cursor]], c = newCup(list, Math.random, true);
-    setPlayers(list); setCup(c); setRound(0); setReveal(0); setCupOut(false); saveCup(c, 0, list, difficulty); setScreen('ladder');
-  }, [players, cursor, difficulty, saveCup]);
-  const continueSaved = useCallback(() => {
-    const s = readSavedCup(); if (!s) return;
-    setMode('world'); setCup(s.cup); setRound(s.round); setPlayers(s.players); setDifficulty(s.difficulty); setReveal(0); setCupOut(false); setScreen('ladder');
-  }, []);
+    setPlayers(list); setCup(c); setRound(0); setReveal(0); setCupOut(false); setScreen('ladder');
+  }, [players, cursor]);
   // Después de un partido del mundial: sigue con el próximo de la fase, o cierra la fase (o termina el mundial).
   const continueCup = () => {
     const a = advanceCup(cup, round, Math.random, basketScore);
     setCup(a.cup); setRound(a.round); setReveal(a.reveal); setCupOut(a.done === 'out');
-    if (a.done) clearCup(); else saveCup(a.cup, a.round, players, difficulty);
     if (a.done === 'champion') { const rec = readBasketRecord(); rec.cups++; writeJson(RECORD_KEY, rec); setRecord(rec); playWinFanfare(); }
     setScreen(a.done === 'champion' ? 'champion' : 'ladder');
   };
@@ -607,10 +598,10 @@ export function KombatBasket() {
           ? <p className="kf-zone">{many ? <>¡<b>JUGADOR {playerNo(cup, cup.champion)} · {CHARS[cup.champion].name}</b> ganó el mundial!</> : <>Ganaste octavos, cuartos, semifinal y la final con <b>{CHARS[cup.champion].name}</b>.</>}</p>
           : cupOut ? <p className="kf-zone" data-testid="kb-ladder-next">{many ? 'Quedaron todos afuera' : 'Quedaste afuera'}. Campeón: <b>{cup.champion ? CHARS[cup.champion].name : ''}</b></p>
           : <p className="kf-zone" data-testid="kb-ladder-next"><b>{CUP_ROUNDS[round]}</b> · <b>{cupName(chars[0])}</b> vs <b>{cupName(chars[1])}</b> · {STAGES.find(s => s.id === cup.stages[round])!.name} · {DIFFICULTY_NAMES[difficulty]}</p>}
-        {screen === 'ladder' && cupFresh && !cupOut && <div className="kf-diff" role="group" aria-label="Dificultad">{DIFFICULTY_NAMES.map((d, i) => <button key={d} type="button" className={difficulty === i ? 'kf-chosen' : ''} aria-pressed={difficulty === i} onClick={() => { setDifficulty(i as Difficulty); saveCup(cup, round, players, i as Difficulty); }}>{d}</button>)}</div>}
+        {screen === 'ladder' && cupFresh && !cupOut && <div className="kf-diff" role="group" aria-label="Dificultad">{DIFFICULTY_NAMES.map((d, i) => <button key={d} type="button" className={difficulty === i ? 'kf-chosen' : ''} aria-pressed={difficulty === i} onClick={() => setDifficulty(i as Difficulty)}>{d}</button>)}</div>}
         <div className="kf-actions">
           {screen === 'ladder' && !cupOut
-            ? <><button type="button" className="kf-secondary" onClick={() => setScreen(cupFresh ? 'select' : 'menu')}>{cupFresh ? '‹ Volver' : 'Salir (se guarda)'}</button>
+            ? <><button type="button" className="kf-secondary" onClick={() => setScreen(cupFresh ? 'select' : 'menu')}>{cupFresh ? '‹ Volver' : 'Salir'}</button>
               <button type="button" data-testid="kb-cup-play" onClick={() => setScreen('howto')} autoFocus>¡A tirar! ▶</button></>
             : <button type="button" onClick={() => { setRound(0); setReveal(0); setCupOut(false); setScreen('menu'); }} autoFocus>VOLVER A JUGAR</button>}
         </div>
@@ -674,11 +665,9 @@ export function KombatBasket() {
             <div className="kf-modes">
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('cpu'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }} autoFocus>Amistoso</button>
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('world'); setRound(0); setReveal(0); setPick(0); setPlayers([]); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }}>Mundial</button>
-              {saved && <button type="button" data-testid="kb-continue-cup" onClick={continueSaved}>Continuar mundial</button>}
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('multi'); setPick(0); setMulti([]); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }}>Multiplayer</button>
               <button type="button" onClick={() => { setOptionsBack('menu'); setScreen('options'); }}>Opciones</button>
             </div>
-            {saved && <p className="kb-records">Mundial guardado: {CUP_ROUNDS[saved.round]} · {saved.players.map(c => CHARS[c].name).join(', ')}</p>}
             {(record.best > 0 || record.cups > 0) && <p className="kb-records" data-testid="kb-records">Récords: mejor partido {record.best} pts · mejor racha {record.bestStreak} · perfectos {record.perfects} · triples {record.threes}{record.cups ? ` · 🏆 ${record.cups}` : ''}</p>}
           </>}
           {screen === 'options' && <>
