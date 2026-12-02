@@ -55,7 +55,13 @@ export function drawFutbolBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
 
 // ---------------------------------------------------------------- La cancha
 function poly(ctx: CanvasRenderingContext2D, pts: [number, number][]) { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
-function drawPitch(ctx: CanvasRenderingContext2D, v: FView, stage: StageId) {
+// El piso (césped, borde y tierra) va en una capa aparte que se pega semitransparente sobre el fondo, para que se vea
+// un poco el piso del estadio a través (pedido del usuario); las líneas y los arcos quedan opacos encima.
+export const FLOOR_ALPHA = 0.82;
+function drawPitch(out: CanvasRenderingContext2D, v: FView, stage: StageId) {
+  const layer = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (layer) { layer.width = Math.max(1, Math.ceil(v.w)); layer.height = Math.max(1, Math.ceil(v.h)); }
+  const ctx = layer?.getContext('2d') ?? out;
   const C = PITCH[stage], ga = lighten(C.a, 0.16), gb = lighten(C.b, 0.24);
   const x0 = -0.6, x1 = FIELD + 0.6;
   // el borde de afuera (más oscuro) y el frente de la plataforma con su sombra
@@ -81,6 +87,10 @@ function drawPitch(ctx: CanvasRenderingContext2D, v: FView, stage: StageId) {
     ctx.fillStyle = dirt; ctx.beginPath(); ctx.ellipse(ex, ey, rxp, rz * (v.far + v.near) / 2, 0, 0, TAU); ctx.fill();
     for (let k = 0; k < 5; k++) { const a = k * 1.3 + x; ctx.beginPath(); ctx.ellipse(ex + Math.cos(a) * rxp * 0.8, ey + Math.sin(a * 1.7) * rz * v.far * 0.5, rxp * 0.3, rz * v.far * 0.22, 0, 0, TAU); ctx.fill(); }
   }
+  if (ctx !== out && layer) { out.save(); out.globalAlpha = FLOOR_ALPHA; out.drawImage(layer, 0, 0); out.restore(); }
+  pitchLines(out, v);
+}
+function pitchLines(ctx: CanvasRenderingContext2D, v: FView) {
   // las líneas (blancas)
   ctx.strokeStyle = 'rgba(250,250,250,0.92)'; ctx.lineWidth = Math.max(0.8, v.s * 0.07); ctx.lineJoin = 'round';
   const L = GOAL_D, R = FIELD - GOAL_D, zf = -0.92, zn = 0.92;
