@@ -1,0 +1,6 @@
+/* Kombat Futbol: el reloj debajo del marcador (como el de Kombat Penales): el tiempo y los minutos, o GOL DE ORO. */
+.kfu .kfu-clock-row{display:flex;justify-content:center}
+.kfu .kfu-clock{min-width:7.5rem;padding:.18rem .8rem;border-radius:.4rem;background:linear-gradient(180deg,#27272a,#09090b);box-shadow:0 0 0 2px #52525b,0 4px 10px #0009;color:#a3e635;text-align:center;font:900 clamp(.95rem,2.2vw,1.35rem)/1.1 "Courier New",ui-monospace,monospace;letter-spacing:.08em;text-shadow:0 0 8px #a3e63588}
+.kfu .kfu-clock--gold{color:#fde047;text-shadow:0 0 10px #facc15;animation:kfu-gold .6s ease-in-out infinite alternate}
+@keyframes kfu-gold{to{transform:scale(1.08)}}
+@media(max-width:700px){.kfu .kfu-clock{min-width:5.5rem;font-size:.8rem}}

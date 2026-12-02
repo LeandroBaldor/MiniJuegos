@@ -53,6 +53,12 @@ function poseOf(f: Fighter, t: number): Pose {
   }
   if (a === 'header') { const k = Math.min(1, f.actionT / 0.12); return { bob: 0, lean: 0.15 + 0.25 * k, crouch: 0.05, head: 0.25 + 0.55 * k, legs: f.ground ? [[-0.35, 0.5], [0.3, 0.6]] : [[-0.3, 1.1], [0.5, 1.3]], arms: [[-0.7, 0.4], [-0.5, 0.5]] }; } // cabezazo: mete la cabeza
   if (a === 'jump') return { bob: 0, lean: 0.05, crouch: 0, head: -0.05, legs: [[-0.3, 1.2], [0.9, 1.6]], arms: [[-0.9, 0.5], [2.3, 0.4]] };
+  if (a === 'float') { // Kombat Futbol: salto de astronauta, flotando despacio (brazos abiertos que nadan, piernas que pedalean lento)
+    const w = f.actionT * 2.4, k = Math.min(1, f.actionT * 3);
+    return { bob: s(w * 0.7) * 0.02, lean: -0.08 + s(w * 0.5) * 0.06, crouch: 0, head: -0.18 + s(w * 0.6) * 0.05,
+      legs: [[-0.35 + 0.3 * s(w), 0.7 + 0.45 * k + 0.25 * s(w)], [0.45 - 0.3 * s(w), 0.6 + 0.5 * k - 0.25 * s(w)]],
+      arms: [[1.6 + 0.35 * k + 0.3 * s(w * 0.8), 0.35 + 0.2 * s(w)], [1.9 + 0.35 * k - 0.3 * s(w * 0.8), 0.3 - 0.15 * s(w)]] };
+  }
   if (a === 'kick') {
     const k = Math.min(1, (0.3 - f.kickT) / 0.3), swing = k < 0.35 ? -0.7 * (k / 0.35) : -0.7 + Math.min(1, (k - 0.35) / 0.25) * (f.kickKind === 'lob' ? 2.6 : f.kickKind === 'low' ? 1.5 : 2.1);
     return { bob: 0.02, lean: -0.15, crouch: 0.05, head: -0.05, legs: [[-0.25, 0.3], [swing, k < 0.4 ? 1.2 : 0.15]], arms: [[1.2, 1], [-0.6, 1.2]] };
