@@ -44,12 +44,13 @@ const roundLevel = (n: number) => 0.45 + n * 0.14;
 const cupChars = (cup: Cup, n: number): [CharId, CharId] => nextHumanMatch(cup, n)?.chars ?? [cup.humans[0], CHAR_IDS.find(c => !isHuman(cup, c))!];
 const QUALITY = [1, 0.82, 0.68, 0.55];
 
-// Teclas: flechas (o A/D) para moverse, ↑ (W o ESPACIO) para saltar y V (o J) para patear.
+// Teclas (pedido del usuario): ← → para moverse, ↑ para saltar y la barra espaciadora para patear.
 type Key = keyof FInput;
-const KEYS: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', KeyA: 'left', KeyD: 'right', KeyW: 'up', Space: 'up', KeyV: 'kick', KeyJ: 'kick', KeyX: 'kick', KeyK: 'kick' };
-// Entre dos personas: el de la izquierda con A/D, W (o ESPACIO) y V; el de la derecha con las flechas y ENTER.
+const KEYS: Record<string, Key> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', Space: 'kick' };
+// Entre dos personas: el de la izquierda con A/D, W para saltar y la barra espaciadora para patear; el de la derecha
+// con las flechas y ENTER para patear.
 const KEYS_PVP: [Record<string, Key>, Record<string, Key>] = [
-  { KeyA: 'left', KeyD: 'right', KeyW: 'up', Space: 'up', KeyV: 'kick', KeyX: 'kick' },
+  { KeyA: 'left', KeyD: 'right', KeyW: 'up', Space: 'kick' },
   { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', Enter: 'kick', NumpadEnter: 'kick', Numpad0: 'kick', ShiftRight: 'kick' },
 ];
 let pvpKeys = false; // (lo actualiza el partido)
@@ -416,11 +417,11 @@ export function KombatFutbol() {
     {i === 0 && <span className="kp-board-face" style={{ ['--kf-c' as string]: CHARS[chars[i]].color }}><Portrait char={chars[i]} size={40} square /></span>}
   </div>;
   const howtoCard = (i: 0 | 1) => {
-    const c = CHARS[chars[i]], k = two ? (i === 0 ? { move: ['A', 'D'], jump: 'W', jump2: 'ESPACIO', kick: 'V' } : { move: ['←', '→'], jump: '↑', jump2: '', kick: 'ENTER' }) : { move: ['←', '→'], jump: '↑', jump2: 'ESPACIO', kick: 'V' };
+    const c = CHARS[chars[i]], k = two ? (i === 0 ? { move: ['A', 'D'], jump: 'W', kick: 'ESPACIO' } : { move: ['←', '→'], jump: '↑', kick: 'ENTER' }) : { move: ['←', '→'], jump: '↑', kick: 'ESPACIO' };
     return <div key={i} className="kf-howto-card" style={{ ['--kf-c' as string]: c.color }}>
       <div className="kf-howto-head"><Portrait char={chars[i]} size={56} square mirror={i === 1} /><div><b>{c.name}</b><small>{two ? `${label(i)} · ataca el arco ${i === 0 ? 'derecho' : 'izquierdo'}` : 'Vos · atacás el arco derecho'}</small></div></div>
       <ul>
-        <li><Keys keys={k.move} /> moverte · <Keys keys={[k.jump]} />{k.jump2 && <> o <Keys keys={[k.jump2]} /></>} <b>saltar</b> (flotás como un astronauta)</li>
+        <li><Keys keys={k.move} /> moverte · <Keys keys={[k.jump]} /> <b>saltar</b> (flotás como un astronauta)</li>
         <li><Keys keys={[k.kick]} /> <b>patear</b>: con la pelota adelante, baja. Saltando, si la pelota te pega en la cabeza, <b>cabezazo</b>.</li>
         <li>La pelota cae del medio en cada saque y <b>pica mucho</b>. El travesaño la hace rebotar.</li>
       </ul>
@@ -435,7 +436,7 @@ export function KombatFutbol() {
   const cardH = narrow ? 225 : Math.round(Math.min(375, cell * 4 * 0.98, Math.max(150, vp.h - 360))), cardW = Math.round(cardH * 0.76);
   const winnerName = result ? CHARS[chars[result.winner]].name : '';
   return <section className="runner kf kv kp kfu" style={fit} aria-label="Kombat Futbol" onClickCapture={e => { if ((e.target as Element).closest('button, a')) playKfButton(); }}>
-    <TouchGrips actionLabel={screen === 'playing' ? '⤒' : 'Elegir'} extra={playing ? <button type="button" className="kf-cast" aria-label="Patear" {...hold('kick')}>⚽</button> : undefined} />
+    <TouchGrips actionLabel={screen === 'playing' ? '⚽' : 'Elegir'} />
     <div className="runner-bar">
       <Link className="runner-back" to="/juegos">‹ Juegos</Link>
       <h1>Kombat Futbol</h1>

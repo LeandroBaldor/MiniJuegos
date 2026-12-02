@@ -42,6 +42,11 @@ test('Kombat Futbol: amistoso contra la máquina, con gol y revancha', async ({ 
   expect(await match(page, 'm.players[0].x') as number).toBeGreaterThan(x0 + 0.5);
   await page.keyboard.press('ArrowUp'); await page.waitForTimeout(350);
   expect(await match(page, 'm.players[0].action')).toBe('float');
+  // la barra espaciadora patea
+  await page.waitForFunction(() => (window as unknown as W).__kfuMatch().players[0].ground);
+  await page.evaluate(() => { const w = window as unknown as W & { __kicked: boolean }; w.__kicked = false; const look = () => { if (w.__kfuMatch().players[0].kickT > 0) w.__kicked = true; else requestAnimationFrame(look); }; look(); });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => (window as unknown as { __kicked: boolean }).__kicked, undefined, { timeout: 3000 });
   // gol en el arco de la derecha
   await match(page, '(m.players[1].x = 9, m.ball.x = 15.9, m.ball.y = 1.2, m.ball.vx = 6, m.ball.vy = 0, true)');
   await expect(page.getByTestId('kfu-score')).toHaveText('1 : 0');
