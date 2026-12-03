@@ -15,13 +15,19 @@ describe('Kombat Futbol', () => {
     expect(m.players[0].x).toBeLessThan(FIELD / 2); expect(m.players[1].x).toBeGreaterThan(FIELD / 2);
     expect(m.clock).toBe(HALF_T); expect(m.half).toBe(1);
   });
-  it('la pelota cae despacio y pica mucho (flota)', () => {
-    const m = newFutbol('moon', ['cometa', 'inferno'], [null, null], seeded(3));
-    play(m); m.players[0].x = 2.5; m.players[1].x = FIELD - 2.5; m.ball.vx = 0;
-    let t = 0; while (m.ball.y > BR + 0.01 && t < 5) { stepFutbol(m, [noFInput(), noFInput()], 1 / 60); t += 1 / 60; }
-    expect(t).toBeGreaterThan(1.4); // tarda en caer: no es rápida
-    let top = 0; for (let k = 0; k < 120; k++) { stepFutbol(m, [noFInput(), noFInput()], 1 / 60); top = Math.max(top, m.ball.y); }
-    expect(top).toBeGreaterThan(DROP_Y * 0.6); // vuelve a subir alto
+  it('la pelota del medio cae muy rápido y en el primer pique sale para un lado al azar (después flota y pica mucho)', () => {
+    const lados = new Set<number>();
+    for (let k = 1; k <= 12; k++) {
+      const m = newFutbol('moon', ['cometa', 'inferno'], [null, null], seeded(k * 104729 + 7));
+      play(m); m.players[0].x = 2.5; m.players[1].x = FIELD - 2.5;
+      expect(m.ball.vx).toBe(0); expect(m.ball.vy).toBeLessThan(-10); // baja derecho y rápido
+      let t = 0; while (m.ball.vy < 0 && t < 3) { stepFutbol(m, [noFInput(), noFInput()], 1 / 60); t += 1 / 60; }
+      expect(t).toBeLessThan(0.6); // (ya picó)
+      expect(Math.abs(m.ball.vx)).toBeGreaterThan(2); lados.add(Math.sign(m.ball.vx));
+      let top = 0; for (let q = 0; q < 90; q++) { stepFutbol(m, [noFInput(), noFInput()], 1 / 60); top = Math.max(top, m.ball.y); }
+      expect(top).toBeGreaterThan(3); // y vuelve a subir alto
+    }
+    expect(lados.size).toBe(2); // (a veces para un lado y a veces para el otro)
   });
   it('el salto es de astronauta: alto, largo y con la pose de flotar', () => {
     const m = newFutbol('industrial', ['frost', 'inferno'], [null, null]);
@@ -124,11 +130,11 @@ describe('Kombat Futbol', () => {
     const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
     play(m); m.players[0].x = 8; m.players[1].x = 12;
     m.ball.x = GOAL_D + 0.3; m.ball.y = 1.2; m.ball.vx = -6; m.ball.vy = 0; m.ball.shot = 0; m.ball.last = 0; // (la pateó el dueño del arco)
-    const ev = run(m, 0.4);
+    const ev = run(m, 0.75);
     expect(ev.some(e => e.type === 'ownGoal' && e.side === 0)).toBe(true);
     expect(ev.some(e => e.type === 'goal')).toBe(false);
     expect(m.score).toEqual([0, 0]); expect(m.phase).toBe('play');
-    expect(m.ball.x).toBeCloseTo(FIELD / 2, 0); expect(m.ball.y).toBeGreaterThan(DROP_Y - 1);
+    expect(ev.some(e => e.type === 'bounce')).toBe(true); // (la nueva cayó del medio y ya picó)
     // si el último que la pateó fue el rival (aunque el arquero la toque con el cuerpo), el gol vale
     m.ball.x = GOAL_D + 0.3; m.ball.y = 1.2; m.ball.vx = -6; m.ball.vy = 0; m.ball.shot = 1; m.ball.last = 0;
     run(m, 0.4); expect(m.score).toEqual([0, 1]);
@@ -136,7 +142,7 @@ describe('Kombat Futbol', () => {
   it('saltando, la barra espaciadora hace el giro: la clava para abajo y adelante, fuerte y con rebote', () => {
     const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
     play(m); const p = m.players[0]; p.x = 8; m.players[1].x = 15;
-    m.ball.x = 30; m.ball.y = 9; // (lejos, mientras salta)
+    m.ball.x = 13; m.ball.y = 9.5; m.ball.vy = 0; m.ball.drop = false; // (lejos, mientras salta)
     run(m, 1 / 60, [{ ...noFInput(), up: true }, noFInput()]);
     run(m, 0.35);
     expect(p.ground).toBe(false);

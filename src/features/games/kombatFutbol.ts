@@ -30,7 +30,8 @@ export interface FPlayer extends Fighter {
 }
 // last: el último que la tocó (con lo que sea); shot: el último que la pateó, cabeceó o le pegó girando (para saber si
 // un gol es en contra); spike: viene del giro y el próximo pique en el piso no pierde fuerza.
-export interface FBall { x: number; y: number; vx: number; vy: number; spin: number; last: 0 | 1 | null; shot: 0 | 1 | null; spike: boolean; barCd: number }
+// drop: es la pelota que cae del medio y todavía no picó (baja muy rápido y en el primer pique sale para un lado al azar).
+export interface FBall { x: number; y: number; vx: number; vy: number; spin: number; last: 0 | 1 | null; shot: 0 | 1 | null; spike: boolean; drop: boolean; barCd: number }
 export interface FParticle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string }
 export type FPhase = 'intro' | 'kickoff' | 'play' | 'goal' | 'half' | 'end';
 export type FEvent =
@@ -76,7 +77,7 @@ function newPlayer(team: 0 | 1, char: CharId, level: number | null): FPlayer {
 export function newFutbol(stage: StageId, chars: [CharId, CharId], levels: [number | null, number | null], rand: () => number = Math.random): FMatch {
   const m: FMatch = {
     stage, players: [newPlayer(0, chars[0], levels[0]), newPlayer(1, chars[1], levels[1])],
-    ball: { x: FIELD / 2, y: DROP_Y, vx: 0, vy: 0, spin: 0, last: null, shot: null, spike: false, barCd: 0 },
+    ball: { x: FIELD / 2, y: DROP_Y, vx: 0, vy: 0, spin: 0, last: null, shot: null, spike: false, drop: true, barCd: 0 },
     phase: 'intro', phaseT: 0, time: 0, clock: HALF_T, half: 1, score: [0, 0], lastGoal: null, winner: null,
     events: [], rand, particles: [], shake: 0, netHit: [-9, -9],
     dm: newPenalties(stage, chars, rand), finale: null, done: false, tick: 0,
@@ -92,9 +93,11 @@ function resetKickoff(m: FMatch) {
   }
   dropBall(m);
 }
-// La pelota vuelve arriba en el medio y cae (en cada saque y después de un gol en contra).
+// La pelota vuelve arriba en el medio y cae (en cada saque y después de un gol en contra): baja muy rápido, derecho,
+// y en el primer pique sale para un lado al azar (pedido del usuario).
+export const DROP_V = 15; // (velocidad con la que baja)
 function dropBall(m: FMatch) {
-  const b = m.ball; b.x = FIELD / 2; b.y = DROP_Y; b.vx = (m.rand() - 0.5) * 0.6; b.vy = 0; b.last = null; b.shot = null; b.spike = false; b.barCd = 0;
+  const b = m.ball; b.x = FIELD / 2; b.y = DROP_Y; b.vx = 0; b.vy = -DROP_V; b.last = null; b.shot = null; b.spike = false; b.drop = true; b.barCd = 0;
 }
 
 // ---------------------------------------------------------------- El paso
@@ -224,8 +227,9 @@ function moveBall(m: FMatch, dt: number, dead = false) {
   if (b.y < BR) {
     b.y = BR;
     if (b.vy < 0) {
-      const pw = -b.vy, k = b.spike ? 1.05 : BOUNCE; // (la del giro pica sin perder fuerza)
+      const pw = -b.vy, k = b.drop ? 0.62 : b.spike ? 1.05 : BOUNCE; // (la del giro pica sin perder fuerza)
       b.spike = false; b.vy = pw > 0.9 ? pw * k : 0; b.vx *= 0.96; if (pw > 1.5) emit(m, { type: 'bounce', power: Math.min(1, pw / 10) });
+      if (b.drop) { b.drop = false; b.vx = (m.rand() < 0.5 ? -1 : 1) * (2.5 + m.rand() * 4.5); } // la del medio: rebota para un lado al azar
     }
   }
   if (b.y > CEIL - BR && b.vy > 0) { b.y = CEIL - BR; b.vy = -b.vy * 0.7; }
@@ -282,7 +286,7 @@ function touchPlayer(m: FMatch, p: FPlayer) {
     if (Math.hypot(b.x - p.x, b.y - cy) < r + BR + 0.85 && b.y > p.y - 0.2) {
       const pow = kickOf(p.char) * 1.3 * (p.level === null ? 1 : 0.85 + p.level * 0.2);
       b.vx = d * pow * 0.9; b.vy = -pow * 0.5; b.x = p.x + d * (r + BR + 0.1); b.y = Math.max(BR, Math.min(b.y, cy));
-      b.last = p.team; b.shot = p.team; b.spike = true; p.spinHit = true;
+      b.last = p.team; b.drop = false; b.shot = p.team; b.spike = true; p.spinHit = true;
       emit(m, { type: 'spike', side: p.team, power: pow / 18 });
       for (let k = 0; k < 18; k++) spark(m, b.x, b.y, k % 2 ? '#fde047' : '#ffffff', 3.5);
       m.shake = Math.max(m.shake, 0.25); limit(b); return;
@@ -297,7 +301,7 @@ function touchPlayer(m: FMatch, p: FPlayer) {
       if (p.level !== null && m.rand() < p.level * 0.85) ang = aimAngle(b.x, b.y, d, pow) ?? ang; // la máquina apunta al arco (más seguido cuanto más difícil)
       const err = p.level === null ? 0 : (m.rand() - 0.5) * (1 - p.level) * 0.7;
       b.vx = d * Math.cos(ang + err) * pow + p.vx * 0.3; b.vy = Math.sin(ang + err) * pow + Math.max(0, p.vy) * 0.3;
-      b.x = fx + d * (BR + 0.1); b.last = p.team; b.shot = p.team; b.spike = false; p.kicked = true;
+      b.x = fx + d * (BR + 0.1); b.last = p.team; b.drop = false; b.shot = p.team; b.spike = false; p.kicked = true;
       emit(m, { type: 'kick', side: p.team, power: pow / 15 });
       for (let k = 0; k < 8; k++) spark(m, b.x, b.y, '#ffffff', 2.2);
       limit(b); return;
@@ -317,7 +321,7 @@ function touchPlayer(m: FMatch, p: FPlayer) {
     b.vx += p.vx * 0.35; // empuja la pelota con el cuerpo
     if (-vn > 1.5) emit(m, { type: 'touch', side: p.team, power: Math.min(1, -vn / 10) });
   }
-  b.last = p.team; limit(b);
+  b.last = p.team; b.drop = false; limit(b);
 }
 // El ángulo para que la pelota llegue a la boca del arco rival a media altura (o null si no llega).
 function aimAngle(x: number, y: number, d: number, v: number): number | null {
