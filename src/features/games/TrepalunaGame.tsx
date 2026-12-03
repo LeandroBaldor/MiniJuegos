@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { drawMeteor, drawMoon, drawPlanet, milkyWay, prewarmSpace, starTile } from './trepaSpace';
 import { drawBalloonEnvelope, drawBalloonRig, drawClimber, drawGoreFlying, drawPigeon, drawPlane, drawStains, drawUfo, drawZeppelin, HERO_SCALE } from './trepaArt';
 import { playCheckpoint, playAbducted, playAstronautHit, playAstronautSplat, playTrepaStep, playCrumble, playGameOver, playJump, playKnock, playLose, playStart, playTeleport, playThunder, playFlame, playTramp, playWinFanfare, preloadTrepaSounds, setAmbient } from './sounds';
+import { addMaterialDetail, drawCloud } from './trepaScenery';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
 import { ambientLevels, HEAR_RADIUS } from './trepaSound';
@@ -35,7 +36,10 @@ const Y = (v: View, y: number) => v.h - (y - v.cam) * v.s;
 // Se generan a 128 px (4 veces más definidas que el tamaño en pantalla de referencia), así se ven nítidas
 // aunque el juego se agrande.
 type Tex = 'brick' | 'concrete' | 'wood' | 'metal' | 'checker' | 'wicker' | 'asphalt' | 'stone';
-const TEX = 128, TEX_UNIT = 32; // TEX_UNIT: lo que mide la textura en la escala de referencia
+const TEX = 128;
+const TEXTURE_UNITS: Record<Tex, number> = {
+  brick: 56, concrete: 148, wood: 95, metal: 100, checker: 64, wicker: 38, asphalt: 112, stone: 100,
+};
 const textures: Partial<Record<Tex, HTMLCanvasElement>> = {};
 function texture(kind: Tex) {
   if (textures[kind]) return textures[kind]!;
@@ -111,6 +115,8 @@ function texture(kind: Tex) {
       x.fillStyle = g; x.beginPath(); x.roundRect(bx + 1, by + 1, 14, 14, 4); x.fill();
     }
   }
+  const relief = { brick: 49, concrete: 48, wood: 35, metal: 24, checker: 15, wicker: 30, asphalt: 39, stone: 56 };
+  addMaterialDetail(x, TEX, relief[kind], kind === 'concrete' || kind === 'brick' ? 24 : 6);
   textures[kind] = c;
   return c;
 }
@@ -120,8 +126,8 @@ function fillTex(ctx: CanvasRenderingContext2D, kind: Tex, x: number, y: number,
   if (!cache) { cache = {}; patterns.set(ctx, cache); }
   const pattern = cache[kind] ?? (cache[kind] = ctx.createPattern(texture(kind), 'repeat') ?? undefined);
   if (!pattern) return;
-  const k = Math.max(0.5, v.s / 40);
-  pattern.setTransform(new DOMMatrix().translate(v.ox, Y(v, 0) % (TEX_UNIT * k)).scale(k * TEX_UNIT / TEX));
+  const tile = TEXTURE_UNITS[kind] * v.s / 40;
+  pattern.setTransform(new DOMMatrix().translate(v.ox, Y(v, 0) % tile).scale(tile / TEX));
   ctx.fillStyle = pattern; ctx.fillRect(x, y, w, h);
   if (tint) { ctx.fillStyle = tint; ctx.fillRect(x, y, w, h); }
 }
@@ -129,7 +135,11 @@ const hsl = (h: number, s: number, l: number, a = 1) => `hsla(${h},${s}%,${l}%,$
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 // ---------- Fondo ----------
-const SKY: [number, [number, number, number]][] = [[0, [168, 216, 255]], [90, [110, 190, 250]], [250, [80, 160, 240]], [300, [16, 18, 48]], [320, [8, 9, 30]], [470, [4, 5, 18]], [800, [2, 3, 12]]];
+const SKY: [number, [number, number, number]][] = [
+  [0, [198, 205, 201]], [38, [130, 167, 185]], [100, [79, 135, 171]],
+  [175, [51, 105, 152]], [240, [45, 76, 111]], [300, [22, 29, 54]],
+  [360, [12, 16, 34]], [470, [5, 9, 22]], [800, [3, 5, 14]],
+];
 function skyAt(y: number) {
   let i = 0;
   while (i < SKY.length - 2 && y > SKY[i + 1][0]) i++;
@@ -138,63 +148,6 @@ function skyAt(y: number) {
   // En la tormenta (2.000 a 3.000 m) el cielo se pone casi negro, gris azulado.
   const storm = weatherAt(y).storm * 0.92, STORM = [22, 24, 32];
   return `rgb(${a.map((c, j) => Math.round((c + (b[j] - c) * k) * (1 - storm) + STORM[j] * storm)).join(',')})`;
-}
-
-// Nubes de tormenta: oscurísimas, con el borde de arriba apenas más claro y la panza negra. Igual que las otras
-// nubes, se arman una vez por tamaño.
-const stormSprites = new Map<number, HTMLCanvasElement>();
-function stormSprite(w: number) {
-  const cached = stormSprites.get(w);
-  if (cached) return cached;
-  const q = 2, c = document.createElement('canvas'); c.width = Math.ceil(w * 1.1 * q); c.height = Math.ceil(w * 0.9 * q);
-  const x = c.getContext('2d')!; x.scale(q, q); x.translate(w * 0.55, w * 0.45);
-  x.fillStyle = '#1a1c23';
-  x.beginPath(); for (const [dx, dy, r] of CLOUD_BLOBS) { x.moveTo(dx * w + r * w, dy * w); x.arc(dx * w, dy * w, r * w, 0, Math.PI * 2); } x.ellipse(0, w * 0.06, w * 0.42, w * 0.08, 0, 0, Math.PI * 2); x.fill();
-  x.globalCompositeOperation = 'source-atop';
-  for (const [dx, dy, r] of CLOUD_BLOBS) {
-    const cx = dx * w - r * w * 0.25, cy = dy * w - r * w * 0.45, g = x.createRadialGradient(cx, cy, 0, cx, cy, r * w);
-    g.addColorStop(0, '#4a5163aa'); g.addColorStop(1, '#4a516300');
-    x.fillStyle = g; x.fillRect(-w * 0.6, -w * 0.5, w * 1.2, w * 0.95);
-  }
-  const belly = x.createLinearGradient(0, -w * 0.1, 0, w * 0.32);
-  belly.addColorStop(0, '#05060800'); belly.addColorStop(1, '#050608ee');
-  x.fillStyle = belly; x.fillRect(-w * 0.6, -w * 0.5, w * 1.2, w * 0.95);
-  stormSprites.set(w, c);
-  return c;
-}
-function stormPuff(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
-  const size = Math.max(16, Math.round(w / 16) * 16);
-  ctx.drawImage(stormSprite(size), x - w * 0.55, y - w * 0.45, w * 1.1, w * 0.9);
-}
-
-// Nube con volumen: bultos redondos que se funden en una sola forma, iluminada desde arriba y con la base en
-// sombra. Se arma una vez en una imagen aparte (por tamaño y color) y después se pinta entera, así las nubes
-// semitransparentes no dejan ver los bultos por separado.
-const cloudSprites = new Map<string, HTMLCanvasElement>();
-const CLOUD_BLOBS: [number, number, number][] = [[-0.3, 0.02, 0.2], [0.3, 0.03, 0.18], [-0.12, -0.1, 0.24], [0.12, -0.16, 0.27], [0.32, -0.06, 0.16], [-0.38, 0.04, 0.13], [0, 0.04, 0.3]];
-function cloudSprite(w: number, color: string) {
-  const key = `${w}|${color}`, cached = cloudSprites.get(key);
-  if (cached) return cached;
-  if (cloudSprites.size > 160) cloudSprites.clear();
-  const q = 2, c = document.createElement('canvas'); c.width = Math.ceil(w * 1.1 * q); c.height = Math.ceil(w * 0.9 * q);
-  const x = c.getContext('2d')!; x.scale(q, q); x.translate(w * 0.55, w * 0.45);
-  x.fillStyle = color; // la forma, con el color base
-  x.beginPath(); for (const [dx, dy, r] of CLOUD_BLOBS) { x.moveTo(dx * w + r * w, dy * w); x.arc(dx * w, dy * w, r * w, 0, Math.PI * 2); } x.ellipse(0, w * 0.06, w * 0.42, w * 0.08, 0, 0, Math.PI * 2); x.fill();
-  x.globalCompositeOperation = 'source-atop';
-  for (const [dx, dy, r] of CLOUD_BLOBS) { // brillo arriba de cada bulto, que se funde con los vecinos
-    const cx = dx * w - r * w * 0.25, cy = dy * w - r * w * 0.4, g = x.createRadialGradient(cx, cy, 0, cx, cy, r * w * 0.95);
-    g.addColorStop(0, '#ffffffee'); g.addColorStop(1, '#ffffff00');
-    x.fillStyle = g; x.fillRect(-w * 0.6, -w * 0.5, w * 1.2, w * 0.95);
-  }
-  const shade = x.createLinearGradient(0, -w * 0.05, 0, w * 0.32); // panza en sombra
-  shade.addColorStop(0, '#94a3b800'); shade.addColorStop(1, '#94a3b8aa');
-  x.fillStyle = shade; x.fillRect(-w * 0.6, -w * 0.5, w * 1.2, w * 0.95);
-  cloudSprites.set(key, c);
-  return c;
-}
-function puff(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, color: string) {
-  const size = Math.max(16, Math.round(w / 8) * 8), sprite = cloudSprite(size, color);
-  ctx.drawImage(sprite, x - w * 0.55, y - w * 0.45, w * 1.1, w * 0.9);
 }
 
 // Ciudad lejana: cada plano se dibuja una sola vez en una imagen aparte (para el ancho y la escala de la
@@ -217,7 +170,7 @@ function drawSkyline(ctx: CanvasRenderingContext2D, v: View, base: number, layer
 }
 // Edificios lejanos: luz de un costado, terrazas escalonadas, agujas, tanques de agua y grillas de ventanas.
 function paintSkyline(ctx: CanvasRenderingContext2D, width: number, scale: number, base: number, layer: 0 | 1) {
-  const far = layer === 0, tone = far ? [205, 38, 84] : [210, 38, 70];
+  const far = layer === 0, tone = far ? [207, 19, 71] : [212, 22, 55];
   for (let i = 0, x = far ? -60 : -20; x < width; i++) {
     const id = i + layer * 500, bw = (far ? 30 : 40) + hash(id + 40) * (far ? 55 : 70), bh = ((far ? 14 : 8) + hash(id + 80) * 30) * scale * (far ? 0.4 : 0.45);
     const top = base - bh, l = tone[2] - hash(id + 7) * 6;
@@ -308,19 +261,22 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
       const tx = hash(i + 50) * v.w, tw = 30 + hash(i + 60) * 50, th = v.h * (0.5 + hash(i + 70) * 0.9);
       const ty = base - th;
       const body = ctx.createLinearGradient(tx, 0, tx + tw, 0);
-      body.addColorStop(0, '#2c2766'); body.addColorStop(0.3, '#3a3488'); body.addColorStop(0.55, '#1f1b52'); body.addColorStop(1, '#120f33');
+      body.addColorStop(0, '#202c3d'); body.addColorStop(0.24, '#394b60'); body.addColorStop(0.48, '#243145'); body.addColorStop(1, '#111723');
       ctx.fillStyle = body; ctx.fillRect(tx, ty, tw, th + v.h); // torre de metal con luz de costado
       ctx.strokeStyle = '#4c46a855'; ctx.lineWidth = 1; ctx.beginPath();
       for (let py = Math.max(ty + 22, ty + 22 * Math.ceil(-ty / 22)); py < Math.min(v.h, ty + th + v.h); py += 22) { ctx.moveTo(tx, py); ctx.lineTo(tx + tw, py); }
       ctx.stroke(); // juntas de los paneles
-      ctx.fillStyle = '#ffffff14'; ctx.fillRect(tx + tw * 0.12, ty, tw * 0.08, th + v.h); // reflejo
+      ctx.fillStyle = '#ffffff14';
+      ctx.fillRect(tx + tw * 0.12, ty, tw * 0.08, th + v.h);
+      ctx.fillStyle = '#07101e70';
+      for (let rib = 1; rib < 5; rib++) ctx.fillRect(tx + tw * rib / 5, ty, 1.5, base - ty);
       ctx.fillStyle = '#3a3488'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + tw * 0.5, ty - tw * 0.35); ctx.lineTo(tx + tw, ty); ctx.fill(); // remate
       ctx.strokeStyle = '#94a3b8'; ctx.beginPath(); ctx.moveTo(tx + tw * 0.5, ty - tw * 0.35); ctx.lineTo(tx + tw * 0.5, ty - tw * 0.35 - 22); ctx.stroke(); // antena
       ctx.fillStyle = Math.sin(v.t * 3 + i) > 0 ? '#f87171' : '#7f1d1d'; ctx.beginPath(); ctx.arc(tx + tw * 0.5, ty - tw * 0.35 - 23, 2.5, 0, Math.PI * 2); ctx.fill();
       const hue = [190, 290, 320][i % 3];
       for (let k = 0; k < 3; k++) {
         const ry = ty + th * (0.15 + k * 0.3);
-        ctx.strokeStyle = hsl(hue, 100, 60, 0.85); ctx.lineWidth = 3; ctx.shadowColor = hsl(hue, 100, 60); ctx.shadowBlur = 12;
+        ctx.strokeStyle = hsl(hue, 68, 69, 0.7); ctx.lineWidth = 2; ctx.shadowColor = hsl(hue, 72, 60); ctx.shadowBlur = 11;
         ctx.beginPath(); ctx.ellipse(tx + tw / 2, ry, tw * 0.9, tw * 0.22, 0, 0, Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
       }
       ctx.fillStyle = hsl(hue, 100, 70, 0.8);
@@ -337,17 +293,10 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
   if (sun > 0) {
     const sx = v.w * 0.82, sy = v.h * 0.2, r = Math.min(v.w, v.h) * 0.08;
     ctx.globalAlpha = sun;
-    // Sol realista: corona grande y suave, rayos difusos que giran despacio y un núcleo casi blanco.
+    // Corona difusa y disco solar.
     const glow = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 4);
     glow.addColorStop(0, '#fffbe6dd'); glow.addColorStop(0.25, '#fff3b066'); glow.addColorStop(1, '#fff3b000');
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy, r * 4, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(v.t * 0.05);
-    for (let i = 0; i < 16; i++) {
-      ctx.rotate(Math.PI / 8); const len = r * (2.2 + (i % 2) * 0.9), ray = ctx.createLinearGradient(0, 0, len, 0);
-      ray.addColorStop(0, '#fff7cc66'); ray.addColorStop(1, '#fff7cc00');
-      ctx.fillStyle = ray; ctx.beginPath(); ctx.moveTo(0, -r * 0.12); ctx.lineTo(len, 0); ctx.lineTo(0, r * 0.12); ctx.fill();
-    }
-    ctx.restore();
     const core = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
     core.addColorStop(0, '#ffffff'); core.addColorStop(0.6, '#fffbeb'); core.addColorStop(0.9, '#fde68a'); core.addColorStop(1, '#fcd34d');
     ctx.fillStyle = core; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
@@ -357,6 +306,17 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
   // Ciudad lejana (se mueve más lento) mientras se está en la parte baja: dos planos, el de atrás más pálido.
   drawSkyline(ctx, v, v.h + v.cam * v.s * 0.25, 0);
   drawSkyline(ctx, v, v.h + v.cam * v.s * 0.35, 1);
+  const cityHaze = Math.max(0, 1 - v.cam / ZONES.sky);
+  if (cityHaze > 0) {
+    const haze = ctx.createRadialGradient(v.w * 0.66, v.h * 0.72, 0, v.w * 0.66, v.h * 0.72, Math.max(v.w, v.h) * 0.72);
+    haze.addColorStop(0, '#ffe0b59c');
+    haze.addColorStop(0.45, '#f3d2ae4a');
+    haze.addColorStop(1, '#ddb89d00');
+    ctx.globalAlpha = cityHaze;
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, v.w, v.h);
+    ctx.globalAlpha = 1;
+  }
 
   // Nubes de fondo en el cielo.
   for (let i = 0; i < 40; i++) {
@@ -364,8 +324,8 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
     const sy = Y(v, wy) * 0.8 + v.h * 0.1;
     if (sy < -80 || sy > v.h + 80) continue;
     const sx = ((hash(i + 300) * (v.w + 240) + v.t * (5 + hash(i) * 10)) % (v.w + 240)) - 120;
-    const cw = (60 + hash(i + 400) * 80) * Math.min(1.3, v.s / 40);
-    ctx.globalAlpha = 0.8 * (1 - weatherAt(wy).storm); puff(ctx, sx, sy, cw, '#f1f5f9');
+    const cw = (85 + hash(i + 400) * 125) * Math.min(1.3, v.s / 40);
+    ctx.globalAlpha = 0.8 * (1 - weatherAt(wy).storm); drawCloud(ctx, sx, sy, cw * 1.45, false, i % 4);
   }
   ctx.globalAlpha = 1;
   // La tormenta (2.000 a 3.000 m): capas de nubes negras que tapan todo el cielo, iluminadas por dentro cuando
@@ -376,7 +336,7 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
       for (let i = 0; i < 9; i++) {
         const w = (140 + hash(i * 7 + layer) * 160) * Math.min(1.4, v.s / 40) * (1 + layer * 0.25), span = v.w + w * 2;
         const sx = ((hash(i * 3 + layer * 11) * span + v.t * (4 + layer * 5)) % span) - w, sy = v.h * (0.05 + layer * 0.12 + hash(i + layer * 5) * 0.35);
-        stormPuff(ctx, sx, sy, w);
+        drawCloud(ctx, sx, sy, w * 1.6, true, i % 4);
       }
     }
     if (flash > 0) { // el relámpago ilumina las nubes desde adentro
@@ -542,7 +502,7 @@ function drawFacade(ctx: CanvasRenderingContext2D, f: Facade, v: View) {
       for (let col = 0; col < 4; col++) {
         const px = inner + s * (0.4 + col * 1.15), k = state(floor, col);
         const glass = ctx.createLinearGradient(px, by, px + s, by + bh);
-        glass.addColorStop(0, k < 0.14 ? '#fef3c7' : '#7dd3fc'); glass.addColorStop(1, k < 0.14 ? '#fbbf24' : '#1e40af');
+        glass.addColorStop(0, k < 0.14 ? '#eee0bb' : '#8eaeba'); glass.addColorStop(1, k < 0.14 ? '#af7750' : '#283d51');
         ctx.fillStyle = glass; ctx.fillRect(px, by + 3, s * 1.05, bh - 6);
         if (k >= 0.14 && k < 0.45) { ctx.fillStyle = '#e2e8f0cc'; ctx.fillRect(px, by + 3, s * 1.05, (bh - 6) * 0.6); } // cortina
         ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.moveTo(px, by + 3); ctx.lineTo(px + s * 0.35, by + 3); ctx.lineTo(px, by + bh * 0.6); ctx.fill(); // reflejo
@@ -629,9 +589,20 @@ function drawStreet(ctx: CanvasRenderingContext2D, v: View, y: number) {
   }
   { // auto estacionado
     const x = X(v, 10.1), cw = s * 1.9;
-    ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.roundRect(x, y - s * 0.62, cw, s * 0.42, s * 0.12); ctx.fill();
+    ctx.fillStyle = '#171b2066';
+    ctx.beginPath(); ctx.ellipse(x + cw * 0.51, y - s * 0.04, cw * 0.57, s * 0.095, 0, 0, Math.PI * 2); ctx.fill();
+    const paint = ctx.createLinearGradient(0, y - s * 0.95, 0, y - s * 0.2);
+    paint.addColorStop(0, '#c27a69');
+    paint.addColorStop(0.44, '#a64e42');
+    paint.addColorStop(0.59, '#7e382e');
+    paint.addColorStop(1, '#40221e');
+    ctx.fillStyle = paint; ctx.beginPath(); ctx.roundRect(x, y - s * 0.62, cw, s * 0.42, s * 0.12); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + cw * 0.22, y - s * 0.6); ctx.lineTo(x + cw * 0.32, y - s * 0.95); ctx.lineTo(x + cw * 0.7, y - s * 0.95); ctx.lineTo(x + cw * 0.82, y - s * 0.6); ctx.fill();
-    ctx.fillStyle = '#bae6fd'; ctx.beginPath(); ctx.moveTo(x + cw * 0.3, y - s * 0.62); ctx.lineTo(x + cw * 0.36, y - s * 0.88); ctx.lineTo(x + cw * 0.5, y - s * 0.88); ctx.lineTo(x + cw * 0.5, y - s * 0.62); ctx.fill();
+    const windscreen = ctx.createLinearGradient(x, y - s * 0.9, x + cw, y - s * 0.57);
+    windscreen.addColorStop(0, '#bdd2d4');
+    windscreen.addColorStop(0.56, '#6a8a96');
+    windscreen.addColorStop(1, '#253a49');
+    ctx.fillStyle = windscreen; ctx.beginPath(); ctx.moveTo(x + cw * 0.3, y - s * 0.62); ctx.lineTo(x + cw * 0.36, y - s * 0.88); ctx.lineTo(x + cw * 0.5, y - s * 0.88); ctx.lineTo(x + cw * 0.5, y - s * 0.62); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + cw * 0.54, y - s * 0.62); ctx.lineTo(x + cw * 0.54, y - s * 0.88); ctx.lineTo(x + cw * 0.67, y - s * 0.88); ctx.lineTo(x + cw * 0.76, y - s * 0.62); ctx.fill();
     ctx.fillStyle = '#fde047'; ctx.fillRect(x + cw - s * 0.1, y - s * 0.52, s * 0.08, s * 0.1);
     ctx.fillStyle = '#111827'; for (const wx of [0.22, 0.78]) { ctx.beginPath(); ctx.arc(x + cw * wx, y - s * 0.2, s * 0.18, 0, Math.PI * 2); ctx.fill(); }
@@ -678,10 +649,16 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
   const h = s * 0.4;
   switch (pl.skin) {
     case 'ground': {
-      fillTex(ctx, 'asphalt', 0, y, v.w, v.h - y, v);
+      fillTex(ctx, 'asphalt', 0, y, v.w, Math.max(0, v.h - y), v);
+      const roadLight = ctx.createLinearGradient(0, y, 0, y + s * 2.4);
+      roadLight.addColorStop(0, '#080e19aa');
+      roadLight.addColorStop(0.46, '#b3c6cf26');
+      roadLight.addColorStop(1, '#11172155');
+      ctx.fillStyle = roadLight;
+      ctx.fillRect(0, y, v.w, Math.max(0, v.h - y));
       ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, y, v.w, s * 0.3);
       ctx.fillStyle = '#94a3b8'; ctx.fillRect(0, y + s * 0.3, v.w, s * 0.06); // cordón de la vereda
-      ctx.fillStyle = '#fde047'; for (let k = 0; k < v.w; k += s * 2) ctx.fillRect(k, y + s * 1.2, s, s * 0.12);
+      ctx.fillStyle = '#b99a52'; for (let k = 0; k < v.w; k += s * 2) ctx.fillRect(k, y + s * 1.2, s, s * 0.12);
       drawStreet(ctx, v, y);
       return;
     }
@@ -1261,6 +1238,17 @@ function draw(ctx: CanvasRenderingContext2D, g: Trepa, v: View) {
   // El golpe contra la calle: manchas en la calle y en las paredes, y después las gotas y los pedazos.
   const at = (x: number, y: number): [number, number] => [X(v, x), Y(v, y)];
   drawStains(ctx, g.gore, at, s);
+  if (g.player.ground && !g.dying && !g.hurt && !g.splat) {
+    ctx.save();
+    ctx.translate(X(v, g.player.x), Y(v, g.player.y) + s * 0.065);
+    ctx.scale(s * 0.62, s * 0.13);
+    const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shadow.addColorStop(0, '#0b1019ad');
+    shadow.addColorStop(1, '#0b101900');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
   drawPlayer(ctx, g, v);
   drawGoreFlying(ctx, g.gore, at, s);
   // Capa de nubes: se pasa a través (no se pueden pisar).
@@ -1270,9 +1258,9 @@ function draw(ctx: CanvasRenderingContext2D, g: Trepa, v: View) {
     if (y < -150 || y > v.h + 150) continue;
     const x = X(v, -4 + ((hash(i + 800) * 26 + v.t * (0.25 + hash(i) * 0.4)) % 26));
     const storm = weatherAt(wy).storm;
-    ctx.globalAlpha = 0.55 + storm * 0.05; // (las negras, no tanto: que se vea el personaje)
-    if (storm > 0.5) stormPuff(ctx, x, y, s * (5 + hash(i + 900) * 4)); // en la tormenta, nubes negras
-    else puff(ctx, x, y, s * (5 + hash(i + 900) * 4), i % 3 ? '#ffffff' : '#e2e8f0');
+    ctx.globalAlpha = 0.43 + storm * 0.08;
+    if (storm > 0.5) drawCloud(ctx, x, y, s * (5 + hash(i + 900) * 4), true, i % 4); // en la tormenta, nubes negras
+    else drawCloud(ctx, x, y, s * (5 + hash(i + 900) * 4), false, i % 4);
   }
   ctx.globalAlpha = 1;
   drawStorm(ctx, g, v);
