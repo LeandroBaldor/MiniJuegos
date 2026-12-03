@@ -19,7 +19,7 @@ import { onBackdropLoad, preloadBackdrops } from './kombatScenery';
 import {
   playGameOver, playKfBall, playKfBounce, playKfButton, playKfGoal, playKfGoldenRound, playKfJump, playKfKickoffVoice, playKfName, playKfSelectVoice, playKfVsSentence,
   playKfuCrossbar, playPenDeathStart, playPenExplosion, playPenKick, playPenNet, playRefWhistle, playStart, playWinFanfare, preloadKfuSounds, preloadKombatSounds, preloadKombatUi, preloadPenaltySounds,
-  setCrowd, setKfuSteps, setPenMusic, syncPenDeathAudio, syncPenaltySceneAudio,
+  playKfuFireworks, setCrowd, setKfuSteps, setPenMusic, stopKfuFireworks, syncPenDeathAudio, syncPenaltySceneAudio,
 } from './sounds';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -326,6 +326,9 @@ export function KombatFutbol() {
             shout(e.half === 3 ? '¡GOL DE ORO!' : e.half === 1 ? '¡A JUGAR!' : 'SEGUNDO TIEMPO', 'extra', e.half === 3 ? 'El primero que mete gana' : e.half === 2 ? '¡Cambian de lado!' : `${HALF_T / 60} minutos`, 1700);
             break;
           case 'kick': playPenKick(); break;
+          case 'spin': playKfJump(); break;
+          case 'spike': playPenKick(); playKfBall(1, 1.3); break;
+          case 'ownGoal': playPenNet(); playRefWhistle('kickoff'); shout('GOL EN CONTRA', 'info', 'No vale: otra pelota del medio', 1500); break;
           case 'header': playKfBall(1, 1.15); break;
           case 'touch': playKfBall(0.35 + e.power * 0.5, 1.05); break;
           case 'bounce': if (bounceT <= 0) { playKfBounce(e.power); bounceT = 0.08; } break;
@@ -372,6 +375,8 @@ export function KombatFutbol() {
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', hide); observer.disconnect(); setKfuSteps(0); syncPenDeathAudio(null, 0); syncPenaltySceneAudio(null); };
   }, [screen, paint, shout, round]);
   useEffect(() => () => setCrowd(0), []);
+  useEffect(() => { if (screen !== 'champion') stopKfuFireworks(); }, [screen]);
+  useEffect(() => () => stopKfuFireworks(), []);
 
   // Teclado del partido.
   useEffect(() => {
@@ -416,7 +421,7 @@ export function KombatFutbol() {
   const continueCup = () => {
     const a = advanceCup(cup, round, Math.random, futbolScore);
     setCup(a.cup); setRound(a.round); setReveal(a.reveal); setCupOut(a.done === 'out');
-    if (a.done === 'champion') { const rec = readFutbolRecord(); rec.cups++; saveRecord(rec); setRecord(rec); playWinFanfare(); }
+    if (a.done === 'champion') { const rec = readFutbolRecord(); rec.cups++; saveRecord(rec); setRecord(rec); playKfuFireworks(); } // (los fuegos artificiales del usuario)
     setScreen(a.done === 'champion' ? 'champion' : 'ladder');
   };
   // Un lado del marcador: el cuadrado con el personaje y el nombre.
@@ -432,6 +437,8 @@ export function KombatFutbol() {
       <ul>
         <li><Keys keys={k.move} /> moverte · <Keys keys={[k.jump]} /> <b>saltar</b> (flotás como un astronauta)</li>
         <li><Keys keys={[k.kick]} /> <b>patear</b>: con la pelota adelante, baja. Saltando, si la pelota te pega en la cabeza, <b>cabezazo</b>.</li>
+        <li>Saltando, <Keys keys={[k.jump]} /> + <Keys keys={[k.kick]} />: <b>giro de 360°</b> hacia el arco rival que la clava para abajo, fuerte y con rebote.</li>
+        <li>Los <b>goles en contra no valen</b>: cae otra pelota del medio.</li>
         <li>La pelota cae del medio en cada saque y <b>pica mucho</b>. El travesaño la hace rebotar.</li>
       </ul>
     </div>;

@@ -16,6 +16,7 @@ import golUrl from './assets/sonidos/gol.mp3';
 import penPasosUrl from './assets/sonidos/pen-pasos.mp3';
 import kfuPasosUrl from './assets/sonidos/kfu-pasos.mp3';
 import kfuTravesanoUrl from './assets/sonidos/kfu-travesano.mp3';
+import kfuFuegosUrl from './assets/sonidos/kfu-fuegos.mp3';
 import penPelotaUrl from './assets/sonidos/pen-pelota.mp3';
 import penAtajaUrl from './assets/sonidos/pen-arquero-ataja.mp3';
 import penRedUrl from './assets/sonidos/pen-red.mp3';
@@ -1919,7 +1920,7 @@ export function setKbMusic(on: boolean, volume = 1) { setKfMusic(on && volume > 
 // ---------------------------------------------------------------- Kombat Futbol (los sonidos que pasó el usuario)
 // kfu-pasos.mp3: un tramo de su pasos.mp3 (0,40–4,82 s, cortado en silencios para que se repita sin salto) que suena en
 // bucle mientras alguien corre (más fuerte si corren los dos). kfu-travesano.mp3: el primer golpe de su travesaño.mp3.
-export function preloadKfuSounds() { for (const url of [kfuPasosUrl, kfuTravesanoUrl]) loadSample(url); }
+export function preloadKfuSounds() { for (const url of [kfuPasosUrl, kfuTravesanoUrl, kfuFuegosUrl]) loadSample(url); }
 export function playKfuCrossbar(power: number) { if (!playSample(kfuTravesanoUrl, 0.55 + Math.min(1, power) * 0.6)) playPenSave(); }
 let kfuSteps: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 export function setKfuSteps(runners: number) {
@@ -1936,4 +1937,27 @@ export function setKfuSteps(runners: number) {
     kfuSteps = { src, gain };
   }
   kfuSteps.gain.gain.setTargetAtTime(runners > 1 ? 0.55 : 0.4, c.currentTime, 0.04);
+}
+// kfu-fuegos.mp3: su fuegos_artificiales.mp3 (28 s, con fundido al final), cuando sale campeón del mundial.
+let kfuFireworks: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let kfuFireworksWait = 0;
+export function playKfuFireworks(tries = 0) {
+  if (tries === 0) stopKfuFireworks();
+  const c = running(); if (!c) return;
+  const buffer = samples.get(kfuFuegosUrl);
+  if (!(buffer instanceof AudioBuffer)) { // (si todavía no cargó, espera hasta 4 s)
+    loadSample(kfuFuegosUrl);
+    if (tries < 20) kfuFireworksWait = window.setTimeout(() => playKfuFireworks(tries + 1), 200);
+    return;
+  }
+  const src = c.createBufferSource(), gain = c.createGain();
+  src.buffer = buffer; gain.gain.value = 0.85; src.connect(gain).connect(out(c)); src.start();
+  src.onended = () => { if (kfuFireworks?.src === src) kfuFireworks = null; };
+  kfuFireworks = { src, gain };
+}
+export function stopKfuFireworks() {
+  clearTimeout(kfuFireworksWait);
+  const v = kfuFireworks, c = ctx; kfuFireworks = null;
+  if (!v || !c) return;
+  v.gain.gain.setTargetAtTime(0, c.currentTime, 0.15); try { v.src.stop(c.currentTime + 0.8); } catch { /* ya terminó */ }
 }

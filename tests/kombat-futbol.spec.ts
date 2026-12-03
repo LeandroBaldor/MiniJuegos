@@ -48,7 +48,7 @@ test('Kombat Futbol: amistoso contra la máquina, con gol y revancha', async ({ 
   await page.keyboard.press('Space');
   await page.waitForFunction(() => (window as unknown as { __kicked: boolean }).__kicked, undefined, { timeout: 3000 });
   // gol en el arco de la derecha
-  await match(page, '(m.players[1].x = 9, m.ball.x = 15.9, m.ball.y = 1.2, m.ball.vx = 6, m.ball.vy = 0, true)');
+  await match(page, '(m.players[1].x = 9, m.ball.x = 15.9, m.ball.y = 1.2, m.ball.vx = 6, m.ball.vy = 0, m.ball.shot = 0, m.ball.last = 0, true)');
   await expect(page.getByTestId('kfu-score')).toHaveText('1 : 0');
   await expect(page.getByText(/GOOOL DE/)).toBeVisible();
   await inPlay(page);
@@ -72,7 +72,7 @@ test('Kombat Futbol: dos jugadores en la misma compu (A/D y flechas)', async ({ 
   await match(page, '(m.half = 2, m.score = [1, 1], m.clock = 0.01, m.ball.y = 9, m.ball.x = 9, true)');
   await expect(page.getByTestId('kfu-clock')).toHaveText('GOL DE ORO', { timeout: 5000 });
   await inPlay(page);
-  await match(page, '(m.players[0].x = 9, m.players[1].x = 12, m.ball.x = 2.1, m.ball.y = 1, m.ball.vx = -6, m.ball.vy = 0, true)');
+  await match(page, '(m.players[0].x = 9, m.players[1].x = 12, m.ball.x = 2.1, m.ball.y = 1, m.ball.vx = -6, m.ball.vy = 0, m.ball.shot = 0, m.ball.last = 0, true)');
   await expect(page.getByTestId('kfu-final')).toContainText('2 - 1', { timeout: 25000 });
   await expect(page.getByText('gol de oro')).toBeVisible();
 });

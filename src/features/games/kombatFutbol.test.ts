@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BR, DROP_Y, FIELD, FINALE_DELAY, GOAL_D, GOAL_H, HALF_T, KICK_T, clockText, dirOf, futbolScore, newFutbol, noFInput, stepFutbol, takeFutbolEvents, type FEvent, type FMatch } from './kombatFutbol';
+import { BR, DROP_Y, FIELD, FINALE_DELAY, GOAL_D, GOAL_H, HALF_T, KICK_T, SPIN_T, clockText, dirOf, futbolScore, newFutbol, noFInput, stepFutbol, takeFutbolEvents, type FEvent, type FMatch } from './kombatFutbol';
 
 const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const play = (m: FMatch) => { m.phase = 'play'; m.phaseT = 0; };
@@ -119,5 +119,36 @@ describe('Kombat Futbol', () => {
     expect(ev.some(e => e.type === 'deathStart')).toBe(true);
     expect(ev.some(e => e.type === 'boom')).toBe(true);
     expect(ev.some(e => e.type === 'done')).toBe(true); expect(m.done).toBe(true);
+  });
+  it('los goles en contra no valen: cae otra pelota del medio', () => {
+    const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
+    play(m); m.players[0].x = 8; m.players[1].x = 12;
+    m.ball.x = GOAL_D + 0.3; m.ball.y = 1.2; m.ball.vx = -6; m.ball.vy = 0; m.ball.shot = 0; m.ball.last = 0; // (la pateó el dueño del arco)
+    const ev = run(m, 0.4);
+    expect(ev.some(e => e.type === 'ownGoal' && e.side === 0)).toBe(true);
+    expect(ev.some(e => e.type === 'goal')).toBe(false);
+    expect(m.score).toEqual([0, 0]); expect(m.phase).toBe('play');
+    expect(m.ball.x).toBeCloseTo(FIELD / 2, 0); expect(m.ball.y).toBeGreaterThan(DROP_Y - 1);
+    // si el último que la pateó fue el rival (aunque el arquero la toque con el cuerpo), el gol vale
+    m.ball.x = GOAL_D + 0.3; m.ball.y = 1.2; m.ball.vx = -6; m.ball.vy = 0; m.ball.shot = 1; m.ball.last = 0;
+    run(m, 0.4); expect(m.score).toEqual([0, 1]);
+  });
+  it('saltando, la barra espaciadora hace el giro: la clava para abajo y adelante, fuerte y con rebote', () => {
+    const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
+    play(m); const p = m.players[0]; p.x = 8; m.players[1].x = 15;
+    m.ball.x = 30; m.ball.y = 9; // (lejos, mientras salta)
+    run(m, 1 / 60, [{ ...noFInput(), up: true }, noFInput()]);
+    run(m, 0.35);
+    expect(p.ground).toBe(false);
+    p.facing = -1; // (aunque mire para atrás, gira hacia el arco rival)
+    m.ball.x = p.x + 0.9; m.ball.y = p.y + 1.2; m.ball.vx = 0; m.ball.vy = 0;
+    const ev = run(m, 0.2, [{ ...noFInput(), kick: true }, noFInput()]);
+    expect(ev.some(e => e.type === 'spin')).toBe(true);
+    expect(ev.some(e => e.type === 'spike' && e.side === 0)).toBe(true);
+    expect(p.facing).toBe(1); expect(p.spinT).toBeGreaterThan(0);
+    expect(m.ball.vx).toBeGreaterThan(9); expect(m.ball.vy).toBeLessThan(-3); expect(m.ball.spike).toBe(true);
+    let down = 0; while (m.ball.vy <= 0 && down < 2) { stepFutbol(m, [noFInput(), noFInput()], 1 / 120); down += 1 / 120; }
+    expect(m.ball.vy).toBeGreaterThan(5); // (picó sin perder fuerza)
+    run(m, SPIN_T); expect(p.spinT).toBe(0);
   });
 });

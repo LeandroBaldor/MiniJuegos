@@ -3,7 +3,7 @@
 // blancas, círculo central, áreas y tierra gastada frente a los arcos), un arco a cada lado con sus redes, los dos
 // luchadores (flotando como astronautas cuando saltan) y la pelota de Kombat Penales.
 import { type StageId } from './kombat';
-import { BAR_T, BR, FIELD, GOAL_D, GOAL_H, P_SCALE, hOf, type FMatch, type FPlayer } from './kombatFutbol';
+import { BAR_T, BR, FIELD, GOAL_D, GOAL_H, P_SCALE, SPIN_T, hOf, type FMatch, type FPlayer } from './kombatFutbol';
 import { SIZE } from './kombat';
 import { LOCAL, drawFlying, drawGore } from './kombatBasketArt';
 import { drawPenDeath } from './kombatPenDeathsArt';
@@ -166,7 +166,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D, v: FView, m: FMatch, p: FPlay
     ctx.restore(); return;
   }
   ctx.save();
-  if (p.action === 'float') { // flota: el cuerpo se balancea despacio, como en el espacio
+  if (p.spinT > 0) { // el giro de 360° hacia el arco rival, con una estela alrededor del cuerpo
+    const k = 1 - p.spinT / SPIN_T, ang = k * Math.PI * 2 * p.facing, cy = y - h / 2;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = `rgba(255,${230 - i * 50},${150 - i * 50},${(0.5 - i * 0.14) * (1 - k * 0.5)})`; ctx.lineWidth = Math.max(2, h * (0.09 - i * 0.025));
+      ctx.beginPath(); const a0 = ang - Math.PI / 2 - p.facing * (0.4 + i * 0.5); ctx.arc(x, cy, h * (0.55 - i * 0.04), Math.min(a0, ang - Math.PI / 2), Math.max(a0, ang - Math.PI / 2)); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.translate(x, cy); ctx.rotate(ang); ctx.translate(-x, -cy);
+  } else if (p.action === 'float') { // flota: el cuerpo se balancea despacio, como en el espacio
     const tilt = Math.sin(p.actionT * 2.2) * 0.12 - p.vy * 0.012 * p.facing;
     ctx.translate(x, y - h / 2); ctx.rotate(tilt * p.facing); ctx.translate(-x, -(y - h / 2));
   }
