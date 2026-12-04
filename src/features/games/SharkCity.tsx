@@ -1,4 +1,4 @@
-import { loadSharkScenery } from './sharkScenery';
+import { drawSharkProp, loadSharkScenery } from './sharkScenery';
 import { loadLavaPhotos } from './lavaPhotos';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
@@ -192,6 +192,7 @@ function drawPlat(ctx: CanvasRenderingContext2D, p: Plat, g: SharkGame, v: View)
     case 'lamp': drawLamp(ctx, p, v); break;
     case 'car': case 'van': case 'bus': drawVehicle(ctx, p, v); break;
     case 'kiosk': {
+      if (drawSharkProp(ctx, 'kiosk', x, y, w, s * 1.8)) break;
       ctx.fillStyle = hsl(p.hue, 55, 45); ctx.fillRect(x + s * 0.1, y, w - s * 0.2, s * 1.8);
       ctx.fillStyle = '#e0f2fe'; ctx.fillRect(x + s * 0.25, y + s * 0.35, w - s * 0.5, s * 0.6);
       ctx.fillStyle = '#f97316'; ctx.fillRect(x + s * 0.3, y + s * 0.7, s * 0.25, s * 0.25); ctx.fillStyle = '#22c55e'; ctx.fillRect(x + s * 0.6, y + s * 0.65, s * 0.2, s * 0.3);

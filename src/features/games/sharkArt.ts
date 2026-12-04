@@ -1,4 +1,4 @@
-import { sharkScenery } from './sharkScenery';
+import { drawSharkProp, sharkScenery } from './sharkScenery';
 import { drawLavaPhoto, drawLavaWall, lavaPhoto } from './lavaPhotos';
 // Dibujos de "Ciudad Tiburón": los edificios (de distintos estilos, con puertas y departamentos por dentro),
 // los autos, las cosas que flotan, los árboles, los faroles y los efectos (salpicaduras y sangre).
@@ -176,6 +176,9 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, g: SharkGame, b: Blo
 // baranda en la terraza y una soga con ropa que se mueve con el viento.
 export function drawHouse(ctx: CanvasRenderingContext2D, b: Block, v: View) {
   const s = v.s, w = b.x2 - b.x1, t = v.t;
+  const photo = b.id % 2 === 0 ? 'house-2' : 'house-1';
+  const top = Y(v, b.top);
+  if (drawSharkProp(ctx, photo, X(v, b.x1), top, w * s, Y(v, -0.55) - top)) return;
   ctx.fillStyle = hsl(b.hue, 30 + b.tone * 20, 50 + b.tone * 14); rect(ctx, v, b.x1, -3, w, b.top);
   texture(ctx, v, 'stucco', b.x1, -3, b.x2, b.top, 0.6);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; rect(ctx, v, b.x1, 2.45, w, 2.62); ctx.fillStyle = 'rgba(0,0,0,0.2)'; rect(ctx, v, b.x1, 2.38, w, 2.45); // moldura
@@ -584,6 +587,7 @@ export function drawDebrisArt(ctx: CanvasRenderingContext2D, d: Debris, v: View)
         break;
       }
       case 'log': {
+        if (drawSharkProp(ctx, 'log', 0, 0, w, w * 0.38)) break;
         ctx.fillStyle = '#6b4423'; ctx.beginPath(); ctx.roundRect(0, 0, w, s * 0.42, s * 0.2); ctx.fill();
         ctx.strokeStyle = '#4a2f17'; ctx.lineWidth = 1; for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo((w * i) / 5, s * 0.05); ctx.lineTo((w * i) / 5 + s * 0.15, s * 0.38); ctx.stroke(); }
         ctx.fillStyle = '#d6a76b'; ctx.beginPath(); ctx.ellipse(w - s * 0.06, s * 0.21, s * 0.1, s * 0.2, 0, 0, Math.PI * 2); ctx.fill();
