@@ -1605,7 +1605,11 @@ export function Trepaluna() {
   return <section className="runner trepa" style={fit} aria-label="Trepaluna">
     <TouchGrips actionLabel={'Saltar'} />
     <div className="runner-bar">
-      <Link className="runner-back" to="/juegos">‹ Juegos</Link>
+      <Link className="runner-back" to="/juegos" onClick={event => {
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          setStatus(current => current === 'playing' ? 'paused' : current);
+        }
+      }}>‹ Juegos</Link>
       <h1>Trepaluna</h1>
       <div className="runner-scores"><span>Récord <strong>{record.time !== null ? `🌕 ${formatTime(record.time)}` : `${fmtM(record.height)} m`}</strong></span></div>
       {(status === 'playing' || status === 'paused') && <button type="button" onClick={() => setStatus(s => s === 'playing' ? 'paused' : 'playing')}>{status === 'playing' ? 'Pausa' : 'Seguir'}</button>}
