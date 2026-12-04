@@ -1,6 +1,8 @@
 const urls = import.meta.glob<string>(['./assets/trepaluna/*.webp', './assets/trepaluna/facade.jpg'], { eager: true, query: '?url', import: 'default' });
 
 type Photo = 'plane' | 'chain' | 'construction' | 'city' | 'balloon' | 'stone' | 'moon' | 'wood'
+  | 'truss' | 'planks' | 'perforated' | 'cars' | 'tower' | 'ornament' | 'skyline'
+  | 'shutters' | 'glazing' | 'moreWindows' | 'tree'
   | 'facade' | 'steel' | 'sky' | 'highSky' | 'cloud' | 'storm' | 'pigeon' | 'zeppelin';
 
 const photos = new Map<Photo, HTMLImageElement>();
@@ -44,6 +46,13 @@ export function drawSkylinePhoto(ctx: CanvasRenderingContext2D, w: number, base:
     ctx.globalAlpha *= 0.72;
     const left = (w - width) / 2;
     ctx.drawImage(image, 0, 228, 1250, 384, left, base - height, width, height);
+    const skyline = sceneryPhoto('skyline');
+    if (skyline) {
+      const skylineHeight = Math.max(scale * 13, w * 0.4);
+      const skylineWidth = skylineHeight * 4 / 3;
+      ctx.globalAlpha *= 0.8;
+      ctx.drawImage(skyline, w * 0.47 - skylineWidth / 2, base - skylineHeight, skylineWidth, skylineHeight);
+    }
   }
   ctx.restore();
   return true;
@@ -86,4 +95,84 @@ export function drawPigeonPhoto(ctx: CanvasRenderingContext2D, x: number, y: num
   ctx.drawImage(image, sx, sy, w, h, -pivotX * scale, -pivotY * scale, w * scale, h * scale);
   ctx.restore();
   return true;
+}
+
+const buildings = [
+  ['tower', 0, 0, 361, 640, 16],
+  ['ornament', 0, 0, 443, 820, 5],
+  ['facade', 38, 143, 472, 435, 4],
+  ['glazing', 0, 0, 800, 628, 5],
+  ['moreWindows', 143, 8, 420, 327, 4],
+] as const;
+
+export function drawBuildingPhoto(ctx: CanvasRenderingContext2D, variant: number, x: number, y: number, w: number, h: number, scale: number, screenHeight: number) {
+  const [name, sx, sy, sw, sh, floors] = buildings[variant % buildings.length];
+  const image = sceneryPhoto(name);
+  if (!image) return false;
+  const section = floors * scale * (name === 'tower' ? 1.12 : 1.65);
+  const first = Math.max(0, Math.floor(-y / section));
+  const bottom = Math.min(screenHeight, y + h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  for (let offset = first; y + offset * section < bottom; offset++) {
+    const top = y + offset * section;
+    ctx.drawImage(image, sx, sy, sw, sh, x, top, w, section);
+    if (name === 'ornament' || name === 'facade') {
+      const glazing = sceneryPhoto('glazing');
+      const shutters = sceneryPhoto('shutters');
+      const columns = name === 'ornament' ? [0.075, 0.38, 0.69] : [0.048, 0.21, 0.38, 0.51, 0.675, 0.84];
+      const rows = name === 'ornament' ? [0.108, 0.257, 0.44, 0.60, 0.76] : [0.027, 0.276, 0.525, 0.763];
+      const ww = w * (name === 'ornament' ? 0.23 : 0.10), wh = section * (name === 'ornament' ? 0.087 : 0.135);
+      for (const [row, insetY] of rows.entries()) {
+        for (const [col, insetX] of columns.entries()) {
+          const wx = x + insetX * w, wy = top + insetY * section;
+          if (wy + wh < 0 || wy > bottom) continue;
+          if (glazing) ctx.drawImage(glazing, col % 2 ? 105 : 22, row % 2 ? 398 : 26, 70, 72, wx, wy, ww, wh);
+          if (shutters && (row + col + offset) % 5 === 0) {
+            // El recorte lateral contiene la cortina y el marco, fuera de los paneles cuadriculados.
+            ctx.drawImage(shutters, 11, 62, 41, 333, wx, wy, ww * 0.34, wh);
+            ctx.drawImage(shutters, 370, 64, 38, 330, wx + ww * 0.68, wy, ww * 0.32, wh);
+          }
+        }
+      }
+    }
+  }
+  const shade = ctx.createLinearGradient(x, 0, x + w, 0);
+  shade.addColorStop(0, '#19233255');
+  shade.addColorStop(0.54, '#26344304');
+  shade.addColorStop(1, '#19233244');
+  ctx.fillStyle = shade;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  return true;
+}
+
+export function drawPlatformChains(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, s: number, id: number) {
+  const chain = sceneryPhoto('chain');
+  if (!chain) return;
+  const width = Math.min(w * 0.19, s * 0.2);
+  for (const [index, position] of [0.21, 0.79].entries()) {
+    const cropHeight = 124 + ((id + index) % 3) * 16;
+    const height = width * cropHeight / 31;
+    ctx.drawImage(chain, 0, 0, 34, cropHeight, x + w * position - width / 2, y, width, height);
+  }
+}
+
+export function drawPlankPhoto(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, id: number) {
+  const image = sceneryPhoto('planks');
+  if (!image) return false;
+  const plankY = [54, 237, 417, 606][id % 4];
+  ctx.drawImage(image, 55, plankY + 4, 630, 100, x, y, w, h);
+  return true;
+}
+
+export function drawMovingDeck(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.fillStyle = '#282f36';
+  ctx.fillRect(x, y, w, h);
+  const image = sceneryPhoto('perforated');
+  if (image) ctx.drawImage(image, 0, 0, image.width, Math.round(image.width * h / w), x, y, w, h);
+  ctx.fillStyle = '#a3aab0';
+  ctx.fillRect(x, y, w, Math.max(1, h * 0.11));
 }

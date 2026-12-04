@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { drawMeteor, drawMoon, drawPlanet, milkyWay, prewarmSpace, starTile } from './trepaSpace';
 import { drawBalloonEnvelope, drawBalloonRig, drawClimber, drawGoreFlying, drawPigeon, drawPlane, drawStains, drawUfo, drawZeppelin, HERO_SCALE } from './trepaArt';
 import { playCheckpoint, playAbducted, playAstronautHit, playAstronautSplat, playTrepaStep, playCrumble, playGameOver, playJump, playKnock, playLose, playStart, playTeleport, playThunder, playFlame, playTramp, playWinFanfare, preloadTrepaSounds, setAmbient } from './sounds';
-import { drawAircraftPhoto, drawPigeonPhoto, drawSkylinePhoto, drawSkyPhoto, sceneryPhoto } from './trepaPhotos';
+import { drawAircraftPhoto, drawBuildingPhoto, drawMovingDeck, drawPigeonPhoto, drawPlatformChains, drawPlankPhoto, drawSkylinePhoto, drawSkyPhoto, sceneryPhoto } from './trepaPhotos';
 import { addMaterialDetail, drawCloud } from './trepaScenery';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -287,7 +287,11 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
       const ty = base - th;
       const body = ctx.createLinearGradient(tx, 0, tx + tw, 0);
       body.addColorStop(0, '#202c3d'); body.addColorStop(0.24, '#394b60'); body.addColorStop(0.48, '#243145'); body.addColorStop(1, '#111723');
-      ctx.fillStyle = body; ctx.fillRect(tx, ty, tw, th + v.h); // torre de metal con luz de costado
+      ctx.fillStyle = body; ctx.fillRect(tx, ty, tw, th + v.h);
+      ctx.save();
+      ctx.globalAlpha *= 0.23;
+      drawBuildingPhoto(ctx, i, tx, ty, tw, th, Math.max(5, tw * 0.22), v.h);
+      ctx.restore(); // torre de metal con luz de costado
       ctx.strokeStyle = '#4c46a855'; ctx.lineWidth = 1; ctx.beginPath();
       for (let py = Math.max(ty + 22, ty + 22 * Math.ceil(-ty / 22)); py < Math.min(v.h, ty + th + v.h); py += 22) { ctx.moveTo(tx, py); ctx.lineTo(tx + tw, py); }
       ctx.stroke(); // juntas de los paneles
@@ -408,10 +412,11 @@ function drawSideBuildings(ctx: CanvasRenderingContext2D, v: View) {
     [-9, -2.2, 99, 210], [-3.4, 0.25, 66, 25], [-3.4, 0.25, 34, 190], [-3.4, 0.25, 12, 5],
     [15.75, 19.4, 82, 150], [15.75, 19.4, 47, 340], [15.75, 19.4, 18, 45], [18.2, 25, 97, 260],
   ];
-  for (const [x1, x2, roof, hue] of blocks) {
+  for (const [index, [x1, x2, roof, hue]] of blocks.entries()) {
     const floor = blocks.filter(b => b[0] === x1 && b[2] < roof).reduce((a, b) => Math.max(a, b[2]), 0);
     const sx = X(v, x1), sw = (x2 - x1) * v.s, sy = Y(v, roof), sh = (roof - floor) * v.s;
     if (sy > v.h || sy + sh < 0 || sx > v.w || sx + sw < 0) continue;
+    if (drawBuildingPhoto(ctx, index, sx, sy, sw, sh, v.s, v.h)) continue;
     ctx.fillStyle = hsl(hue, 25, 42); ctx.fillRect(sx, sy, sw, sh);
     fillTex(ctx, x1 < 0 && x2 > 0 ? 'brick' : 'concrete', sx, sy, sw, sh, v, hsl(hue, 45, 35, 0.35));
     const light = ctx.createLinearGradient(sx, 0, sx + sw, 0); // luz que viene de la izquierda
@@ -492,30 +497,8 @@ function drawFacade(ctx: CanvasRenderingContext2D, f: Facade, v: View) {
   if (sy > v.h || sy + sh < 0) return;
   const inner = f.side < 0 ? X(v, f.w) : X(v, WORLD_W - f.w);
   const state = (floor: number, col: number) => hash(f.id * 7.13 + floor * 3.71 + col * 1.37 + 0.5); // < .14 luz, < .45 persiana o cortina
-  const facade = f.side < 0 && sceneryPhoto('facade');
-  if (facade) {
-    const floorHeight = s * 2.2, section = floorHeight * 4;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(sx, sy, sw, sh);
-    ctx.clip();
-    const first = Math.max(0, Math.floor(-sy / section));
-    for (let top = sy + first * section; top < Math.min(v.h, sy + sh); top += section) {
-      ctx.drawImage(facade, 38, 143, 472, 435, sx, top, sw, section);
-    }
-    const recess = ctx.createLinearGradient(sx, sy, inner, sy);
-    recess.addColorStop(0, '#20151066');
-    recess.addColorStop(0.78, '#30201d14');
-    recess.addColorStop(1, '#2015104d');
-    ctx.fillStyle = recess;
-    ctx.fillRect(sx, sy, sw, sh);
-    ctx.restore();
-    ctx.fillStyle = '#695e53';
-    ctx.fillRect(sx, sy - s * 0.2, sw, s * 0.22);
-    ctx.fillStyle = '#b8ac96';
-    ctx.fillRect(sx, sy - s * 0.2, sw, s * 0.047);
-    return;
-  }
+  const variant = f.side < 0 ? [2, 1, 4][f.id % 3] : [0, 3, 1][f.id % 3];
+  if (drawBuildingPhoto(ctx, variant, sx, sy, sw, sh, s, v.h)) return;
   if (f.side < 0) {
     ctx.fillStyle = '#9a4a2c'; ctx.fillRect(sx, sy, sw, sh);
     fillTex(ctx, 'brick', sx, sy, sw, sh, v, '#7c2d1255');
@@ -630,15 +613,31 @@ function drawStreet(ctx: CanvasRenderingContext2D, v: View, y: number) {
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x + s * 0.38, y - s * 2.45, s * 0.9, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.ellipse(x + s * 0.38, y - s * 2.45, s * 0.14, s * 0.09, 0, 0, Math.PI * 2); ctx.fill();
   }
+  const tree = sceneryPhoto('tree');
   for (const tx of [5.6, 12.2]) { // árboles con cantero
     const x = X(v, tx);
+    if (tree) {
+      const height = s * (tx < 10 ? 3.0 : 2.65), width = height * tree.width / tree.height;
+      ctx.drawImage(tree, x - width / 2, y - height, width, height);
+      continue;
+    }
     ctx.fillStyle = '#78350f'; ctx.fillRect(x - s * 0.09, y - s * 1.5, s * 0.18, s * 1.5);
     const bark = ctx.createLinearGradient(x - s * 0.09, 0, x + s * 0.09, 0); bark.addColorStop(0, '#92400e'); bark.addColorStop(1, '#451a03');
     ctx.fillStyle = bark; ctx.fillRect(x - s * 0.09, y - s * 1.5, s * 0.18, s * 1.5);
     foliage(ctx, x - s * 0.4, y - s * 1.75, s * 0.55, tx * 10); foliage(ctx, x + s * 0.42, y - s * 1.8, s * 0.55, tx * 10 + 3); foliage(ctx, x, y - s * 2.25, s * 0.75, tx * 10 + 7);
     ctx.fillStyle = '#a8a29e'; ctx.fillRect(x - s * 0.4, y - s * 0.12, s * 0.8, s * 0.12);
   }
-  { // auto estacionado
+  const cars = sceneryPhoto('cars');
+  if (cars) {
+    for (const [position, sx, sw] of [[2.6, 166, 164], [10.1, 489, 159], [13.6, 656, 176]]) {
+      const x = X(v, position), width = s * 2.25, height = width * cars.height / sw;
+      ctx.fillStyle = '#171b204d';
+      ctx.beginPath();
+      ctx.ellipse(x + width / 2, y - s * 0.02, width * 0.52, s * 0.075, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(cars, sx, 0, sw, cars.height, x, y - height, width, height);
+    }
+  } else {
     const x = X(v, 10.1), cw = s * 1.9;
     ctx.fillStyle = '#171b2066';
     ctx.beginPath(); ctx.ellipse(x + cw * 0.51, y - s * 0.04, cw * 0.57, s * 0.095, 0, 0, Math.PI * 2); ctx.fill();
@@ -689,6 +688,16 @@ function drawClimb(ctx: CanvasRenderingContext2D, c: Climb, v: View) {
     for (let k = y2; k < y1; k += s * 0.3) { ctx.beginPath(); ctx.moveTo(x - s * 0.06, k); ctx.lineTo(x + s * 0.06, k + s * 0.15); ctx.stroke(); }
     return;
   }
+  const truss = c.skin === 'truss' && sceneryPhoto('truss');
+  if (truss) {
+    const module = s * 1.15, width = s * 0.95;
+    const start = Math.max(0, Math.floor(-y2 / module));
+    for (let k = y2 + start * module; k < Math.min(y1, v.h); k += module) {
+      const height = Math.min(module, y1 - k);
+      ctx.drawImage(truss, 0, 0, 500, 500 * height / module, x - width / 2, k, width, height);
+    }
+    return;
+  }
   const half = s * 0.38, rail = c.skin === 'truss' ? '#cbd5e1' : '#dc2626';
   ctx.strokeStyle = rail; ctx.lineWidth = Math.max(2, s * 0.09);
   ctx.beginPath(); ctx.moveTo(x - half, y1); ctx.lineTo(x - half, y2 - s * 0.3); ctx.moveTo(x + half, y1); ctx.lineTo(x + half, y2 - s * 0.3); ctx.stroke();
@@ -723,6 +732,17 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       return;
     }
     case 'beam': {
+      const truss = sceneryPhoto('truss');
+      if (truss) {
+        const module = Math.min(w, s * 1.5);
+        for (let k = x; k < x + w - 0.01; k += module) {
+          const width = Math.min(module, x + w - k);
+          ctx.drawImage(truss, 0, 60, 500 * width / module, 380, k, y, width, s * 0.68);
+        }
+        ctx.fillStyle = '#b4bdc2';
+        ctx.fillRect(x, y, w, h * 0.13);
+        return;
+      }
       const steel = ctx.createLinearGradient(0, y, 0, y + h); steel.addColorStop(0, '#fb923c'); steel.addColorStop(0.5, '#ea580c'); steel.addColorStop(1, '#9a3412');
       ctx.fillStyle = steel; ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#fdba74'; ctx.fillRect(x, y, w, h * 0.22);
@@ -738,7 +758,7 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       for (let k = x + s * 0.2; k <= x + w; k += Math.max(s * 1.2, (w - s * 0.4) / Math.max(1, Math.round(pl.w / 1.2)))) { ctx.moveTo(k, y); ctx.lineTo(k, y + s * 1.6); }
       ctx.moveTo(x, y + s * 0.9); ctx.lineTo(x + w, y + s * 0.9); ctx.moveTo(x + s * 0.2, y + s * 1.6); ctx.lineTo(x + w - s * 0.2, y + s * 0.4);
       ctx.stroke();
-      fillTex(ctx, 'wood', x, y, w, h * 0.75, v);
+      if (!drawPlankPhoto(ctx, x, y, w, h * 0.75, pl.id)) fillTex(ctx, 'wood', x, y, w, h * 0.75, v);
       ctx.strokeStyle = '#5b3412'; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h * 0.75);
       return;
     }
@@ -748,7 +768,9 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       const by = y + h * 0.4, panel = ctx.createLinearGradient(0, by, 0, by + bh);
       panel.addColorStop(0, hsl(pl.hue, 80, 58)); panel.addColorStop(1, hsl(pl.hue, 70, 38));
       ctx.fillStyle = '#e5e7eb'; ctx.fillRect(x - 3, by - 1, w + 6, bh + 4); // marco
-      ctx.fillStyle = panel; ctx.fillRect(x, by + 2, w, bh - 2);
+      ctx.fillStyle = panel;
+      ctx.fillRect(x, by + 2, w, bh - 2);
+      if (pl.id % 5 === 1) fillTex(ctx, 'metal', x, by + 2, w, bh - 2, v, '#17212bb3');
       ctx.fillStyle = '#ffffff26'; ctx.beginPath(); ctx.moveTo(x, by + 2); ctx.lineTo(x + w * 0.45, by + 2); ctx.lineTo(x + w * 0.25, by + bh); ctx.lineTo(x, by + bh); ctx.fill(); // brillo
       ctx.font = `900 ${Math.round(s * 0.45)}px Nunito, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const text = ['¡SALTÁ!', 'TREPALUNA', '¡A LA LUNA!', 'COHETES SA', 'PIZZA 24H'][pl.id % 5];
@@ -807,14 +829,17 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       return;
     }
     case 'step': {
-      fillTex(ctx, 'stone', x, y, w, Math.max(h, (pl.w > 1 ? 0.45 : 0.45) * s + 2), v);
+      const depth = s * 0.45 + 2;
+      drawPlatformChains(ctx, x, y + depth - 2, w, s, pl.id);
+      if (!drawPlankPhoto(ctx, x, y, w, depth, pl.id)) fillTex(ctx, 'stone', x, y, w, depth, v);
       ctx.fillStyle = '#e2e8f0'; ctx.fillRect(x, y, w, s * 0.08);
       ctx.fillStyle = '#00000033'; ctx.fillRect(x, y + s * 0.4, w, s * 0.06);
       return;
     }
     case 'tile': { // baldosa voladora con helices
       ctx.fillStyle = '#00000022'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + s * 0.75, w * 0.45, s * 0.1, 0, 0, Math.PI * 2); ctx.fill(); // sombra en el aire
-      fillTex(ctx, 'checker', x, y, w, h, v, hsl(pl.hue, 85, 50, 0.55));
+      drawPlatformChains(ctx, x, y + h, w, s, pl.id);
+      drawMovingDeck(ctx, x, y, w, h);
       ctx.fillStyle = '#ffffff44'; ctx.fillRect(x, y, w, h * 0.25);
       ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
       for (const k of [x + s * 0.4, x + w - s * 0.4]) { ctx.fillStyle = '#334155'; ctx.fillRect(k - 1.5, y + h, 3, s * 0.3); const a = Math.abs(Math.sin(v.t * 25 + pl.id)); ctx.fillStyle = '#cbd5e1'; ctx.fillRect(k - s * 0.45 * a, y + h + s * 0.3, s * 0.9 * a, s * 0.08); }
@@ -823,8 +848,10 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
     case 'crane': case 'lift': {
       ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(1.5, s * 0.05);
       ctx.beginPath(); ctx.moveTo(x + w * 0.2, y); ctx.lineTo(x + w / 2, y - s * 1.6); ctx.lineTo(x + w * 0.8, y); ctx.moveTo(x + w / 2, y - s * 1.6); ctx.lineTo(x + w / 2, 0); ctx.stroke();
-      ctx.fillStyle = '#facc15'; ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#111827'; for (let k = x; k < x + w; k += s * 0.5) ctx.fillRect(k, y + h * 0.5, s * 0.25, h * 0.5);
+      drawMovingDeck(ctx, x, y, w, h);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(x, y, w, h * 0.19);
+      ctx.fillStyle = '#111827';
+      for (let k = x; k < x + w; k += s * 0.5) ctx.fillRect(k, y, Math.min(s * 0.25, x + w - k), h * 0.19);
       if (pl.skin === 'lift') { ctx.strokeStyle = '#64748b'; ctx.strokeRect(x, y - s * 1.2, w, s * 1.2); }
       return;
     }
@@ -960,7 +987,8 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       return;
     }
     case 'techTile': { // bloque móvil con flechas
-      ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.roundRect(x, y, w, s * 0.6, s * 0.1); ctx.fill();
+      drawPlatformChains(ctx, x, y + s * 0.6, w, s, pl.id);
+      drawMovingDeck(ctx, x, y, w, s * 0.6);
       ctx.fillStyle = '#facc15'; ctx.fillRect(x, y, w, s * 0.1);
       ctx.fillStyle = '#22d3ee'; ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 8;
       ctx.font = `900 ${Math.round(s * 0.42)}px Nunito, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -970,7 +998,7 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
     case 'piston': { // pistón que sube y baja con flechas
       ctx.fillStyle = '#64748b'; ctx.fillRect(x + w * 0.4, y + s * 0.5, w * 0.2, v.h);
       ctx.fillStyle = '#94a3b8'; ctx.fillRect(x + w * 0.43, y + s * 0.5, w * 0.06, v.h);
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.roundRect(x, y, w, s * 0.55, s * 0.1); ctx.fill();
+      drawMovingDeck(ctx, x, y, w, s * 0.55);
       ctx.fillStyle = pl.dy >= 0 ? '#22c55e' : '#ef4444'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
       ctx.font = `900 ${Math.round(s * 0.45)}px Nunito, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(pl.dy >= 0 ? '▲' : '▼', x + w / 2, y + s * 0.3); ctx.shadowBlur = 0;
