@@ -1,3 +1,4 @@
+import { drawLavaFacade, drawLavaPhoto, drawLavaWall, lavaPhoto, loadLavaPhotos } from './lavaPhotos';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
 import { GamePad } from './GamePad';
@@ -225,6 +226,14 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View) {
   const sky = ctx.createLinearGradient(0, 0, 0, v.h);
   sky.addColorStop(0, '#140b17'); sky.addColorStop(0.5, '#3f1714'); sky.addColorStop(1, '#a43d17');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, v.w, v.h);
+  ctx.save();
+  const skylineWidth = Math.max(v.w * 1.12, v.h * 1.7);
+  const drift = Math.sin(v.cx * 0.006) * skylineWidth * 0.09;
+  ctx.globalAlpha = 0.38;
+  drawLavaPhoto(ctx, 'edificios_fondo_2', (v.w - skylineWidth) / 2 - drift, v.h * 0.36, skylineWidth, v.h * 0.64);
+  ctx.globalAlpha = 0.34;
+  drawLavaPhoto(ctx, 'edificios_fondo', v.w * 0.28 + drift, v.h * 0.24, skylineWidth * 0.67, v.h * 0.76);
+  ctx.restore();
   // Capas de edificios lejanos (más lejos = más chicos, más lentos y más tapados por el humo), algunos prendidos fuego.
   FAR_LAYERS.forEach(({ k, D, windows }, li) => {
     const sc = v.s * k, base = v.h + v.cy * sc;
@@ -233,8 +242,10 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View) {
       const f = farSpec(i, li, D);
       const x = (f.x - v.cx) * sc, w = f.w * sc, top = base - f.h * sc;
       if (x > v.w || x + w < 0 || top - ROOF_H * sc > v.h) continue;
-      const img = farImage(f, li, sc);
-      if (img) ctx.drawImage(img, x, top - ROOF_H * sc, w, (f.h + ROOF_H) * sc);
+      if (!drawLavaFacade(ctx, f.n + li * 3, x, top, w, f.h * sc, li)) {
+        const img = farImage(f, li, sc);
+        if (img) ctx.drawImage(img, x, top - ROOF_H * sc, w, (f.h + ROOF_H) * sc);
+      }
       if (base < v.h) { ctx.fillStyle = hsl(FAR_LAYERS[li].col[0], FAR_LAYERS[li].col[1], FAR_LAYERS[li].col[2]); ctx.fillRect(x, base, w, v.h - base); }
       // Luz roja que titila arriba de las antenas y las agujas (para los aviones).
       if ((f.roof === 2 || f.roof === 3) && Math.floor(v.t * 1.2 + f.n) % 2) {
@@ -338,6 +349,7 @@ function drawWindowView(ctx: CanvasRenderingContext2D, wx: number, wy: number, w
 }
 
 function drawPicture(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number) {
+  if (drawLavaPhoto(ctx, 'pintura_' + (seed % 4 + 1), x, y, w, h)) return;
   ctx.fillStyle = '#6b4423'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
   const kind = Math.floor(hash(seed) * 4);
   if (kind === 0) { // paisaje
@@ -362,6 +374,20 @@ function drawPicture(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
 
 // Un adorno de fondo (no se puede pisar), según el tipo de habitación.
 function drawDecorItem(ctx: CanvasRenderingContext2D, kind: string, px: number, base: number, top: number, s: number, t: number, seed: number) {
+  const variant = seed % 2;
+  const pieces: Record<string, [string, number, number, number]> = {
+    shelf: ['biblioteca', 1.15, 1.15, 0.77],
+    tv: ['televisor', 1.55, 1.16, 0.2],
+    floorlamp: ['mueble_lampara', 1.4, 1.62, 0],
+    plant: [variant ? 'plantas_2' : 'plantas', 0.76, 1.18, 0],
+    cabinets: [variant ? 'cocina_2' : 'cocina', 1.64, 1.75, 0],
+    toilet: ['inodoro', 0.39, 0.87, 0],
+  };
+  const piece = pieces[kind];
+  if (piece) {
+    const [name, width, height, clearance] = piece;
+    if (drawLavaPhoto(ctx, name, px - width * s / 2, base - (height + clearance) * s, width * s, height * s)) return;
+  }
   const wallY = (u: number) => base - u * s; // a u unidades del piso
   switch (kind) {
     case 'window': {
@@ -510,7 +536,8 @@ function drawRoom(ctx: CanvasRenderingContext2D, g: LavaGame, b: Building, k: nu
   const theme = roomTheme(b, k, r), hue = (b.hue + k * 37 + r * 71) % 360;
   // Empapelado / pintura / azulejos.
   fillTex(ctx, v, wallTexture(ctx, v, theme, hue, seed), hsl(hue, 30, 70), a, y0, c - a, fh);
-  if (theme === 'kitchen') fillTex(ctx, v, texture(ctx, v, `ktile-${Math.round(hue / 30)}`, 0.5, 0.5, tiles(hsl(Math.round(hue / 30) * 30, 30, 86), '#d6d3d1')), '#e7e5e4', a, y0, c - a, 1.45);
+  drawLavaWall(ctx, theme === 'bath', seed, X(v, a), Y(v, y1), (c - a) * s, fh * s, s);
+  if (theme === 'kitchen' && !lavaPhoto('pared_departamentos')) fillTex(ctx, v, texture(ctx, v, `ktile-${Math.round(hue / 30)}`, 0.5, 0.5, tiles(hsl(Math.round(hue / 30) * 30, 30, 86), '#d6d3d1')), '#e7e5e4', a, y0, c - a, 1.45);
   // Moldura arriba, zócalo abajo y un enchufe.
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(X(v, a), Y(v, y1), (c - a) * s, s * 0.08);
   ctx.fillStyle = 'rgba(60,40,30,0.55)'; ctx.fillRect(X(v, a), Y(v, y0) - s * 0.14, (c - a) * s, s * 0.14);
@@ -573,6 +600,10 @@ function drawLuxRoom(ctx: CanvasRenderingContext2D, g: LavaGame, b: Building, k:
       if (lit < 0.35) { ctx.fillStyle = lit < 0.06 ? '#fb923c' : 'rgba(253,224,171,0.75)'; ctx.fillRect(bx + xx * s, base - (hh - yy) * s, 0.08 * s, 0.11 * s); }
     }
   }
+  ctx.save();
+  ctx.globalAlpha *= 0.58;
+  drawLavaPhoto(ctx, seed % 2 ? 'edificios_fondo' : 'edificios_fondo_2', left, top, w, base - top);
+  ctx.restore();
   // Reflejos del vidrio y parantes de aluminio.
   ctx.fillStyle = 'rgba(186,230,253,0.13)';
   for (let x = a + 0.3; x < c; x += 2.6) { ctx.beginPath(); ctx.moveTo(X(v, x), base); ctx.lineTo(X(v, x + 1.1), top); ctx.lineTo(X(v, x + 1.6), top); ctx.lineTo(X(v, x + 0.5), base); ctx.fill(); }
@@ -609,7 +640,13 @@ function drawRoomLive(ctx: CanvasRenderingContext2D, g: LavaGame, b: Building, k
   const s = v.s, y0 = floorY(b, k), y1 = floorY(b, k + 1), seed = b.id * 1000 + k * 10 + r, top = Y(v, y1);
   const lx = X(v, (a + c) / 2 + (hash(seed + 7) - 0.5));
   const flick = 0.75 + 0.25 * Math.sin(v.t * (hash(seed + 8) < 0.3 ? 23 : 0.7) + seed);
-  if (b.luxury) { // lámpara colgante lineal
+  if (drawLavaPhoto(ctx, 'lampara_techo', lx - s * 0.29, top, s * 0.58, s * 0.69)) {
+    const glow = ctx.createRadialGradient(lx, top + s * 0.61, 0, lx, top + s * 0.61, s * 0.85);
+    glow.addColorStop(0, `rgba(255,208,138,${flick * 0.31})`);
+    glow.addColorStop(1, 'rgba(255,208,138,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(lx - s * 0.85, top, s * 1.7, s * 1.46);
+  } else if (b.luxury) { // lámpara colgante lineal
     ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lx - s * 0.5, top + s * 0.22); ctx.lineTo(lx - s * 0.5, top + s * 0.75); ctx.moveTo(lx + s * 0.5, top + s * 0.22); ctx.lineTo(lx + s * 0.5, top + s * 0.75); ctx.stroke();
     ctx.fillStyle = '#1f2937'; ctx.fillRect(lx - s * 0.65, top + s * 0.72, s * 1.3, s * 0.08);
     ctx.fillStyle = `rgba(254,243,199,${flick})`; ctx.fillRect(lx - s * 0.6, top + s * 0.8, s * 1.2, s * 0.03);
@@ -650,10 +687,12 @@ function drawDoor(ctx: CanvasRenderingContext2D, b: Building, k: number, side: -
   ctx.fillRect(X(v, xw) - 2, Y(v, y0 + dh), 3, dh * s); ctx.fillRect(X(v, xw + WALL) - 1, Y(v, y0 + dh), 3, dh * s);
   // hoja abierta (en perspectiva) del lado de adentro
   const hx = side < 0 ? X(v, xw + WALL) : X(v, xw), dir = -side, lw = s * 0.55;
-  ctx.fillStyle = hsl((b.hue + 30) % 360, 35, 38);
-  ctx.beginPath(); ctx.moveTo(hx, Y(v, y0 + dh)); ctx.lineTo(hx + dir * lw, Y(v, y0 + dh) + s * 0.18); ctx.lineTo(hx + dir * lw, Y(v, y0) - s * 0.02); ctx.lineTo(hx, Y(v, y0)); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(hx + dir * lw * 0.8, Y(v, y0 + 1.05), s * 0.05, 0, Math.PI * 2); ctx.fill();
+  if (!drawLavaPhoto(ctx, side < 0 ? 'puerta_2' : 'puerta_1', dir > 0 ? hx : hx - lw, Y(v, y0 + dh), lw, dh * s)) {
+    ctx.fillStyle = hsl((b.hue + 30) % 360, 35, 38);
+    ctx.beginPath(); ctx.moveTo(hx, Y(v, y0 + dh)); ctx.lineTo(hx + dir * lw, Y(v, y0 + dh) + s * 0.18); ctx.lineTo(hx + dir * lw, Y(v, y0) - s * 0.02); ctx.lineTo(hx, Y(v, y0)); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(hx + dir * lw * 0.8, Y(v, y0 + 1.05), s * 0.05, 0, Math.PI * 2); ctx.fill();
+  }
   // cartel verde de salida
   ctx.fillStyle = '#16a34a'; ctx.fillRect(X(v, xw + WALL / 2) - s * 0.3, Y(v, y0 + dh + 0.42), s * 0.6, s * 0.24);
   ctx.fillStyle = '#fff'; ctx.font = font(900, s * 0.17); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1192,6 +1231,18 @@ function drawFallen(ctx: CanvasRenderingContext2D, f: Fallen, g: LavaGame, v: Vi
 // ---------- Muebles, escalones, puentes, balcones, camas elásticas ----------
 function drawFurniture(ctx: CanvasRenderingContext2D, p: Plat, v: View) {
   const s = v.s, x = X(v, p.x), w = p.w * s, top = Y(v, p.y), h = (p.h ?? 1) * s, base = top + h;
+  const style = p.id % 2;
+  const furniturePhotos: Partial<Record<NonNullable<Plat['furniture']>, string>> = {
+    sofa: style ? 'sillon' : 'sillon_2', armchair: 'sillon',
+    desk: 'escritorio', tvstand: 'televisor',
+    stove: style ? 'cocina' : 'cocina_2', counter: style ? 'cocina_2' : 'cocina',
+    dresser: 'mueble', wardrobe: 'mueble', bookshelf: 'biblioteca', washer: 'lavarropas',
+  };
+  const photo = p.furniture && furniturePhotos[p.furniture];
+  if (photo) {
+    const extra = p.furniture === 'sofa' || p.furniture === 'armchair' ? h * 0.32 : 0;
+    if (drawLavaPhoto(ctx, photo, x, top - extra, w, h + extra)) return;
+  }
   const c = hsl(p.hue, 45, 45), dark = hsl(p.hue, 45, 30), light = hsl(p.hue, 45, 62);
   ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
   switch (p.furniture) {
@@ -1498,6 +1549,16 @@ function drawClimb(ctx: CanvasRenderingContext2D, c: Climb, v: View) {
     ctx.fillStyle = '#374151'; ctx.fillRect(x - s * 0.2, top - s * 0.35, s * 0.4, s * 0.1);
     return;
   }
+  const ladder = lavaPhoto('escalera');
+  if (ladder) {
+    const width = s * (c.skin === 'escape' ? 0.43 : 0.56), section = s * 4.6;
+    const start = Math.max(0, Math.floor(-top / section));
+    for (let y = top + section * start; y < Math.min(bottom, v.h); y += section) {
+      const height = Math.min(section, bottom - y);
+      ctx.drawImage(ladder, 0, 0, ladder.width, ladder.height * height / section, x - width / 2, y, width, height);
+    }
+    return;
+  }
   const half = c.skin === 'escape' ? s * 0.2 : s * 0.25;
   if (c.skin === 'ladder') { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x - s * 0.35, top + s * 0.28, s * 0.7, s * 0.12); }
   ctx.strokeStyle = c.skin === 'escape' ? '#4b5563' : '#a16207'; ctx.lineWidth = Math.max(2, s * 0.07);
@@ -1728,69 +1789,72 @@ function drawHeli(ctx: CanvasRenderingContext2D, g: LavaGame, v: View, t: number
     beam.addColorStop(0, 'rgba(255,248,220,0.32)'); beam.addColorStop(1, 'rgba(255,248,220,0)');
     ctx.fillStyle = beam; ctx.beginPath(); ctx.moveTo(lx - s * 0.08, ly); ctx.lineTo(lx + s * 0.08, ly); ctx.lineTo(lx + s * 1.2, ly + reach); ctx.lineTo(lx - s * 1.4, ly + reach); ctx.fill();
   }
-  const red = ctx.createLinearGradient(0, y, 0, y + hh * 0.85);
-  red.addColorStop(0, '#f87171'); red.addColorStop(0.35, '#dc2626'); red.addColorStop(1, '#7f1d1d');
-  // Cola: botalón que se angosta, deriva, estabilizador y rotor de cola.
-  ctx.fillStyle = red;
-  ctx.beginPath(); ctx.moveTo(x + w * 0.62, y + hh * 0.3); ctx.lineTo(x + w * 1.3, y + hh * 0.36); ctx.lineTo(x + w * 1.3, y + hh * 0.46); ctx.lineTo(x + w * 0.62, y + hh * 0.66); ctx.fill();
-  ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.moveTo(x + w * 0.64, y + hh * 0.46); ctx.lineTo(x + w * 1.3, y + hh * 0.41); ctx.lineTo(x + w * 1.3, y + hh * 0.43); ctx.lineTo(x + w * 0.64, y + hh * 0.52); ctx.fill();
-  ctx.fillStyle = '#b91c1c';
-  ctx.beginPath(); ctx.moveTo(x + w * 1.2, y + hh * 0.38); ctx.lineTo(x + w * 1.29, y + hh * 0.0); ctx.lineTo(x + w * 1.36, y + hh * 0.02); ctx.lineTo(x + w * 1.34, y + hh * 0.46); ctx.fill();
-  ctx.fillRect(x + w * 1.08, y + hh * 0.44, w * 0.14, hh * 0.06);
-  const trx = x + w * 1.31, try_ = y + hh * 0.2, trr = s * 0.42;
+  const photoHeli = drawLavaPhoto(ctx, 'helicoptero', x - w * 0.05, y - hh * 0.55, w * 1.43, hh * 1.55);
+  if (!photoHeli) {
+    const red = ctx.createLinearGradient(0, y, 0, y + hh * 0.85);
+    red.addColorStop(0, '#f87171'); red.addColorStop(0.35, '#dc2626'); red.addColorStop(1, '#7f1d1d');
+    // Cola: botalón que se angosta, deriva, estabilizador y rotor de cola.
+    ctx.fillStyle = red;
+    ctx.beginPath(); ctx.moveTo(x + w * 0.62, y + hh * 0.3); ctx.lineTo(x + w * 1.3, y + hh * 0.36); ctx.lineTo(x + w * 1.3, y + hh * 0.46); ctx.lineTo(x + w * 0.62, y + hh * 0.66); ctx.fill();
+    ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.moveTo(x + w * 0.64, y + hh * 0.46); ctx.lineTo(x + w * 1.3, y + hh * 0.41); ctx.lineTo(x + w * 1.3, y + hh * 0.43); ctx.lineTo(x + w * 0.64, y + hh * 0.52); ctx.fill();
+    ctx.fillStyle = '#b91c1c';
+    ctx.beginPath(); ctx.moveTo(x + w * 1.2, y + hh * 0.38); ctx.lineTo(x + w * 1.29, y + hh * 0.0); ctx.lineTo(x + w * 1.36, y + hh * 0.02); ctx.lineTo(x + w * 1.34, y + hh * 0.46); ctx.fill();
+    ctx.fillRect(x + w * 1.08, y + hh * 0.44, w * 0.14, hh * 0.06);
+    // Fuselaje con trompa redondeada, panza y franja blanca de rescate.
+    ctx.fillStyle = red;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.04, y + hh * 0.6);
+    ctx.bezierCurveTo(x + w * 0.04, y + hh * 0.25, x + w * 0.14, y + hh * 0.12, x + w * 0.3, y + hh * 0.12);
+    ctx.lineTo(x + w * 0.6, y + hh * 0.12);
+    ctx.quadraticCurveTo(x + w * 0.72, y + hh * 0.18, x + w * 0.72, y + hh * 0.48);
+    ctx.quadraticCurveTo(x + w * 0.7, y + hh * 0.8, x + w * 0.56, y + hh * 0.82);
+    ctx.lineTo(x + w * 0.18, y + hh * 0.82);
+    ctx.quadraticCurveTo(x + w * 0.05, y + hh * 0.8, x + w * 0.04, y + hh * 0.6);
+    ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(x, y + hh * 0.56, w * 0.8, hh * 0.1);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(x, y + hh * 0.14, w * 0.8, hh * 0.06); // brillo de arriba
+    ctx.restore();
+    if (!flip) { ctx.fillStyle = '#fff'; ctx.font = font(900, hh * 0.13); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RESCATE', x + w * 0.22, y + hh * 0.73); }
+    // Cabina vidriada (con el piloto) y su marco.
+    const glass = ctx.createLinearGradient(x, y + hh * 0.15, x + w * 0.3, y + hh * 0.55);
+    glass.addColorStop(0, '#bae6fd'); glass.addColorStop(0.6, '#38bdf8'); glass.addColorStop(1, '#0c4a6e');
+    ctx.fillStyle = glass;
+    ctx.beginPath(); ctx.moveTo(x + w * 0.07, y + hh * 0.54); ctx.bezierCurveTo(x + w * 0.07, y + hh * 0.3, x + w * 0.14, y + hh * 0.17, x + w * 0.24, y + hh * 0.17); ctx.lineTo(x + w * 0.33, y + hh * 0.17); ctx.lineTo(x + w * 0.33, y + hh * 0.54); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(15,23,42,0.7)'; ctx.beginPath(); ctx.arc(x + w * 0.24, y + hh * 0.33, hh * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x + w * 0.205, y + hh * 0.4, w * 0.07, hh * 0.14);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.moveTo(x + w * 0.1, y + hh * 0.5); ctx.lineTo(x + w * 0.17, y + hh * 0.2); ctx.lineTo(x + w * 0.2, y + hh * 0.2); ctx.lineTo(x + w * 0.13, y + hh * 0.5); ctx.fill();
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(1.2, s * 0.035);
+    ctx.beginPath(); ctx.moveTo(x + w * 0.2, y + hh * 0.17); ctx.lineTo(x + w * 0.17, y + hh * 0.54); ctx.moveTo(x + w * 0.33, y + hh * 0.17); ctx.lineTo(x + w * 0.33, y + hh * 0.54); ctx.stroke();
+    // Puerta corrediza con ventanita (abierta cuando está aterrizado).
+    if (st.phase === 'landed') { // puerta abierta y un rescatista que hace señas
+      ctx.fillStyle = '#111827'; ctx.fillRect(x + w * 0.38, y + hh * 0.2, w * 0.22, hh * 0.58);
+      ctx.fillStyle = '#7f1d1d'; ctx.fillRect(x + w * 0.6, y + hh * 0.2, w * 0.08, hh * 0.58);
+      ctx.fillStyle = '#f97316'; ctx.fillRect(x + w * 0.45, y + hh * 0.4, w * 0.1, hh * 0.32);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(x + w * 0.45, y + hh * 0.5, w * 0.1, hh * 0.04);
+      ctx.fillStyle = '#fcd9b6'; ctx.beginPath(); ctx.arc(x + w * 0.5, y + hh * 0.32, w * 0.045, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(x + w * 0.5, y + hh * 0.29, w * 0.047, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = '#f97316'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w * 0.54, y + hh * 0.44); ctx.lineTo(x + w * (0.64 + Math.sin(t * 10) * 0.04), y + hh * 0.14); ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5; ctx.strokeRect(x + w * 0.38, y + hh * 0.2, w * 0.22, hh * 0.58);
+      ctx.fillStyle = '#7dd3fc'; ctx.fillRect(x + w * 0.42, y + hh * 0.26, w * 0.14, hh * 0.18);
+    }
+    // Patines con sus soportes y la punta curvada.
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(2, s * 0.07); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + w * 0.12, y + hh); ctx.lineTo(x + w * 0.74, y + hh); ctx.quadraticCurveTo(x + w * 0.8, y + hh, x + w * 0.82, y + hh * 0.92);
+    ctx.moveTo(x + w * 0.24, y + hh * 0.8); ctx.lineTo(x + w * 0.21, y + hh); ctx.moveTo(x + w * 0.58, y + hh * 0.8); ctx.lineTo(x + w * 0.62, y + hh);
+    ctx.stroke(); ctx.lineCap = 'butt';
+    // Turbina arriba (con la salida de gases), mástil y rotor principal girando.
+    const cowl = ctx.createLinearGradient(0, y - hh * 0.04, 0, y + hh * 0.14);
+    cowl.addColorStop(0, '#9ca3af'); cowl.addColorStop(1, '#4b5563');
+    ctx.fillStyle = cowl; ctx.beginPath(); ctx.roundRect(x + w * 0.28, y - hh * 0.04, w * 0.34, hh * 0.18, hh * 0.08); ctx.fill();
+    ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.ellipse(x + w * 0.62, y + hh * 0.05, w * 0.025, hh * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x + w * (0.33 + i * 0.05), y); ctx.lineTo(x + w * (0.33 + i * 0.05), y + hh * 0.1); ctx.stroke(); }
+  }
+  const trx = x + w * (photoHeli ? 1.27 : 1.31), try_ = y + hh * (photoHeli ? 0.02 : 0.2), trr = s * 0.42;
   ctx.fillStyle = 'rgba(30,41,59,0.16)'; ctx.beginPath(); ctx.arc(trx, try_, trr, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(30,41,59,0.75)'; ctx.lineWidth = Math.max(1.5, s * 0.06);
   for (const a of [t * 40, t * 40 + Math.PI / 2]) { ctx.beginPath(); ctx.moveTo(trx - Math.cos(a) * trr, try_ - Math.sin(a) * trr); ctx.lineTo(trx + Math.cos(a) * trr, try_ + Math.sin(a) * trr); ctx.stroke(); }
-  // Fuselaje con trompa redondeada, panza y franja blanca de rescate.
-  ctx.fillStyle = red;
-  ctx.beginPath();
-  ctx.moveTo(x + w * 0.04, y + hh * 0.6);
-  ctx.bezierCurveTo(x + w * 0.04, y + hh * 0.25, x + w * 0.14, y + hh * 0.12, x + w * 0.3, y + hh * 0.12);
-  ctx.lineTo(x + w * 0.6, y + hh * 0.12);
-  ctx.quadraticCurveTo(x + w * 0.72, y + hh * 0.18, x + w * 0.72, y + hh * 0.48);
-  ctx.quadraticCurveTo(x + w * 0.7, y + hh * 0.8, x + w * 0.56, y + hh * 0.82);
-  ctx.lineTo(x + w * 0.18, y + hh * 0.82);
-  ctx.quadraticCurveTo(x + w * 0.05, y + hh * 0.8, x + w * 0.04, y + hh * 0.6);
-  ctx.fill();
-  ctx.save(); ctx.clip();
-  ctx.fillStyle = '#f8fafc'; ctx.fillRect(x, y + hh * 0.56, w * 0.8, hh * 0.1);
-  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(x, y + hh * 0.14, w * 0.8, hh * 0.06); // brillo de arriba
-  ctx.restore();
-  if (!flip) { ctx.fillStyle = '#fff'; ctx.font = font(900, hh * 0.13); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RESCATE', x + w * 0.22, y + hh * 0.73); }
-  // Cabina vidriada (con el piloto) y su marco.
-  const glass = ctx.createLinearGradient(x, y + hh * 0.15, x + w * 0.3, y + hh * 0.55);
-  glass.addColorStop(0, '#bae6fd'); glass.addColorStop(0.6, '#38bdf8'); glass.addColorStop(1, '#0c4a6e');
-  ctx.fillStyle = glass;
-  ctx.beginPath(); ctx.moveTo(x + w * 0.07, y + hh * 0.54); ctx.bezierCurveTo(x + w * 0.07, y + hh * 0.3, x + w * 0.14, y + hh * 0.17, x + w * 0.24, y + hh * 0.17); ctx.lineTo(x + w * 0.33, y + hh * 0.17); ctx.lineTo(x + w * 0.33, y + hh * 0.54); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(15,23,42,0.7)'; ctx.beginPath(); ctx.arc(x + w * 0.24, y + hh * 0.33, hh * 0.09, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x + w * 0.205, y + hh * 0.4, w * 0.07, hh * 0.14);
-  ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.moveTo(x + w * 0.1, y + hh * 0.5); ctx.lineTo(x + w * 0.17, y + hh * 0.2); ctx.lineTo(x + w * 0.2, y + hh * 0.2); ctx.lineTo(x + w * 0.13, y + hh * 0.5); ctx.fill();
-  ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(1.2, s * 0.035);
-  ctx.beginPath(); ctx.moveTo(x + w * 0.2, y + hh * 0.17); ctx.lineTo(x + w * 0.17, y + hh * 0.54); ctx.moveTo(x + w * 0.33, y + hh * 0.17); ctx.lineTo(x + w * 0.33, y + hh * 0.54); ctx.stroke();
-  // Puerta corrediza con ventanita (abierta cuando está aterrizado).
-  if (st.phase === 'landed') { // puerta abierta y un rescatista que hace señas
-    ctx.fillStyle = '#111827'; ctx.fillRect(x + w * 0.38, y + hh * 0.2, w * 0.22, hh * 0.58);
-    ctx.fillStyle = '#7f1d1d'; ctx.fillRect(x + w * 0.6, y + hh * 0.2, w * 0.08, hh * 0.58);
-    ctx.fillStyle = '#f97316'; ctx.fillRect(x + w * 0.45, y + hh * 0.4, w * 0.1, hh * 0.32);
-    ctx.fillStyle = '#facc15'; ctx.fillRect(x + w * 0.45, y + hh * 0.5, w * 0.1, hh * 0.04);
-    ctx.fillStyle = '#fcd9b6'; ctx.beginPath(); ctx.arc(x + w * 0.5, y + hh * 0.32, w * 0.045, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(x + w * 0.5, y + hh * 0.29, w * 0.047, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = '#f97316'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w * 0.54, y + hh * 0.44); ctx.lineTo(x + w * (0.64 + Math.sin(t * 10) * 0.04), y + hh * 0.14); ctx.stroke();
-  } else {
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5; ctx.strokeRect(x + w * 0.38, y + hh * 0.2, w * 0.22, hh * 0.58);
-    ctx.fillStyle = '#7dd3fc'; ctx.fillRect(x + w * 0.42, y + hh * 0.26, w * 0.14, hh * 0.18);
-  }
-  // Patines con sus soportes y la punta curvada.
-  ctx.strokeStyle = '#1f2937'; ctx.lineWidth = Math.max(2, s * 0.07); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x + w * 0.12, y + hh); ctx.lineTo(x + w * 0.74, y + hh); ctx.quadraticCurveTo(x + w * 0.8, y + hh, x + w * 0.82, y + hh * 0.92);
-  ctx.moveTo(x + w * 0.24, y + hh * 0.8); ctx.lineTo(x + w * 0.21, y + hh); ctx.moveTo(x + w * 0.58, y + hh * 0.8); ctx.lineTo(x + w * 0.62, y + hh);
-  ctx.stroke(); ctx.lineCap = 'butt';
-  // Turbina arriba (con la salida de gases), mástil y rotor principal girando.
-  const cowl = ctx.createLinearGradient(0, y - hh * 0.04, 0, y + hh * 0.14);
-  cowl.addColorStop(0, '#9ca3af'); cowl.addColorStop(1, '#4b5563');
-  ctx.fillStyle = cowl; ctx.beginPath(); ctx.roundRect(x + w * 0.28, y - hh * 0.04, w * 0.34, hh * 0.18, hh * 0.08); ctx.fill();
-  ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.ellipse(x + w * 0.62, y + hh * 0.05, w * 0.025, hh * 0.07, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x + w * (0.33 + i * 0.05), y); ctx.lineTo(x + w * (0.33 + i * 0.05), y + hh * 0.1); ctx.stroke(); }
-  const hx = x + w * 0.44, hy = y - hh * 0.16, R = w * 0.82;
+  const hx = x + w * (photoHeli ? 0.49 : 0.44), hy = y - hh * (photoHeli ? 0.62 : 0.16), R = w * 0.82;
   ctx.fillStyle = '#374151'; ctx.fillRect(hx - s * 0.05, hy, s * 0.1, hh * 0.13);
   ctx.fillStyle = 'rgba(31,41,55,0.16)'; ctx.beginPath(); ctx.ellipse(hx, hy, R, s * 0.07, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(31,41,55,0.85)';
@@ -1802,14 +1866,15 @@ function drawHeli(ctx: CanvasRenderingContext2D, g: LavaGame, v: View, t: number
   if (Math.floor(t * 6) % 6 === 0) { const sx = x + w * 1.29, sy = y + hh * 0.42, glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, s * 0.4); glow.addColorStop(0, 'rgba(255,255,255,0.95)'); glow.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = glow; ctx.fillRect(sx - s * 0.4, sy - s * 0.4, s * 0.8, s * 0.8); }
   if (flip) {
     ctx.restore();
-    ctx.fillStyle = '#fff'; ctx.font = font(900, hh * 0.13); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RESCATE', mirror - (x + w * 0.22), y + hh * 0.73);
+    if (!photoHeli) { ctx.fillStyle = '#fff'; ctx.font = font(900, hh * 0.13); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RESCATE', mirror - (x + w * 0.22), y + hh * 0.73); }
   }
   if (st.phase === 'landed') {
     const pulse = 0.5 + 0.5 * Math.sin(t * 8);
     ctx.font = font(900, s * 0.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 4; ctx.strokeStyle = '#052e16'; ctx.fillStyle = `rgba(134,239,172,${0.7 + pulse * 0.3})`;
     const label = `¡SUBÍ! ${Math.ceil(st.left)}`;
-    ctx.strokeText(label, x + w * 0.45, y - hh * 0.65 - pulse * s * 0.15); ctx.fillText(label, x + w * 0.45, y - hh * 0.65 - pulse * s * 0.15);
+    const labelY = y - hh * (photoHeli ? 0.92 : 0.65) - pulse * s * 0.15;
+    ctx.strokeText(label, x + w * 0.45, labelY); ctx.fillText(label, x + w * 0.45, labelY);
   }
 }
 
@@ -1993,6 +2058,15 @@ export function LavaFloor() {
     setStatus('playing');
     paint();
   }, [paint, follow]);
+
+  useEffect(() => {
+    let mounted = true;
+    void loadLavaPhotos().then(() => {
+      floorCache.clear();
+      if (mounted) paint();
+    });
+    return () => { mounted = false; };
+  }, [paint]);
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
