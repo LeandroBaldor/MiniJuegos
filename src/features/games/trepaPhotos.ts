@@ -1,6 +1,6 @@
 const urls = import.meta.glob<string>(['./assets/trepaluna/*.webp', './assets/trepaluna/*.png', './assets/trepaluna/facade.jpg'], { eager: true, query: '?url', import: 'default' });
 
-type Photo = 'plane' | 'chain' | 'construction' | 'city' | 'balloon' | 'stone' | 'moon' | 'wood'
+type Photo = 'gear' | 'zapMachine' | 'flameMachine' | 'plane' | 'chain' | 'construction' | 'city' | 'balloon' | 'stone' | 'moon' | 'wood'
   | 'truss' | 'planks' | 'perforated' | 'cars' | 'tower' | 'ornament' | 'skyline'
   | 'flowers' | 'trampoline' | 'ladder' | 'wreckingBall'
   | 'shutters' | 'glazing' | 'moreWindows' | 'tree'
