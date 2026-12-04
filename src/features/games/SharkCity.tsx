@@ -1,3 +1,4 @@
+import { loadLavaPhotos } from './lavaPhotos';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
 import { GamePad } from './GamePad';
@@ -10,7 +11,7 @@ import {
 import { drawSharkSprite, loadSharkSprites, type SpriteOptions } from './sharkSprites';
 import { font, hash, hsl, scene, surfaceClip, visible, waveY, X, Y, type View } from './sharkView';
 import { drawClouds, drawFlyer, drawSkyline } from './sharkSkyline';
-import { drawBuilding, drawDebrisArt, drawFx, drawHouse, drawInterior, drawLamp, drawShop, drawTreeDecor, drawVehicle } from './sharkArt';
+import { drawBuilding, drawDebrisArt, drawFx, drawHouse, drawInterior, drawLamp, drawPhotoLadder, drawShop, drawTreeDecor, drawVehicle } from './sharkArt';
 import { stormLevels } from './sharkSound';
 import { playFlyerDive, playFlyerWarn, playGameOver, playJump, playRescue, playSharkBite, playSharkLeap, playSplash, playStart, playThunder, playWetStep, playWinFanfare, preloadSharkSounds, setStormAmbient } from './sounds';
 import { EndBanner } from './EndBanner';
@@ -224,6 +225,7 @@ function drawClimb(ctx: CanvasRenderingContext2D, c: Climb, v: View) {
   const s = v.s, x = X(v, c.x), y1 = Y(v, c.y1), y2 = Y(v, c.y2);
   ctx.lineCap = 'round';
   if (c.skin === 'ladder') {
+    if (drawPhotoLadder(ctx, x - s * 0.31, y2, s * 0.62, y1 - y2)) return;
     ctx.strokeStyle = '#475569'; ctx.lineWidth = Math.max(1.5, s * 0.06);
     ctx.beginPath(); ctx.moveTo(x - s * 0.25, y1); ctx.lineTo(x - s * 0.25, y2); ctx.moveTo(x + s * 0.25, y1); ctx.lineTo(x + s * 0.25, y2);
     for (let y = c.y1 + 0.2; y < c.y2; y += 0.35) { ctx.moveTo(x - s * 0.25, Y(v, y)); ctx.lineTo(x + s * 0.25, Y(v, y)); }
@@ -659,7 +661,7 @@ export function SharkCity() {
   // La partida se arma una sola vez (no en cada vez que se vuelve a dibujar el componente).
   const [firstGame] = useState(() => newShark());
   const gameRef = useRef<SharkGame>(firstGame);
-  useEffect(() => { loadSharkSprites(); }, []);
+  useEffect(() => { loadSharkSprites(); void loadLavaPhotos(); }, []);
   const cam = useRef({ x: 0, y: 0 });
   const input = useRef<Input>({ ...NO_INPUT });
   const [status, setStatus] = useState<Status>('ready');

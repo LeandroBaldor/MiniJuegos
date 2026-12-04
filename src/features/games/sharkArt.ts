@@ -1,3 +1,4 @@
+import { drawLavaPhoto, drawLavaWall, lavaPhoto } from './lavaPhotos';
 // Dibujos de "Ciudad Tiburón": los edificios (de distintos estilos, con puertas y departamentos por dentro),
 // los autos, las cosas que flotan, los árboles, los faroles y los efectos (salpicaduras y sangre).
 import { doorAt, enterable, FLOAT_Y, type Block, type Debris, type Decor, type Plat, type SharkGame } from './shark';
@@ -263,39 +264,97 @@ export function drawShop(ctx: CanvasRenderingContext2D, b: Block, v: View) {
 }
 
 // Por dentro (cuando estás adentro): cada piso es un departamento con muebles; abajo está inundado.
+export function drawPhotoLadder(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
+  const photo = lavaPhoto('escalera');
+  if (!photo || height <= 0) return false;
+  const section = width * photo.height / photo.width;
+  for (let bottom = y + height; bottom > y; bottom -= section) {
+    const visibleHeight = Math.min(section, bottom - y);
+    const sourceHeight = photo.height * visibleHeight / section;
+    ctx.drawImage(photo, 0, photo.height - sourceHeight, photo.width, sourceHeight, x, bottom - visibleHeight, width, visibleHeight);
+  }
+  return true;
+}
+
+const roomFurniture = [
+  ['sillon', 'televisor'],
+  ['cocina', 'cocina_2'],
+  ['inodoro', 'lavarropas'],
+  ['escritorio', 'biblioteca'],
+  ['mueble', 'plantas'],
+  ['sillon_2', 'plantas_2'],
+  ['mueble_lampara', 'biblioteca'],
+] as const;
+
 export function drawInterior(ctx: CanvasRenderingContext2D, g: SharkGame, b: Block, v: View) {
   const s = v.s, w = b.x2 - b.x1, t = v.t, sx = b.x1 + w / 2, doors = doorsOf(g, b);
   ctx.fillStyle = '#0b0f19'; rect(ctx, v, b.x1, -3, w, b.top - 0.3);
   for (let k = 0; k < b.floors; k++) {
     const y1 = yk(b, k), y2 = k + 1 < b.floors ? yk(b, k + 1) - 0.18 : b.top - 0.32, seed = b.id * 100 + k;
+    if (!visible(v, b.x1, b.x2, y1, y2)) continue;
     const hue = Math.floor(hash(seed) * 360);
+    const theme = (b.id + k) % roomFurniture.length;
     ctx.fillStyle = hsl(hue, 25, 70); rect(ctx, v, b.x1 + 0.2, y1, w - 0.4, y2);
     ctx.fillStyle = hsl(hue, 25, 64); for (let x = b.x1 + 0.4; x < b.x2 - 0.3; x += 0.55) rect(ctx, v, x, y1, 0.22, y2); // empapelado
+    drawLavaWall(ctx, theme === 2, seed, X(v, b.x1 + 0.2), Y(v, y2), (w - 0.4) * s, (y2 - y1) * s, s);
+    const lighting = ctx.createLinearGradient(0, Y(v, y2), 0, Y(v, y1));
+    lighting.addColorStop(0, '#12162578');
+    lighting.addColorStop(0.42, '#e5ab5430');
+    lighting.addColorStop(1, '#25243365');
+    ctx.fillStyle = lighting; rect(ctx, v, b.x1 + 0.2, y1, w - 0.4, y2);
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; rect(ctx, v, b.x1 + 0.2, y2 - 0.25, w - 0.4, y2); // sombra del techo
     ctx.fillStyle = '#8b5a2b'; rect(ctx, v, b.x1 + 0.2, y1 - 0.12, w - 0.4, y1 + 0.05); // piso de madera
     ctx.fillStyle = '#e7e5e4'; rect(ctx, v, b.x1 + 0.2, y1 + 0.05, w - 0.4, y1 + 0.13); // zócalo
     if (k === 0) { ctx.fillStyle = 'rgba(30,88,102,0.85)'; rect(ctx, v, b.x1 + 0.2, y1, w - 0.4, waveY(sx, t)); continue; } // inundado
     // Una lámpara de techo que se balancea.
     const lx = X(v, b.x1 + w * 0.3), ly = Y(v, y2 - 0.25), sway = Math.sin(t * 2 + k) * s * 0.06;
-    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + sway, ly + s * 0.45); ctx.stroke();
-    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(lx + sway, ly + s * 0.55, s * 0.13, 0, Math.PI * 2); ctx.fill();
+    if (!drawLavaPhoto(ctx, 'lampara_techo', lx + sway - s * 0.29, Y(v, y2), s * 0.58, s * 0.77)) {
+      ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + sway, ly + s * 0.45); ctx.stroke();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(lx + sway, ly + s * 0.55, s * 0.13, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = 'rgba(253,230,138,0.12)'; ctx.beginPath(); ctx.arc(lx + sway, ly + s * 0.6, s * 1.4, 0, Math.PI * 2); ctx.fill();
     // Muebles a los dos lados de la escalera.
     const spots = [b.x1 + 0.6 + (doors.some(d => d.side < 0 && Math.abs(d.y - y1) < 0.05) ? 1.2 : 0), sx + 0.9];
-    spots.forEach((x0, j) => furniture(ctx, v, Math.floor(hash(seed * 7 + j) * 7), x0, y1, Math.min(2.2, (j ? b.x2 - 0.4 - (doors.some(d => d.side > 0 && Math.abs(d.y - y1) < 0.05) ? 1.2 : 0) : sx - 0.8) - x0), hue));
+    spots.forEach((x0, j) => {
+      const end = j ? b.x2 - 0.4 - (doors.some(d => d.side > 0 && Math.abs(d.y - y1) < 0.05) ? 1.2 : 0) : sx - 0.8;
+      const width = Math.min(2.5, end - x0);
+      if (width < 0.45) return;
+      const photo = lavaPhoto(roomFurniture[theme][j]);
+      if (!photo) {
+        furniture(ctx, v, Math.floor(hash(seed * 7 + j) * 7), x0, y1, width, hue);
+        return;
+      }
+      const maxHeight = Math.min(y2 - y1 - 0.25, j === 0 && theme !== 1 ? 1.38 : 1.95);
+      const height = Math.min(maxHeight, width * photo.height / photo.width);
+      if (height <= 0) return;
+      const photoWidth = height * photo.width / photo.height;
+      const center = X(v, x0 + width / 2);
+      const floor = Y(v, y1 + 0.06);
+      ctx.fillStyle = '#19151f45';
+      ctx.beginPath(); ctx.ellipse(center, floor, photoWidth * s * 0.5, s * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(photo, center - photoWidth * s / 2, floor - height * s, photoWidth * s, height * s);
+    });
     // Un cuadro en la pared (si entra sin tapar las puertas).
-    if (w > 6.6) {
+    if (w > 6.6 && !drawLavaPhoto(ctx, 'pintura_' + (seed % 4 + 1), X(v, sx - 2.05), Y(v, y1 + 2.12), s * 0.9, s * 0.62)) {
       ctx.fillStyle = '#3f2a14'; rect(ctx, v, sx - 2, y1 + 1.4, 0.8, y1 + 2);
       ctx.fillStyle = hsl((hue + 150) % 360, 50, 55); rect(ctx, v, sx - 1.93, y1 + 1.47, 0.66, y1 + 1.93);
     }
     // Las puertas, vistas de adentro.
-    for (const d of doors) if (Math.abs(d.y - y1) < 0.05) { const dx = d.side < 0 ? b.x1 + 0.2 : b.x2 - 1.1; ctx.fillStyle = '#5b3a1e'; rect(ctx, v, dx, y1, 0.9, y1 + 1.98); ctx.fillStyle = 'rgba(186,230,253,0.5)'; rect(ctx, v, dx + 0.15, y1 + 1.15, 0.6, y1 + 1.8); }
+    for (const d of doors) {
+      if (Math.abs(d.y - y1) >= 0.05) continue;
+      const dx = d.side < 0 ? b.x1 + 0.2 : b.x2 - 1.1;
+      if (drawLavaPhoto(ctx, d.side < 0 ? 'puerta_2' : 'puerta_1', X(v, dx), Y(v, y1 + 1.98), s * 0.9, s * 1.98)) continue;
+      ctx.fillStyle = '#5b3a1e'; rect(ctx, v, dx, y1, 0.9, y1 + 1.98);
+      ctx.fillStyle = 'rgba(186,230,253,0.5)'; rect(ctx, v, dx + 0.15, y1 + 1.15, 0.6, y1 + 1.8);
+    }
   }
   // La escalera que une los pisos (y la escotilla a la terraza).
-  ctx.strokeStyle = '#78350f'; ctx.lineWidth = Math.max(1.5, s * 0.07);
-  ctx.beginPath(); ctx.moveTo(X(v, sx - 0.32), Y(v, yk(b, 1))); ctx.lineTo(X(v, sx - 0.32), Y(v, b.top)); ctx.moveTo(X(v, sx + 0.32), Y(v, yk(b, 1))); ctx.lineTo(X(v, sx + 0.32), Y(v, b.top));
-  for (let y = yk(b, 1) + 0.3; y < b.top; y += 0.4) { ctx.moveTo(X(v, sx - 0.32), Y(v, y)); ctx.lineTo(X(v, sx + 0.32), Y(v, y)); }
-  ctx.stroke();
+  if (!drawPhotoLadder(ctx, X(v, sx - 0.34), Y(v, b.top), s * 0.68, (b.top - yk(b, 1)) * s)) {
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = Math.max(1.5, s * 0.07);
+    ctx.beginPath(); ctx.moveTo(X(v, sx - 0.32), Y(v, yk(b, 1))); ctx.lineTo(X(v, sx - 0.32), Y(v, b.top)); ctx.moveTo(X(v, sx + 0.32), Y(v, yk(b, 1))); ctx.lineTo(X(v, sx + 0.32), Y(v, b.top));
+    for (let y = yk(b, 1) + 0.3; y < b.top; y += 0.4) { ctx.moveTo(X(v, sx - 0.32), Y(v, y)); ctx.lineTo(X(v, sx + 0.32), Y(v, y)); }
+    ctx.stroke();
+  }
   ctx.fillStyle = '#334155'; rect(ctx, v, sx - 0.5, b.top - 0.3, 1, b.top);
   // Las paredes de afuera, en corte.
   ctx.fillStyle = '#1f2937'; rect(ctx, v, b.x1, -3, 0.2, b.top); rect(ctx, v, b.x2 - 0.2, -3, 0.2, b.top);

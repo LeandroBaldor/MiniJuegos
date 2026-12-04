@@ -1,3 +1,4 @@
+import { drawLavaFacade, drawLavaPhoto, lavaPhoto } from './lavaPhotos';
 // El fondo de "Ciudad Tiburón": nubes de tormenta con volumen, la ciudad lejana bajo la lluvia y tiburones
 // que vuelan colgados de un aparato con hélice de helicóptero (son de adorno: no atacan).
 //
@@ -139,6 +140,20 @@ export function drawSkyline(ctx: CanvasRenderingContext2D, v: View, flash: numbe
   ctx.drawImage(skyCanvas, 0, 0, v.w, v.h);
 }
 function paintSkyline(ctx: CanvasRenderingContext2D, v: View, flash: number, dpr: number) {
+  const span = Math.max(v.w * 0.8, v.s * 25);
+  for (const [index, name] of ['edificios_fondo', 'edificios_fondo_2'].entries()) {
+    const photo = lavaPhoto(name);
+    if (!photo) continue;
+    const width = span * (1 + index * 0.32);
+    const height = width * photo.height / photo.width;
+    const parallax = 0.09 + index * 0.06;
+    const shift = ((v.cx * v.s * parallax + index * span / 2) % width + width) % width;
+    const base = v.h + v.cy * v.s * parallax;
+    ctx.save();
+    ctx.globalAlpha = 0.44 + flash * 0.2;
+    for (let x = -shift; x < v.w; x += width) ctx.drawImage(photo, x, base - height, width + 1, height);
+    ctx.restore();
+  }
   LAYERS.forEach((L, li) => {
     const s = v.s * L.unit, base = v.h + v.cy * v.s * L.par - v.s * 0.4 * (1 - L.par), off = v.cx * v.s * L.par;
     const i1 = Math.floor((off - 40) / (L.D * s)) - 1, i2 = Math.ceil((off + v.w + 40) / (L.D * s));
@@ -146,7 +161,12 @@ function paintSkyline(ctx: CanvasRenderingContext2D, v: View, flash: number, dpr
       const f = farSpec(i, li), x = f.x * s - off, w = f.w * s, top = base - f.h * s;
       if (x > v.w || x + w < 0 || top - ROOF * s > v.h) continue;
       const img = farImage(f, li, s, dpr);
-      if (img) ctx.drawImage(img, x, top - ROOF * s, w, (f.h + ROOF) * s);
+      if (img) {
+        ctx.globalAlpha = li === 0 && lavaPhoto('edificios_fondo') ? 0.44 : 1;
+        ctx.drawImage(img, x, top - ROOF * s, w, (f.h + ROOF) * s);
+        ctx.globalAlpha = 1;
+      }
+      if (li > 0) drawLavaFacade(ctx, i + li * 11, x, top, w, base - top, li - 1);
       if (flash > 0.1) { ctx.fillStyle = `rgba(150,170,225,${flash * 0.3})`; ctx.fillRect(x, top, w, base - top); }
       // Luz roja que titila arriba de las antenas y las agujas.
       if ((f.roof === 2 || f.roof === 3) && Math.floor(v.t * 1.3 + f.n) % 2) { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x + w / 2, top - (f.roof === 2 ? 4.5 : 5) * s, Math.max(1.2, s * 0.18), 0, Math.PI * 2); ctx.fill(); }
@@ -169,6 +189,13 @@ function paintSkyline(ctx: CanvasRenderingContext2D, v: View, flash: number, dpr
       }
     }
   });
+  // Helic?ptero de rescate detr?s de los edificios jugables.
+  const width = v.s * 3.5;
+  const flyby = (v.t % 36) / 36;
+  ctx.save();
+  ctx.globalAlpha = 0.72 + flash * 0.2;
+  drawLavaPhoto(ctx, 'helicoptero', v.w + width - (v.w + width * 2) * flyby, v.h * 0.19 + Math.sin(v.t) * v.s * 0.12, width, width * 0.6);
+  ctx.restore();
 }
 
 // ---------- Tiburones voladores ----------
