@@ -5,8 +5,8 @@ import { pixelRatio, useFitScreen } from './fitScreen';
 import { Link } from 'react-router-dom';
 import { drawMeteor, drawMoon, drawPlanet, milkyWay, prewarmSpace, starTile } from './trepaSpace';
 import { drawBalloonEnvelope, drawBalloonRig, drawClimber, drawGoreFlying, drawPigeon, drawPlane, drawStains, drawUfo, drawZeppelin, HERO_SCALE } from './trepaArt';
-import { playCheckpoint, playAbducted, playAstronautHit, playAstronautSplat, playTrepaStep, playCrumble, playGameOver, playJump, playKnock, playLose, playStart, playTeleport, playThunder, playFlame, playTramp, playWinFanfare, preloadTrepaSounds, setAmbient } from './sounds';
-import { drawAircraftPhoto, drawBuildingPhoto, drawMovingDeck, drawPigeonPhoto, drawPlatformChains, drawPlankPhoto, drawSkylinePhoto, drawSkyPhoto, sceneryPhoto } from './trepaPhotos';
+import { playCheckpoint, playAbducted, playTrepaGroundImpact, playTrepaStep, playCrumble, playGameOver, playJump, playKnock, playLose, playStart, playTeleport, playThunder, playFlame, playTramp, playWinFanfare, preloadTrepaSounds, setAmbient } from './sounds';
+import { drawAircraftPhoto, drawBuildingPhoto, drawMovingDeck, drawPigeonPhoto, drawPlatformChains, drawPlankPhoto, drawSkylinePhoto, drawSkyPhoto, drawTrepaChain, sceneryPhoto } from './trepaPhotos';
 import { addMaterialDetail, drawCloud } from './trepaScenery';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -36,10 +36,10 @@ const Y = (v: View, y: number) => v.h - (y - v.cam) * v.s;
 // ---------- Texturas (se dibujan una sola vez y se usan como patrón) ----------
 // Se generan a 128 px (4 veces más definidas que el tamaño en pantalla de referencia), así se ven nítidas
 // aunque el juego se agrande.
-type Tex = 'brick' | 'concrete' | 'wood' | 'metal' | 'checker' | 'wicker' | 'asphalt' | 'stone';
+type Tex = 'brick' | 'concrete' | 'wood' | 'metal' | 'wicker' | 'asphalt' | 'stone';
 const TEX = 128;
 const TEXTURE_UNITS: Record<Tex, number> = {
-  brick: 56, concrete: 148, wood: 95, metal: 100, checker: 64, wicker: 38, asphalt: 112, stone: 100,
+  brick: 56, concrete: 148, wood: 95, metal: 100, wicker: 38, asphalt: 112, stone: 100,
 };
 const textures: Partial<Record<Tex, HTMLCanvasElement>> = {};
 function texture(kind: Tex) {
@@ -99,14 +99,6 @@ function texture(kind: Tex) {
     for (let i = 0; i < 160; i++) { x.strokeStyle = r() > 0.5 ? '#ffffff22' : '#00000018'; x.lineWidth = 1; x.beginPath(); const yy = r() * TEX; x.moveTo(r() * TEX, yy); x.lineTo(r() * TEX, yy); x.stroke(); } // cepillado
     x.strokeStyle = '#6b737e'; x.lineWidth = 2; x.strokeRect(1, 1, TEX - 2, TEX - 2);
     for (const [rx, ry] of [[8, 8], [TEX - 8, 8], [8, TEX - 8], [TEX - 8, TEX - 8], [64, 8], [64, TEX - 8]]) { x.fillStyle = '#5b636e'; x.beginPath(); x.arc(rx, ry, 3.5, 0, Math.PI * 2); x.fill(); x.fillStyle = '#e2e8f0'; x.beginPath(); x.arc(rx - 1, ry - 1, 1.4, 0, Math.PI * 2); x.fill(); } // remaches
-  } else if (kind === 'checker') {
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-      const dark = (i + j) % 2 === 0;
-      x.fillStyle = dark ? '#1e293b' : '#f1f5f9'; x.fillRect(i * 32, j * 32, 32, 32);
-      const g = x.createLinearGradient(i * 32, j * 32, i * 32 + 32, j * 32 + 32); g.addColorStop(0, '#ffffff30'); g.addColorStop(1, '#00000020');
-      x.fillStyle = g; x.fillRect(i * 32, j * 32, 32, 32); // brillo de la baldosa
-      x.strokeStyle = '#00000040'; x.lineWidth = 1; x.strokeRect(i * 32 + 0.5, j * 32 + 0.5, 31, 31);
-    }
   } else if (kind === 'wicker') {
     x.fillStyle = '#9c6d2b'; x.fillRect(0, 0, TEX, TEX);
     for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
@@ -116,7 +108,7 @@ function texture(kind: Tex) {
       x.fillStyle = g; x.beginPath(); x.roundRect(bx + 1, by + 1, 14, 14, 4); x.fill();
     }
   }
-  const relief = { brick: 49, concrete: 48, wood: 35, metal: 24, checker: 15, wicker: 30, asphalt: 39, stone: 56 };
+  const relief = { brick: 49, concrete: 48, wood: 35, metal: 24, wicker: 30, asphalt: 39, stone: 56 };
   addMaterialDetail(x, TEX, relief[kind], kind === 'concrete' || kind === 'brick' ? 24 : 6);
   textures[kind] = c;
   return c;
@@ -556,13 +548,19 @@ function drawUpSign(ctx: CanvasRenderingContext2D, v: View) {
   if (y < -s * 4 || y > v.h + s) return;
   ctx.fillStyle = '#6b7280'; ctx.fillRect(x - s * 0.06, y - s * 2.4, s * 0.12, s * 2.4);
   ctx.fillStyle = '#1d4ed8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, s * 0.07);
-  ctx.beginPath(); ctx.roundRect(x - s * 0.75, y - s * 3.5, s * 1.5, s * 1.25, s * 0.15); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(x - s * 0.75, y - s * 3.5, s * 1.5, s * 1.25, s * 0.15);
+  ctx.save();
+  ctx.clip();
+  fillTex(ctx, 'metal', x - s * 0.75, y - s * 3.5, s * 1.5, s * 1.25, v, '#1526339c');
+  ctx.restore();
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(0, s * 0.23);
   ctx.fillStyle = '#fff';
   ctx.beginPath(); // flecha para arriba
   ctx.moveTo(x, y - s * 3.38); ctx.lineTo(x + s * 0.32, y - s * 3.0); ctx.lineTo(x + s * 0.12, y - s * 3.0); ctx.lineTo(x + s * 0.12, y - s * 2.78);
   ctx.lineTo(x - s * 0.12, y - s * 2.78); ctx.lineTo(x - s * 0.12, y - s * 3.0); ctx.lineTo(x - s * 0.32, y - s * 3.0); ctx.closePath(); ctx.fill();
-  ctx.font = `900 ${Math.round(s * 0.34)}px Nunito, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('SUBIR', x, y - s * 2.5);
+  ctx.restore();
 }
 
 // Follaje: una masa con volumen (luz arriba a la izquierda) cubierta de hojitas de distintos verdes.
@@ -592,6 +590,14 @@ function drawFoliage(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
 }
 // Flores con pétalos y centro amarillo, sobre unas hojas.
 function flowers(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, hue: number, seed: number) {
+  const image = sceneryPhoto('flowers');
+  if (image) {
+    const patches = [[5, 329, 316, 98], [350, 326, 265, 95], [531, 428, 346, 86]] as const;
+    const [sx, sy, sw, sh] = patches[Math.floor(hash(seed) * patches.length)];
+    const width = s * 0.86, height = s * 0.32;
+    ctx.drawImage(image, sx, sy, sw, sh, x - width / 2, y - height, width, height);
+    return;
+  }
   ctx.fillStyle = '#15803d'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(x + (i - 2) * s * 0.14, y + s * 0.05, s * 0.12, s * 0.06, (i - 2) * 0.5, 0, Math.PI * 2); ctx.fill(); }
   for (let i = 0; i < 3; i++) {
     const fx = x + (i - 1) * s * 0.2 + (hash(seed + i) - 0.5) * s * 0.06, fy = y - s * (0.1 + hash(seed + i + 4) * 0.12), pr = s * 0.07;
@@ -698,6 +704,16 @@ function drawClimb(ctx: CanvasRenderingContext2D, c: Climb, v: View) {
     }
     return;
   }
+  const ladder = sceneryPhoto('ladder');
+  if (ladder) {
+    const section = s * 5.6, width = s * 0.79;
+    const first = Math.max(0, Math.floor(-y2 / section));
+    for (let top = y2 + first * section; top < Math.min(y1, v.h); top += section) {
+      const length = Math.min(section, y1 - top);
+      ctx.drawImage(ladder, 0, 0, 324, 2495 * length / section, x - width / 2, top, width, length);
+    }
+    return;
+  }
   const half = s * 0.38, rail = c.skin === 'truss' ? '#cbd5e1' : '#dc2626';
   ctx.strokeStyle = rail; ctx.lineWidth = Math.max(2, s * 0.09);
   ctx.beginPath(); ctx.moveTo(x - half, y1); ctx.lineTo(x - half, y2 - s * 0.3); ctx.moveTo(x + half, y1); ctx.lineTo(x + half, y2 - s * 0.3); ctx.stroke();
@@ -753,6 +769,17 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       return;
     }
     case 'scaffold': {
+      const depth = s * 0.49, truss = sceneryPhoto('truss');
+      if (truss) {
+        const count = Math.max(1, Math.round(w / (s * 1.35)));
+        for (let i = 0; i < count; i++) {
+          ctx.drawImage(truss, 0, 16, 500, 468, x + w * i / count, y + depth * 0.8, w / count, s * 1.03);
+        }
+        if (!drawPlankPhoto(ctx, x, y, w, depth, pl.id)) fillTex(ctx, 'wood', x, y, w, depth, v);
+        ctx.fillStyle = '#36241788';
+        ctx.fillRect(x, y + depth * 0.8, w, depth * 0.2);
+        return;
+      }
       ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = Math.max(2, s * 0.08);
       ctx.beginPath();
       for (let k = x + s * 0.2; k <= x + w; k += Math.max(s * 1.2, (w - s * 0.4) / Math.max(1, Math.round(pl.w / 1.2)))) { ctx.moveTo(k, y); ctx.lineTo(k, y + s * 1.6); }
@@ -765,17 +792,10 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
     case 'billboard': {
       const bh = s * 1.15;
       ctx.fillStyle = '#334155'; ctx.fillRect(x + w * 0.2, y + bh, s * 0.15, s * 0.5); ctx.fillRect(x + w * 0.75, y + bh, s * 0.15, s * 0.5);
-      const by = y + h * 0.4, panel = ctx.createLinearGradient(0, by, 0, by + bh);
-      panel.addColorStop(0, hsl(pl.hue, 80, 58)); panel.addColorStop(1, hsl(pl.hue, 70, 38));
-      ctx.fillStyle = '#e5e7eb'; ctx.fillRect(x - 3, by - 1, w + 6, bh + 4); // marco
-      ctx.fillStyle = panel;
-      ctx.fillRect(x, by + 2, w, bh - 2);
-      if (pl.id % 5 === 1) fillTex(ctx, 'metal', x, by + 2, w, bh - 2, v, '#17212bb3');
-      ctx.fillStyle = '#ffffff26'; ctx.beginPath(); ctx.moveTo(x, by + 2); ctx.lineTo(x + w * 0.45, by + 2); ctx.lineTo(x + w * 0.25, by + bh); ctx.lineTo(x, by + bh); ctx.fill(); // brillo
-      ctx.font = `900 ${Math.round(s * 0.45)}px Nunito, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const text = ['¡SALTÁ!', 'TREPALUNA', '¡A LA LUNA!', 'COHETES SA', 'PIZZA 24H'][pl.id % 5];
-      ctx.fillStyle = '#00000055'; ctx.fillText(text, x + w / 2 + 2, by + bh / 2 + 3, w - 8); // sombra de las letras
-      ctx.fillStyle = hsl(pl.hue, 80, 92); ctx.fillText(text, x + w / 2, by + bh / 2 + 1, w - 8);
+      const by = y + h * 0.4;
+      ctx.fillStyle = '#aeb8c0';
+      ctx.fillRect(x - 3, by - 1, w + 6, bh + 4);
+      fillTex(ctx, 'metal', x, by + 2, w, bh - 2, v, '#21303c55');
       ctx.fillStyle = '#1f2937'; ctx.fillRect(x - 2, y, w + 4, h * 0.4);
       for (let k = x + s * 0.3; k < x + w; k += s * 0.8) { // focos que iluminan el cartel
         const glow = ctx.createRadialGradient(k + s * 0.07, by + s * 0.1, 0, k + s * 0.07, by + s * 0.1, s * 0.6);
@@ -788,7 +808,7 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
     case 'terrace': {
       fillTex(ctx, 'concrete', x, y + h, w, s * 0.5, v, '#33415555');
       ctx.fillStyle = '#00000040'; ctx.fillRect(x, y + h, w, s * 0.08); // sombra bajo el piso
-      fillTex(ctx, 'checker', x, y, w, h, v, hsl(pl.hue, 60, 45, 0.45));
+      drawMovingDeck(ctx, x, y, w, h);
       ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = Math.max(1.5, s * 0.06);
       ctx.beginPath(); ctx.moveTo(x, y - s * 0.75); ctx.lineTo(x + s * 1.1, y - s * 0.75); ctx.moveTo(x + w - s * 1.1, y - s * 0.75); ctx.lineTo(x + w, y - s * 0.75);
       for (const k of [x + 2, x + s * 0.55, x + s * 1.1, x + w - s * 1.1, x + w - s * 0.55, x + w - 2]) { ctx.moveTo(k, y); ctx.lineTo(k, y - s * 0.75); }
@@ -842,7 +862,25 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       drawMovingDeck(ctx, x, y, w, h);
       ctx.fillStyle = '#ffffff44'; ctx.fillRect(x, y, w, h * 0.25);
       ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
-      for (const k of [x + s * 0.4, x + w - s * 0.4]) { ctx.fillStyle = '#334155'; ctx.fillRect(k - 1.5, y + h, 3, s * 0.3); const a = Math.abs(Math.sin(v.t * 25 + pl.id)); ctx.fillStyle = '#cbd5e1'; ctx.fillRect(k - s * 0.45 * a, y + h + s * 0.3, s * 0.9 * a, s * 0.08); }
+      const fanX = x + w / 2, fanY = y + h + s * 0.35, radius = s * 0.29;
+      ctx.fillStyle = '#333f48';
+      ctx.fillRect(fanX - s * 0.12, y + h, s * 0.24, s * 0.35);
+      ctx.strokeStyle = '#788995';
+      ctx.lineWidth = Math.max(1.5, s * 0.055);
+      ctx.beginPath();
+      ctx.arc(fanX, fanY, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#cad4da';
+      for (let blade = 0; blade < 3; blade++) {
+        const angle = v.t * 23 + blade * Math.PI * 2 / 3;
+        ctx.beginPath();
+        ctx.ellipse(fanX + Math.cos(angle) * radius * 0.49, fanY + Math.sin(angle) * radius * 0.49, radius * 0.42, radius * 0.16, angle + 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#4d5d68';
+      ctx.beginPath();
+      ctx.arc(fanX, fanY, radius * 0.2, 0, Math.PI * 2);
+      ctx.fill();
       return;
     }
     case 'crane': case 'lift': {
@@ -872,6 +910,21 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
       return;
     }
     case 'spring': case 'rocket': {
+      const trampoline = sceneryPhoto('trampoline');
+      if (trampoline) {
+        for (const side of [0.14, 0.86]) {
+          const anchor = x + w * (side < 0.5 ? 0.29 : 0.71);
+          drawTrepaChain(ctx, anchor, y - s * 1.35, x + w * side, y + s * 0.18, s * 0.14);
+        }
+        ctx.drawImage(trampoline, 23, 104, 613, 253, x, y, w, s * 1.04);
+        if (pl.skin === 'rocket') {
+          ctx.fillStyle = '#ffb247';
+          ctx.beginPath();
+          ctx.ellipse(x + w * 0.5, y + s * 1.11, s * 0.18, s * (0.18 + 0.08 * Math.sin(v.t * 27)), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
       const squash = 1;
       ctx.strokeStyle = '#475569'; ctx.lineWidth = Math.max(2, s * 0.08);
       ctx.beginPath(); for (let k = 0; k < 4; k++) { ctx.moveTo(x + w * 0.25, y + h * 0.5 + k * s * 0.2 * squash); ctx.lineTo(x + w * 0.75, y + h * 0.6 + k * s * 0.2 * squash); } ctx.stroke();
@@ -1115,6 +1168,13 @@ function drawBall(ctx: CanvasRenderingContext2D, b: Ball, v: View) {
   if (py > v.h + s * 6 || by < -s * 2) return;
   ctx.fillStyle = '#facc15'; ctx.fillRect(px - s * 2, py - s * 0.35, s * 4, s * 0.35);
   ctx.fillStyle = '#111827'; for (let k = px - s * 2; k < px + s * 2; k += s * 0.5) ctx.fillRect(k, py - s * 0.2, s * 0.25, s * 0.2);
+  const art = sceneryPhoto('wreckingBall');
+  if (art) {
+    const radius = s * 0.75;
+    drawTrepaChain(ctx, px, py, bx, by - radius * 0.97, s * 0.19);
+    ctx.drawImage(art, 54, 136, 185, 181, bx - radius, by - radius, radius * 2, radius * 2);
+    return;
+  }
   ctx.strokeStyle = '#374151'; ctx.lineWidth = Math.max(2, s * 0.08); ctx.setLineDash([s * 0.18, s * 0.08]);
   ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
   const grad = ctx.createRadialGradient(bx - s * 0.25, by - s * 0.25, s * 0.1, bx, by, s * 0.75);
@@ -1545,7 +1605,7 @@ export function Trepaluna() {
         if (e.type === 'jump') playJump(0.5);
         if (e.type === 'abduct') playAbducted();
         if (e.type === 'life') { playCheckpoint(); setToast({ text: '❤️ ¡Una vida más!', id: now }); }
-        if (e.type === 'splat') { playAstronautHit(); playAstronautSplat(); }
+        if (e.type === 'splat') playTrepaGroundImpact();
         if (e.type === 'tramp') playTramp();
         if (e.type === 'crumble') playCrumble();
         if (e.type === 'knock') playKnock();

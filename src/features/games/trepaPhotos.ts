@@ -1,7 +1,8 @@
-const urls = import.meta.glob<string>(['./assets/trepaluna/*.webp', './assets/trepaluna/facade.jpg'], { eager: true, query: '?url', import: 'default' });
+const urls = import.meta.glob<string>(['./assets/trepaluna/*.webp', './assets/trepaluna/*.png', './assets/trepaluna/facade.jpg'], { eager: true, query: '?url', import: 'default' });
 
 type Photo = 'plane' | 'chain' | 'construction' | 'city' | 'balloon' | 'stone' | 'moon' | 'wood'
   | 'truss' | 'planks' | 'perforated' | 'cars' | 'tower' | 'ornament' | 'skyline'
+  | 'flowers' | 'trampoline' | 'ladder' | 'wreckingBall'
   | 'shutters' | 'glazing' | 'moreWindows' | 'tree'
   | 'facade' | 'steel' | 'sky' | 'highSky' | 'cloud' | 'storm' | 'pigeon' | 'zeppelin';
 
@@ -12,7 +13,8 @@ export function sceneryPhoto(name: Photo) {
   if (!image) {
     image = new Image();
     image.decoding = 'async';
-    image.src = urls[`./assets/trepaluna/${name}.${name === 'facade' ? 'jpg' : 'webp'}`];
+    const path = `./assets/trepaluna/${name}`;
+    image.src = urls[`${path}.webp`] ?? urls[`${path}.png`] ?? urls[`${path}.jpg`];
     photos.set(name, image);
   }
   return image.complete && image.naturalWidth > 0 ? image : null;
@@ -175,4 +177,19 @@ export function drawMovingDeck(ctx: CanvasRenderingContext2D, x: number, y: numb
   if (image) ctx.drawImage(image, 0, 0, image.width, Math.round(image.width * h / w), x, y, w, h);
   ctx.fillStyle = '#a3aab0';
   ctx.fillRect(x, y, w, Math.max(1, h * 0.11));
+}
+
+export function drawTrepaChain(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, width: number) {
+  const image = sceneryPhoto('chain');
+  if (!image) return false;
+  const length = Math.hypot(x2 - x1, y2 - y1), segment = width * 10;
+  ctx.save();
+  ctx.translate(x1, y1);
+  ctx.rotate(Math.atan2(x1 - x2, y2 - y1));
+  for (let y = 0; y < length; y += segment) {
+    const height = Math.min(segment, length - y);
+    ctx.drawImage(image, 3, 47, 27, 270 * height / segment, -width / 2, y, width, height);
+  }
+  ctx.restore();
+  return true;
 }

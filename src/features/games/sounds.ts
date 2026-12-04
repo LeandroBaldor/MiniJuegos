@@ -103,6 +103,7 @@ import trepaAvionUrl from './assets/sonidos/trepa-avion.mp3';
 import trepaPalomasUrl from './assets/sonidos/trepa-palomas.mp3';
 import trepaAscensorUrl from './assets/sonidos/trepa-ascensor.mp3';
 import trepaFuegoUrl from './assets/sonidos/trepa-fuego.mp3';
+import trepaGroundImpactUrl from './assets/trepaluna/golpe_persona.mp3';
 import trepaGritoUrl from './assets/sonidos/trepa-grito.mp3';
 import agujeroNegroUrl from './assets/sonidos/agujero-negro.mp3';
 import laserUrl from './assets/sonidos/laser.mp3';
@@ -845,7 +846,7 @@ function whenLoaded(url: string, ready: (buffer: AudioBuffer) => void) {
   check();
 }
 // Trepaluna: el clima (la ciudad, la lluvia, el viento) y los truenos de la tormenta.
-export function preloadTrepaSounds() { for (const url of [trepaCiudadUrl, trepaLluviaUrl, trepaVientoUrl, trepaHelicopteroUrl, trepaAvionUrl, trepaPalomasUrl, trepaAscensorUrl, trepaFuegoUrl, trepaGritoUrl, trepaPajarosUrl, trepaOvniUrl, pasosUrl, trepaLaserUrl, trepaEngranajeUrl, trepaEscalonesUrl, trepaAscensorTecUrl, trepaAbducidoUrl, trepaFuegoTecUrl, ...TRUENOS]) loadSample(url); }
+export function preloadTrepaSounds() { for (const url of [trepaGroundImpactUrl, trepaCiudadUrl, trepaLluviaUrl, trepaVientoUrl, trepaHelicopteroUrl, trepaAvionUrl, trepaPalomasUrl, trepaAscensorUrl, trepaFuegoUrl, trepaGritoUrl, trepaPajarosUrl, trepaOvniUrl, pasosUrl, trepaLaserUrl, trepaEngranajeUrl, trepaEscalonesUrl, trepaAscensorTecUrl, trepaAbducidoUrl, trepaFuegoTecUrl, ...TRUENOS]) loadSample(url); }
 // Un caño de fuego que se prende cerca: la llamarada grabada (más fuerte cuanto más cerca, near de 0 a 1).
 let lastFlame = -1;
 export function playFlame(near: number, tech = false) { // tech: los caños de fuego de la zona tecnológica
@@ -1396,6 +1397,9 @@ export function setThrustSound(on: boolean) {
   return true;
 }
 // Al morir, además del golpe, el sonido de la caída de SkynetBall.
+export function playTrepaGroundImpact() {
+  if (!playSample(trepaGroundImpactUrl, 0.85)) playSplat(1);
+}
 export function playAstronautSplat() { playSplat(1); }
 // Pasaste una bandera: dos notas que suben, como una campanita.
 export function playCheckpoint() {
