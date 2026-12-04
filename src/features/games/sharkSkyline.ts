@@ -52,6 +52,14 @@ export function drawClouds(ctx: CanvasRenderingContext2D, v: View, flash: number
     }
     ctx.restore();
   }
+  const moon = sharkScenery('moon');
+  if (moon) {
+    const size = Math.min(v.w, v.h) * 0.19;
+    ctx.save();
+    ctx.globalAlpha = 0.64;
+    ctx.drawImage(moon, 338, 77, 1510, 1510, v.w * 0.74 - size / 2, v.h * 0.09, size, size);
+    ctx.restore();
+  }
   ctx.save();
   for (let i = 0; i < 11; i++) {
     const span = v.w + 600, speed = 6 + hash(i + 3) * 10;
@@ -85,6 +93,40 @@ function farSpec(i: number, li: number): Far {
     style: Math.floor(hash(n + 6) * 3) as Far['style'], roof: Math.floor(hash(n + 8) * 4) as Far['roof'], setback: hash(n + 7) < 0.3,
   };
 }
+// Los vidrios dejan ver la iluminaci?n de cada ventana debajo de los marcos y las cortinas.
+const curtainedPanes = [
+  [[715,495],[873,495],[873,958],[746,958]],
+  [[749,1002],[875,1002],[875,1517],[591,1517],[687,1305],[730,1140]],
+  [[589,1560],[875,1560],[875,1980],[584,1980]],
+  [[914,495],[1176,495],[1176,958],[914,958]],
+  [[914,1000],[1176,1000],[1176,1522],[914,1522]],
+  [[914,1561],[1176,1561],[1176,1985],[914,1985]],
+  [[1330,499],[1600,499],[1600,963],[1330,963]],
+  [[1329,1003],[1599,1003],[1599,1525],[1329,1525]],
+  [[1329,1561],[1598,1561],[1598,1987],[1329,1987]],
+  [[1635,501],[1874,501],[1890,613],[1901,960],[1635,960]],
+  [[1636,1003],[1901,1003],[1901,1526],[1636,1526]],
+  [[1636,1561],[1901,1561],[1901,1987],[1636,1987]],
+];
+
+function drawCurtainedWindow(c: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const left = 471, top = 338, width = 1525, height = 1767;
+  c.save();
+  c.translate(x, y);
+  c.scale(w / width, h / height);
+  c.translate(-left, -top);
+  c.beginPath();
+  c.rect(left, top, width, height);
+  for (const pane of curtainedPanes) {
+    pane.forEach(([px, py], index) => index ? c.lineTo(px, py) : c.moveTo(px, py));
+    c.closePath();
+  }
+  c.clip('evenodd');
+  c.globalAlpha = 0.48;
+  c.drawImage(image, 0, 0);
+  c.restore();
+}
+
 function paintFar(c: CanvasRenderingContext2D, f: Far, sc: number, li: number) {
   const L = LAYERS[li], H = (f.h + ROOF) * sc, U = (u: number) => u * sc, Yb = (u: number) => H - u * sc;
   const body = f.setback ? f.h * 0.84 : f.h, sx1 = f.w * 0.18, sx2 = f.w * 0.82;
@@ -97,6 +139,8 @@ function paintFar(c: CanvasRenderingContext2D, f: Far, sc: number, li: number) {
   c.fillStyle = 'rgba(170,190,230,0.12)'; c.fillRect(U(f.w) - Math.max(1, U(0.12)), Yb(body), Math.max(1, U(0.12)), U(body)); // borde con brillo de lluvia
   c.fillStyle = hsl(L.col[0], L.col[1], L.col[2] + 10); c.fillRect(-1, Yb(body) - 1, U(f.w) + 2, Math.max(1, U(0.22))); // cornisa
   if (L.windows) {
+    const windowGrid = sharkScenery('window-grid');
+    const curtainedWindow = sharkScenery('window-curtains');
     const cell = f.style === 0 ? 0.9 : f.style === 1 ? 1.3 : 1.1, cols = Math.max(2, Math.floor(f.w / cell)), cw = f.w / cols;
     const ww = cw * (f.style === 0 ? 0.78 : f.style === 1 ? 0.5 : 0.42), wh = FLOOR * (f.style === 0 ? 0.7 : 0.48), rows = Math.floor(f.h / FLOOR);
     c.fillStyle = 'rgba(0,0,0,0.2)';
@@ -115,6 +159,16 @@ function paintFar(c: CanvasRenderingContext2D, f: Far, sc: number, li: number) {
         c.fillStyle = f.style === 0 ? 'rgba(70,90,120,0.45)' : 'rgba(6,10,18,0.55)';
         c.fillRect(px, py, pw, ph);
         if (ph > 3) { c.fillStyle = 'rgba(160,180,220,0.08)'; c.fillRect(px, py, pw, ph * 0.4); } // reflejo del cielo
+      }
+      if (curtainedWindow && f.style === 1 && hash(m + 41) < 0.55) {
+        drawCurtainedWindow(c, curtainedWindow, px, py, pw, ph);
+      } else if (windowGrid) {
+        // Solo las tres filas completas de la referencia, por encima de los controles de la captura.
+        const col = Math.floor(hash(m + 32) * 5);
+        const row = Math.floor(hash(m + 33) * 3);
+        c.globalAlpha = lit ? 0.47 : 0.67;
+        c.drawImage(windowGrid, 8 + col * 182, 13 + row * 113, 161, 99, px, py, pw, ph);
+        c.globalAlpha = 1;
       }
       if (f.style === 1 && k % 2 === 0 && pw > 3) { c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(px - pw * 0.25, Yb(y - 0.04), pw * 1.5, Math.max(1, U(0.08))); c.strokeStyle = 'rgba(0,0,0,0.4)'; c.lineWidth = 1; c.strokeRect(px - pw * 0.25, Yb(y + 0.3), pw * 1.5, U(0.32)); }
       if (f.style === 2 && hash(m + 0.9) < 0.1 && pw > 3) { c.fillStyle = 'rgba(90,96,110,0.8)'; c.fillRect(px + pw * 0.1, py + ph, pw * 0.8, Math.max(2, ph * 0.35)); }
@@ -138,7 +192,9 @@ function paintFar(c: CanvasRenderingContext2D, f: Far, sc: number, li: number) {
 }
 const farCache = new Map<string, HTMLCanvasElement | null>();
 function farImage(f: Far, li: number, sc: number, dpr: number) {
-  const key = `${li}:${f.n}:${sc.toFixed(2)}:${dpr}`;
+  const gridReady = Boolean(sharkScenery('window-grid'));
+  const curtainsReady = Boolean(sharkScenery('window-curtains'));
+  const key = `${li}:${f.n}:${sc.toFixed(2)}:${dpr}:${gridReady}:${curtainsReady}`;
   if (farCache.has(key)) return farCache.get(key)!;
   const w = f.w * sc, h = (f.h + ROOF) * sc, canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil(w * dpr)); canvas.height = Math.max(1, Math.ceil(h * dpr));
