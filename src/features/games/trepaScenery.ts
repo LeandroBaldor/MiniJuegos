@@ -1,3 +1,5 @@
+import { sceneryPhoto } from './trepaPhotos';
+
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const smooth = (value: number) => value * value * (3 - 2 * value);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -78,5 +80,14 @@ function cloudSprite(storm: boolean, variant: number) {
 
 export function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, storm = false, variant = 0) {
   const height = width * (storm ? 0.82 : 0.72);
+  const photo = !storm && sceneryPhoto('cloud');
+  if (photo) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(variant % 2 ? -1 : 1, 1);
+    ctx.drawImage(photo, 63, 81, 550, 262, -width * 0.6, -height * 0.48, width * 1.2, height);
+    ctx.restore();
+    return;
+  }
   ctx.drawImage(cloudSprite(storm, variant), x - width * 0.6, y - height * 0.48, width * 1.2, height);
 }

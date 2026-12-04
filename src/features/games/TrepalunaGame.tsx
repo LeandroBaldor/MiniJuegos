@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { drawMeteor, drawMoon, drawPlanet, milkyWay, prewarmSpace, starTile } from './trepaSpace';
 import { drawBalloonEnvelope, drawBalloonRig, drawClimber, drawGoreFlying, drawPigeon, drawPlane, drawStains, drawUfo, drawZeppelin, HERO_SCALE } from './trepaArt';
 import { playCheckpoint, playAbducted, playAstronautHit, playAstronautSplat, playTrepaStep, playCrumble, playGameOver, playJump, playKnock, playLose, playStart, playTeleport, playThunder, playFlame, playTramp, playWinFanfare, preloadTrepaSounds, setAmbient } from './sounds';
+import { drawAircraftPhoto, drawPigeonPhoto, drawSkylinePhoto, drawSkyPhoto, sceneryPhoto } from './trepaPhotos';
 import { addMaterialDetail, drawCloud } from './trepaScenery';
 import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
@@ -120,14 +121,33 @@ function texture(kind: Tex) {
   textures[kind] = c;
   return c;
 }
-const patterns = new WeakMap<CanvasRenderingContext2D, Partial<Record<Tex, CanvasPattern>>>();
+const patterns = new WeakMap<CanvasRenderingContext2D, Map<CanvasImageSource, CanvasPattern>>();
+const photographicTiles = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 function fillTex(ctx: CanvasRenderingContext2D, kind: Tex, x: number, y: number, w: number, h: number, v: View, tint?: string) {
   let cache = patterns.get(ctx);
-  if (!cache) { cache = {}; patterns.set(ctx, cache); }
-  const pattern = cache[kind] ?? (cache[kind] = ctx.createPattern(texture(kind), 'repeat') ?? undefined);
+  if (!cache) { cache = new Map(); patterns.set(ctx, cache); }
+  const photo = kind === 'wood' || kind === 'stone' ? sceneryPhoto(kind) : kind === 'metal' ? sceneryPhoto('steel') : null;
+  let source: CanvasImageSource;
+  if (photo) {
+    let tile = photographicTiles.get(photo);
+    if (!tile) {
+      tile = document.createElement('canvas');
+      tile.width = tile.height = 256;
+      const tileContext = tile.getContext('2d')!;
+      if (kind === 'stone') tileContext.drawImage(photo, 0, 108, 496, 391, 0, 0, 256, 256);
+      else tileContext.drawImage(photo, 0, 0, 256, 256);
+      photographicTiles.set(photo, tile);
+    }
+    source = tile;
+  } else source = texture(kind);
+  let pattern = cache.get(source);
+  if (!pattern) {
+    pattern = ctx.createPattern(source, 'repeat') ?? undefined;
+    if (pattern) cache.set(source, pattern);
+  }
   if (!pattern) return;
   const tile = TEXTURE_UNITS[kind] * v.s / 40;
-  pattern.setTransform(new DOMMatrix().translate(v.ox, Y(v, 0) % tile).scale(tile / TEX));
+  pattern.setTransform(new DOMMatrix().translate(v.ox, Y(v, 0) % tile).scale(tile / (photo ? 256 : TEX)));
   ctx.fillStyle = pattern; ctx.fillRect(x, y, w, h);
   if (tint) { ctx.fillStyle = tint; ctx.fillRect(x, y, w, h); }
 }
@@ -227,6 +247,11 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
 
   // Estrellas (desde los 3.000 m se hace de noche y aparecen muchísimas) y planetas en el espacio.
   const sky = weatherAt(mid), stars = weatherAt(top).night;
+  const daylight = Math.max(0, Math.min(1, (250 - mid) / 55)) * (1 - sky.storm);
+  const high = Math.max(0, Math.min(1, (mid - 68) / 62));
+  drawSkyPhoto(ctx, 'sky', v.w, v.h, Math.sin(mid / 74) * 0.42, daylight * (1 - high) * 0.96);
+  drawSkyPhoto(ctx, 'highSky', v.w, v.h, Math.cos(mid / 90) * 0.42, daylight * high * 0.9);
+  drawSkyPhoto(ctx, 'storm', v.w, v.h, 0, sky.storm * 0.76);
   if (stars > 0) {
     // Cielo de estrellas con calidad de foto (se repite para arriba y se mueve despacio) y la Vía Láctea.
     const tile = starTile(v.w, v.h), off = ((v.cam * v.s * 0.1) % v.h + v.h) % v.h;
@@ -291,21 +316,23 @@ function drawBackground(ctx: CanvasRenderingContext2D, v: View, flash = 0, boltX
   // El sol, a partir de que se terminan los edificios.
   const sun = Math.max(0, Math.min(1, (mid - 85) / 20)) * Math.max(0, Math.min(1, (ZONES.tech - mid) / 20)) * (1 - sky.storm); // (en la tormenta no se ve)
   if (sun > 0) {
-    const sx = v.w * 0.82, sy = v.h * 0.2, r = Math.min(v.w, v.h) * 0.08;
+    const sx = v.w * 0.82, sy = v.h * 0.2, r = Math.min(v.w, v.h) * 0.048;
     ctx.globalAlpha = sun;
     // Corona difusa y disco solar.
     const glow = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 4);
     glow.addColorStop(0, '#fffbe6dd'); glow.addColorStop(0.25, '#fff3b066'); glow.addColorStop(1, '#fff3b000');
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy, r * 4, 0, Math.PI * 2); ctx.fill();
     const core = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    core.addColorStop(0, '#ffffff'); core.addColorStop(0.6, '#fffbeb'); core.addColorStop(0.9, '#fde68a'); core.addColorStop(1, '#fcd34d');
+    core.addColorStop(0, '#ffffff'); core.addColorStop(0.6, '#fffbeb'); core.addColorStop(0.9, '#fff9e7'); core.addColorStop(1, '#ffedc5');
     ctx.fillStyle = core; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
   // Ciudad lejana (se mueve más lento) mientras se está en la parte baja: dos planos, el de atrás más pálido.
-  drawSkyline(ctx, v, v.h + v.cam * v.s * 0.25, 0);
-  drawSkyline(ctx, v, v.h + v.cam * v.s * 0.35, 1);
+  const farBase = v.h + v.cam * v.s * 0.25;
+  const nearBase = v.h + v.cam * v.s * 0.35;
+  if (farBase - Math.max(v.s * 9.5, v.w * 0.22) < v.h && !drawSkylinePhoto(ctx, v.w, farBase, v.s, false)) drawSkyline(ctx, v, farBase, 0);
+  if (nearBase - v.s * 12 < v.h && !drawSkylinePhoto(ctx, v.w, nearBase, v.s, true)) drawSkyline(ctx, v, nearBase, 1);
   const cityHaze = Math.max(0, 1 - v.cam / ZONES.sky);
   if (cityHaze > 0) {
     const haze = ctx.createRadialGradient(v.w * 0.66, v.h * 0.72, 0, v.w * 0.66, v.h * 0.72, Math.max(v.w, v.h) * 0.72);
@@ -465,6 +492,30 @@ function drawFacade(ctx: CanvasRenderingContext2D, f: Facade, v: View) {
   if (sy > v.h || sy + sh < 0) return;
   const inner = f.side < 0 ? X(v, f.w) : X(v, WORLD_W - f.w);
   const state = (floor: number, col: number) => hash(f.id * 7.13 + floor * 3.71 + col * 1.37 + 0.5); // < .14 luz, < .45 persiana o cortina
+  const facade = f.side < 0 && sceneryPhoto('facade');
+  if (facade) {
+    const floorHeight = s * 2.2, section = floorHeight * 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(sx, sy, sw, sh);
+    ctx.clip();
+    const first = Math.max(0, Math.floor(-sy / section));
+    for (let top = sy + first * section; top < Math.min(v.h, sy + sh); top += section) {
+      ctx.drawImage(facade, 38, 143, 472, 435, sx, top, sw, section);
+    }
+    const recess = ctx.createLinearGradient(sx, sy, inner, sy);
+    recess.addColorStop(0, '#20151066');
+    recess.addColorStop(0.78, '#30201d14');
+    recess.addColorStop(1, '#2015104d');
+    ctx.fillStyle = recess;
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.restore();
+    ctx.fillStyle = '#695e53';
+    ctx.fillRect(sx, sy - s * 0.2, sw, s * 0.22);
+    ctx.fillStyle = '#b8ac96';
+    ctx.fillRect(sx, sy - s * 0.2, sw, s * 0.047);
+    return;
+  }
   if (f.side < 0) {
     ctx.fillStyle = '#9a4a2c'; ctx.fillRect(sx, sy, sw, sh);
     fillTex(ctx, 'brick', sx, sy, sw, sh, v, '#7c2d1255');
@@ -622,6 +673,15 @@ function drawClimb(ctx: CanvasRenderingContext2D, c: Climb, v: View) {
   if (y1 < 0 || y2 > v.h) return;
   const s = v.s;
   if (c.skin === 'rope') {
+    const chain = sceneryPhoto('chain');
+    if (chain) {
+      const width = s * 0.19, unit = width * 4.86;
+      for (let top = y2; top < y1; top += unit) {
+        const length = Math.min(unit, y1 - top);
+        ctx.drawImage(chain, 5, 47, 24, 117 * length / unit, x - width / 2, top, width, length);
+      }
+      return;
+    }
     ctx.fillStyle = '#475569'; ctx.fillRect(x - s * 0.35, y2 - s * 0.4, s * 0.7, s * 0.18);
     ctx.strokeStyle = '#a16207'; ctx.lineWidth = Math.max(2, s * 0.12);
     ctx.beginPath(); ctx.moveTo(x, y2 - s * 0.25); ctx.lineTo(x, y1); ctx.stroke();
@@ -803,12 +863,30 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
     case 'basket': { // globo aerostático: tela de gajos, cables, quemador con su llama, piloto y canasta de mimbre
       const cx = x + w / 2, R = Math.max(w * 0.85, s * 1.75), cy = y - s * 1.55 - R * 1.05, throatY = y - s * 1.35, throat = R * 0.32;
       const rising = pl.dy > 0;
-      drawBalloonRig(ctx, { cx, x, y, w, s, throatY, throat, rising, t: v.t, id: pl.id }, () => drawBalloonEnvelope(ctx, cx, throatY, R, throatY - (cy - R * 1.17), throat, pl.hue));
+      drawBalloonRig(ctx, { cx, x, y, w, s, throatY, throat, rising, t: v.t, id: pl.id }, () => {
+        const balloon = sceneryPhoto('balloon'), top = cy - R * 1.17;
+        if (balloon) ctx.drawImage(balloon, 10, 6, 538, 584, cx - R, top, R * 2, throatY - top);
+        else drawBalloonEnvelope(ctx, cx, throatY, R, throatY - top, throat, pl.hue);
+      });
       return;
     }
-    case 'zeppelin': // dirigible: casco plateado con librea, timones, góndola, motores con hélices y luces
-      drawZeppelin(ctx, x, y, w, s, pl.hue, v.t, pl.id);
+    case 'zeppelin': { // dirigible: casco plateado con librea, timones, góndola, motores con hélices y luces
+      const airship = sceneryPhoto('zeppelin');
+      if (airship) {
+        const width = w * 1.14, height = width * 370 / 898;
+        ctx.save();
+        ctx.translate(x + w * 0.5, y + height * 0.44);
+        ctx.rotate(-0.29);
+        ctx.drawImage(airship, 46, 184, 898, 370, -width / 2, -height / 2, width, height);
+        ctx.restore();
+        ctx.fillStyle = '#43505a';
+        for (const post of [0.18, 0.42, 0.64, 0.83]) ctx.fillRect(x + w * post, y + s * 0.11, s * 0.05, s * 0.24);
+        fillTex(ctx, 'metal', x, y, w, s * 0.13, v, '#28364633');
+        ctx.fillStyle = '#e1ebef';
+        ctx.fillRect(x, y, w, Math.max(1, s * 0.027));
+      } else drawZeppelin(ctx, x, y, w, s, pl.hue, v.t, pl.id);
       return;
+    }
     case 'cloudBricks': { // bloques dorados con signo de pregunta
       const n = Math.max(1, Math.round(pl.w / 0.9)), bw = w / n;
       for (let i = 0; i < n; i++) {
@@ -907,7 +985,15 @@ function drawPlat(ctx: CanvasRenderingContext2D, pl: Plat, v: View, g: Trepa) {
     }
     case 'moon': { // la Luna, grande y con calidad de foto (se para arriba de todo)
       const r = s * MOON_R, cx = x + w / 2, cy = y + r - s * 0.12;
-      drawMoon(ctx, cx, cy, r);
+      const photo = sceneryPhoto('moon');
+      if (photo) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(photo, 204, 48, 891, 891, cx - r, cy - r, r * 2, r * 2);
+        ctx.restore();
+      } else drawMoon(ctx, cx, cy, r);
       // Banderín de llegada.
       const fx = cx + s * 0.9, wave = Math.sin(v.t * 5) * s * 0.1;
       ctx.fillStyle = '#e2e8f0'; ctx.fillRect(fx, y - s * 2.6, s * 0.09, s * 2.6);
@@ -1032,8 +1118,8 @@ function drawBird(ctx: CanvasRenderingContext2D, b: Bird, v: View) {
     return;
   }
   if (b.skin === 'ufo') { drawUfo(ctx, x, y, s, p.dir, v.t, b.id); return; } // ovni
-  if (b.skin === 'plane') { drawPlane(ctx, x, y, s, p.dir, [0, 215, 145, 270][b.id % 4], v.t, b.id); return; } // avión de línea
-  drawPigeon(ctx, x, y, s, p.dir, v.t, b.id); // paloma
+  if (b.skin === 'plane') { if (!drawAircraftPhoto(ctx, x, y, s, p.dir, v.t + b.id)) drawPlane(ctx, x, y, s, p.dir, [0, 215, 145, 270][b.id % 4], v.t, b.id); return; } // avión de línea
+  if (!drawPigeonPhoto(ctx, x, y, s, p.dir, v.t + b.id)) drawPigeon(ctx, x, y, s, p.dir, v.t, b.id); // paloma
 }
 
 // ---------- Zona tecnológica ----------
