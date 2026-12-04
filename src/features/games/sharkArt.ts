@@ -1,3 +1,4 @@
+import { sharkScenery } from './sharkScenery';
 import { drawLavaPhoto, drawLavaWall, lavaPhoto } from './lavaPhotos';
 // Dibujos de "Ciudad Tiburón": los edificios (de distintos estilos, con puertas y departamentos por dentro),
 // los autos, las cosas que flotan, los árboles, los faroles y los efectos (salpicaduras y sangre).
@@ -417,6 +418,18 @@ function drawCrown(ctx: CanvasRenderingContext2D, v: View, x: number, y: number,
     ctx.beginPath(); ctx.ellipse(X(v, x + (dx + sway * (1 + dy)) * size), Y(v, y + dy * size), r * size * s, r * size * s * 0.75, 0, 0, Math.PI * 2); ctx.fill();
   }
 }
+export function drawTreePhoto(ctx: CanvasRenderingContext2D, center: number, top: number, bottom: number, sway: number) {
+  const tree = sharkScenery('tree');
+  if (!tree || bottom <= top) return false;
+  const height = bottom - top;
+  const width = height * tree.width / tree.height;
+  ctx.save();
+  ctx.translate(center, bottom);
+  ctx.transform(1, 0, -sway / height, 1, 0, 0);
+  ctx.drawImage(tree, -width / 2, -height, width, height);
+  ctx.restore();
+  return true;
+}
 export function drawTreeDecor(ctx: CanvasRenderingContext2D, d: Decor, v: View) {
   if (!visible(v, d.x - 2, d.x + 2, -1, 5)) return;
   const s = v.s, t = v.t, h = 2.6 + hash(d.x) * 1.2;
@@ -431,6 +444,8 @@ export function drawTreeDecor(ctx: CanvasRenderingContext2D, d: Decor, v: View) 
     }
     return;
   }
+  const sway = (windAt(t) * 0.18 + Math.sin(t * 2.2 + d.x) * 0.07) * s;
+  if (drawTreePhoto(ctx, X(v, d.x), Y(v, h + 1), Y(v, -1), sway)) return;
   ctx.fillStyle = '#4a3020'; ctx.fillRect(X(v, d.x) - s * 0.14, Y(v, h), s * 0.28, Y(v, -1) - Y(v, h));
   drawCrown(ctx, v, d.x, h + 0.5, 0.9 + hash(d.x + 1) * 0.4, t, Math.floor(d.x));
 }
@@ -449,8 +464,20 @@ export function drawLamp(ctx: CanvasRenderingContext2D, p: Plat, v: View) {
 }
 
 // ---------- Autos, camionetas y colectivos ----------
+const vehicleSprites = { car: [0, 1, 2, 3], van: [4, 5, 6], bus: [7, 8, 9] } as const;
+
 export function drawVehicle(ctx: CanvasRenderingContext2D, p: Plat, v: View, shift = 0) {
   const s = v.s, x = X(v, p.x) - shift, y = Y(v, p.y), w = p.w * s, t = v.t;
+  const kind = p.kind as keyof typeof vehicleSprites;
+  const variants = vehicleSprites[kind];
+  const sprite = variants && sharkScenery(`vehicle-${variants[Math.floor(hash(p.id) * variants.length)]}`);
+  if (sprite) {
+    const overhang = kind === 'car' ? s * 0.65 : 0;
+    const width = w + overhang * 2;
+    const height = width * sprite.height / sprite.width;
+    ctx.drawImage(sprite, x - overhang, y, width, height);
+    return;
+  }
   const base = hsl(p.hue, 62, 44), hi = hsl(p.hue, 60, 60), lo = hsl(p.hue, 58, 26);
   const blink = Math.floor(t * 2.5 + p.id) % 2 === 0; // balizas
   // Rueda: cubierta con dibujo, llanta de rayos con brillo y la tuerca del centro.

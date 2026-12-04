@@ -1,3 +1,4 @@
+import { loadSharkScenery } from './sharkScenery';
 import { loadLavaPhotos } from './lavaPhotos';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
@@ -11,7 +12,7 @@ import {
 import { drawSharkSprite, loadSharkSprites, type SpriteOptions } from './sharkSprites';
 import { font, hash, hsl, scene, surfaceClip, visible, waveY, X, Y, type View } from './sharkView';
 import { drawClouds, drawFlyer, drawSkyline } from './sharkSkyline';
-import { drawBuilding, drawDebrisArt, drawFx, drawHouse, drawInterior, drawLamp, drawPhotoLadder, drawShop, drawTreeDecor, drawVehicle } from './sharkArt';
+import { drawBuilding, drawDebrisArt, drawFx, drawHouse, drawInterior, drawLamp, drawPhotoLadder, drawShop, drawTreeDecor, drawTreePhoto, drawVehicle } from './sharkArt';
 import { stormLevels } from './sharkSound';
 import { playFlyerDive, playFlyerWarn, playGameOver, playJump, playRescue, playSharkBite, playSharkLeap, playSplash, playStart, playThunder, playWetStep, playWinFanfare, preloadSharkSounds, setStormAmbient } from './sounds';
 import { EndBanner } from './EndBanner';
@@ -209,6 +210,7 @@ function drawPlat(ctx: CanvasRenderingContext2D, p: Plat, g: SharkGame, v: View)
     }
     case 'tree': {
       const cx = x + w / 2, sway = Math.sin(t * 2.5 + p.id) * s * 0.12 + windAt(t) * s * 0.2;
+      if (drawTreePhoto(ctx, cx, y - s * 0.2, Y(v, -1), sway)) break;
       ctx.fillStyle = '#5b3a1e'; ctx.fillRect(cx - s * 0.17, y + s * 0.3, s * 0.34, Y(v, -1) - y);
       for (const [dx, dy, r, l] of [[-0.55, 0.25, 0.75, 24], [0.55, 0.25, 0.75, 22], [0, 0, 0.85, 28], [0, 0.45, 0.6, 18]]) {
         ctx.fillStyle = hsl(130, 45, l); ctx.beginPath(); ctx.ellipse(cx + dx * s + sway, y + dy * s, r * s, r * s * 0.7, 0, 0, Math.PI * 2); ctx.fill();
@@ -661,7 +663,7 @@ export function SharkCity() {
   // La partida se arma una sola vez (no en cada vez que se vuelve a dibujar el componente).
   const [firstGame] = useState(() => newShark());
   const gameRef = useRef<SharkGame>(firstGame);
-  useEffect(() => { loadSharkSprites(); void loadLavaPhotos(); }, []);
+  useEffect(() => { loadSharkSprites(); void loadLavaPhotos(); void loadSharkScenery(); }, []);
   const cam = useRef({ x: 0, y: 0 });
   const input = useRef<Input>({ ...NO_INPUT });
   const [status, setStatus] = useState<Status>('ready');

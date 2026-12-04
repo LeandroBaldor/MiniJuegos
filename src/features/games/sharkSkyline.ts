@@ -1,4 +1,4 @@
-import { drawLavaFacade, drawLavaPhoto, lavaPhoto } from './lavaPhotos';
+import { sharkScenery } from './sharkScenery';
 // El fondo de "Ciudad Tiburón": nubes de tormenta con volumen, la ciudad lejana bajo la lluvia y tiburones
 // que vuelan colgados de un aparato con hélice de helicóptero (son de adorno: no atacan).
 //
@@ -34,14 +34,40 @@ function cloudImage(r: number, seed: number, lit: boolean) {
   return c ? canvas : null;
 }
 export function drawClouds(ctx: CanvasRenderingContext2D, v: View, flash: number) {
+  const storm = sharkScenery('storm');
+  const cloud = sharkScenery('cloud');
+  if (storm) {
+    const height = v.h * 0.68;
+    const width = height * storm.width / storm.height;
+    const shift = v.t * 4 - v.cx * v.s * 0.025;
+    const first = Math.floor(-shift / width);
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    for (let i = first, x = i * width + shift; x < v.w; i++, x += width) {
+      ctx.save();
+      ctx.translate(x + (i % 2 ? width : 0), 0);
+      ctx.scale(i % 2 ? -1 : 1, 1);
+      ctx.drawImage(storm, 0, 0, width + 1, height);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  ctx.save();
   for (let i = 0; i < 11; i++) {
     const span = v.w + 600, speed = 6 + hash(i + 3) * 10;
     const r = v.h * (0.07 + hash(i + 4) * 0.06), x = ((hash(i) * span + v.t * speed - v.cx * v.s * 0.04) % span + span) % span - 300;
     const y = v.h * (0.0 + hash(i + 9) * 0.2) - r * 0.6, seed = i % 5;
-    const dark = cloudImage(r, seed, false);
-    if (dark) ctx.drawImage(dark, x - r * 2.5, y);
+    const dark = cloud ? null : cloudImage(r, seed, false);
+    ctx.globalAlpha = 1;
+    if (cloud) {
+      ctx.globalAlpha = 0.35 + hash(i + 12) * 0.25;
+      ctx.drawImage(cloud, x - r * 2.5, y, r * 5, r * 5 * cloud.height / cloud.width);
+    } else if (dark) {
+      ctx.drawImage(dark, x - r * 2.5, y);
+    }
     if (flash > 0.08) { const lit = cloudImage(r, seed, true); if (lit) { ctx.globalAlpha = Math.min(1, flash * 1.3); ctx.drawImage(lit, x - r * 2.5, y); ctx.globalAlpha = 1; } }
   }
+  ctx.restore();
 }
 
 // ---------- Ciudad lejana ----------
@@ -62,13 +88,12 @@ function farSpec(i: number, li: number): Far {
 function paintFar(c: CanvasRenderingContext2D, f: Far, sc: number, li: number) {
   const L = LAYERS[li], H = (f.h + ROOF) * sc, U = (u: number) => u * sc, Yb = (u: number) => H - u * sc;
   const body = f.setback ? f.h * 0.84 : f.h, sx1 = f.w * 0.18, sx2 = f.w * 0.82;
-  // Cuerpo mojado: un poco más claro arriba (refleja el cielo) y una cara lateral en sombra.
+  // Cuerpo mojado: un poco más claro arriba (refleja el cielo).
   const gr = c.createLinearGradient(0, Yb(f.h), 0, H);
   gr.addColorStop(0, hsl(L.col[0], L.col[1], L.col[2] + 6)); gr.addColorStop(1, hsl(L.col[0], L.col[1], L.col[2] - 2));
   c.fillStyle = gr;
   c.fillRect(0, Yb(body), U(f.w), U(body));
   if (f.setback) c.fillRect(U(sx1), Yb(f.h), U(sx2 - sx1), U(f.h - body) + 1);
-  c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, Yb(body), U(f.w * 0.12), U(body));
   c.fillStyle = 'rgba(170,190,230,0.12)'; c.fillRect(U(f.w) - Math.max(1, U(0.12)), Yb(body), Math.max(1, U(0.12)), U(body)); // borde con brillo de lluvia
   c.fillStyle = hsl(L.col[0], L.col[1], L.col[2] + 10); c.fillRect(-1, Yb(body) - 1, U(f.w) + 2, Math.max(1, U(0.22))); // cornisa
   if (L.windows) {
@@ -140,20 +165,6 @@ export function drawSkyline(ctx: CanvasRenderingContext2D, v: View, flash: numbe
   ctx.drawImage(skyCanvas, 0, 0, v.w, v.h);
 }
 function paintSkyline(ctx: CanvasRenderingContext2D, v: View, flash: number, dpr: number) {
-  const span = Math.max(v.w * 0.8, v.s * 25);
-  for (const [index, name] of ['edificios_fondo', 'edificios_fondo_2'].entries()) {
-    const photo = lavaPhoto(name);
-    if (!photo) continue;
-    const width = span * (1 + index * 0.32);
-    const height = width * photo.height / photo.width;
-    const parallax = 0.09 + index * 0.06;
-    const shift = ((v.cx * v.s * parallax + index * span / 2) % width + width) % width;
-    const base = v.h + v.cy * v.s * parallax;
-    ctx.save();
-    ctx.globalAlpha = 0.44 + flash * 0.2;
-    for (let x = -shift; x < v.w; x += width) ctx.drawImage(photo, x, base - height, width + 1, height);
-    ctx.restore();
-  }
   LAYERS.forEach((L, li) => {
     const s = v.s * L.unit, base = v.h + v.cy * v.s * L.par - v.s * 0.4 * (1 - L.par), off = v.cx * v.s * L.par;
     const i1 = Math.floor((off - 40) / (L.D * s)) - 1, i2 = Math.ceil((off + v.w + 40) / (L.D * s));
@@ -161,12 +172,7 @@ function paintSkyline(ctx: CanvasRenderingContext2D, v: View, flash: number, dpr
       const f = farSpec(i, li), x = f.x * s - off, w = f.w * s, top = base - f.h * s;
       if (x > v.w || x + w < 0 || top - ROOF * s > v.h) continue;
       const img = farImage(f, li, s, dpr);
-      if (img) {
-        ctx.globalAlpha = li === 0 && lavaPhoto('edificios_fondo') ? 0.44 : 1;
-        ctx.drawImage(img, x, top - ROOF * s, w, (f.h + ROOF) * s);
-        ctx.globalAlpha = 1;
-      }
-      if (li > 0) drawLavaFacade(ctx, i + li * 11, x, top, w, base - top, li - 1);
+      if (img) ctx.drawImage(img, x, top - ROOF * s, w, (f.h + ROOF) * s);
       if (flash > 0.1) { ctx.fillStyle = `rgba(150,170,225,${flash * 0.3})`; ctx.fillRect(x, top, w, base - top); }
       // Luz roja que titila arriba de las antenas y las agujas.
       if ((f.roof === 2 || f.roof === 3) && Math.floor(v.t * 1.3 + f.n) % 2) { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x + w / 2, top - (f.roof === 2 ? 4.5 : 5) * s, Math.max(1.2, s * 0.18), 0, Math.PI * 2); ctx.fill(); }
@@ -189,13 +195,6 @@ function paintSkyline(ctx: CanvasRenderingContext2D, v: View, flash: number, dpr
       }
     }
   });
-  // Helic?ptero de rescate detr?s de los edificios jugables.
-  const width = v.s * 3.5;
-  const flyby = (v.t % 36) / 36;
-  ctx.save();
-  ctx.globalAlpha = 0.72 + flash * 0.2;
-  drawLavaPhoto(ctx, 'helicoptero', v.w + width - (v.w + width * 2) * flyby, v.h * 0.19 + Math.sin(v.t) * v.s * 0.12, width, width * 0.6);
-  ctx.restore();
 }
 
 // ---------- Tiburones voladores ----------
