@@ -161,13 +161,13 @@ test('Invasión: se abre desde Juegos, corre el tiempo, se dispara, se recarga y
   await expect(page.getByRole('heading', { name: 'MiniJuegos', exact: true })).toBeVisible();
 });
 
-test('Ciudad Tiburón: se abre desde Juegos, corre el tiempo para atrás, cuenta rescatados y tiburones y se pausa', async ({ page }) => {
+test('Ciudad Tiburón: se abre desde Juegos, muestra el tiempo transcurrido, cuenta rescatados y tiburones y se pausa', async ({ page }) => {
   await page.goto('/MiniJuegos/#/juegos');
   await expect(page.getByText('convirtió las calles en canales llenos de tiburones', { exact: false })).toBeVisible();
   await page.getByRole('link', { name: /Ciudad Tiburón/ }).click();
   await expect(page.getByRole('heading', { name: 'Ciudad Tiburón', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Jugar' }).click();
-  await expect(page.getByTestId('tib-time')).toHaveText(/^9:5\d$/);
+  await expect(page.getByTestId('tib-time')).toHaveText(/^0:0[1-9]$/);
   await expect(page.getByTestId('tib-saved')).toHaveText('0 / 20');
   await expect(page.getByTestId('tib-sharks')).toHaveText(/^\d+ 🦈$/);
   await expect(page.locator('.runner-pad button[aria-label="Saltar"]')).toHaveCount(1);

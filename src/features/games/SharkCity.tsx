@@ -6,7 +6,7 @@ import { GamePad } from './GamePad';
 import { pixelRatio, useFitScreen } from './fitScreen';
 import { Link } from 'react-router-dom';
 import {
-  CHOMP, flyerMouthOpen, sharkMouth, FLOAT_Y, galeAt, mouthOpen, GOAL, newShark, PLAYER_H, PLAYER_TARGET, PLAYER_W, rescueX, sharkLen, sharkPose, SHARKS, step, takeEvents, timeLeft, TIME_LIMIT, windAt,
+  CHOMP, flyerMouthOpen, sharkMouth, FLOAT_Y, galeAt, mouthOpen, GOAL, newShark, PLAYER_H, PLAYER_TARGET, PLAYER_W, rescueX, sharkLen, sharkPose, SHARKS, step, takeEvents, windAt,
   type Block, type Climb, type Decor, type Input, type LoseReason, type Plat, type Rescue, type RescueKind, type Shark, type SharkGame, type SharkType, type Zip,
 } from './shark';
 import { drawSharkSprite, loadSharkSprites, type SpriteOptions } from './sharkSprites';
@@ -640,18 +640,17 @@ function draw(ctx: CanvasRenderingContext2D, g: SharkGame, v: View) {
   drawGale(ctx, g, v);
   ctx.restore();
   if (flash.a > 0.05) { ctx.fillStyle = `rgba(220,230,255,${flash.a * 0.25})`; ctx.fillRect(0, 0, v.w, v.h); }
-  // Borde rojo si un tiburón te está por saltar o si queda poco tiempo.
+  // Borde rojo si un tiburón te está por saltar.
   const danger = g.sharks.some(k => k.target === PLAYER_TARGET && (k.state === 'warn' || k.state === 'chase')) || g.flyers.some(f => f.state === 'warn' || f.state === 'dive');
-  const hurry = timeLeft(g) < 30;
-  if (!g.dying && (danger || hurry)) {
-    const a = (danger ? 0.55 : 0.3) * (0.6 + 0.4 * Math.sin(v.t * 10));
+  if (!g.dying && danger) {
+    const a = 0.55 * (0.6 + 0.4 * Math.sin(v.t * 10));
     const vg = ctx.createRadialGradient(v.w / 2, v.h / 2, Math.min(v.w, v.h) * 0.3, v.w / 2, v.h / 2, Math.max(v.w, v.h) * 0.7);
     vg.addColorStop(0, 'rgba(220,38,38,0)'); vg.addColorStop(1, `rgba(220,38,38,${a})`);
     ctx.fillStyle = vg; ctx.fillRect(0, 0, v.w, v.h);
   }
 }
 
-const LOSE_TEXT: Record<LoseReason, string> = { shark: '¡Te comió un tiburón!', flyer: '¡Te atrapó un tiburón volador!', time: '¡Se terminó el tiempo!' };
+const LOSE_TEXT: Record<LoseReason, string> = { shark: '¡Te comió un tiburón!', flyer: '¡Te atrapó un tiburón volador!' };
 const NO_INPUT: Input = { left: false, right: false, jump: false, down: false, up: false };
 
 // Se ven unas 13 unidades de alto (el agua y unos cuantos pisos) y, en pantallas paradas, unas 9,5 de ancho.
@@ -668,7 +667,7 @@ export function SharkCity() {
   const cam = useRef({ x: 0, y: 0 });
   const input = useRef<Input>({ ...NO_INPUT });
   const [status, setStatus] = useState<Status>('ready');
-  const [hud, setHud] = useState({ left: TIME_LIMIT, saved: 0, sharks: 5, perro: 0, gato: 0, persona: 0 });
+  const [hud, setHud] = useState({ elapsed: 0, saved: 0, sharks: 5, perro: 0, gato: 0, persona: 0 });
   const [record, setRecord] = useState(readSharkRecord);
   const [result, setResult] = useState({ saved: 0, time: 0, reason: 'shark' as LoseReason, newRecord: false });
   const statusRef = useRef(status);
@@ -714,7 +713,7 @@ export function SharkCity() {
     gameRef.current = newShark();
     follow(-1);
     input.current = { ...NO_INPUT };
-    setHud({ left: TIME_LIMIT, saved: 0, sharks: gameRef.current.sharks.length, perro: 0, gato: 0, persona: 0 });
+    setHud({ elapsed: 0, saved: 0, sharks: gameRef.current.sharks.length, perro: 0, gato: 0, persona: 0 });
     setStatus('playing');
     paint();
   }, [paint, follow]);
@@ -750,7 +749,7 @@ export function SharkCity() {
         if (e.type === 'splash') playSplash(0.6);
         if (e.type === 'saved') playRescue();
         if (e.type === 'sharkJump') playSharkLeap();
-        if (e.type === 'lose' && e.reason !== 'time') playSharkBite('player');
+        if (e.type === 'lose') playSharkBite('player');
         if (e.type === 'taken') { // solo las personas gritan (los perros y los gatos no); más bajo si pasa lejos
           const near = Math.max(0, 1 - Math.abs(e.x - p.x) / 16);
           playSharkBite(e.kind === 'persona' ? 'persona' : 'animal', near, 0.9 + hash(e.x) * 0.5);
@@ -762,8 +761,8 @@ export function SharkCity() {
       paint();
       const kinds = { perro: 0, gato: 0, persona: 0 };
       for (const k of g.savedKinds) kinds[k]++;
-      const shown = { left: Math.ceil(timeLeft(g)), saved: g.saved, sharks: g.sharks.length, ...kinds };
-      setHud(p => p.left === shown.left && p.saved === shown.saved && p.sharks === shown.sharks ? p : shown); // los tipos cambian solo cuando cambia saved
+      const shown = { elapsed: Math.floor(g.time), saved: g.saved, sharks: g.sharks.length, ...kinds };
+      setHud(p => p.elapsed === shown.elapsed && p.saved === shown.saved && p.sharks === shown.sharks ? p : shown); // los tipos cambian solo cuando cambia saved
       if (g.over || g.won) {
         const rec = readSharkRecord();
         const next: SharkRecord = { saved: Math.max(rec.saved, g.saved), time: g.won ? Math.min(rec.time ?? Infinity, g.time) : rec.time };
@@ -858,8 +857,8 @@ export function SharkCity() {
           </div>
         </div>}
       </div>
-      <aside className="trepa-side tib-side" aria-label="Tiempo, rescatados y tiburones">
-        <div className={`trepa-stat tib-time${hud.left <= 30 ? ' tib-hurry' : ''}`}><span>Tiempo</span><strong data-testid="tib-time">{formatSharkTime(hud.left)}</strong></div>
+      <aside className="trepa-side tib-side" aria-label="Tiempo transcurrido, rescatados y tiburones">
+        <div className="trepa-stat tib-time"><span>Tiempo transcurrido</span><strong data-testid="tib-time">{formatSharkTime(hud.elapsed)}</strong></div>
         <div className="trepa-stat tib-saved"><span>Rescatados</span><strong data-testid="tib-saved">{hud.saved} / {GOAL}</strong><small className="tib-kinds">🐶 {hud.perro} · 🐱 {hud.gato} · 🙋 {hud.persona}</small></div>
         <div className="trepa-stat tib-sharks"><span>Tiburones</span><strong data-testid="tib-sharks">{hud.sharks} 🦈</strong></div>
         <div className="trepa-meter" aria-hidden="true">

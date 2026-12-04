@@ -124,7 +124,7 @@ export function Games() {
           <span className="game-card-text">
             <strong>Ciudad Tiburón</strong>
             <span>🦈 Una tormenta convirtió las calles en canales llenos de tiburones: saltá por techos, cables y colectivos para rescatar a personas y mascotas sin que te muerdan.</span>
-            <span className="game-card-win"><b>Cómo se gana:</b> Rescatá a 20 antes de que pasen los 10 minutos. Un solo mordisco y es GAME OVER.</span>
+            <span className="game-card-win"><b>Cómo se gana:</b> Rescatá a 20. Un solo mordisco y es GAME OVER.</span>
           </span>
           <span className="game-card-foot">
             {shark.saved > 0 && <small><b>Récord</b>{shark.time !== null ? `🏆 en ${formatSharkTime(shark.time)}` : `${shark.saved} rescatados`}</small>}

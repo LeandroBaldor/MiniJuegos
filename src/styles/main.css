@@ -889,8 +889,6 @@ radial-gradient(circle at 50% 120%,#4f8df0 0,#2563eb 45%,#1e3a8a 100%)}
 .tib-side .trepa-stat{background:#070b16}
 .tib-side .trepa-stat span{color:#fca5a5}
 .tib-time strong{color:#fde047!important}
-.tib-hurry strong{color:#f87171!important;animation:tib-pulse .6s ease-in-out infinite alternate}
-@keyframes tib-pulse{to{transform:scale(1.12)}}
 .tib-saved strong{color:#86efac!important}
 .tib-kinds{font-size:.72rem;font-weight:800;color:#cbd5e1;white-space:nowrap}
 .tib-sharks strong{color:#7dd3fc!important}

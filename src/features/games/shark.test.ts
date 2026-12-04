@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BLOCKS, buildCity, flyersAt, FLOAT_Y, GOAL, newShark, PLAYER_TARGET, REACH, rescueX, SHARKS, sharksAt, step, takeEvents, TIME_LIMIT, WATER_Y, windAt, WIND_CALM, WIND_TURN, sharkMouth, GALE_TIME, mouthOpen, EAT_SHUT, swimY, flyerMouthOpen,
+  BLOCKS, buildCity, flyersAt, FLOAT_Y, GOAL, newShark, PLAYER_TARGET, REACH, rescueX, SHARKS, sharksAt, step, takeEvents, WATER_Y, windAt, WIND_CALM, WIND_TURN, sharkMouth, GALE_TIME, mouthOpen, EAT_SHUT, swimY, flyerMouthOpen,
   type Input, type Lane, type Plat, type SharkGame,
 } from './shark';
 
@@ -75,7 +75,7 @@ describe('Ciudad Tiburón: el juego', () => {
 
   it('con el tiempo llegan más tiburones y aparece el tiburón ballena', () => {
     expect(sharksAt(0)).toBe(5);
-    expect(sharksAt(TIME_LIMIT - 1)).toBe(15);
+    expect(sharksAt(600)).toBe(15);
     const g = newShark(4);
     Object.assign(g.player, { y: 40 }); g.player.ground = null; // lejos del agua, que no lo coman
     const types = new Set<string>();
@@ -290,13 +290,13 @@ describe('Ciudad Tiburón: el juego', () => {
     expect(g.over).toBe(true);
   });
 
-  it('si se termina el tiempo, perdés', () => {
+  it('la partida sigue después de los diez minutos', () => {
     const g = calm();
-    g.time = TIME_LIMIT - 0.5;
+    g.time = 599.5;
     run(g, 1);
-    expect(g.dying?.reason).toBe('time');
-    run(g, 2);
-    expect(g.over).toBe(true);
+    expect(g.time).toBeGreaterThan(600);
+    expect(g.dying).toBeNull();
+    expect(g.over).toBe(false);
   });
 
   it('se entra a un departamento desde el balcón, adentro no te ven los tiburones, se sube por la escalera y se sale por la terraza', () => {
@@ -467,7 +467,7 @@ describe('Ciudad Tiburón: tiburones voladores', () => {
     expect(flyersAt(0)).toBe(0);
     expect(flyersAt(30)).toBe(0);
     expect(flyersAt(40)).toBe(1);
-    expect(flyersAt(TIME_LIMIT - 1)).toBeGreaterThan(flyersAt(60));
+    expect(flyersAt(600)).toBeGreaterThan(flyersAt(60));
     const g = newShark(2);
     g.time = 40; step(g, idle, 1 / 60);
     expect(g.flyers.length).toBe(1);

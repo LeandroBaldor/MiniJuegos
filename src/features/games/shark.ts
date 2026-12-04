@@ -1,6 +1,6 @@
 // Lógica de "Ciudad Tiburón": la ciudad está inundada, llueve, hay relámpagos y viento, y por las calles
 // (ahora canales) nadan tiburones. Sos el héroe y tenés que rescatar 20 perritos, gatos y personas que
-// flotan en el agua (arriba de gomas, cajones, puertas y colchones) antes de que se termine el tiempo.
+// flotan en el agua (arriba de gomas, cajones, puertas y colchones).
 //
 // - La ciudad es una fila de edificios, casas y locales, con una calle inundada entre cada uno. Se arranca
 //   en el medio y hay ciudad para los dos lados.
@@ -29,7 +29,7 @@ export const BOUNCE = 16; // el toldo te tira para arriba (unas 4,3 unidades)
 export const ZIP_SPEED = 7, HANG = 1.05;
 export const WATER_Y = -0.45; // nadando, los pies quedan a esta altura
 export const FLOAT_Y = 0.15; // arriba de las cosas que flotan
-export const TIME_LIMIT = 600, GOAL = 20;
+export const GOAL = 20;
 export const WIND = 1.6, WIND_AIR = 2.8; // lo que te empuja el viento fuerte, parado y en el aire (unidades por segundo)
 export const WIND_TURN = 7, WIND_CALM = 1.5; // cada 7 s cambia de lado; al cambiar hay un rato de calma
 export const WIND_DRIFT = 0.7; // lo que el viento empuja a las cosas que flotan
@@ -111,12 +111,12 @@ export const flyerMouth = (f: Flyer) => { const len = flyerLen(f), sp = Math.hyp
 // `inside`: el edificio donde estás adentro (en un departamento). `zipT` y `zipFrom`: para colgarse de a poco.
 export interface Player { x: number; y: number; vx: number; vy: number; facing: 1 | -1; ground: Plat | null; climb: Climb | null; zip: Zip | null; swimming: boolean; climbCooldown: number; coyote: number; inside: number | null; zipT: number; zipFrom: number; fling: number }
 export interface Input { left: boolean; right: boolean; jump: boolean; down: boolean; up: boolean }
-export type LoseReason = 'shark' | 'flyer' | 'time';
+export type LoseReason = 'shark' | 'flyer';
 export type SharkEvent =
   | { type: 'jump' } | { type: 'splash' } | { type: 'bounce' } | { type: 'zip' }
   | { type: 'saved'; kind: RescueKind; count: number } | { type: 'taken'; kind: RescueKind; x: number }
   | { type: 'sharkJump' } | { type: 'more'; count: number } | { type: 'newType'; shark: SharkType }
-  | { type: 'wind'; dir: 1 | -1 } | { type: 'hurry'; left: number } | { type: 'enter' }
+  | { type: 'wind'; dir: 1 | -1 } | { type: 'enter' }
   | { type: 'galeWarn'; dir: 1 | -1 } | { type: 'gale'; dir: 1 | -1 }
   | { type: 'flyerNew' } | { type: 'flyerWarn' } | { type: 'flyerDive' }
   | { type: 'lose'; reason: LoseReason } | { type: 'gameover' } | { type: 'win' };
@@ -125,7 +125,7 @@ export interface City { width: number; blocks: Block[]; lanes: Lane[]; plats: Pl
 export interface SharkGame extends City {
   time: number; saved: number; savedKinds: RescueKind[]; rescues: Rescue[]; sharks: Shark[]; flyers: Flyer[]; player: Player;
   dying: { t: number; reason: LoseReason; shark: number } | null; over: boolean; won: boolean; events: SharkEvent[];
-  rand: () => number; nextId: number; seen: Set<SharkType>; hurried: number; gust: number; windPower: number; fx: Fx[];
+  rand: () => number; nextId: number; seen: Set<SharkType>; gust: number; windPower: number; fx: Fx[];
   gale: Gale;
 }
 
@@ -283,7 +283,7 @@ export function newShark(seed?: number): SharkGame {
   const rand = rng(seed ?? Math.floor(Math.random() * 2 ** 31));
   const g: SharkGame = {
     ...city, time: 0, saved: 0, savedKinds: [], rescues: [], sharks: [], flyers: [], dying: null, over: false, won: false, events: [],
-    rand, nextId: 10000, seen: new Set(), hurried: 0, gust: 0, windPower: 1, fx: [], gale: { warnAt: 0, start: 0, end: 0, dir: 1, told: 0 },
+    rand, nextId: 10000, seen: new Set(), gust: 0, windPower: 1, fx: [], gale: { warnAt: 0, start: 0, end: 0, dir: 1, told: 0 },
     player: { x: city.startX, y: city.startY, vx: 0, vy: 0, facing: 1, ground: city.plats.find(p => p.kind === 'roof' && p.y === city.startY && p.x < city.startX && p.x + p.w > city.startX) ?? null, climb: null, zip: null, swimming: false, climbCooldown: 0, coyote: 0, inside: null, zipT: 0, zipFrom: 0, fling: 0 },
   };
   for (const type of ['blanco', 'martillo', 'blanco', 'martillo', 'blanco'] as const) addShark(g, type);
@@ -437,10 +437,6 @@ export function step(g: SharkGame, input: Input, dt: number) {
   }
   g.time += dt;
   const t = g.time;
-  if (t >= TIME_LIMIT) { g.time = TIME_LIMIT; lose(g, 'time'); return; }
-  const left = TIME_LIMIT - t;
-  if (left <= 60 && !g.hurried) { g.hurried = 60; g.events.push({ type: 'hurry', left: 60 }); }
-  else if (left <= 30 && g.hurried === 60) { g.hurried = 30; g.events.push({ type: 'hurry', left: 30 }); }
 
   // La corriente y el viento mueven las cosas que flotan (y lo que tienen arriba).
   const drift = (windAt(t) * g.windPower + galeAt(g, t) * 4) * WIND_DRIFT;
@@ -708,7 +704,6 @@ function sharks(g: SharkGame, dt: number) {
 }
 
 export const takeEvents = (g: SharkGame) => g.events.splice(0);
-export const timeLeft = (g: SharkGame) => Math.max(0, TIME_LIMIT - g.time);
 export { laneOf };
 
 // ---------- Tiburones voladores ----------
