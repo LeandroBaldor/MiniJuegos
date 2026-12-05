@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { CHARS, CHAR_IDS, STAGES, type CharId, type StageId } from './kombat';
 import {
-  DIFFICULTY_NAMES, KB_CUP_PLAYERS, PRECISION, REGULATION, blockedSpots, SIDE_NAMES, SPOTS, barPosition, basketScore, currentShooter, pointsOf, regularShots, spotOf, standings, statsOf,
+  DIFFICULTY_NAMES, KB_CUP_PLAYERS, PRECISION, REGULATION, blockedSpots, edgeSpot, navSpot, SIDE_NAMES, SPOTS, barPosition, basketScore, currentShooter, pointsOf, regularShots, spotOf, standings, statsOf,
   type Difficulty, type Points, type Side, type Stats,
 } from './kombatBasket';
 import {
@@ -400,10 +400,10 @@ export function KombatBasket() {
       else if (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); choose(3, null); }
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') {
         e.preventDefault(); const dir = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, who = currentShooter(f.game);
-        // al lado siguiente que esté libre (se saltean los bloqueados)
-        for (let sd = side + dir; sd >= 0 && sd <= 2; sd += dir) if (who === null || !blockedSpots(f.game, who).includes(spotOf(f.sel.points, sd as Side).id)) { choose(null, sd as Side); break; }
+        // al lugar siguiente por la cancha, sea doble o triple (se saltean los bloqueados y da la vuelta en las puntas)
+        const to = SPOTS[navSpot(f.game, who, spotOf(f.sel.points, side).id, dir)]; choose(to.points, to.side);
       }
-      else if (e.code === 'KeyQ') choose(null, 0); else if (e.code === 'KeyE') choose(null, 2);
+      else if (e.code === 'KeyQ' || e.code === 'KeyE') { const id = edgeSpot(f.game, currentShooter(f.game), e.code === 'KeyQ' ? 1 : -1); if (id !== null) choose(SPOTS[id].points, SPOTS[id].side); }
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
@@ -497,9 +497,9 @@ export function KombatBasket() {
   const howto = () => <div className="kf-howto-card" style={{ ['--kf-c' as string]: CHARS[chars[0]].color }}>
     <div className="kf-howto-head"><Portrait char={chars[0]} size={56} square /><div><b>{CHARS[chars[0]].name}</b><small>{mode === 'multi' ? `${chars.length} jugadores, por turnos` : 'Vos'}</small></div></div>
     <ul>
-      <li>Antes de cada tiro elegí <b>doble o triple</b> (<Keys keys={['↑']} /> doble / <Keys keys={['↓']} /> triple, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
+      <li>Antes de cada tiro elegí <b>doble o triple</b> (<Keys keys={['↑']} /> doble / <Keys keys={['↓']} /> triple, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b>. Con <Keys keys={['←']} /> <Keys keys={['→']} /> recorrés <b>todos los lugares</b> de la cancha, dobles y triples, de un lado al otro. También con los botones de abajo.</li>
       <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Justo en el centro: canasta limpia.</b> Cerca: entra con rebote. Lejos: falla.</li>
-      <li>Cada lugar vale distinto: <b>doble de frente 1</b> (la pelotita va más lenta), <b>dobles de los costados 2</b>, <b>triple de frente 3</b> y <b>triples de las esquinas 6</b> (los más rápidos). En los triples el margen es más chico.</li>
+      <li>Cada lugar vale distinto: <b>doble de frente 1</b> (la pelotita va más lenta), <b>dobles de los costados 2</b>, <b>triple de frente 3</b> y <b>triples de las esquinas 4</b> (los más rápidos). En los triples el margen es más chico.</li>
       <li>Desde cada lugar se puede tirar <b>solo dos veces</b>: después queda bloqueado (en rojo, o en violeta para el segundo jugador y la máquina).</li>
       <li>Si errás, <b>el árbitro te dispara</b>. Diez lanzamientos cada uno; si empatan, muerte súbita.</li>
     </ul>

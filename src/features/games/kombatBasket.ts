@@ -31,9 +31,9 @@ export const SIDE_NAMES = ['Izquierda', 'Centro', 'Derecha'] as const;
 // Los seis lugares. Los triples, detrás de la línea de 6,75 m (6,6 m en las esquinas); los dobles, bien adentro.
 export const SPOTS: Spot[] = [
   // triples de los costados: un poco más rápidos y valen 6; triple de frente: la velocidad de siempre y vale 3
-  { id: 0, points: 3, side: 0, x: -6.85, z: 1.65, name: 'Esquina izquierda', value: 6, speed: 1.95 },
+  { id: 0, points: 3, side: 0, x: -6.85, z: 1.65, name: 'Esquina izquierda', value: 4, speed: 1.95 },
   { id: 1, points: 3, side: 1, x: 0, z: HOOP.z + 7.3, name: 'Triple del centro', value: 3, speed: 1.65 },
-  { id: 2, points: 3, side: 2, x: 6.85, z: 1.65, name: 'Esquina derecha', value: 6, speed: 1.95 },
+  { id: 2, points: 3, side: 2, x: 6.85, z: 1.65, name: 'Esquina derecha', value: 4, speed: 1.95 },
   // dobles de los costados: la velocidad de siempre y valen 2; doble de frente: más lento y vale 1
   { id: 3, points: 2, side: 0, x: -3.3, z: 3.7, name: 'Doble izquierdo', value: 2, speed: 1 },
   { id: 4, points: 2, side: 1, x: 0, z: HOOP.z + 4.3, name: 'Media distancia', value: 1, speed: 0.7 },
@@ -278,6 +278,20 @@ export function nearestFree(g: Game, i: number, points: Points, side: Side): { p
   for (const p of [points, points === 2 ? 3 : 2] as Points[]) for (const sd of order) if (!spotBlocked(g, i, spotOf(p, sd).id)) return { points: p, side: sd };
   return { points, side };
 }
+// Recorrido con ← →: los 6 lugares de izquierda a derecha por la cancha, sin importar si son dobles o triples
+// (esquina izq., doble izq., doble de frente, triple de frente, doble der., esquina der.); da la vuelta en las puntas y
+// saltea los lugares bloqueados del que tira.
+export const NAV_ORDER: readonly SpotId[] = [0, 3, 4, 1, 5, 2];
+export function navSpot(g: Game, i: number | null, from: SpotId, dir: -1 | 1): SpotId {
+  const k = NAV_ORDER.indexOf(from);
+  for (let s = 1; s < NAV_ORDER.length; s++) { const id = NAV_ORDER[(k + dir * s + NAV_ORDER.length * 2) % NAV_ORDER.length]; if (i === null || !spotBlocked(g, i, id)) return id; }
+  return from;
+}
+// El primer lugar libre desde una punta (Q: desde la izquierda, E: desde la derecha).
+export function edgeSpot(g: Game, i: number | null, dir: -1 | 1): SpotId | null {
+  const list = dir === 1 ? NAV_ORDER : [...NAV_ORDER].reverse();
+  return list.find(id => i === null || !spotBlocked(g, i, id)) ?? null;
+}
 export const remainingShots = (g: Game, i: number) => g.phase === 'regulation' ? g.regulation - regularShots(g.players[i]) : 1;
 export const shotNumber = (g: Game, i: number) => g.phase === 'regulation' ? regularShots(g.players[i]) + 1 : g.players[i].shots.length + 1;
 
@@ -407,7 +421,7 @@ void ACID_GREEN_T;
 
 // ---------------------------------------------------------------- El mundial (resultados simulados de los demás partidos)
 export function basketScore(rand: () => number): [number, number] {
-  const w = 14 + Math.floor(rand() * 19), l = Math.max(2, w - 1 - Math.floor(rand() * 12)); // (con los lugares de 1, 2, 3 y 6)
+  const w = 12 + Math.floor(rand() * 16), l = Math.max(2, w - 1 - Math.floor(rand() * 10)); // (con los lugares de 1, 2, 3 y 4)
   return [w, l];
 }
 export const CPU_CHARS = CHAR_IDS;

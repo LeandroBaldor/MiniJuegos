@@ -56,7 +56,7 @@ describe('Kombat Basket: los controles de la persona', () => {
     let crossed = false, prev = null as null | number[];
     while ((f.phase as string) === 'shot') { stepFlow(f, 1 / 120); const b = ballOf(f); if (b && prev && prev[1] > HOOP.y && b[1] <= HOOP.y && Math.hypot(b[0] - HOOP.x, b[2] - HOOP.z) < HOOP.r) crossed = true; if (b) prev = b; }
     expect(crossed).toBe(true);
-    expect(pointsOf(f.game.players[0])).toBe(6); // triple de la esquina: vale 6
+    expect(pointsOf(f.game.players[0])).toBe(4); // triple de la esquina: vale 4
   });
   it('parar lejos del centro falla y el árbitro castiga', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(4));

@@ -50,12 +50,13 @@ test('Amistoso: elegir tipo y lugar mueve al luchador, el centro es canasta y el
   await page.getByTestId('kb-type-3').click();
   await page.getByTestId('kb-side-0').click();
   expect(await flow(page, 'f.camTo.id')).toBe(0);
-  await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(1);
-  await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(2);
+  // ← → recorren todos los lugares por la cancha, dobles y triples
+  for (const id of [3, 4, 1, 5, 2]) { await page.keyboard.press('ArrowRight'); expect(await flow(page, 'f.camTo.id')).toBe(id); }
   await page.keyboard.press('ArrowUp'); expect(await flow(page, 'f.camTo.id')).toBe(5); // ↑: adentro (2 puntos)
   await page.keyboard.press('ArrowDown'); expect(await flow(page, 'f.camTo.id')).toBe(2); // ↓: afuera (3 puntos)
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('2'); await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft'); expect(await flow(page, 'f.camTo.id')).toBe(1);
+  await page.keyboard.press('ArrowLeft');
   expect(await flow(page, 'f.camTo.id')).toBe(4);
   // la pelotita se mueve
   const a = await flow(page, 'f.bar && f.time'); await page.waitForTimeout(250);
@@ -220,9 +221,12 @@ test('Dos tiros por lugar: el lugar usado dos veces queda bloqueado (rojo para l
   await expect(page.getByTestId('kb-side-2')).toBeDisabled();
   await expect(page.getByTestId('kb-side-0')).toHaveCSS('--kb-block', '#ef4444');
   await expect(page.getByTestId('kb-side-1')).toBeEnabled();
-  // con el teclado tampoco se puede ir a un lugar bloqueado
+  // con el teclado se saltea el lugar bloqueado (del doble de frente al doble izq. bloqueado → a la esquina izq.)
   await page.keyboard.press('ArrowLeft');
+  expect(await flow(page, 'f.camTo.id')).toBe(0);
+  await page.keyboard.press('ArrowRight'); // y de vuelta, salteando otra vez el bloqueado
   expect(await flow(page, 'f.camTo.id')).toBe(4);
+  await page.waitForFunction(() => (window as unknown as W).__kbFlow().moveT >= 1);
   // la máquina tira y nunca usa sus lugares bloqueados
   await page.evaluate(() => { const f = (window as unknown as W).__kbFlow(); f.bar = { t0: f.time, p0: 0.95, dir: 1, speed: 0.005 }; });
   await page.keyboard.press('Space');

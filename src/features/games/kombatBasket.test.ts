@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI, BALL_R, BOARD, HOOP, PRECISION, SPOTS, aiChooseShot, aiPressTime, ballAt, bankAllowed, barDirection, barPosition, buildShotPath, currentShooter,
   gradeOf, hoopDistance, newBar, newGame, nextCenterCrossing, pickDeath, planShot, pointsOf, precisionError, reanchorBar, recordShot, releasePoint,
-  standings, statsOf, startDeath, stepDeath, deathDone, BASKET_DEATHS, spotBlocked, blockedSpots, nearestFree, MAX_PER_SPOT, type Difficulty, type Points, type ShotAnim, type ShotPath, type V3, type Game,
+  standings, statsOf, startDeath, stepDeath, deathDone, BASKET_DEATHS, spotBlocked, blockedSpots, nearestFree, navSpot, edgeSpot, NAV_ORDER, MAX_PER_SPOT, type Difficulty, type Points, type ShotAnim, type ShotPath, type V3, type Game,
 } from './kombatBasket';
 import { newPenalties } from './kombatPenalties';
 import { CHAR_IDS } from './kombat';
@@ -142,13 +142,24 @@ describe('Kombat Basket: turnos, puntos y desempates', () => {
     expect(pointsOf(g.players[0])).toBe(30);
     expect(g.players.map(p => p.shots.length)).toEqual([10, 10]);
   });
-  it('cada lugar vale lo suyo: doble de frente 1, dobles de los costados 2, triple de frente 3, triples de las esquinas 6; errados 0', () => {
-    expect(SPOTS.map(x => x.value)).toEqual([6, 3, 6, 2, 1, 2]);
+  it('cada lugar vale lo suyo: doble de frente 1, dobles de los costados 2, triple de frente 3, triples de las esquinas 4; errados 0', () => {
+    expect(SPOTS.map(x => x.value)).toEqual([4, 3, 4, 2, 1, 2]);
     const g = newGame([{ char: 'cometa', human: true }]);
     for (const sp of [0, 1, 2, 3, 4, 5] as const) recordShot(g, { points: SPOTS[sp].points, spot: sp, error: 0, grade: 'clean', made: true });
-    expect(pointsOf(g.players[0])).toBe(20);
+    expect(pointsOf(g.players[0])).toBe(16);
     recordShot(g, { points: 3, spot: 0, error: 0.9, grade: 'miss', made: false });
-    expect(pointsOf(g.players[0])).toBe(20);
+    expect(pointsOf(g.players[0])).toBe(16);
+  });
+  it('← → recorren los 6 lugares por la cancha sin importar la zona, dan la vuelta y saltean los bloqueados', () => {
+    const g = newGame([{ char: 'cometa', human: true }, { char: 'cometa', human: false }]);
+    expect([...NAV_ORDER]).toEqual([0, 3, 4, 1, 5, 2]);
+    expect(navSpot(g, 0, 0, 1)).toBe(3); expect(navSpot(g, 0, 3, 1)).toBe(4); expect(navSpot(g, 0, 4, 1)).toBe(1);
+    expect(navSpot(g, 0, 1, 1)).toBe(5); expect(navSpot(g, 0, 5, 1)).toBe(2); expect(navSpot(g, 0, 2, 1)).toBe(0); // da la vuelta
+    expect(navSpot(g, 0, 0, -1)).toBe(2); expect(navSpot(g, 0, 1, -1)).toBe(4);
+    const rec = (sp: 0 | 1 | 2 | 3 | 4 | 5) => ({ points: SPOTS[sp].points, spot: sp, error: 0.5, grade: 'miss' as const, made: false, tie: false });
+    g.players[0].shots = [3, 3, 0, 0].map(x => rec(x as 3));
+    expect(navSpot(g, 0, 4, -1)).toBe(2); // saltea el doble izq. y la esquina izq. bloqueados
+    expect(edgeSpot(g, 0, 1)).toBe(4); expect(edgeSpot(g, 0, -1)).toBe(2);
   });
   it('cada lugar tiene su velocidad: el doble de frente más lento, las esquinas un poco más rápidas que el triple de frente', () => {
     const v = SPOTS.map(x => x.speed);
