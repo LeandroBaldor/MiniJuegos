@@ -5,7 +5,7 @@ import { GamePad } from './GamePad';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { CHARS, CHAR_IDS, STAGES, type CharId, type StageId } from './kombat';
 import { GAMES_TO_WIN, isDeuce, isFaultPause, newTenis, noTInput, pointsText, stepTenis, takeTenisEvents, tenisScore, type TInput, type TMatch } from './kombatTenis';
-import { drawTenis, drawTenisBackdrop, drawTenisThumb } from './kombatTenisArt';
+import { drawTenis, drawTenisBackdrop, drawTenisThumb, preloadTenisArt } from './kombatTenisArt';
 import { onPenaltyArtLoad, preloadPenaltyArt } from './kombatPenaltiesArt';
 import { preloadPenUfo } from './kombatPenUfo';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, isHuman, newCup, nextHumanMatch, playerNo, setMatchScore, type Cup } from './kombatVoleyCup';
@@ -14,7 +14,7 @@ import { setLowFx } from './kombatFighters';
 import { setNoGrain } from './gravityMonsters';
 import spaceBg from './assets/fondos/kf-espacio.webp';
 import menuBg from './assets/fondos/kf-menu.webp';
-import menuBall from './assets/penales/pelota.webp';
+import menuBall from './assets/tenis/pelota-tenis.webp';
 import { onBackdropLoad, preloadBackdrops } from './kombatScenery';
 import {
   playGameOver, playKfBall, playKfBounce, playKfButton, playKfFire, playKfName, playKfPickup, playKfPost, playKfSelectVoice, playKfVsSentence,
@@ -25,8 +25,7 @@ import { EndBanner } from './EndBanner';
 import { Fireworks } from './Fireworks';
 import './kombatTenis.css';
 
-// Kombat Tenis: tenis uno contra uno con los luchadores de Kombat Penales, visto en el mismo ángulo que Kombat
-// Penales. Raquetas grandes, una pelota grande como de fútbol y la barra de fuerza: se carga manteniendo la barra
+// Kombat Tenis: tenis uno contra uno con los luchadores de Kombat Penales, con la cancha horizontal. Raquetas grandes, una pelota de tenis grande y la barra de fuerza: se carga manteniendo la barra
 // espaciadora (de verde a rojo, y si se sigue apretando vuelve a empezar) y al soltarla se pega. Amistoso contra la
 // máquina, 2 jugadores en la misma compu o el mundial. El menú, la selección y el estadio son los de Kombat Penales.
 
@@ -289,7 +288,7 @@ export function KombatTenis() {
   }, [screen, cursor, cols, narrow, stage, pick, p1, p2, mode, round, begin, chooseChar, cupOut]);
 
   // La música del menú (la de Kombat Penales).
-  useEffect(() => { preloadKombatUi(); preloadPenaltyArt(); preloadBackdrops(STAGES.map(st => st.id)); const img = new Image(); img.src = spaceBg; }, []);
+  useEffect(() => { preloadKombatUi(); preloadPenaltyArt(); preloadTenisArt(); preloadBackdrops(STAGES.map(st => st.id)); const img = new Image(); img.src = spaceBg; }, []);
   useEffect(() => {
     setPenMusic(menuish);
     if (!menuish) return;
@@ -435,11 +434,11 @@ export function KombatTenis() {
   const howtoCard = (i: 0 | 1) => {
     const c = CHARS[chars[i]], k = two ? (i === 0 ? { move: ['W', 'A', 'S', 'D'], hit: 'ESPACIO' } : { move: ['↑', '←', '↓', '→'], hit: 'ENTER' }) : { move: ['↑', '←', '↓', '→'], hit: 'ESPACIO' };
     return <div key={i} className="kf-howto-card" style={{ ['--kf-c' as string]: c.color }}>
-      <div className="kf-howto-head"><Portrait char={chars[i]} size={56} square mirror={i === 1} /><div><b>{c.name}</b><small>{two ? `${label(i)} · ${i === 0 ? 'abajo a la izquierda' : 'arriba a la derecha'}` : 'Vos · abajo a la izquierda'}</small></div></div>
+      <div className="kf-howto-head"><Portrait char={chars[i]} size={56} square mirror={i === 1} /><div><b>{c.name}</b><small>{two ? `${label(i)} · ${i === 0 ? 'a la izquierda' : 'a la derecha'}` : 'Vos · a la izquierda'}</small></div></div>
       <ul>
         <li><Keys keys={k.move} /> moverte por la cancha</li>
         <li>Mantené <Keys keys={[k.hit]} /> para <b>cargar la fuerza</b>: la barra va de <b className="kte-green">verde (lenta)</b> a <b className="kte-red">roja (fuerte)</b>. Si la seguís apretando, vuelve a empezar.</li>
-        <li><b>Soltá</b> cuando la pelota llega a tu raqueta para pegarle. Con {k.move[1]} o {k.move[3]} apretada al soltar, la mandás para ese lado.</li>
+        <li><b>Soltá</b> cuando la pelota llega a tu raqueta para pegarle. Con {k.move[0]} o {k.move[2]} apretada al soltar, la mandás para el fondo o para adelante de la cancha.</li>
         <li>La <b>lenta</b> va alta y despacio; la <b>rápida</b> es un cohete de fuego que pica y sigue.</li>
         <li>Para sacar, tirás la pelota para arriba sola: cargá y soltá cuando baja.</li>
       </ul>

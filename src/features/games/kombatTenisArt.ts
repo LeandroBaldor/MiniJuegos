@@ -1,5 +1,5 @@
-// Cómo se ve Kombat Tenis: en el mismo ángulo que Kombat Penales (la cancha en diagonal: el de la izquierda abajo,
-// el de la derecha arriba, la red cruzando en el medio). Atrás el fondo pintado del estadio (los mismos 16) con el
+// Cómo se ve Kombat Tenis: la cancha horizontal (un luchador a la izquierda, el otro a la derecha y la red en el
+// medio), vista un poco desde arriba. Atrás el fondo pintado del estadio (los mismos 16) con el
 // piso estirado y franjas del color de cada uno, como en Kombat Penales; encima la cancha de tenis, la red, los
 // luchadores con sus raquetas grandes, la pelota (la de Kombat Penales, grande) y la barra de fuerza de cada uno.
 import { SIZE, type StageId } from './kombat';
@@ -11,22 +11,22 @@ import { drawPenUfo } from './kombatPenUfo';
 import { THEMES } from './kombatArt';
 import { PITCH } from './kombatSoccerArt';
 import { LOOKS, drawFighterLit, drawFighterShape } from './kombatFighters';
-import { drawBall } from './kombatPenaltiesArt';
+import tennisBallUrl from './assets/tenis/pelota-tenis.webp';
 import { alpha, lighten } from './gravityMonsters';
 import { backdropFloor, backdropImage } from './kombatScenery';
 
 const TAU = Math.PI * 2;
 type P2 = [number, number];
-// Las direcciones de Kombat Penales (las del dibujo del arco): x (hacia el fondo de la derecha) sube hacia la
-// derecha, z (a lo ancho) baja hacia la derecha; la altura, derecho para arriba.
-const DX: P2 = [0.951, -0.307], DZ: P2 = [0.914, 0.282];
+// La cancha horizontal (pedido del usuario): x (de fondo a fondo) va derecho hacia la derecha; z (a lo ancho) baja
+// hacia la pantalla, apenas inclinado para que se vea la profundidad; la altura, derecho para arriba.
+const DX: P2 = [1, 0], DZ: P2 = [0.14, 0.46];
 const raw = (x: number, y: number, z: number): P2 => [x * DX[0] + z * DZ[0], x * DX[1] + z * DZ[1] - y];
 export interface TView { w: number; h: number; s: number; ox: number; oy: number }
 // La cámara fija: entra la cancha con un poco de afuera; arriba queda lugar para el marcador.
 export function tenisView(w: number, h: number): TView {
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const x of [-1.6, L + 1.6]) for (const z of [-0.9, W + 0.9]) for (const y of [0, 2.7]) { const [a, b] = raw(x, y, z); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
-  const top = h * 0.14, avail = h * 0.83, s = Math.min(w / (x1 - x0), avail / (y1 - y0));
+  for (const x of [-1.3, L + 1.3]) for (const z of [-0.8, W + 0.8]) for (const y of [0, 3.2]) { const [a, b] = raw(x, y, z); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+  const top = h * 0.13, avail = h * 0.85, s = Math.min(w / (x1 - x0), avail / (y1 - y0));
   return { w, h, s, ox: (w - (x1 - x0) * s) / 2 - x0 * s, oy: top + (avail - (y1 - y0) * s) / 2 - y0 * s };
 }
 export const P = (v: TView, x: number, y: number, z: number): P2 => { const [a, b] = raw(x, y, z); return [v.ox + a * v.s, v.oy + b * v.s]; };
@@ -55,9 +55,9 @@ const ALLEY = 0.85, SERVICE = 3.8;
 function drawCourt(ctx: CanvasRenderingContext2D, stage: StageId, v: TView) {
   const C = PITCH[stage];
   // el piso un poco más allá de las líneas y la cancha en dos tonos
-  ctx.fillStyle = alpha(lighten(C.surround, 0.12), 0.55); path(ctx, quad(v, -1.7, L + 1.7, -1.0, W + 1.0)); ctx.fill();
-  ctx.fillStyle = alpha(lighten(C.a, 0.2), 0.78); path(ctx, quad(v, 0, L, 0, W)); ctx.fill();
-  ctx.fillStyle = alpha(lighten(C.b, 0.3), 0.5); path(ctx, quad(v, NET_X - SERVICE, NET_X + SERVICE, ALLEY, W - ALLEY)); ctx.fill();
+  ctx.fillStyle = alpha(lighten(C.surround, 0.12), 0.25); path(ctx, quad(v, -1.7, L + 1.7, -1.0, W + 1.0)); ctx.fill();
+  ctx.fillStyle = alpha(lighten(C.a, 0.2), 0.42); path(ctx, quad(v, 0, L, 0, W)); ctx.fill(); // (bien transparente: se ve el piso del estadio)
+  ctx.fillStyle = alpha(lighten(C.b, 0.3), 0.22); path(ctx, quad(v, NET_X - SERVICE, NET_X + SERVICE, ALLEY, W - ALLEY)); ctx.fill();
   const lw = Math.max(1.2, v.s * 0.07);
   ctx.strokeStyle = 'rgba(250,250,250,0.94)'; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   path(ctx, quad(v, 0, L, 0, W)); ctx.stroke(); // los dobles
@@ -177,6 +177,18 @@ function drawCharge(ctx: CanvasRenderingContext2D, v: TView, p: TPlayer, big: bo
 }
 
 // ---------------------------------------------------------------- La pelota
+// La pelota de tenis (la foto que pasó el usuario, recortada en círculo), girando según la velocidad.
+let ballImg: HTMLImageElement | null = null;
+export function preloadTenisArt() { if (!ballImg && typeof Image !== 'undefined') { ballImg = new Image(); ballImg.decoding = 'async'; ballImg.src = tennisBallUrl; } }
+function drawTennisBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number) {
+  preloadTenisArt();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(spin);
+  if (ballImg && ballImg.complete && ballImg.naturalWidth > 0) ctx.drawImage(ballImg, -r, -r, r * 2, r * 2);
+  else { ctx.fillStyle = '#d9f02b'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.strokeStyle = '#f5f5f4'; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.arc(-r * 0.9, 0, r * 0.75, -1, 1); ctx.stroke(); }
+  ctx.rotate(-spin); const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r); g.addColorStop(0, 'rgba(255,255,255,0.18)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+  ctx.restore();
+}
 function drawBallShadow(ctx: CanvasRenderingContext2D, v: TView, m: TMatch) {
   const b = m.ball, [sx, sy] = P(v, b.x, 0, b.z), k = Math.max(0.35, 1 - b.y * 0.08);
   ctx.fillStyle = `rgba(0,0,0,${Math.max(0.12, 0.45 - b.y * 0.05)})`; ctx.beginPath(); ctx.ellipse(sx, sy, BR * v.s * 1.15 * k, BR * v.s * 0.42 * k, -0.3, 0, TAU); ctx.fill();
@@ -184,8 +196,8 @@ function drawBallShadow(ctx: CanvasRenderingContext2D, v: TView, m: TMatch) {
 function drawTheBall(ctx: CanvasRenderingContext2D, v: TView, m: TMatch) {
   const b = m.ball, r = BR * v.s, sp = Math.hypot(b.vx, b.vz);
   // la estela: la rápida deja fuego (cuanto más fuerte, más largo y más rojo); la lenta, nada
-  if (b.trail.length > 1 && sp > 14) {
-    const hot = Math.min(1, (sp - 14) / 16);
+  if (b.trail.length > 1 && sp > 11) {
+    const hot = Math.min(1, (sp - 11) / 9);
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     for (let i = 1; i < b.trail.length; i++) {
       const a = P(v, b.trail[i - 1].x, b.trail[i - 1].y, b.trail[i - 1].z), c = P(v, b.trail[i].x, b.trail[i].y, b.trail[i].z), k = i / b.trail.length;
@@ -198,7 +210,7 @@ function drawTheBall(ctx: CanvasRenderingContext2D, v: TView, m: TMatch) {
     ctx.restore();
   }
   const [bx, by] = P(v, b.x, b.y, b.z);
-  drawBall(ctx, bx, by, r, b.spin);
+  drawTennisBall(ctx, bx, by, r, b.spin);
 }
 
 // ---------------------------------------------------------------- Todo junto

@@ -224,7 +224,7 @@ export function Games() {
           <Cover src={tenisCover} />
           <span className="game-card-text">
             <strong>Kombat Tenis</strong>
-            <span>🎾 Tenis uno contra uno con los luchadores de Kombat, raquetas gigantes y una pelota enorme, con la cancha en diagonal. Cargá la fuerza con la barra espaciadora: de una pelota lenta a un cohete de fuego.</span>
+            <span>🎾 Tenis uno contra uno con los luchadores de Kombat, raquetas gigantes y una pelota enorme, con la cancha horizontal. Cargá la fuerza con la barra espaciadora: de una pelota lenta a un cohete de fuego.</span>
             <span className="game-card-win"><b>Cómo se gana:</b> Ganá 3 games (con puntos de tenis: 15, 30, 40, iguales y ventaja) y salí campeón del mundial.</span>
           </span>
           <span className="game-card-foot">
