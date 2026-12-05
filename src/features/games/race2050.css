@@ -1,0 +1,37 @@
+﻿.r2050{--race-accent:#68f6df;background:radial-gradient(ellipse at top right,#193854 0%,#10192d 48%,#090e20 100%);border:1px solid #364b69;border-radius:18px;color:#eff8ff;padding:clamp(12px,3vw,32px);max-width:1320px;margin:auto;font-family:system-ui,sans-serif}
+.r2050 *{box-sizing:border-box}
+.r2050 a{color:var(--race-accent)}
+.r2050-header h1{margin:8px 0 20px;line-height:.95;font-size:clamp(45px,10vw,116px);font-weight:900;letter-spacing:-.08em;text-transform:uppercase}
+.r2050-header em{color:var(--race-accent);font-style:italic;text-shadow:0 0 28px #50ffbd45}
+.r2050 h2,.r2050-label{display:block;margin:0 0 9px;font-size:1.14rem;font-weight:750}
+.r2050 p{margin:8px 0 14px;color:#c1d2e7}
+.r2050-grid{display:grid;grid-template-columns:1fr .8fr;gap:24px}
+.r2050 button,.r2050 select{color:#eff8ff;background:#17273e;border:1px solid #45607e;border-radius:8px;padding:9px 12px;font:inherit;cursor:pointer}
+.r2050 button:hover,.r2050 button:focus-visible,.r2050 select:focus-visible{border-color:var(--race-accent);outline:2px solid var(--race-accent);outline-offset:2px}
+.r2050 button[aria-pressed="true"]{background:#203e55;box-shadow:inset 0 0 14px #83ffe32c}
+.r2050 select{width:100%;margin-bottom:8px}
+.r2050-ships{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.r2050-ships button{display:grid;justify-items:center;min-width:0;padding:3px;font-size:clamp(.66rem,2vw,.85rem)}
+.r2050-ships canvas{display:block;max-width:100%;height:auto}
+.r2050-details{display:grid;gap:4px;margin-top:9px;padding:10px 12px;border:1px solid #34536d;border-radius:8px;color:#cae1f6}
+.r2050-details strong{color:var(--race-accent)}
+.r2050-preview,.r2050-screen canvas{display:block;width:100%;height:auto;border:1px solid #35516c;border-radius:9px;background:#090e20}
+.r2050-modes{display:grid;gap:6px}
+.r2050-modes button{text-align:left;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+.r2050-modes strong{color:var(--race-accent)}
+.r2050 small{color:#b8cbe3}
+.r2050 .r2050-help{margin:18px 0 0;font-size:.84rem}
+.r2050-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;padding:8px 0;font-size:clamp(.68rem,2vw,.96rem)}
+.r2050-toolbar small,.r2050-toolbar strong{display:block}
+.r2050-screen{position:relative}
+.r2050-count,.r2050-overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#090e207d}
+.r2050-count{font-size:clamp(34px,10vw,104px);font-weight:900;color:var(--race-accent);pointer-events:none}
+.r2050-overlay{gap:8px}
+.r2050-touch{display:flex;gap:5px;flex-wrap:wrap;touch-action:none}
+.r2050-touch button{flex:1;touch-action:none;user-select:none;padding:8px 5px;font-size:.8rem}
+.r2050-results table{width:100%;border-collapse:collapse;margin:10px 0 18px;text-align:left}
+.r2050-results td,.r2050-results th{padding:6px;border-bottom:1px solid #374e6f}
+.r2050-results button{margin:0 6px 6px 0}
+.r2050-results tbody tr:first-child{color:var(--race-accent)}
+.game-card-race2050{display:grid;place-content:center;min-height:110px;border-radius:8px;background:repeating-linear-gradient(135deg,#17263f 0 12px,#203451 12px 24px);color:#72ffe1;font:italic 900 clamp(21px,4vw,36px)/1 system-ui,sans-serif;letter-spacing:-.06em;text-align:center}
+@media(max-width:650px){.r2050-grid{grid-template-columns:1fr;gap:14px}.r2050-ships canvas{max-height:38px}.r2050-touch button{min-width:26%;min-height:39px}.r2050-header h1{margin-bottom:12px}}

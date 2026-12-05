@@ -1,3 +1,4 @@
+import { Race2050Game } from '../features/games/Race2050Game';
 import { Vampyium2 } from '../features/games/Vampyium2Game';
 import { FartFactory } from '../features/games/FartFactoryGame';
 import { HashRouter, Route, Routes } from 'react-router-dom';
@@ -23,7 +24,7 @@ import { Tiro2050Game } from '../features/games/Tiro2050Game';
 export default function App() {
   return <HashRouter><Routes><Route element={<Layout />}>
     <Route index element={<Games />} />
-    <Route path="juegos" element={<Games />} />
+    <Route path="juegos" element={<Games />} /><Route path="juegos/race-2050" element={<Race2050Game />} />
     <Route path="juegos/fabrica" element={<FartFactory />} /><Route path="juegos/bloques" element={<BlockRunner />} />
     <Route path="juegos/trepaluna" element={<Trepaluna />} />
     <Route path="juegos/lava" element={<LavaFloor />} />

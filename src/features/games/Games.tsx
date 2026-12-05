@@ -261,6 +261,17 @@ export function Games() {
           </span>
         </Link>
       </li>
+      <li>
+        <Link onClick={playStart} className="game-card" to="/juegos/race-2050">
+          <span className="game-card-race2050" aria-hidden="true">RACE 2050</span>
+          <span className="game-card-text">
+            <strong>Race 2050</strong>
+            <span>Pilotá 16 naves futuristas en 10 circuitos con atajos, trampas y disparos.</span>
+            <span className="game-card-win"><b>Cómo se gana:</b> Cruzá primero la meta o sumá más puntos que tus rivales en el torneo de 5 carreras.</span>
+          </span>
+          <span className="game-card-foot"><span className="game-card-play" aria-hidden="true">Jugar ▶</span></span>
+        </Link>
+      </li>
     </ul>
   </section>;
 }
