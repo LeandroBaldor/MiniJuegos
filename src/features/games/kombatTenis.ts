@@ -1,5 +1,5 @@
-// Kombat Tenis: tenis uno contra uno con los luchadores de Kombat Penales, vistos desde atrás del jugador (la cancha
-// vertical, el rival a lo lejos, como la cámara de Kombat Basket). Raquetas grandes y
+// Kombat Tenis: tenis uno contra uno con los luchadores de Kombat Penales, con la cancha horizontal (uno a la
+// izquierda, el otro a la derecha y la red en el medio). Raquetas grandes y
 // una pelota de tenis grande.
 // Se pega con la barra espaciadora: mientras se mantiene apretada se llena la barra de fuerza (verde = lenta, roja =
 // fuerte); si se sigue apretando después de llenarse, vuelve a empezar desde cero. Al soltar, la raqueta pega con
@@ -24,7 +24,7 @@ export const REACH = 1.85; // hasta dónde llega la raqueta (a lo ancho y a lo l
 const REACH_H = 3.1; // y hasta qué altura
 export const GAMES_TO_WIN = 3; // gana el primero que gana 3 games
 export const V_SLOW = 4.2, V_FAST = 21; // la velocidad de la pelota con la barra vacía y llena
-const BOUNCE_MAX = 6.2, BOUNCE_H = 0.8; // el pique: hasta qué velocidad para arriba (así no pasa por encima del otro) y cuánto frena
+const BOUNCE_MAX = 6.2, BOUNCE_H = 0.8, APEX = 5.2; // (APEX: lo más alto que sube un golpe) // el pique: hasta qué velocidad para arriba (así no pasa por encima del otro) y cuánto frena
 
 export interface TInput { left: boolean; right: boolean; up: boolean; down: boolean; hit: boolean }
 export const noTInput = (): TInput => ({ left: false, right: false, up: false, down: false, hit: false });
@@ -170,16 +170,16 @@ function bounds(p: TPlayer) {
 }
 
 // ---------------------------------------------------------------- La persona
-// Las flechas mueven según la pantalla (la cámara está detrás del de la izquierda, mirando hacia el rival): → hacia
-// la derecha (z+), ← hacia la izquierda, ↑ hacia la red / el fondo de la cancha (x+) y ↓ hacia atrás (x−). La barra espaciadora: apretada carga la fuerza y al soltarla pega.
+// Las flechas mueven según la pantalla (la cancha es horizontal): → hacia la derecha (x+), ← hacia la izquierda,
+// ↑ hacia el fondo de la cancha (z−) y ↓ hacia adelante (z+). La barra espaciadora: apretada carga la fuerza y al soltarla pega.
 function control(m: TMatch, p: TPlayer, i: TInput, dt: number) {
   const serving = m.phase === 'serve' && m.server === p.team;
-  const dz = serving ? 0 : (i.right ? 1 : 0) - (i.left ? 1 : 0), dx = serving ? 0 : (i.up ? 1 : 0) - (i.down ? 1 : 0);
+  const dx = serving ? 0 : (i.right ? 1 : 0) - (i.left ? 1 : 0), dz = serving ? 0 : (i.down ? 1 : 0) - (i.up ? 1 : 0);
   movePlayer(m, p, dx, dz, dt);
   if (i.hit && !p.prevIn.hit && p.swingT <= 0) { p.charging = true; p.holdT = 0; }
   if (p.charging) {
     if (i.hit) { p.holdT += dt; p.charge = chargeOf(p.holdT); }
-    else { p.charging = false; startSwing(m, p, chargeOf(p.holdT), (i.right ? 1 : 0) - (i.left ? 1 : 0)); } // (← / → al soltar: para qué lado de la cancha va)
+    else { p.charging = false; startSwing(m, p, chargeOf(p.holdT), (i.down ? 1 : 0) - (i.up ? 1 : 0)); } // (↑ / ↓ al soltar: para qué lado de la cancha va)
   }
   p.prevIn = { ...i };
   tryHit(m, p);
@@ -225,7 +225,7 @@ function tryHit(m: TMatch, p: TPlayer) {
 }
 function hitBall(m: TMatch, p: TPlayer, pw: number, dir: number, miss: number) {
   const b = m.ball, opp = p.team === 0 ? 1 : 0, ai = p.level !== null, serve = m.phase === 'serve';
-  // a dónde: el lado que se elige con ← / → al soltar (la máquina elige lejos del rival), si no, cerca del medio
+  // a dónde: el lado que se elige con ↑ / ↓ al soltar (la máquina elige lejos del rival), si no, cerca del medio
   let tz = dir !== 0 ? W / 2 + dir * W * 0.32 : W / 2 + (m.rand() - 0.5) * W * 0.4;
   const depth = (serve ? 3.2 + m.rand() * 2.2 : 3.6 + m.rand() * 2.4) - pw * 0.8; // metros desde la red (la rápida pica un poco antes)
   let tx = opp === 1 ? NET_X + depth : NET_X - depth;
@@ -234,11 +234,18 @@ function hitBall(m: TMatch, p: TPlayer, pw: number, dir: number, miss: number) {
   const sigma = (0.25 + 0.95 * pw * pw + 1.6 * miss * miss) * sk;
   tz += gauss(m.rand) * sigma; tx += gauss(m.rand) * sigma * (opp === 1 ? 1 : -1) * 0.9 + (opp === 1 ? 1 : -1) * Math.abs(gauss(m.rand)) * sigma * 0.35;
   const hx = b.x, hz = b.z, hy = Math.max(BR, b.y), v = speedOfPower(pw);
-  const D = Math.hypot(tx - hx, tz - hz), T = Math.max(0.12, D / v), tn = clamp(Math.abs(NET_X - hx) / Math.max(0.01, Math.abs(tx - hx)), 0.05, 0.95) * T;
+  const D = Math.hypot(tx - hx, tz - hz), kn = clamp(Math.abs(NET_X - hx) / Math.max(0.01, Math.abs(tx - hx)), 0.05, 0.95);
   const hn = NET_H + BR + 0.32 + Math.pow(1 - pw, 1.5) * 2.2; // a qué altura pasa la red (la lenta, bien alta)
-  let g = 2 * (T * (hn - hy) / tn - (BR - hy)) / (T * (T - tn)); // (pasa la red a la altura hn y pica en el lugar elegido)
-  g = clamp(g, G, 130); // (si hace falta, efecto que la baja: la rápida cae enseguida)
-  const vy = (BR - hy + g * T * T / 2) / T;
+  // pasa la red a la altura hn y pica en el lugar elegido; la lenta flota un poco (gravedad desde 4,5) y, si igual se
+  // fuera muy alto (más de APEX, se saldría de la pantalla), va un poco más rápido
+  let T = Math.max(0.12, D / v), g = G, vy = 0;
+  for (let k = 0; k < 12; k++) {
+    const tn = kn * T;
+    g = clamp(2 * (T * (hn - hy) / tn - (BR - hy)) / (T * (T - tn)), 4.5, 130);
+    vy = (BR - hy + g * T * T / 2) / T;
+    if (vy <= 0 || hy + vy * vy / (2 * g) <= APEX) break;
+    T *= 0.92;
+  }
   b.vx = (tx - hx) / T; b.vz = (tz - hz) / T; b.vy = vy; b.g = g;
   b.last = p.team; b.bounces = 0; b.serve = serve; b.pw = pw; b.netted = false; b.tossed = false; b.held = false;
   if (serve) m.phase = 'rally';
