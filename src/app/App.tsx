@@ -16,6 +16,7 @@ import { KombatBasket } from '../features/games/KombatBasketGame';
 import { KombatFutbol } from '../features/games/KombatFutbolGame';
 import { Vampyrium } from '../features/games/VampyriumGame';
 import { LandOfWarriors } from '../features/games/LandGame';
+import { LandOfMachines } from '../features/games/LandMachinesGame';
 import { TiroAlBlanco } from '../features/games/TiroAlBlancoGame';
 import { Tiro2050Game } from '../features/games/Tiro2050Game';
 
@@ -37,6 +38,7 @@ export default function App() {
     <Route path="juegos/futbol" element={<KombatFutbol />} />
     <Route path="juegos/vampyrium" element={<Vampyrium />} /><Route path="juegos/vampyium2" element={<Vampyium2/>}/>
     <Route path="juegos/land" element={<LandOfWarriors />} />
+    <Route path="juegos/maquinas" element={<LandOfMachines />} />
     <Route path="juegos/tiro" element={<TiroAlBlanco />} />
     <Route path="juegos/tiro-al-blanco-2050" element={<Tiro2050Game />} />
   </Route></Routes></HashRouter>;

@@ -15,6 +15,7 @@ import penalesCover from './assets/portada-penales.webp';
 import basketCover from './assets/portada-basket.webp';
 import futbolCover from './assets/portada-futbol.webp';
 import landCover from './assets/portada-land.webp';
+import machinesCover from './assets/portada-maquinas.webp';
 import { readRecord } from './BlockRunnerGame';
 import { formatTime, readTrepaRecord } from './TrepalunaGame';
 import { formatLavaTime, readLavaRecord } from './LavaFloor';
@@ -27,6 +28,7 @@ import { readPenRecord } from './KombatPenaltiesGame';
 import { readBasketRecord } from './KombatBasketGame';
 import { readFutbolRecord } from './KombatFutbolGame';
 import { readLandRecord } from './LandGame';
+import { readLomRecord } from './LandMachinesGame';
 import { tiro2050Cover } from './Tiro2050Game';
 import { formatVampTime } from './vampyrium';
 import { GamesCalendar } from './GamesCalendar';
@@ -54,6 +56,7 @@ export function Games() {
   const futbol = readFutbolRecord();
   const vamp2 = readVampyium2Record();
   const landWins = Object.values(readLandRecord()).reduce((a, b) => a + b, 0);
+  const machines = readLomRecord();
   return <section className="games-page">
     <div className="section-title games-title">
       <div className="games-heading"><p className="eyebrow">Para cortar un rato</p><h1>MiniJuegos</h1><p className="games-byline">By YEYO</p></div>
@@ -240,6 +243,20 @@ export function Games() {
           </span>
           <span className="game-card-foot">
             {landWins > 0 && <small><b>Victorias</b>🏆 {landWins}</small>}
+            <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
+          </span>
+        </Link>
+      </li>
+      <li>
+        <Link onClick={playStart} className="game-card game-card--lom" to="/juegos/maquinas">
+          <span className="game-card-cover"><Cover src={machinesCover} /></span>
+          <span className="game-card-text">
+            <strong>Land of Machines</strong>
+            <span>🤖 Dieciséis máquinas de guerra se enfrentan con misiles en un escenario de bloques que se rompe en pedazos y se derrumba: fuego, láseres y pinches.</span>
+            <span className="game-card-win"><b>Cómo se gana:</b> Bajale la vida a la otra máquina del 100% a 0%. En el torneo, vencé a los 8 rivales uno tras otro.</span>
+          </span>
+          <span className="game-card-foot">
+            {machines.wins + machines.losses > 0 && <small><b>Récord</b>{machines.cups ? `🏆 ${machines.cups} · ` : ''}{machines.wins}G {machines.losses}P</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
           </span>
         </Link>
