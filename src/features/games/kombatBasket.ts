@@ -24,32 +24,37 @@ export const CORNER_X = 6.6; // los triples de las esquinas
 export type Points = 2 | 3;
 export type Side = 0 | 1 | 2; // 0 izquierda, 1 centro, 2 derecha
 export type SpotId = 0 | 1 | 2 | 3 | 4 | 5; // 0-2: triples (izquierda, centro, derecha); 3-5: dobles
-export interface Spot { id: SpotId; points: Points; side: Side; x: number; z: number; name: string }
+// points: la zona (2 = adentro de la línea, 3 = afuera: define el margen de acierto); value: lo que vale la canasta desde
+// ese lugar; speed: la velocidad de la pelotita de la barra en ese lugar (pedido del usuario, 5/12/2026).
+export interface Spot { id: SpotId; points: Points; side: Side; x: number; z: number; name: string; value: number; speed: number }
 export const SIDE_NAMES = ['Izquierda', 'Centro', 'Derecha'] as const;
 // Los seis lugares. Los triples, detrás de la línea de 6,75 m (6,6 m en las esquinas); los dobles, bien adentro.
 export const SPOTS: Spot[] = [
-  { id: 0, points: 3, side: 0, x: -6.85, z: 1.65, name: 'Esquina izquierda' },
-  { id: 1, points: 3, side: 1, x: 0, z: HOOP.z + 7.3, name: 'Triple del centro' },
-  { id: 2, points: 3, side: 2, x: 6.85, z: 1.65, name: 'Esquina derecha' },
-  { id: 3, points: 2, side: 0, x: -3.3, z: 3.7, name: 'Doble izquierdo' },
-  { id: 4, points: 2, side: 1, x: 0, z: HOOP.z + 4.3, name: 'Media distancia' },
-  { id: 5, points: 2, side: 2, x: 3.3, z: 3.7, name: 'Doble derecho' },
+  // triples de los costados: un poco más rápidos y valen 6; triple de frente: la velocidad de siempre y vale 3
+  { id: 0, points: 3, side: 0, x: -6.85, z: 1.65, name: 'Esquina izquierda', value: 6, speed: 1.95 },
+  { id: 1, points: 3, side: 1, x: 0, z: HOOP.z + 7.3, name: 'Triple del centro', value: 3, speed: 1.65 },
+  { id: 2, points: 3, side: 2, x: 6.85, z: 1.65, name: 'Esquina derecha', value: 6, speed: 1.95 },
+  // dobles de los costados: la velocidad de siempre y valen 2; doble de frente: más lento y vale 1
+  { id: 3, points: 2, side: 0, x: -3.3, z: 3.7, name: 'Doble izquierdo', value: 2, speed: 1 },
+  { id: 4, points: 2, side: 1, x: 0, z: HOOP.z + 4.3, name: 'Media distancia', value: 1, speed: 0.7 },
+  { id: 5, points: 2, side: 2, x: 3.3, z: 3.7, name: 'Doble derecho', value: 2, speed: 1 },
 ];
 export const spotOf = (points: Points, side: Side): Spot => SPOTS[(points === 3 ? 0 : 3) + side];
+export const spotValue = (id: SpotId) => SPOTS[id].value;
 export const hoopDistance = (s: { x: number; z: number }) => Math.hypot(s.x - HOOP.x, s.z - HOOP.z);
 
 // ---------------------------------------------------------------- La barra de precisión
 // La pelotita va de -1 (izquierda) a 1 (derecha) y rebota en las puntas. Su posición es una función del tiempo real
 // (no de los cuadros dibujados): con el instante exacto de la pulsación se sabe dónde estaba.
 export const BAR_TRAVERSE = 0.575; // segundos de punta a punta en un tiro de 2 (velocidad 1,0x; el doble de rápido desde la corrección 1)
-export const BAR_SPEED: Record<Points, number> = { 2: 1, 3: 1.65 }; // velocidades relativas (ajustables)
+export const BAR_SPEED: Record<Points, number> = { 2: 1, 3: 1.65 }; // velocidades relativas de referencia (cada lugar tiene la suya: Spot.speed)
 export interface Bar { t0: number; p0: number; dir: 1 | -1; speed: number }
 export const barVelocity = (speed: number) => (2 * speed) / BAR_TRAVERSE; // unidades por segundo (la barra mide 2)
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 const unfolded = (b: Bar, t: number) => mod(b.p0 + 1 + b.dir * barVelocity(b.speed) * Math.max(0, t - b.t0), 4);
 export function barPosition(b: Bar, t: number): number { const s = unfolded(b, t); return s <= 2 ? s - 1 : 3 - s; }
 export function barDirection(b: Bar, t: number): 1 | -1 { const s = unfolded(b, t); return (s < 2 ? b.dir : -b.dir) as 1 | -1; }
-export const newBar = (t: number, points: Points, p0 = -1): Bar => ({ t0: t, p0, dir: 1, speed: BAR_SPEED[points] });
+export const newBar = (t: number, points: Points, p0 = -1, speed = BAR_SPEED[points]): Bar => ({ t0: t, p0, dir: 1, speed });
 // Cambia de velocidad sin saltos: sigue desde donde está, para el mismo lado.
 export const reanchorBar = (b: Bar, t: number, speed: number): Bar => ({ t0: t, p0: barPosition(b, t), dir: barDirection(b, t), speed });
 
@@ -224,7 +229,7 @@ export interface Game {
   tie: { round: number; contenders: number[]; idx: number } | null; // muerte súbita: los empatados en el primer puesto
   winner: number | null;
 }
-export const pointsOf = (p: BPlayer) => p.shots.reduce((s, x) => s + (x.made ? x.points : 0), 0);
+export const pointsOf = (p: BPlayer) => p.shots.reduce((s, x) => s + (x.made ? spotValue(x.spot) : 0), 0); // (cada lugar vale lo suyo)
 export const regularShots = (p: BPlayer) => p.shots.filter(s => !s.tie).length;
 export function newGame(players: { char: CharId; human: boolean }[], regulation = REGULATION): Game {
   return { players: players.map(p => ({ ...p, shots: [] })), regulation, phase: 'regulation', turn: 0, tie: null, winner: null };
@@ -312,7 +317,7 @@ export function aiChooseShot(g: Game, me: number, diff: Difficulty, rand: () => 
   const mine = pointsOf(g.players[me]), best = Math.max(...g.players.map((p, i) => i === me ? -Infinity : pointsOf(p))), left = remainingShots(g, me);
   const behind = best - mine;
   if (g.phase === 'regulation') {
-    if (behind > 2 * left) p3 = 1; // con dobles no llega
+    if (behind > 2 * left) p3 = 1; // con dobles no llega (los dobles valen 2 como mucho)
     else if (behind > 0 && left <= 3) p3 += 0.35;
     else if (behind > 4) p3 += 0.15;
     else if (behind < -4) p3 -= 0.25;
@@ -334,7 +339,7 @@ export function statsOf(shots: ShotRecord[]): Stats {
   const s: Stats = { points: 0, att2: 0, made2: 0, att3: 0, made3: 0, pct: 0, perfect: 0, bestStreak: 0 };
   for (const x of shots) {
     if (x.points === 2) { s.att2++; if (x.made) s.made2++; } else { s.att3++; if (x.made) s.made3++; }
-    if (x.made) { s.points += x.points; streak++; best = Math.max(best, streak); } else streak = 0;
+    if (x.made) { s.points += spotValue(x.spot); streak++; best = Math.max(best, streak); } else streak = 0;
     if (x.grade === 'clean') s.perfect++;
   }
   s.bestStreak = best; s.pct = shots.length ? Math.round(((s.made2 + s.made3) / shots.length) * 100) : 0;
@@ -402,7 +407,7 @@ void ACID_GREEN_T;
 
 // ---------------------------------------------------------------- El mundial (resultados simulados de los demás partidos)
 export function basketScore(rand: () => number): [number, number] {
-  const w = 12 + Math.floor(rand() * 13), l = Math.max(2, w - 1 - Math.floor(rand() * 9));
+  const w = 14 + Math.floor(rand() * 19), l = Math.max(2, w - 1 - Math.floor(rand() * 12)); // (con los lugares de 1, 2, 3 y 6)
   return [w, l];
 }
 export const CPU_CHARS = CHAR_IDS;

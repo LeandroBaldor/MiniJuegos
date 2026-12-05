@@ -315,8 +315,8 @@ export function KombatBasket() {
           case 'contact': if (e.contact === 'rim') playKbRim(e.power); else if (e.contact === 'board') playKbBoard(); else if (e.contact === 'net') { playKbSwish(f.shot?.points ?? 2); playKbCrowd(true); } /* la red, la voz (doble o triple) y el festejo */ else playKbBounce(e.power); break;
           case 'score':
             if (e.made) {
-              if (e.grade === 'clean') { playKbPerfect(); shout('PERFECT SHOT', 'goal', `+${e.points}`); }
-              else shout(e.points === 3 ? '¡TRIPLE!' : '¡CANASTA!', 'goal', `+${e.points}`);
+              if (e.grade === 'clean') { playKbPerfect(); shout('PERFECT SHOT', 'goal', `+${e.value}`); }
+              else shout(e.points === 3 ? '¡TRIPLE!' : '¡CANASTA!', 'goal', `+${e.value}`);
             } else { playKbMiss(); playKbCrowd(false); shout('¡ERRÓ!', 'fatal', undefined, 1100); }
             break;
           case 'fire': playKfLaser(); break;
@@ -497,9 +497,9 @@ export function KombatBasket() {
   const howto = () => <div className="kf-howto-card" style={{ ['--kf-c' as string]: CHARS[chars[0]].color }}>
     <div className="kf-howto-head"><Portrait char={chars[0]} size={56} square /><div><b>{CHARS[chars[0]].name}</b><small>{mode === 'multi' ? `${chars.length} jugadores, por turnos` : 'Vos'}</small></div></div>
     <ul>
-      <li>Antes de cada tiro elegí <b>2 o 3 puntos</b> (<Keys keys={['↑']} /> 2 puntos / <Keys keys={['↓']} /> 3 puntos, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
+      <li>Antes de cada tiro elegí <b>doble o triple</b> (<Keys keys={['↑']} /> doble / <Keys keys={['↓']} /> triple, o <Keys keys={['2']} /> / <Keys keys={['3']} />) y el lugar: <b>izquierda, centro o derecha</b> (<Keys keys={['←']} /> <Keys keys={['→']} />). También con los botones de abajo.</li>
       <li>Arriba, la pelotita va y viene por la barra: pará con <Keys keys={['ESPACIO']} /> (o <Keys keys={['ENTER']} />, o tocando la pantalla / el botón <b>LANZAR</b>). <b>Justo en el centro: canasta limpia.</b> Cerca: entra con rebote. Lejos: falla.</li>
-      <li>En los <b>triples</b> la pelotita va mucho más rápido y el margen es más chico.</li>
+      <li>Cada lugar vale distinto: <b>doble de frente 1</b> (la pelotita va más lenta), <b>dobles de los costados 2</b>, <b>triple de frente 3</b> y <b>triples de las esquinas 6</b> (los más rápidos). En los triples el margen es más chico.</li>
       <li>Desde cada lugar se puede tirar <b>solo dos veces</b>: después queda bloqueado (en rojo, o en violeta para el segundo jugador y la máquina).</li>
       <li>Si errás, <b>el árbitro te dispara</b>. Diez lanzamientos cada uno; si empatan, muerte súbita.</li>
     </ul>
@@ -556,7 +556,7 @@ export function KombatBasket() {
         </div>
         {hud.sudden > 0 && <span className="kb-sudden" data-testid="kb-sudden">MUERTE SÚBITA · RONDA {hud.sudden}</span>}
         <div className="kb-bar" data-testid="kb-bar" data-active={hud.phase === 'choose' && !hud.moving} role="meter" aria-label="Barra de precisión" aria-valuemin={-1} aria-valuemax={1} aria-valuenow={hud.stopped ?? 0}>
-          <span className="kb-bar-type">{hud.points === 3 ? 'TRIPLE · RÁPIDA' : 'DOBLE'}</span>
+          <span className="kb-bar-type">{hud.points === 3 ? 'TRIPLE' : 'DOBLE'} · VALE {spotOf(hud.points, hud.side).value}</span>
           <i className="kb-bar-zone kb-bar-zone--hard" style={{ width: `calc((100% - 1.8rem) * ${2 * th.hard})` }} />
           <i className="kb-bar-zone kb-bar-zone--soft" style={{ width: `calc((100% - 1.8rem) * ${2 * th.soft})` }} />
           <i className="kb-bar-zone kb-bar-zone--clean" style={{ width: `calc((100% - 1.8rem) * ${2 * th.clean})` }} />
@@ -569,10 +569,10 @@ export function KombatBasket() {
       {playing && hud && <div className="kb-controls" ref={controlsRef} data-testid="kb-controls">
         {/* (siempre la misma fila, aunque tire otro: así la cámara no se mueve cuando aparecen o desaparecen los botones) */}
         <div className="kb-group" role="group" aria-label="Tipo de lanzamiento">
-          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human || ([0, 1, 2] as Side[]).every(sd => hud.blocked.includes(spotOf(p, sd).id))} onClick={() => choose(p, null)}>{p} PUNTOS<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
+          {([2, 3] as Points[]).map(p => <button key={p} type="button" data-testid={`kb-type-${p}`} aria-pressed={hud.points === p} disabled={!hud.human || ([0, 1, 2] as Side[]).every(sd => hud.blocked.includes(spotOf(p, sd).id))} onClick={() => choose(p, null)}>{p === 2 ? 'DOBLE' : 'TRIPLE'}<kbd>{p === 2 ? '↑' : '↓'}</kbd></button>)}
         </div>
         <div className="kb-group" role="group" aria-label="Posición">
-          {([0, 1, 2] as Side[]).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={s} type="button" data-testid={`kb-side-${s}`} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ya tiraste dos veces desde acá' : undefined} onClick={() => choose(null, s)}>{s === 0 ? '◀ ' : ''}{SIDE_NAMES[s].toUpperCase()}{s === 2 ? ' ▶' : ''}</button>; })}
+          {([0, 1, 2] as Side[]).map(s => { const off = hud.blocked.includes(spotOf(hud.points, s).id); return <button key={s} type="button" data-testid={`kb-side-${s}`} aria-pressed={hud.side === s} disabled={!hud.human || off} className={off ? 'kb-blocked' : undefined} data-blocked={off || undefined} style={off ? { ['--kb-block' as string]: hud.blockColor } : undefined} title={off ? 'Ya tiraste dos veces desde acá' : undefined} onClick={() => choose(null, s)}>{s === 0 ? '◀ ' : ''}{SIDE_NAMES[s].toUpperCase()}{s === 2 ? ' ▶' : ''}<small className="kb-side-value">{spotOf(hud.points, s).value} PTS</small></button>; })}
         </div>
         {hud.human
           ? <button type="button" className="kb-shoot" data-testid="kb-shoot" disabled={!hud.can} onPointerDown={e => { e.preventDefault(); doShoot(e.timeStamp); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>LANZAR<kbd>ESPACIO</kbd></button>

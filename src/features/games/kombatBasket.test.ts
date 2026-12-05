@@ -142,10 +142,20 @@ describe('Kombat Basket: turnos, puntos y desempates', () => {
     expect(pointsOf(g.players[0])).toBe(30);
     expect(g.players.map(p => p.shots.length)).toEqual([10, 10]);
   });
-  it('dobles +2, triples +3, errados +0', () => {
+  it('cada lugar vale lo suyo: doble de frente 1, dobles de los costados 2, triple de frente 3, triples de las esquinas 6; errados 0', () => {
+    expect(SPOTS.map(x => x.value)).toEqual([6, 3, 6, 2, 1, 2]);
     const g = newGame([{ char: 'cometa', human: true }]);
-    recordShot(g, shot(true, 2)); recordShot(g, shot(true, 3)); recordShot(g, shot(false, 3));
-    expect(pointsOf(g.players[0])).toBe(5);
+    for (const sp of [0, 1, 2, 3, 4, 5] as const) recordShot(g, { points: SPOTS[sp].points, spot: sp, error: 0, grade: 'clean', made: true });
+    expect(pointsOf(g.players[0])).toBe(20);
+    recordShot(g, { points: 3, spot: 0, error: 0.9, grade: 'miss', made: false });
+    expect(pointsOf(g.players[0])).toBe(20);
+  });
+  it('cada lugar tiene su velocidad: el doble de frente más lento, las esquinas un poco más rápidas que el triple de frente', () => {
+    const v = SPOTS.map(x => x.speed);
+    expect(v[3]).toBe(1); expect(v[5]).toBe(1); // dobles de los costados: como antes
+    expect(v[4]).toBeLessThan(v[3]); // doble de frente: más lento
+    expect(v[1]).toBe(1.65); // triple de frente: como antes
+    expect(v[0]).toBeGreaterThan(v[1]); expect(v[0]).toBeLessThan(v[1] * 1.3); expect(v[2]).toBe(v[0]); // esquinas: un poco más rápidas
   });
   it('empate de dos: muerte súbita con la misma cantidad de tiros hasta que uno quede arriba', () => {
     const g = newGame([{ char: 'cometa', human: true }, { char: 'bruto', human: false }]);
@@ -232,7 +242,7 @@ describe('Kombat Basket: estadísticas y muertes', () => {
       { points: 3, spot: 1, error: 0.5, grade: 'miss', made: false, tie: false },
       { points: 2, spot: 3, error: 0.02, grade: 'clean', made: true, tie: false },
     ]);
-    expect(s).toEqual({ points: 7, att2: 2, made2: 2, att3: 2, made3: 1, pct: 75, perfect: 2, bestStreak: 2 });
+    expect(s).toEqual({ points: 6, att2: 2, made2: 2, att3: 2, made3: 1, pct: 75, perfect: 2, bestStreak: 2 }); // doble de frente 1 + triple de frente 3 + doble izquierdo 2
   });
   it('las muertes salen al azar sin repetir la anterior y usan el sistema de Penales', () => {
     const rand = seeded(11); let last = null as null | typeof BASKET_DEATHS[number];

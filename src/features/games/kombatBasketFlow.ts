@@ -5,7 +5,7 @@
 import { SIZE, type CharId, type StageId } from './kombat';
 import {
   AI, QUICK_DEATH_SPEED, deathTail, aiChooseShot, aiPressTime, ballAt, bankAllowed, barPosition, buildShotPath, currentShooter, deathDone, gradeOf, newBar, newGame,
-  nearestFree, pickDeath, planShot, reanchorBar, recordShot, releasePoint, spotBlocked, spotOf, standings, startDeath, stepDeath, BAR_SPEED,
+  nearestFree, pickDeath, planShot, reanchorBar, recordShot, releasePoint, spotBlocked, spotOf, standings, startDeath, stepDeath,
   type Bar, type Difficulty, type Game, type Grade, type Points, type ShotPath, type ShotPlan, type Side, type Spot, type V3,
 } from './kombatBasket';
 import { FINAL_END_AT, FINAL_SHOT_AT, newPenalties, type PenDeathType, type PenMatch } from './kombatPenalties';
@@ -22,7 +22,7 @@ export interface FlowShot {
 export type FlowEvent =
   | { type: 'turn'; shooter: number; sudden: boolean; round: number } | { type: 'move' } | { type: 'jump' } | { type: 'release' }
   | { type: 'contact'; contact: 'rim' | 'board' | 'net' | 'floor'; power: number }
-  | { type: 'score'; made: boolean; grade: Grade; points: Points; shooter: number }
+  | { type: 'score'; made: boolean; grade: Grade; points: Points; value: number; shooter: number }
   | { type: 'aim' } | { type: 'fire' } | { type: 'deathStart'; death: PenDeathType } | { type: 'burn' } | { type: 'scream' } | { type: 'boom'; death: PenDeathType }
   | { type: 'replay' } | { type: 'finale'; loser: number; winner: number } | { type: 'end' };
 export interface Flow {
@@ -74,8 +74,8 @@ export function select(f: Flow, points: Points | null, side: Side | null) {
     else return; // ese lugar ya tiene sus dos tiros: bloqueado
   }
   if (np === f.sel.points && ns === f.sel.side) return;
-  if (np !== f.sel.points && f.bar) f.bar = reanchorBar(f.bar, f.time, BAR_SPEED[np]); // la barra cambia de velocidad sin saltar
   f.sel = { points: np, side: ns };
+  const sp = spotOf(np, ns).speed; if (f.bar && f.bar.speed !== sp) f.bar = reanchorBar(f.bar, f.time, sp); // cada lugar tiene su velocidad: cambia sin saltar
   goTo(f, spotOf(np, ns));
 }
 function goTo(f: Flow, s: Spot) {
@@ -92,7 +92,7 @@ function startTurn(f: Flow) {
   f.dm.chars = [p.char, p.char]; f.dm.humans = [p.human, p.human];
   // si lo que había elegido ya tiene sus dos tiros, pasa al lugar libre más cercano
   if (spotBlocked(f.game, who, spotOf(f.sel.points, f.sel.side).id)) { const alt = nearestFree(f.game, who, f.sel.points, f.sel.side); f.sel = alt; goTo(f, spotOf(alt.points, alt.side)); }
-  f.bar = newBar(f.time, f.sel.points, -1);
+  f.bar = newBar(f.time, f.sel.points, -1, spotNow(f).speed);
   f.ai = p.human ? null : { decideAt: f.time + (f.opts.fast ? 0.35 : 0.55) + f.rand() * 0.4, pressAt: null };
   f.events.push({ type: 'turn', shooter: who, sudden: f.game.phase === 'tiebreak', round: f.game.tie?.round ?? 0 });
 }
@@ -131,7 +131,7 @@ function stepShotEvents(f: Flow, s: FlowShot, prevT: number, t: number, live: bo
   if (live && !s.recorded && pt >= s.path.resolveAt) {
     s.recorded = true;
     recordShot(f.game, { points: s.points, spot: s.spot.id, error: s.error, grade: s.grade, made: s.grade !== 'miss' });
-    f.events.push({ type: 'score', made: s.grade !== 'miss', grade: s.grade, points: s.points, shooter: s.shooter });
+    f.events.push({ type: 'score', made: s.grade !== 'miss', grade: s.grade, points: s.points, value: s.spot.value, shooter: s.shooter });
   }
 }
 function nextAfterShot(f: Flow) {

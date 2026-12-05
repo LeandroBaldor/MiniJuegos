@@ -150,7 +150,7 @@ export function drawBasketBackdrop(ctx: CanvasRenderingContext2D, stage: StageId
       line(f, cam, [[s.x - k, 0, s.z - k], [s.x + k, 0, s.z + k]]); line(f, cam, [[s.x - k, 0, s.z + k], [s.x + k, 0, s.z - k]]);
     }
     const c = project(cam, [s.x, 0, s.z]);
-    if (c && !off) { f.fillStyle = on ? '#fff' : alpha(P.line, 0.85); f.font = `900 ${Math.max(10, c.s * 0.34)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText(String(s.points), c.x, c.y); }
+    if (c && !off) { f.fillStyle = on ? '#fff' : alpha(P.line, 0.85); f.font = `900 ${Math.max(10, c.s * 0.34)}px system-ui, sans-serif`; f.textAlign = 'center'; f.textBaseline = 'middle'; f.fillText(String(s.value), c.x, c.y); } // (lo que vale ese lugar: 1, 2, 3 o 6)
   }
   // la sombra del tablero y el pie del aro
   f.fillStyle = 'rgba(0,0,0,0.28)'; polyPath(f, cam, [[-1.0, 0, 1.25], [1.0, 0, 1.25], [1.2, 0, 0.4], [-1.2, 0, 0.4]]); f.fill();

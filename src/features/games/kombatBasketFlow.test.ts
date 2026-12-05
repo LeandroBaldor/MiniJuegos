@@ -56,7 +56,7 @@ describe('Kombat Basket: los controles de la persona', () => {
     let crossed = false, prev = null as null | number[];
     while ((f.phase as string) === 'shot') { stepFlow(f, 1 / 120); const b = ballOf(f); if (b && prev && prev[1] > HOOP.y && b[1] <= HOOP.y && Math.hypot(b[0] - HOOP.x, b[2] - HOOP.z) < HOOP.r) crossed = true; if (b) prev = b; }
     expect(crossed).toBe(true);
-    expect(pointsOf(f.game.players[0])).toBe(3);
+    expect(pointsOf(f.game.players[0])).toBe(6); // triple de la esquina: vale 6
   });
   it('parar lejos del centro falla y el árbitro castiga', () => {
     const f = newFlow('ice', [{ char: 'cometa', human: true }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(4));
@@ -93,6 +93,18 @@ describe('Kombat Basket: los controles de la persona', () => {
     select(f, 2, 1); expect(f.sel).not.toEqual({ points: 2, side: 1 }); // el doble del centro está bloqueado
     for (let i = 0; i < 60; i++) stepFlow(f, 1 / 60);
     expect(shoot(f)).toBe(true);
+  });
+  it('la barra va a la velocidad de cada lugar y cambia sin saltar al elegir otro', () => {
+    const f = newFlow('ice', [{ char: 'cometa', human: true }], { difficulty: 1, fast: true, quickDeaths: true, replay: false }, seeded(12));
+    while (f.phase !== 'choose') stepFlow(f, 1 / 60);
+    expect(f.bar!.speed).toBe(0.7); // empieza en el doble de frente (más lento)
+    for (const [pt, sd, sp] of [[2, 0, 1], [3, 0, 1.95], [3, 1, 1.65], [2, 2, 1]] as const) {
+      const before = barPosition(f.bar!, f.time);
+      select(f, pt, sd);
+      expect(f.bar!.speed).toBe(sp);
+      expect(barPosition(f.bar!, f.time)).toBeCloseTo(before, 9);
+      for (let i = 0; i < 30; i++) stepFlow(f, 1 / 60);
+    }
   });
 });
 

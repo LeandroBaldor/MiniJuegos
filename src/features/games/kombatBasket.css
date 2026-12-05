@@ -76,3 +76,4 @@
 .kb-stats td:first-child{white-space:nowrap}
 /* lugares que ya tienen sus dos tiros: rojo (primer usuario) o violeta (segundo usuario y la máquina), bloqueados */
 .kb .kb-group button.kb-blocked,.kb .kb-group button.kb-blocked:disabled{opacity:1;color:#fff!important;background:linear-gradient(180deg,var(--kb-block),color-mix(in srgb,var(--kb-block) 55%,#000))!important;box-shadow:inset 0 1px 0 #ffffff40,0 0 0 1px #000,0 0 10px var(--kb-block)!important;text-decoration:line-through;cursor:not-allowed}
+.kb .kb-group button .kb-side-value{display:block;margin-top:.12rem;font:800 .62rem/1 Nunito,system-ui,sans-serif;letter-spacing:.04em;opacity:.85}

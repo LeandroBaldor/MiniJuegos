@@ -63,7 +63,7 @@ test('Amistoso: elegir tipo y lugar mueve al luchador, el centro es canasta y el
   await shootAtCenter(page, 'key');
   await page.waitForFunction(() => !!(window as unknown as W).__kbFlow().shot);
   expect(await flow(page, 'f.shot.points')).toBe(2);
-  await expect(page.getByTestId('kb-points-0')).toHaveText('2', { timeout: 15_000 });
+  await expect(page.getByTestId('kb-points-0')).toHaveText('1', { timeout: 15_000 }); // el doble de frente vale 1
   await expect(page.getByTestId('kb-shots-0')).toHaveText('1/10');
   // después tira la máquina
   await expect(page.getByTestId('kb-turn')).toBeVisible({ timeout: 15_000 });
