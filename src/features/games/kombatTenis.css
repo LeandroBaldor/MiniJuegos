@@ -1,8 +1,0 @@
-/* Kombat Tenis: debajo del marcador (el de Kombat Penales) los puntos del game; la pelotita al lado del que saca. */
-.kte .kte-points-row{display:flex;justify-content:center}
-.kte .kte-points{min-width:7.5rem;padding:.18rem .8rem;border-radius:.4rem;background:linear-gradient(180deg,#27272a,#09090b);box-shadow:0 0 0 2px #52525b,0 4px 10px #0009;color:#a3e635;text-align:center;font:900 clamp(.95rem,2.2vw,1.35rem)/1.1 "Courier New",ui-monospace,monospace;letter-spacing:.08em;text-shadow:0 0 8px #a3e63588}
-.kte .kte-serve{font-style:normal;font-size:clamp(.8rem,1.8vw,1.1rem);filter:drop-shadow(0 1px 1px #0008)}
-.kte .kte-green{color:#22c55e}
-.kte .kte-red{color:#ef4444}
-@media(max-width:700px){.kte .kte-points{min-width:5.5rem;font-size:.8rem}}
-.kte .kte-fault{color:#fbbf24;font-size:.7em}

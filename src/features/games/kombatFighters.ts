@@ -83,14 +83,6 @@ function poseOf(f: Fighter, t: number): Pose {
     return { bob: 0, lean: -0.05 * k, crouch: 0.15 * (1 - k), head: -0.25 * k, legs: [[-0.6 + 0.42 * k + sw, 1.1 - 0.9 * k], [0.55 - 0.3 * k - sw, 1.2 - 0.75 * k + Math.abs(sw)]], arms: [[1.3 + 1.7 * k, 0.6 - 0.55 * k], [1.5 + 1.35 * k + sw * 0.5, 0.5 - 0.42 * k]], reach: 1 + 0.15 * k };
   }
   if (a === 'shoot') return shootPose(f.actionT); // el lanzamiento de Kombat Basket
-  if (a === 'windup') { // Kombat Tenis: cargando el golpe (actionT = la fuerza, de 0 a 1): la raqueta va para atrás y tiembla a tope
-    const k = Math.min(1, Math.max(0, f.actionT)), sh = k > 0.85 ? s(t * 55) * 0.04 * k : 0;
-    return { bob: sh * 0.3, lean: -0.04 - k * 0.12, crouch: 0.12 + k * 0.12, head: 0.02, legs: [[-0.55 - k * 0.1, 0.75], [0.45 + k * 0.1, 0.8]], arms: [[1.0 + k * 0.5, 0.9 - k * 0.3], [0.2 - k * 1.85 + sh, 0.7 + k * 0.45]] };
-  }
-  if (a === 'swing') { // Kombat Tenis: el golpe (actionT 0 → 1): la raqueta pasa de atrás hacia adelante y arriba
-    const k0 = Math.min(1, Math.max(0, f.actionT)), k = 1 - Math.pow(1 - k0, 2.2);
-    return { bob: 0, lean: -0.14 + k * 0.4, crouch: 0.18 - k * 0.08, head: 0.05 - k * 0.1, legs: [[-0.6 + k * 0.25, 0.8 - k * 0.2], [0.55 - k * 0.15, 0.8]], arms: [[1.4 - k * 1.6, 0.6 + k * 0.3], [-1.6 + k * 4.1, 1.1 - k * 0.85]] };
-  }
   if (a === 'save') return { bob: 0, lean: 0.35, crouch: 0.45, head: 0.15, legs: [[-0.7, 1.2], [0.6, 1.2]], arms: [[1.05, 0.15], [1.2, 0.12]], reach: 1.1 }; // abajo al medio: se agacha con los brazos estirados adelante
   if (a === 'sad') return { bob: 0, lean: 0.35, crouch: 0.25, head: 0.4, legs: [[-0.3, 0.9], [0.4, 1.1]], arms: [[2.6, 2.4], [2.7, 2.5]] };
   if (a === 'stun') {
@@ -289,36 +281,8 @@ export function drawHead(ctx: CanvasRenderingContext2D, char: CharId, t: number,
   ctx.restore();
 }
 
-// La raqueta de Kombat Tenis: grande (casi la mitad del luchador). Mango con cinta, garganta y el aro ovalado con
-// el encordado. d: hacia dónde apunta (desde la mano).
-function drawRacket(ctx: CanvasRenderingContext2D, hand: Pt, d: Pt, color: string) {
-  const n: Pt = [-d[1], d[0]], at = (a: number, b = 0): Pt => [hand[0] + d[0] * a + n[0] * b, hand[1] + d[1] * a + n[1] * b];
-  const ang = Math.atan2(d[1], d[0]), c = at(0.82);
-  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  // el mango (con la cinta) y la garganta en V
-  const h0 = at(-0.1), h1 = at(0.36);
-  ctx.strokeStyle = '#0b0b10'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(h0[0], h0[1]); ctx.lineTo(h1[0], h1[1]); ctx.stroke();
-  ctx.strokeStyle = '#3f3f46'; ctx.lineWidth = 0.075; ctx.beginPath(); ctx.moveTo(h0[0], h0[1]); ctx.lineTo(h1[0], h1[1]); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.012; ctx.beginPath(); for (let k = 0; k < 5; k++) { const a = at(-0.06 + k * 0.08, -0.035), b = at(0.0 + k * 0.08, 0.035); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } ctx.stroke();
-  const t0 = at(0.34), tl = at(0.56, -0.17), tr = at(0.56, 0.17);
-  ctx.strokeStyle = darken(color, 0.45); ctx.lineWidth = 0.075; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(t0[0], t0[1]); ctx.lineTo(tr[0], tr[1]); ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(t0[0], t0[1]); ctx.lineTo(tr[0], tr[1]); ctx.stroke();
-  // el aro con el encordado
-  ctx.translate(c[0], c[1]); ctx.rotate(ang);
-  const rx = 0.34, ry = 0.26;
-  ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.clip();
-  ctx.strokeStyle = 'rgba(245,245,245,0.85)'; ctx.lineWidth = 0.011; ctx.beginPath();
-  for (let k = -5; k <= 5; k++) { ctx.moveTo(k * 0.06, -ry); ctx.lineTo(k * 0.06, ry); ctx.moveTo(-rx, k * 0.048); ctx.lineTo(rx, k * 0.048); }
-  ctx.stroke(); ctx.restore();
-  ctx.strokeStyle = darken(color, 0.5); ctx.lineWidth = 0.085; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = 0.055; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.016; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------- El cuerpo completo
-export interface FighterFx { power: number; frozen: boolean; poison: boolean; burn: boolean; zap: boolean; shield: boolean; speed: boolean; aura: string | null; lit?: boolean; headScale?: number; racket?: string } // racket: Kombat Tenis (el color del marco de la raqueta grande en la mano de adelante)
+export interface FighterFx { power: number; frozen: boolean; poison: boolean; burn: boolean; zap: boolean; shield: boolean; speed: boolean; aura: string | null; lit?: boolean; headScale?: number }
 const EMBLEM: Record<Element, (ctx: CanvasRenderingContext2D, c: string, t: number) => void> = {
   fire: (ctx, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, -0.09); ctx.quadraticCurveTo(0.08, -0.01, 0.04, 0.07); ctx.quadraticCurveTo(0, 0.02, -0.04, 0.07); ctx.quadraticCurveTo(-0.08, -0.01, 0, -0.09); ctx.fill(); },
   ice: (ctx, c) => { ctx.strokeStyle = c; ctx.lineWidth = 0.02; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 0.08, Math.sin(a) * 0.08); ctx.lineTo(-Math.cos(a) * 0.08, -Math.sin(a) * 0.08); ctx.stroke(); } },
@@ -435,10 +399,8 @@ export function drawFighterBody(ctx: CanvasRenderingContext2D, f: Fighter, t: nu
       fist(hand, ua + eb, back);
       if (L.brute) for (let k = 0; k < 3; k++) { ctx.fillStyle = limbCol(back, '#d1d5db'); const a = (ua + eb) + (k - 1) * 0.6; ctx.beginPath(); ctx.moveTo(hand[0] + Math.sin(a - 0.15) * 0.15, hand[1] + Math.cos(a - 0.15) * 0.15); ctx.lineTo(hand[0] + Math.sin(a) * 0.27, hand[1] + Math.cos(a) * 0.27); ctx.lineTo(hand[0] + Math.sin(a + 0.15) * 0.15, hand[1] + Math.cos(a + 0.15) * 0.15); ctx.fill(); } // nudillos con púas
     }
-    // la raqueta grande de Kombat Tenis (en la mano de adelante)
-    if (!back && fx.racket) drawRacket(ctx, hand, dirv(ua + eb + 0.3), fx.racket);
     // espada láser
-    if (!back && L.extras.includes('sword') && !fx.racket) {
+    if (!back && L.extras.includes('sword')) {
       const d = dirv(ua + eb + 0.9), b0 = add(hand, d, 0.06), b1 = add(hand, d, 1.05);
       segment(ctx, add(hand, d, -0.08), b0, 0.07, 0.07, '#2a2a33', 0.6);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';

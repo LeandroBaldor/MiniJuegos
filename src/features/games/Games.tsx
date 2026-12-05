@@ -14,7 +14,6 @@ import voleyCover from './assets/portada-voley.webp';
 import penalesCover from './assets/portada-penales.webp';
 import basketCover from './assets/portada-basket.webp';
 import futbolCover from './assets/portada-futbol.webp';
-import tenisCover from './assets/portada-tenis.webp';
 import landCover from './assets/portada-land.webp';
 import { readRecord } from './BlockRunnerGame';
 import { formatTime, readTrepaRecord } from './TrepalunaGame';
@@ -27,7 +26,6 @@ import { readVoleyRecord } from './KombatVoleyGame';
 import { readPenRecord } from './KombatPenaltiesGame';
 import { readBasketRecord } from './KombatBasketGame';
 import { readFutbolRecord } from './KombatFutbolGame';
-import { readTenisRecord } from './KombatTenisGame';
 import { readLandRecord } from './LandGame';
 import { tiro2050Cover } from './Tiro2050Game';
 import { formatVampTime } from './vampyrium';
@@ -54,7 +52,6 @@ export function Games() {
   const penales = readPenRecord();
   const basket = readBasketRecord();
   const futbol = readFutbolRecord();
-  const tenis = readTenisRecord();
   const vamp2 = readVampyium2Record();
   const landWins = Object.values(readLandRecord()).reduce((a, b) => a + b, 0);
   return <section className="games-page">
@@ -215,20 +212,6 @@ export function Games() {
           </span>
           <span className="game-card-foot">
             {futbol.wins + futbol.losses > 0 && <small><b>Récord</b>{futbol.cups ? `🏆 ${futbol.cups} · ` : ''}{futbol.wins}G {futbol.losses}P</small>}
-            <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
-          </span>
-        </Link>
-      </li>
-      <li>
-        <Link onClick={playStart} className="game-card game-card--kf" to="/juegos/tenis">
-          <Cover src={tenisCover} />
-          <span className="game-card-text">
-            <strong>Kombat Tenis</strong>
-            <span>🎾 Tenis uno contra uno con los luchadores de Kombat, raquetas gigantes y una pelota enorme, con la cancha horizontal. Cargá la fuerza con la barra espaciadora: de una pelota lenta a un cohete de fuego.</span>
-            <span className="game-card-win"><b>Cómo se gana:</b> Ganá 3 games (con puntos de tenis: 15, 30, 40, iguales y ventaja) y salí campeón del mundial.</span>
-          </span>
-          <span className="game-card-foot">
-            {tenis.wins + tenis.losses > 0 && <small><b>Récord</b>{tenis.cups ? `🏆 ${tenis.cups} · ` : ''}{tenis.wins}G {tenis.losses}P</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
           </span>
         </Link>
