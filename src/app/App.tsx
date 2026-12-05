@@ -14,6 +14,7 @@ import { KombatVoley } from '../features/games/KombatVoleyGame';
 import { KombatPenalties } from '../features/games/KombatPenaltiesGame';
 import { KombatBasket } from '../features/games/KombatBasketGame';
 import { KombatFutbol } from '../features/games/KombatFutbolGame';
+import { KombatTenis } from '../features/games/KombatTenisGame';
 import { Vampyrium } from '../features/games/VampyriumGame';
 import { LandOfWarriors } from '../features/games/LandGame';
 import { TiroAlBlanco } from '../features/games/TiroAlBlancoGame';
@@ -35,6 +36,7 @@ export default function App() {
     <Route path="juegos/penales" element={<KombatPenalties />} />
     <Route path="juegos/basket" element={<KombatBasket />} />
     <Route path="juegos/futbol" element={<KombatFutbol />} />
+    <Route path="juegos/tenis" element={<KombatTenis />} />
     <Route path="juegos/vampyrium" element={<Vampyrium />} /><Route path="juegos/vampyium2" element={<Vampyium2/>}/>
     <Route path="juegos/land" element={<LandOfWarriors />} />
     <Route path="juegos/tiro" element={<TiroAlBlanco />} />
