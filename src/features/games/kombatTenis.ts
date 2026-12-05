@@ -1,5 +1,5 @@
-// Kombat Tenis: tenis uno contra uno con los luchadores de Kombat Penales, con la cancha horizontal (uno a la
-// izquierda, el otro a la derecha y la red en el medio). Raquetas grandes y
+// Kombat Tenis: tenis uno contra uno con los luchadores de Kombat Penales, vistos desde atrás del jugador (la cancha
+// vertical, el rival a lo lejos, como la cámara de Kombat Basket). Raquetas grandes y
 // una pelota de tenis grande.
 // Se pega con la barra espaciadora: mientras se mantiene apretada se llena la barra de fuerza (verde = lenta, roja =
 // fuerte); si se sigue apretando después de llenarse, vuelve a empezar desde cero. Al soltar, la raqueta pega con
@@ -170,16 +170,16 @@ function bounds(p: TPlayer) {
 }
 
 // ---------------------------------------------------------------- La persona
-// Las flechas mueven según la pantalla (la cancha es horizontal): → hacia la derecha (x+), ← hacia la izquierda,
-// ↑ hacia el fondo de la cancha (z−) y ↓ hacia adelante (z+). La barra espaciadora: apretada carga la fuerza y al soltarla pega.
+// Las flechas mueven según la pantalla (la cámara está detrás del de la izquierda, mirando hacia el rival): → hacia
+// la derecha (z+), ← hacia la izquierda, ↑ hacia la red / el fondo de la cancha (x+) y ↓ hacia atrás (x−). La barra espaciadora: apretada carga la fuerza y al soltarla pega.
 function control(m: TMatch, p: TPlayer, i: TInput, dt: number) {
   const serving = m.phase === 'serve' && m.server === p.team;
-  const dx = serving ? 0 : (i.right ? 1 : 0) - (i.left ? 1 : 0), dz = serving ? 0 : (i.down ? 1 : 0) - (i.up ? 1 : 0);
+  const dz = serving ? 0 : (i.right ? 1 : 0) - (i.left ? 1 : 0), dx = serving ? 0 : (i.up ? 1 : 0) - (i.down ? 1 : 0);
   movePlayer(m, p, dx, dz, dt);
   if (i.hit && !p.prevIn.hit && p.swingT <= 0) { p.charging = true; p.holdT = 0; }
   if (p.charging) {
     if (i.hit) { p.holdT += dt; p.charge = chargeOf(p.holdT); }
-    else { p.charging = false; startSwing(m, p, chargeOf(p.holdT), (i.down ? 1 : 0) - (i.up ? 1 : 0)); } // (↑ / ↓ al soltar: para qué lado de la cancha va)
+    else { p.charging = false; startSwing(m, p, chargeOf(p.holdT), (i.right ? 1 : 0) - (i.left ? 1 : 0)); } // (← / → al soltar: para qué lado de la cancha va)
   }
   p.prevIn = { ...i };
   tryHit(m, p);
@@ -225,7 +225,7 @@ function tryHit(m: TMatch, p: TPlayer) {
 }
 function hitBall(m: TMatch, p: TPlayer, pw: number, dir: number, miss: number) {
   const b = m.ball, opp = p.team === 0 ? 1 : 0, ai = p.level !== null, serve = m.phase === 'serve';
-  // a dónde: el lado que se elige con ↑ / ↓ al soltar (la máquina elige lejos del rival), si no, cerca del medio
+  // a dónde: el lado que se elige con ← / → al soltar (la máquina elige lejos del rival), si no, cerca del medio
   let tz = dir !== 0 ? W / 2 + dir * W * 0.32 : W / 2 + (m.rand() - 0.5) * W * 0.4;
   const depth = (serve ? 3.2 + m.rand() * 2.2 : 3.6 + m.rand() * 2.4) - pw * 0.8; // metros desde la red (la rápida pica un poco antes)
   let tx = opp === 1 ? NET_X + depth : NET_X - depth;

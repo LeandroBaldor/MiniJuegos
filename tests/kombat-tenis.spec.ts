@@ -50,13 +50,13 @@ test('Kombat Tenis: amistoso, flechas, barra de fuerza que se recarga, saque y r
   // las flechas mueven en la cancha
   await page.waitForFunction(() => (window as unknown as W).__kteMatch().phase !== 'serve' || (window as unknown as W).__kteMatch().server !== 0, undefined, { timeout: 5000 });
   await match(page, `(m.phase = 'rally', true)`);
-  // (la cancha es horizontal: → hacia la red, ↑ hacia el fondo de la cancha)
-  const x0 = await match(page, 'm.players[0].x') as number;
-  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight');
-  expect(await match(page, 'm.players[0].x') as number).toBeGreaterThan(x0 + 0.5);
+  // (la cámara está detrás del jugador: → hacia la derecha, ↑ hacia la red)
   const z0 = await match(page, 'm.players[0].z') as number;
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight');
+  expect(await match(page, 'm.players[0].z') as number).toBeGreaterThan(z0 + 0.5);
+  const x0 = await match(page, 'm.players[0].x') as number;
   await page.keyboard.down('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.up('ArrowUp');
-  expect(await match(page, 'm.players[0].z') as number).toBeLessThan(z0 - 0.5);
+  expect(await match(page, 'm.players[0].x') as number).toBeGreaterThan(x0 + 0.5);
   // un punto y el final
   await finish(page);
   await expect(page.getByTestId('kte-games')).toHaveText('3 : 1', { timeout: 5000 });
@@ -72,9 +72,9 @@ test('Kombat Tenis: 2 jugadores, cada uno con sus teclas', async ({ page }) => {
   await page.getByRole('button', { name: '¡A jugar!' }).click();
   await serving(page);
   await match(page, `(m.phase = 'rally', true)`);
-  const a = await match(page, '[m.players[0].x, m.players[1].x]') as number[];
+  const a = await match(page, '[m.players[0].z, m.players[1].z]') as number[];
   await page.keyboard.down('KeyD'); await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(300); await page.keyboard.up('KeyD'); await page.keyboard.up('ArrowLeft');
-  const b = await match(page, '[m.players[0].x, m.players[1].x]') as number[];
+  const b = await match(page, '[m.players[0].z, m.players[1].z]') as number[];
   expect(b[0]).toBeGreaterThan(a[0] + 0.5);
   expect(b[1]).toBeLessThan(a[1] - 0.5);
   await page.keyboard.down('Enter'); await page.waitForTimeout(250);
