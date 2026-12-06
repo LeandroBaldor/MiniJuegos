@@ -141,7 +141,7 @@ export function buildStage(rand: () => number): World {
   return w;
 }
 // Dónde arrancan las máquinas de cada equipo: columnas de su lado, sobre el primer piso firme desde la fila 20 para abajo.
-const SPAWN_COLS = [1, 5, 10, 15, 25]; // separadas para las máquinas más grandes (corrección 2)
+const SPAWN_COLS = [1, 5, 8, 24, 28]; // separadas para las máquinas más grandes (corrección 2), lejos de los láseres del piso
 export function spawnPoints(w: World, team: 0 | 1, n: number): [number, number][] {
   return SPAWN_COLS.slice(0, n).map(c => {
     const cx = team === 0 ? c : COLS - 1 - c;

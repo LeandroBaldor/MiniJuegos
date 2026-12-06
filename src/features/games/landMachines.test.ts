@@ -82,6 +82,13 @@ describe('Land of Machines: la partida por turnos', () => {
     expect(g.turnLeft).toBeCloseTo(TURN_T, 0);
     expect(teamHp(g, 0)).toBe(100);
   });
+  it('al empezar ninguna máquina queda sobre un láser, un pozo o el fuego', () => {
+    for (const id of ['mechagorilla', 'killership', 'tank', 'explorer'] as const) for (const seed of [1, 2, 3]) {
+      const g = newGame([Array(MAX_TEAM).fill(id), Array(MAX_TEAM).fill(id)], [true, true], 1, 0, seed);
+      run(g, 8);
+      expect(g.ms.map(m => m.hp).join(), `${id} ${seed}`).toBe(Array(MAX_TEAM * 2).fill(100).join());
+    }
+  });
   it('el porcentaje del equipo es el promedio de sus máquinas (las destruidas cuentan 0)', () => {
     const g = newGame([['laserbot', 'tank'], ['explorer']], [true, true], 1, 0, 2);
     g.ms[0].hp = 40; expect(teamHp(g, 0)).toBe(70);
