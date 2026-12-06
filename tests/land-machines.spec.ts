@@ -43,8 +43,10 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.getByTestId('lom-cell-mechatiger').click();
   await page.getByTestId('lom-cell-tank').click();
   await expect(page.getByTestId('lom-slot-0-1')).toBeVisible();
-  await page.getByTestId('lom-pick-rival').click();
+  // con su equipo completo, pasa sola a elegir las máquinas de la computadora (cantidad y cuáles)
+  await expect(page.getByRole('heading', { name: 'Elegí las máquinas de la computadora' })).toBeVisible();
   await page.getByTestId('lom-cell-bluetank').click();
+  await expect(page.getByTestId('lom-slot-1-0')).toBeVisible();
   await page.getByTestId('lom-confirm').click();
   await expect(page.getByTestId('kp-rps')).toBeVisible();
   await playRps(page);
@@ -56,6 +58,12 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByTestId('lom-life-0')).toHaveText('100%');
   await waitTurn(page, 0);
   await expect(page.getByTestId('lom-timer')).toBeVisible();
+  // el cartel de arriba: 1 movimiento + 1 disparo, con 15 segundos
+  await expect(page.getByTestId('lom-steps')).toContainText('1 MOVIMIENTO');
+  await expect(page.getByTestId('lom-steps')).toContainText('1 DISPARO');
+  expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(15);
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
+  await expect(page.getByTestId('lom-step-move')).toHaveAttribute('data-state', 'used');
   // armas: 4 con su explicación; se cambia con los números o tocándolas
   await expect(page.locator('[data-testid^="lom-weapon-"]')).toHaveCount(4);
   await page.getByTestId('lom-weapon-2').click();

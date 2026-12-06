@@ -277,6 +277,9 @@ export const MACHINES: Record<MachineId, MachineDef> = {
     ],
   },
 };
+// Todas un 30% más grandes que en la versión 2 (pedido del usuario, corrección 2).
+export const MACHINE_SIZE = 1.3;
+for (const d of Object.values(MACHINES)) d.scale *= MACHINE_SIZE;
 export const MACHINE_IDS = Object.keys(MACHINES) as MachineId[];
 
 // ------------------------------------------------------------- Medidas en el mundo

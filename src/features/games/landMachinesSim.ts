@@ -47,13 +47,19 @@ export interface Game {
   t: number; phase: Phase; phaseT: number; winner: Team | null; events: GameEvent[]; rand: () => number;
   shake: number; flash: number; difficulty: Difficulty; nextId: number; slow: number;
   humans: [boolean, boolean]; turnTeam: Team; active: number; next: [number, number]; turnLeft: number; retreat: number; turns: number;
+  // un solo movimiento por turno: 'ready' (todavía no se movió), 'moving' (se está moviendo), 'used' (ya se movió)
+  move: 'ready' | 'moving' | 'used'; moveLeft: number; moveIdle: number; moveDist: number;
   ai: AiPlan | null; lastBoom: { x: number; y: number; t: number } | null;
 }
 
 // ------------------------------------------------------------- Constantes
 export const THRUST = 1500, MAX_UP = 330, FUEL_USE = 0.32, JUMP_V = 315;
 export const AIM_MIN = -15, AIM_MAX = 88, AIM_SPEED = 60;
-export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 30, RETREAT_T = 3;
+export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 15, RETREAT_T = 3;
+// En cada turno, un solo movimiento (de hasta MOVE_MAX de distancia) y un disparo. El movimiento termina al soltar las
+// teclas MOVE_END segundos, al disparar o al gastar la distancia. Si todavía no se movió, puede usarlo en los segundos
+// después de disparar. Ya usado, ← → solo dan vuelta la máquina.
+export const MOVE_MAX = 520, MOVE_END = 0.35;
 export const FIRE_POSE = 0.6; // lo que dura la imagen con el cañón levantado al disparar
 export const DAMAGE_SCALE = 1.8; // todo el daño a las máquinas (por turnos, cada disparo pesa más)
 export const MAX_TEAM = 5;
@@ -76,6 +82,7 @@ export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boo
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,
     shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null,
+    move: 'ready', moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
   };
 }
 
@@ -443,12 +450,16 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
   }
   // ráfagas pendientes
   for (let k = m.salvo.length - 1; k >= 0; k--) if (g.t >= m.salvo[k].at) { const s = m.salvo[k]; m.salvo.splice(k, 1); launch(g, m, s.w, s.k); }
-  if (canAim && inp.fire) fireWeapon(g, m);
-  // moverse (en su turno, o en los segundos para alejarse después de disparar)
-  const move = control && (g.phase === 'turn' || (g.phase === 'shot' && g.retreat > 0));
-  const dir = move ? (inp.right ? 1 : 0) - (inp.left ? 1 : 0) : 0;
+  if (canAim && inp.fire && fireWeapon(g, m) && g.move === 'moving') g.move = 'used';
+  // moverse (en su turno, o en los segundos después de disparar si todavía no se movió): un solo movimiento por turno
+  const turnCtl = control && (g.phase === 'turn' || (g.phase === 'shot' && g.retreat > 0));
+  const want = turnCtl ? (inp.right ? 1 : 0) - (inp.left ? 1 : 0) : 0;
+  if (want && g.move === 'used' && g.phase === 'turn') m.face = want as 1 | -1; // ya se movió: solo se da vuelta
+  const move = turnCtl && g.move !== 'used';
+  const dir = move ? want : 0;
   m.moving = dir !== 0;
   if (dir) m.face = dir as 1 | -1;
+  const x0Move = m.x;
   const flying = d.mobility !== 'wheels';
   const accel = m.ground ? 1100 : flying ? 650 : 260;
   const target = dir * d.speed * (m.ground || flying ? 1 : 0.75);
@@ -465,7 +476,7 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
     if (move && inp.up && m.fuel > 0) { m.vy -= THRUST * 0.75 * dt; m.fuel = Math.max(0, m.fuel - FUEL_USE * 0.7 * dt); m.thrusting = true; }
   } else if (flying) {
     if (move && inp.up && m.fuel > 0) { m.vy -= THRUST * dt; m.fuel = Math.max(0, m.fuel - FUEL_USE * dt); m.thrusting = true; }
-  } else if (move && inp.up && m.ground && m.jumpCd <= 0) { m.vy = -JUMP_V; m.jumpCd = 0.45; m.ground = false; g.events.push({ type: 'jump', i: m.i }); smoke(g, m.x, m.y, 4, 12, '#8b7d6b'); }
+  } else if (move && inp.up && m.ground && m.jumpCd <= 0) { m.vy = -JUMP_V; m.jumpCd = 0.45; m.ground = false; g.events.push({ type: 'jump', i: m.i }); smoke(g, m.x, m.y, 4, 12, '#8b7d6b'); if (g.move === 'ready') g.move = 'moving'; }
   m.vy = Math.max(-MAX_UP, Math.min(900, m.vy + G * gs * dt));
   // choques con la grilla (primero en x, después en y)
   const bw = m.box.w, bh = m.box.h, cxo = m.face * m.box.cx;
@@ -489,6 +500,16 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
     m.ground = false;
   }
   if (m.ground) m.walkT += Math.abs(m.vx) * dt;
+  if (move) {
+    // cuenta el movimiento: empieza cuando de verdad se corre (un toque para darse vuelta no cuenta)
+    const pressing = dir !== 0 || inp.up;
+    if (dir) { const dx = Math.abs(m.x - x0Move); g.moveDist += dx; if (g.move === 'moving') g.moveLeft = Math.max(0, g.moveLeft - dx); }
+    if (g.move === 'ready' && (g.moveDist > 8 || m.thrusting)) g.move = 'moving';
+    if (g.move === 'moving') {
+      g.moveIdle = pressing ? 0 : g.moveIdle + dt;
+      if (g.moveIdle >= MOVE_END || g.moveLeft <= 0) { g.move = 'used'; m.thrusting = false; }
+    }
+  }
   if (m.thrusting && g.rand() < 0.9) for (const t of d.thrusters) { const [tx, ty] = worldPoint(m, 0, t); part(g, { x: tx, y: ty, vx: (g.rand() - 0.5) * 30, vy: 130 + g.rand() * 100, life: 0.25, size: 4, color: auraColor(d.aura), kind: 'flame', drag: 2 }); }
   // trampas y fuego
   const b = boxOf(m);
@@ -616,7 +637,7 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     if (m.face !== want) { inp.left = want < 0; inp.right = want > 0; return inp; } // mirar al rival antes de calcular
     const shot = bestShot(g, m);
     const good = shot.value > 9 && hitFactor(shot.score, m.def.weapons[shot.weapon].radius) > 0.55;
-    if (!good && ai.tries < 3 && g.turnLeft > 8) {
+    if (!good && ai.tries < 1 && g.move === 'ready' && g.turnLeft > 6) {
       // no hay buen tiro: se acerca (o sube, si puede volar) y vuelve a pensar
       ai.stage = 'move'; ai.tries++; ai.moveDir = want; ai.moveT = 1.2 + g.rand() * 1.3;
       if (m.def.mobility !== 'wheels' && g.rand() < 0.6) ai.upT = 0.4 + g.rand() * 0.6;
@@ -628,16 +649,16 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     }
   }
   if (ai.stage === 'move') {
-    if (ai.moveT > 0) {
+    if (ai.moveT > 0 && g.move !== 'used') {
       if (dangerAt(g, m, cx + ai.moveDir * 40)) { if (m.def.mobility !== 'wheels' && m.fuel > 0.3) ai.upT = 0.4; else ai.moveT = 0; }
       inp.left = ai.moveDir < 0; inp.right = ai.moveDir > 0;
       if (Math.abs(m.x - ai.lastX) < 0.3) ai.stuck += dt; else ai.stuck = 0;
       if (ai.stuck > 0.25) { ai.upT = 0.5; ai.stuck = 0; }
-    } else if (m.ground || m.def.mobility === 'hover') { ai.stage = 'think'; ai.t = 0.3; }
+    } else if (g.move !== 'moving' && (m.ground || m.def.mobility === 'hover')) { ai.stage = 'think'; ai.t = 0.3; }
     if (ai.upT > 0) inp.up = true;
   }
   ai.lastX = m.x;
-  if (g.turnLeft < 1.5 && ai.stage !== 'aim') { const s = bestShot(g, m); ai.weapon = s.weapon; ai.goal = s.deg; ai.stage = 'aim'; ai.t = 0; }
+  if (g.turnLeft < 2 && ai.stage !== 'aim') { const s = bestShot(g, m); ai.weapon = s.weapon; ai.goal = s.deg; ai.stage = 'aim'; ai.t = 0; }
   if (ai.stage === 'aim') {
     inp.weapon = ai.weapon;
     if (m.face !== want && m.def.weapons[ai.weapon].kind !== 'drop') { inp.left = want < 0; inp.right = want > 0; }
@@ -655,6 +676,7 @@ function startTurn(g: Game, team: Team) {
   for (let s = 0; s < list.length; s++) { const c = list[(k + s) % list.length]; if (!c.dead) { pick = c.i; g.next[team] = (k + s + 1) % list.length; break; } }
   if (pick < 0) return;
   g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null;
+  g.move = 'ready'; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
   const m = g.ms[pick]; m.fuel = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }
   const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1; // mira al rival más cercano

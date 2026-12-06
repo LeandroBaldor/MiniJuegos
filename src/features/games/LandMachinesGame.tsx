@@ -6,9 +6,10 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointer
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
-import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, SUDDEN_TURN, activeMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, MOVE_MAX, SUDDEN_TURN, TURN_T, activeMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
-import { lomThrust, playLomButton, playLomEvents, preloadLomSounds, setLomMusic, unlockLom } from './landMachinesSound';
+import { lomThrust, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
+import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
 import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
 import { cpuHand, rpsWinner, type Hand } from './kombatPenalties';
 import { playPenArm } from './sounds';
@@ -75,7 +76,7 @@ function Bar({ title, record, onBack }: { title: string; record: LomRecord; onBa
   </div>;
 }
 
-interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number }
+interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; moveLeft: number }
 interface Banner { id: number; text: string; kind: 'turn' | 'dead' | 'sudden' | 'ko' | 'go' }
 
 export function LandOfMachines() {
@@ -112,9 +113,18 @@ export function LandOfMachines() {
   useEffect(() => { screenRef.current = screen; modeRef.current = mode; }, [screen, mode]);
   const record = readLomRecord();
 
-  useEffect(() => { preloadMachineImages(); preloadLomSounds(); }, []);
-  useEffect(() => { setLomMusic(screen === 'playing' || screen === 'paused' || screen === 'vs'); }, [screen]);
-  useEffect(() => () => { setLomMusic(false); lomThrust(false); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
+  useEffect(() => { preloadMachineImages(); preloadLomSounds(); preloadLandSounds(); }, []);
+  // la música: la misma de Land of Warriors, la del menú en los menús y la de la partida en la partida
+  // (los navegadores la dejan sonar después del primer toque, por eso se vuelve a intentar)
+  useEffect(() => {
+    const inGame = screen === 'vs' || screen === 'playing' || screen === 'paused' || screen === 'result';
+    const update = () => { setLandMenuMusic(!inGame); if (inGame) setLandGameMusic(!document.hidden); else resetLandGameMusic(); };
+    update();
+    const id = setInterval(update, 1500);
+    window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
+    return () => { clearInterval(id); window.removeEventListener('pointerdown', update); window.removeEventListener('keydown', update); document.removeEventListener('visibilitychange', update); };
+  }, [screen]);
+  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); lomThrust(false); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
 
   const go = useCallback((s: Screen) => { screenRef.current = s; setScreen(s); }, []);
   const showBanner = useCallback((text: string, kind: Banner['kind']) => setBanner({ id: Math.random(), text, kind }), []);
@@ -222,7 +232,7 @@ export function LandOfMachines() {
           inp.fire = false; inp.weapon = null;
           playLomEvents(g.events);
           for (const e of g.events) {
-            if (e.type === 'turn') { manual.current = 0; const m = g.ms[e.i], who = modeRef.current === 'multi' ? `JUGADOR ${e.team + 1}` : e.team === 0 ? 'TU TURNO' : 'TURNO DEL RIVAL'; showBanner(`${who} · ${m.def.name}`, 'turn'); }
+            if (e.type === 'turn') { manual.current = 0; const m = g.ms[e.i], who = modeRef.current === 'multi' ? `JUGADOR ${e.team + 1}` : e.team === 0 ? 'TU TURNO' : 'TURNO DE LA COMPUTADORA'; showBanner(`${who} · ${m.def.name}`, 'turn'); }
             else if (e.type === 'dead') showBanner(`¡${g.ms[e.i].def.name} destruida!`, 'dead');
             else if (e.type === 'sudden') showBanner('¡MUERTE SÚBITA!', 'sudden');
             else if (e.type === 'ko') showBanner('K.O.', 'ko');
@@ -242,8 +252,8 @@ export function LandOfMachines() {
       drawGame(ctx, g, w, h, dpr, cam.current, !!act && g.humans[act.team]);
       hudT -= dt;
       if (hudT <= 0) {
-        hudT = 0.1;
-        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns });
+        hudT = 0.08;
+        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, moveLeft: g.moveLeft });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -260,14 +270,15 @@ export function LandOfMachines() {
   const add = (idx: number) => {
     const id = MACHINE_IDS[idx];
     let t = picking;
-    if (full(t)) { if (t === 0 && mode === 'multi' && !full(1)) t = 1; else return; }
+    if (full(t)) { if (t === 0 && mode !== 'tower' && !full(1)) { t = 1; setPicking(1); } else return; }
     const next: [MachineId[], MachineId[]] = [[...teams[0]], [...teams[1]]];
     next[t].push(id); setTeams(next);
-    if (next[t].length >= counts[t] && t === 0 && mode === 'multi') setPicking(1);
+    if (next[t].length >= counts[t] && t === 0 && (mode === 'multi' || (mode === 'battle' && next[1].length < counts[1]))) setPicking(1);
   };
   const remove = (t: Team, k: number) => { setTeams(ts => { const n: [MachineId[], MachineId[]] = [[...ts[0]], [...ts[1]]]; n[t].splice(k, 1); return n; }); setPicking(t); };
   const setCount = (t: Team, n: number) => { setCounts(c => (t === 0 ? [n, c[1]] : [c[0], n])); setTeams(ts => { const out: [MachineId[], MachineId[]] = [[...ts[0]], [...ts[1]]]; out[t] = out[t].slice(0, n); return out; }); };
   const ready = full(0) && (mode !== 'multi' || full(1));
+  const fillRandom = () => setTeams(ts => [ts[0], [...ts[1], ...randomTeam(counts[1] - ts[1].length)]]);
   const confirm = () => {
     if (!full(0)) return;
     if (mode === 'multi' && !full(1)) { setPicking(1); return; }
@@ -282,7 +293,7 @@ export function LandOfMachines() {
       if (screen === 'select') {
         const mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
         if (mv[e.code] !== undefined) { e.preventDefault(); setCursor(c => { const n = c + mv[e.code]; return n < 0 || n > 15 ? c : n; }); return; }
-        if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); if (ready && full(picking)) confirm(); else add(cursor); }
+        if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); if (ready && (full(picking) || (mode === 'battle' && picking === 0))) confirm(); else add(cursor); }
         if (e.code === 'Backspace') { const t = teams[picking].length ? picking : 0; if (teams[t].length) remove(t, teams[t].length - 1); }
         if (e.code === 'Escape') go('title');
       } else if (screen === 'ladder' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); fightTower(); }
@@ -324,7 +335,7 @@ export function LandOfMachines() {
   const zoomBy = (f: number) => { zoom.current = Math.max(0.55, Math.min(1.8, zoom.current * f)); };
 
   const mt = match?.teams ?? [[], []];
-  const teamName = (t: Team) => (mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : `RIVAL · ${DIFFICULTY_NAMES[match?.diff ?? difficulty].toUpperCase()}`);
+  const teamName = (t: Team) => (mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : `COMPUTADORA · ${DIFFICULTY_NAMES[match?.diff ?? difficulty].toUpperCase()}`);
   const hpOf = (t: Team) => { if (!hud || !match) return undefined; const off = t === 0 ? 0 : match.teams[0].length; return match.teams[t].map((_, k) => hud.hp[off + k]); };
   const activeId = hud && match && hud.active >= 0 ? (hud.active < match.teams[0].length ? match.teams[0][hud.active] : match.teams[1][hud.active - match.teams[0].length]) : null;
   const activeTeam: Team | null = hud && match && hud.active >= 0 ? (hud.active < match.teams[0].length ? 0 : 1) : null;
@@ -347,9 +358,9 @@ export function LandOfMachines() {
           <button type="button" className="lom-ghost" onClick={() => go('controls')}>Controles</button>
         </div> : <div className="lom-card lom-controls" role="dialog" aria-label="Controles">
           <h2>Controles</h2>
-          <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {30} segundos para moverte, elegir el arma, apuntar y disparar una vez; después, 3 segundos para alejarte.</p>
+          <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {TURN_T} segundos para hacer <b>un movimiento y un disparo</b>: moverte una vez (el movimiento termina cuando soltás las teclas), elegir el arma, apuntar y disparar. Si no te moviste antes, podés moverte en los 3 segundos después de disparar.</p>
           <ul>
-            <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas)</li>
+            <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas) · ya movida, <kbd>←</kbd><kbd>→</kbd> solo la dan vuelta</li>
             <li><kbd>W</kbd><kbd>S</kbd> o el mouse: subir y bajar la mira</li>
             <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (o <kbd>Q</kbd><kbd>E</kbd>) elegir el arma, también en el menú de la derecha</li>
             <li><kbd>ESPACIO</kbd>, <kbd>ENTER</kbd> o clic: disparar</li>
@@ -362,7 +373,7 @@ export function LandOfMachines() {
     </>}
 
     {screen === 'select' && <>
-      <Bar title={mode === 'multi' ? `Jugador ${picking + 1}: elegí tus máquinas` : 'Elegí tus máquinas'} record={record} onBack={() => go('title')} />
+      <Bar title={mode === 'multi' ? `Jugador ${picking + 1}: elegí tus máquinas` : mode === 'battle' && picking === 1 ? 'Elegí las máquinas de la computadora' : 'Elegí tus máquinas'} record={record} onBack={() => go('title')} />
       <div className="lom-select">
         <Preview id={MACHINE_IDS[cursor]} />
         <div className="lom-grid" role="listbox" aria-label="Las 16 máquinas">
@@ -377,19 +388,23 @@ export function LandOfMachines() {
           })}
         </div>
         <aside className="lom-teams" aria-label="Equipos">
-          {([0, 1] as Team[]).map(t => <section key={t} className={`lom-team-box${picking === t ? ' lom-team-box--on' : ''}`} style={{ ['--lom-team' as string]: TEAM_COLORS[t] }}>
-            <header><b>{mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : mode === 'tower' ? 'RIVALES (AL AZAR)' : 'RIVAL'}</b><small>{teams[t].length}/{counts[t]}</small></header>
-            <div className="lom-count" role="group" aria-label={t === 0 ? 'Cantidad de máquinas de tu equipo' : 'Cantidad de máquinas del rival'}>
+          {([0, 1] as Team[]).map(t => <section key={t} className={`lom-team-box${picking === t ? ' lom-team-box--on' : ''}`} style={{ ['--lom-team' as string]: TEAM_COLORS[t] }}
+            onClick={e => { if (mode !== 'tower' && !(e.target as Element).closest('button')) setPicking(t); }} data-testid={`lom-team-box-${t}`}>
+            <header><b>{mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : mode === 'tower' ? 'COMPUTADORA (AL AZAR)' : 'COMPUTADORA'}</b>{picking === t && mode !== 'tower' && <em className="lom-picking">ELIGIENDO</em>}<small>{teams[t].length}/{counts[t]}</small></header>
+            <div className="lom-count" role="group" aria-label={t === 0 ? 'Cantidad de máquinas de tu equipo' : 'Cantidad de máquinas de la computadora'}>
               <span>Máquinas</span>{Array.from({ length: MAX_TEAM }, (_, k) => <button type="button" key={k} aria-pressed={counts[t] === k + 1} className={counts[t] === k + 1 ? 'on' : ''} data-testid={`lom-count-${t}-${k + 1}`} onClick={() => setCount(t, k + 1)}>{k + 1}</button>)}
             </div>
             {mode === 'tower' && t === 1 ? <p className="lom-note">En cada escalón del torneo te toca un equipo distinto.</p>
-              : <TeamSquares ids={teams[t]} team={t} onRemove={k => remove(t, k)} empty={counts[t] - teams[t].length} label={t === 0 ? 'Tus máquinas' : 'Máquinas del rival'} />}
-            {mode === 'battle' && t === 1 && <button type="button" className="lom-ghost lom-small" data-testid="lom-pick-rival" onClick={() => setPicking(picking === 1 ? 0 : 1)}>{picking === 1 ? 'Listo: volver a mi equipo' : teams[1].length ? 'Seguir eligiendo el rival' : 'Elegir el rival (si no, al azar)'}</button>}
+              : <TeamSquares ids={teams[t]} team={t} onRemove={k => remove(t, k)} empty={counts[t] - teams[t].length} label={t === 0 ? 'Tus máquinas' : 'Máquinas de la computadora'} />}
+            {mode === 'battle' && t === 1 && <div className="lom-row lom-row--tight">
+              <button type="button" className="lom-ghost lom-small" data-testid="lom-pick-rival" onClick={() => setPicking(picking === 1 ? 0 : 1)}>{picking === 1 ? '‹ Volver a mi equipo' : 'Elegir las de la computadora'}</button>
+              {!full(1) && <button type="button" className="lom-ghost lom-small" data-testid="lom-rival-random" onClick={fillRandom}>🎲 Completar al azar</button>}
+            </div>}
           </section>)}
           {mode !== 'multi' && <div className="lom-chips" role="group" aria-label="Dificultad"><span>Dificultad</span>{DIFFICULTY_NAMES.map((n, i) => <button type="button" key={n} aria-pressed={difficulty === i} className={difficulty === i ? 'on' : ''} onClick={() => setDifficulty(i as Difficulty)}>{n}</button>)}</div>}
           <button type="button" className="lom-go" data-testid="lom-confirm" disabled={!full(0) || (mode === 'multi' && picking === 1 && !full(1))} onClick={confirm}>
-            {!full(0) ? `Elegí ${counts[0] - teams[0].length} más` : mode === 'multi' && !full(1) ? 'Ahora el jugador 2 ▶' : mode === 'tower' ? 'Al torneo ▶' : '¡A pelear! ▶'}</button>
-          <p className="lom-help">Tocá una máquina para sumarla · tocá un cuadrado para sacarla · flechas y ENTER</p>
+            {!full(0) ? `Elegí ${counts[0] - teams[0].length} más` : mode === 'multi' && !full(1) ? 'Ahora el jugador 2 ▶' : mode === 'tower' ? 'Al torneo ▶' : !full(1) ? '¡A pelear! (el resto al azar) ▶' : '¡A pelear! ▶'}</button>
+          <p className="lom-help">Tocá una máquina para sumarla al equipo que está eligiendo · tocá un cuadrado para sacarla · flechas y ENTER</p>
         </aside>
       </div>
     </>}
@@ -447,6 +462,15 @@ export function LandOfMachines() {
       <div className="lom-stage">
         <canvas ref={canvasRef} className="lom-canvas" aria-label="Partida de Land of Machines" role="img" data-testid="lom-canvas"
           onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerLeave={() => { pointer.current.on = false; }} onWheel={onWheel} />
+        {hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}`} data-testid="lom-steps" aria-label="En cada turno: 1 movimiento y 1 disparo">
+          <span className="lom-steps-who">{humanTurn ? (mode === 'multi' ? `JUGADOR ${activeTeam + 1}` : 'TU TURNO') : 'COMPUTADORA'}</span>
+          <span className={`lom-step lom-step--${hud.move}`} data-testid="lom-step-move" data-state={hud.move}>
+            <b>🚶 1 MOVIMIENTO</b>{hud.move === 'used' ? <em>✔</em> : <i><u style={{ width: `${(hud.moveLeft / MOVE_MAX) * 100}%` }} /></i>}
+          </span>
+          <span className="lom-steps-plus">+</span>
+          <span className={`lom-step lom-step--${hud.phase === 'shot' ? 'used' : 'ready'}`} data-testid="lom-step-fire"><b>💥 1 DISPARO</b>{hud.phase === 'shot' && <em>✔</em>}</span>
+          {hud.phase === 'turn' && <span className={`lom-steps-time${hud.turnLeft < 6 ? ' lom-hurry' : ''}`}>{Math.ceil(hud.turnLeft)} s</span>}
+        </div>}
         {banner && <div key={banner.id} className={`lom-banner lom-banner--${banner.kind}`} role="status">{banner.text}</div>}
         {touch && screen === 'playing' && humanTurn && <div className="lom-touch">
           <div className="lom-touch-l"><button type="button" aria-label="Izquierda" {...hold('ArrowLeft')}>◀</button><button type="button" aria-label="Propulsor" {...hold('ArrowUp')}>▲</button><button type="button" aria-label="Derecha" {...hold('ArrowRight')}>▶</button></div>

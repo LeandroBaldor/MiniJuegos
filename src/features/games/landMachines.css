@@ -206,3 +206,23 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
   .lom-arms button span,.lom-note,.lom-keys{display:none}
   .lom-panel-tools{flex:1 1 100%}
 }
+
+/* Corrección 2: el cartel de arriba (1 movimiento + 1 disparo) y la elección de la computadora */
+.lom-steps{position:absolute;top:.5rem;left:50%;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:.45rem;padding:.35rem .7rem;border:2px solid var(--lom-gold,#c8a24a);border-radius:10px;background:linear-gradient(#0f1d33ee,#08111fee);box-shadow:0 4px 14px #000a;pointer-events:none;white-space:nowrap;font:800 clamp(.58rem,1.2vw,.8rem) var(--lom-font)}
+.lom-steps--cpu{opacity:.82;border-color:#64748b}
+.lom-steps-who{color:var(--lom-gold2,#f3d27a);letter-spacing:.12em;padding-right:.35rem;border-right:1px solid #ffffff2a}
+.lom-steps-plus{color:#a9c4d8;font-size:1.2em}
+.lom-step{display:flex;align-items:center;gap:.35rem;padding:.18rem .5rem;border-radius:7px;border:1px solid #3b82f6aa;background:#1e3a8a55;color:#fff;letter-spacing:.06em}
+.lom-step b{font-weight:900}
+.lom-step i{display:block;width:46px;height:6px;border-radius:3px;background:#0008;overflow:hidden}
+.lom-step u{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);text-decoration:none;transition:width .1s linear}
+.lom-step em{font-style:normal;color:#4ade80}
+.lom-step--moving{border-color:#4ade80;box-shadow:0 0 10px #22c55e88;animation:lomPulse .5s infinite alternate}
+.lom-step--used{opacity:.55;border-color:#475569;background:#1e293b88;text-decoration:line-through;text-decoration-color:#ffffff66}
+.lom-step--used em{text-decoration:none}
+.lom-steps-time{color:var(--lom-gold2,#f3d27a);font-size:1.15em;min-width:2.4em;text-align:right}
+.lom-steps-time.lom-hurry{color:#f87171;animation:lomPulse .4s infinite alternate}
+.lom-team-box{cursor:pointer}
+.lom-picking{font:900 .55rem var(--lom-font);font-style:normal;color:#0b1a3a;background:var(--lom-team);border-radius:4px;padding:.1rem .35rem;letter-spacing:.1em;margin-left:auto;margin-right:.4rem;animation:lomPulse .6s infinite alternate}
+.lom-row--tight{gap:.35rem;flex-wrap:wrap;justify-content:center;margin-top:.3rem}
+@media (max-width:700px){.lom-steps-who{display:none}.lom-step i{width:30px}}
