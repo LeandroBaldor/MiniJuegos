@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointer
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
-import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, MOVES, MOVE_MAX, SUDDEN_TURN, TURN_T, activeMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, MOVES, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, boxOf, canSelect, cycleMachine, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
 import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
@@ -20,6 +20,13 @@ type Mode = 'battle' | 'multi' | 'tower';
 type Screen = 'title' | 'controls' | 'select' | 'ladder' | 'rps' | 'vs' | 'playing' | 'paused' | 'result' | 'champion';
 const REC_KEY = 'escritorio-personal-juegos:land-machines';
 const MENU_VOL = 0.6 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte
+// Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
+const PREF_KEY = 'escritorio-personal-juegos:land-machines-opciones';
+function readPrefs(): { helps: boolean; music: boolean } { try { return { helps: true, music: true, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { helps: true, music: true }; } }
+// La fuerza del disparo según la distancia del mouse (o el dedo) al cañón, en píxeles de la pantalla: cerca del
+// cañón la curva llega más lejos y, a medida que se aleja, más corta (corrección 4).
+export const POWER_NEAR = 70, POWER_FAR = 380;
+export function powerFromDistance(d: number) { const k = Math.max(0, Math.min(1, (d - POWER_NEAR) / (POWER_FAR - POWER_NEAR))); return 1 - k * (1 - POWER_MIN); }
 export const TOWER_SIZE = 8;
 export interface LomRecord { wins: number; losses: number; cups: number }
 export function readLomRecord(): LomRecord {
@@ -56,13 +63,14 @@ function Preview({ id }: { id: MachineId }) {
   </section>;
 }
 // Los cuadrados de un equipo: cada máquina con su porcentaje abajo.
-function TeamSquares({ ids, hp, active, team, onRemove, empty = 0, label }: { ids: MachineId[]; hp?: number[]; active?: number; team: Team; onRemove?: (k: number) => void; empty?: number; label: string }) {
+function TeamSquares({ ids, hp, active, team, onRemove, onPick, empty = 0, label }: { ids: MachineId[]; hp?: number[]; active?: number; team: Team; onRemove?: (k: number) => void; onPick?: (k: number) => void; empty?: number; label: string }) {
   return <div className="lom-squares" style={{ ['--lom-team' as string]: TEAM_COLORS[team] }} aria-label={label}>
     {ids.map((id, k) => {
       const v = hp ? Math.ceil(hp[k]) : null, dead = v !== null && v <= 0;
       const inner = <><span className="lom-sq-face"><MachineArt id={id} flip={team === 1} /></span><b>{v === null ? MACHINES[id].name : dead ? '✖' : `${v}%`}</b></>;
       return onRemove
         ? <button type="button" key={k} className="lom-sq" title={`Sacar ${MACHINES[id].name}`} aria-label={`Sacar ${MACHINES[id].name}`} onClick={() => onRemove(k)} data-testid={`lom-slot-${team}-${k}`}>{inner}</button>
+        : onPick && !dead ? <button type="button" key={k} className={`lom-sq lom-sq--pick${active === k ? ' lom-sq--active' : ''}`} title={`Atacar con ${MACHINES[id].name}`} aria-label={`Atacar con ${MACHINES[id].name}`} aria-pressed={active === k} onClick={() => onPick(k)} data-testid={`lom-sq-${team}-${k}`}>{inner}</button>
         : <div key={k} className={`lom-sq${dead ? ' lom-sq--dead' : ''}${active === k ? ' lom-sq--active' : ''}`} data-testid={`lom-sq-${team}-${k}`}>{inner}</div>;
     })}
     {Array.from({ length: empty }, (_, k) => <div key={'e' + k} className="lom-sq lom-sq--empty"><span className="lom-sq-face">?</span><b>—</b></div>)}
@@ -77,7 +85,7 @@ function Bar({ title, record, onBack }: { title: string; record: LomRecord; onBa
   </div>;
 }
 
-interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; moves: number; moveLeft: number }
+interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; moves: number; moveLeft: number; choosing: boolean; power: number }
 interface Banner { id: number; text: string; kind: 'turn' | 'dead' | 'sudden' | 'ko' | 'go' }
 
 export function LandOfMachines() {
@@ -97,6 +105,11 @@ export function LandOfMachines() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
+  const [prefs, setPrefsState] = useState(readPrefs);
+  const setPrefs = (p: Partial<typeof prefs>) => setPrefsState(o => { const n = { ...o, ...p }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin almacenamiento */ } return n; });
+  const signRef = useRef<HTMLDivElement | null>(null);
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const aiming = useRef(false); // con el dedo: está apuntando (no moviendo la cámara)
   const gameRef = useRef<Game | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const keys = useRef(new Set<string>());
@@ -120,12 +133,12 @@ export function LandOfMachines() {
   useEffect(() => {
     const inGame = screen === 'vs' || screen === 'playing' || screen === 'paused' || screen === 'result';
     // (más fuerte que en Land of Warriors: el menú un 20% y la partida un 50%, corrección 3)
-    const update = () => { setLandMenuMusic(!inGame, MENU_VOL); if (inGame) setLandGameMusic(!document.hidden, false, GAME_VOL); else resetLandGameMusic(); };
+    const update = () => { setLandMenuMusic(!inGame, MENU_VOL); if (inGame) setLandGameMusic(!document.hidden, !prefs.music, GAME_VOL); else resetLandGameMusic(); };
     update();
     const id = setInterval(update, 1500);
     window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
     return () => { clearInterval(id); window.removeEventListener('pointerdown', update); window.removeEventListener('keydown', update); document.removeEventListener('visibilitychange', update); };
-  }, [screen]);
+  }, [screen, prefs.music]);
   useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); lomThrust(false); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
 
   const go = useCallback((s: Screen) => { screenRef.current = s; setScreen(s); }, []);
@@ -185,6 +198,14 @@ export function LandOfMachines() {
       if (s === 'playing' || s === 'paused') {
         if (e.code === 'Escape' || e.code === 'KeyP') { go(s === 'playing' ? 'paused' : 'playing'); keys.current.clear(); return; }
         if (s !== 'playing') return;
+        // al empezar el turno elige la máquina: flechas para cambiar, ENTER o ESPACIO para jugar con esa
+        const gg = gameRef.current;
+        if (gg && gg.choosing && gg.phase === 'turn' && gg.humans[gg.turnTeam]) {
+          const dir = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : e.code === 'ArrowLeft' || e.code === 'ArrowUp' ? -1 : 0;
+          if (dir) { e.preventDefault(); if (cycleMachine(gg, dir)) manual.current = 0; return; }
+          if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); gg.choosing = false; return; }
+          if (['KeyA', 'KeyD', 'KeyW', 'KeyS'].includes(e.code)) gg.choosing = false;
+        }
         if (WEAPON_KEYS[e.code] !== undefined) { weaponPick.current = WEAPON_KEYS[e.code]; return; }
         if (e.code === 'Tab' || e.code === 'KeyQ' || e.code === 'KeyE') { e.preventDefault(); const g = gameRef.current, m = g && activeMachine(g); if (m) weaponPick.current = (m.weapon + (e.code === 'KeyQ' ? 3 : 1)) % 4; return; }
         keys.current.add(e.code); if (!e.repeat) taps.current.add(e.code);
@@ -224,9 +245,15 @@ export function LandOfMachines() {
         taps.current.clear();
         if (weaponPick.current !== null) { inp.weapon = weaponPick.current; weaponPick.current = null; }
         // con el mouse se apunta (solo la persona, en su turno)
-        if (act && g.humans[act.team] && pointer.current.on && !touch && !drag.current?.moved) {
+        // con el mouse (o el dedo) se apunta: la dirección da el ángulo y la distancia al cañón, la fuerza
+        if (act && g.humans[act.team] && pointer.current.on && (touch ? aiming.current : !drag.current?.moved)) {
           const [wx, wy] = screenToWorld(cam.current, w, h, pointer.current.x, pointer.current.y), [mx, my] = muzzleOf(act);
-          if (!inp.aimUp && !inp.aimDown && Math.abs(wx - mx) + Math.abs(wy - my) > 30) inp.aimTo = Math.max(AIM_MIN, Math.min(AIM_MAX, Math.atan2(my - wy, Math.abs(wx - mx)) * 180 / Math.PI));
+          const c = cam.current, sx = (mx - c.x) * c.k + w / 2, sy = (my - c.y) * c.k + h / 2;
+          if (!inp.aimUp && !inp.aimDown && Math.abs(wx - mx) + Math.abs(wy - my) > 12) {
+            inp.aimTo = Math.max(AIM_MIN, Math.min(AIM_MAX, Math.atan2(my - wy, Math.abs(wx - mx)) * 180 / Math.PI));
+            inp.aimPower = powerFromDistance(Math.hypot(pointer.current.x - sx, pointer.current.y - sy));
+            if (Math.abs(wx - mx) > 24) inp.faceTo = wx > mx ? 1 : -1;
+          }
         }
         acc += dt;
         while (acc >= 1 / 120) {
@@ -234,7 +261,8 @@ export function LandOfMachines() {
           inp.fire = false; inp.weapon = null;
           playLomEvents(g.events);
           for (const e of g.events) {
-            if (e.type === 'turn') { manual.current = 0; const m = g.ms[e.i], who = modeRef.current === 'multi' ? `JUGADOR ${e.team + 1}` : e.team === 0 ? 'TU TURNO' : 'TURNO DE LA COMPUTADORA'; showBanner(`${who} · ${m.def.name}`, 'turn'); }
+            if (e.type === 'select') manual.current = 0;
+            else if (e.type === 'turn') { manual.current = 0; const m = g.ms[e.i], who = modeRef.current === 'multi' ? `JUGADOR ${e.team + 1}` : e.team === 0 ? 'TU TURNO' : 'TURNO DE LA COMPUTADORA'; showBanner(`${who} · ${m.def.name}`, 'turn'); }
             else if (e.type === 'dead') showBanner(`¡${g.ms[e.i].def.name} destruida!`, 'dead');
             else if (e.type === 'sudden') showBanner('¡MUERTE SÚBITA!', 'sudden');
             else if (e.type === 'ko') showBanner('K.O.', 'ko');
@@ -256,10 +284,18 @@ export function LandOfMachines() {
         cam.current = clampCam({ x: c.x + (fx - c.x) * k, y: c.y + (fy - 60 - c.y) * k, k: c.k + (base - c.k) * Math.min(1, dt * 4) }, w, h);
       } else cam.current = clampCam({ ...cam.current, k: cam.current.k + (base - cam.current.k) * Math.min(1, dt * 4) }, w, h);
       drawGame(ctx, g, w, h, dpr, cam.current, !!act && g.humans[act.team]);
+      // las ayudas, arriba de la cabeza de la máquina que juega
+      const sign = signRef.current;
+      if (sign && act && !act.dead) {
+        const b = boxOf(act), c = cam.current, sx = ((b.x0 + b.x1) / 2 - c.x) * c.k + w / 2, sy = (b.y0 - c.y) * c.k + h / 2 - 46;
+        const half = sign.offsetWidth / 2, top = sign.offsetHeight, left = Math.max(half + 6, Math.min(w - half - 6, sx)) - half;
+        sign.style.transform = `translate(${left}px, ${Math.max(6, Math.min(h - top - 6, sy - top))}px)`;
+        sign.style.setProperty('--lom-ax', `${Math.max(12, Math.min(half * 2 - 12, sx - left))}px`); // la puntita apunta a la máquina
+      }
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.08;
-        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, moves: g.moves, moveLeft: g.moveLeft });
+        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, moves: g.moves, moveLeft: g.moveLeft, choosing: g.choosing, power: act?.power ?? 1 });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -317,25 +353,37 @@ export function LandOfMachines() {
     onPointerDown: (e: RPointerEvent) => { e.preventDefault(); press(code, true); },
     onPointerUp: () => press(code, false), onPointerLeave: () => press(code, false), onPointerCancel: () => press(code, false),
   });
+  // ¿Es el turno de una persona y puede apuntar? (con el dedo, un dedo apunta y dos mueven la cámara)
+  const myTurn = () => { const g = gameRef.current, m = g && activeMachine(g); return !!g && !!m && g.humans[m.team] && g.phase === 'turn' && screenRef.current === 'playing'; };
   const onCanvasDown = (e: RPointerEvent<HTMLCanvasElement>) => {
     unlockLom();
-    const r = e.currentTarget.getBoundingClientRect(), k = r.width / e.currentTarget.clientWidth || 1;
-    drag.current = { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k, cx: cam.current.x, cy: cam.current.y, moved: false };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const r = e.currentTarget.getBoundingClientRect(), k = r.width / e.currentTarget.clientWidth || 1, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* (eventos sin puntero real) */ }
+    if (e.pointerType === 'touch') {
+      fingers.current.set(e.pointerId, { x, y });
+      if (fingers.current.size === 1 && myTurn()) { aiming.current = true; drag.current = null; pointer.current = { x, y, on: true }; const g = gameRef.current; if (g) g.choosing = false; return; }
+      aiming.current = false;
+    }
+    drag.current = { x, y, cx: cam.current.x, cy: cam.current.y, moved: false };
   };
   const onCanvasMove = (e: RPointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), k = r.width / e.currentTarget.clientWidth || 1, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
-    pointer.current = { x, y, on: true };
+    if (e.pointerType === 'touch') { if (!fingers.current.has(e.pointerId)) return; fingers.current.set(e.pointerId, { x, y }); if (aiming.current) { pointer.current = { x, y, on: true }; return; } }
+    else pointer.current = { x, y, on: true };
     const d = drag.current;
     if (d) {
       if (Math.abs(x - d.x) + Math.abs(y - d.y) > 8) d.moved = true;
       if (d.moved) { cam.current = { ...cam.current, x: d.cx - (x - d.x) / cam.current.k, y: d.cy - (y - d.y) / cam.current.k }; manual.current = performance.now() + 5000; }
     }
   };
-  const onCanvasUp = () => {
+  const onCanvasUp = (e: RPointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') { fingers.current.delete(e.pointerId); if (aiming.current) { if (!fingers.current.size) aiming.current = false; return; } if (fingers.current.size) return; }
     const d = drag.current; drag.current = null;
-    // un clic sin arrastrar dispara (con un solo jugador y en su turno)
-    if (d && !d.moved && !touch && screenRef.current === 'playing') taps.current.add('Space');
+    // un clic sin arrastrar dispara (en su turno); si estaba eligiendo la máquina, el primer clic la confirma
+    if (d && !d.moved && e.pointerType !== 'touch' && screenRef.current === 'playing') {
+      const g = gameRef.current;
+      if (g && g.choosing && g.humans[g.turnTeam]) g.choosing = false; else taps.current.add('Space');
+    }
   };
   const onWheel = (e: RWheelEvent) => { zoom.current = Math.max(0.55, Math.min(1.8, zoom.current * (e.deltaY > 0 ? 0.9 : 1.1))); };
   const zoomBy = (f: number) => { zoom.current = Math.max(0.55, Math.min(1.8, zoom.current * f)); };
@@ -367,7 +415,8 @@ export function LandOfMachines() {
           <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {TURN_T} segundos para hacer <b>{MOVES} movimientos y un disparo</b>: moverte hasta {MOVES} veces (cada movimiento termina cuando soltás las teclas), elegir el arma, apuntar y disparar. Los movimientos que no usaste los podés usar en los 3 segundos después de disparar. En los últimos 5 segundos suena una alarma.</p>
           <ul>
             <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas) · sin movimientos, <kbd>←</kbd><kbd>→</kbd> solo la dan vuelta</li>
-            <li><kbd>W</kbd><kbd>S</kbd> o el mouse: subir y bajar la mira</li>
+            <li>Al empezar tu turno elegí con qué máquina atacar: <kbd>←</kbd><kbd>→</kbd> (o tocá su cuadrado en el menú de la derecha) y <kbd>ENTER</kbd></li>
+            <li>El mouse (o el dedo) apunta: la línea muestra la curva. Con el mouse cerca del cañón la curva llega más lejos; lejos del cañón, más corta. También <kbd>W</kbd><kbd>S</kbd> suben y bajan la mira</li>
             <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (o <kbd>Q</kbd><kbd>E</kbd>) elegir el arma, también en el menú de la derecha</li>
             <li><kbd>ESPACIO</kbd>, <kbd>ENTER</kbd> o clic: disparar</li>
             <li>Arrastrá la pantalla para mirar el escenario; la rueda del mouse acerca y aleja · <kbd>ESC</kbd> pausa</li>
@@ -467,16 +516,22 @@ export function LandOfMachines() {
       </div>
       <div className={`lom-stage${screen === 'playing' && hud?.phase === 'turn' && hud.turnLeft <= 5 ? ' lom-stage--alarm' : ''}`}>
         <canvas ref={canvasRef} className="lom-canvas" aria-label="Partida de Land of Machines" role="img" data-testid="lom-canvas"
-          onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerLeave={() => { pointer.current.on = false; }} onWheel={onWheel} />
-        {hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}`} data-testid="lom-steps" aria-label={`En cada turno: ${MOVES} movimientos y 1 disparo`}>
-          <span className="lom-steps-who">{humanTurn ? (mode === 'multi' ? `JUGADOR ${activeTeam + 1}` : 'TU TURNO') : 'COMPUTADORA'}</span>
+          onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasUp} onPointerLeave={e => { if (e.pointerType !== 'touch') pointer.current.on = false; }} onWheel={onWheel} />
+        {prefs.helps && hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div ref={signRef} className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}${humanTurn && hud.choosing && hud.phase === 'turn' ? ' lom-steps--choose' : ''}`} data-testid="lom-steps" aria-label={`En cada turno: ${MOVES} movimientos y 1 disparo`}>
+          <div className="lom-steps-top">
+            <span className="lom-steps-who">{humanTurn ? (mode === 'multi' ? `JUGADOR ${activeTeam + 1}` : 'TU TURNO') : 'COMPUTADORA'}</span>
+            {humanTurn && hud.choosing && hud.phase === 'turn' && <span className="lom-step lom-step--pick" data-testid="lom-choose"><b>{touch ? 'TOCÁ UN CUADRADO DEL MENÚ' : '◀ ▶ ELEGÍ LA MÁQUINA · ENTER'}</b></span>}
+            {hud.phase === 'turn' && <span className={`lom-steps-time${hud.turnLeft < 6 ? ' lom-hurry' : ''}`}>{Math.ceil(hud.turnLeft)} s</span>}
+          </div>
+          <div className="lom-steps-row">
           <span className={`lom-step lom-step--${hud.move}`} data-testid="lom-step-move" data-state={hud.move}>
-            <b>🚶 {MOVES} MOVIMIENTOS</b>
+            <b>🚶 {MOVES} <span className="lom-long">MOVIMIENTOS</span></b>
             <span className="lom-pips">{Array.from({ length: MOVES }, (_, k) => <i key={k} className={k < hud.moves ? 'done' : k === hud.moves && hud.move === 'moving' ? 'now' : ''} data-testid={`lom-move-pip-${k}`}>{k < hud.moves ? '✔' : k === hud.moves && hud.move === 'moving' ? <u style={{ width: `${(hud.moveLeft / MOVE_MAX) * 100}%` }} /> : null}</i>)}</span>
           </span>
           <span className="lom-steps-plus">+</span>
-          <span className={`lom-step lom-step--${hud.phase === 'shot' ? 'used' : 'ready'}`} data-testid="lom-step-fire"><b>💥 1 DISPARO</b>{hud.phase === 'shot' && <em>✔</em>}</span>
-          {hud.phase === 'turn' && <span className={`lom-steps-time${hud.turnLeft < 6 ? ' lom-hurry' : ''}`}>{Math.ceil(hud.turnLeft)} s</span>}
+          <span className={`lom-step lom-step--${hud.phase === 'shot' ? 'used' : 'ready'}`} data-testid="lom-step-fire"><b>💥 1 <span className="lom-long">DISPARO</span></b>{hud.phase === 'shot' && <em>✔</em>}</span>
+          {humanTurn && hud.phase === 'turn' && <span className="lom-step lom-step--power" title="Fuerza: el mouse cerca del cañón tira más lejos"><b>⤴ {Math.round(hud.power * 100)}%</b></span>}
+          </div>
         </div>}
         {banner && <div key={banner.id} className={`lom-banner lom-banner--${banner.kind}`} role="status">{banner.text}</div>}
         {touch && screen === 'playing' && humanTurn && <div className="lom-touch">
@@ -495,7 +550,8 @@ export function LandOfMachines() {
         </section>
         {([0, 1] as Team[]).map(t => <section key={t} className="lom-panel-box">
           <h3 style={{ color: TEAM_COLORS[t] }}>{teamName(t)}</h3>
-          <TeamSquares ids={mt[t]} hp={hpOf(t)} team={t} active={activeTeam === t ? (t === 0 ? hud!.active : hud!.active - mt[0].length) : undefined} label={teamName(t)} />
+          <TeamSquares ids={mt[t]} hp={hpOf(t)} team={t} active={activeTeam === t ? (t === 0 ? hud!.active : hud!.active - mt[0].length) : undefined} label={teamName(t)}
+            onPick={screen === 'playing' && humanTurn && activeTeam === t && hud?.phase === 'turn' && hud.moves === 0 && hud.move === 'ready' ? k => { const g = gameRef.current, i = (t === 0 ? 0 : mt[0].length) + k; if (g && canSelect(g, i)) { selectMachine(g, i); manual.current = 0; } } : undefined} />
         </section>)}
         <div className="lom-panel-tools">
           <button type="button" className="lom-ghost lom-small" aria-label="Alejar" onClick={() => zoomBy(0.85)}>−</button>
@@ -503,7 +559,12 @@ export function LandOfMachines() {
           <button type="button" className="lom-ghost lom-small" onClick={() => { manual.current = 0; zoom.current = 1; }}>Centrar</button>
           <button type="button" className="lom-ghost lom-small" aria-label="Pausa" onClick={() => go(screen === 'paused' ? 'playing' : 'paused')}>II</button>
         </div>
-        {!touch && <p className="lom-keys">← → moverse · ↑ propulsor · W S o mouse: mira · 1-4 arma · ESPACIO o clic: fuego</p>}
+        <div className="lom-panel-tools lom-panel-opts">
+          <button type="button" className={`lom-ghost lom-small${prefs.helps ? ' on' : ''}`} aria-pressed={prefs.helps} data-testid="lom-helps" onClick={() => setPrefs({ helps: !prefs.helps })}>💡 Ayudas: {prefs.helps ? 'Sí' : 'No'}</button>
+          <button type="button" className={`lom-ghost lom-small${prefs.music ? ' on' : ''}`} aria-pressed={prefs.music} data-testid="lom-music" onClick={() => setPrefs({ music: !prefs.music })}>{prefs.music ? '♫' : '🔇'} Música: {prefs.music ? 'Sí' : 'No'}</button>
+        </div>
+        {!touch && <p className="lom-keys">Al empezar: ← → elegí la máquina (o tocá su cuadrado) y ENTER · ← → moverse · ↑ propulsor · mouse: mira y fuerza (cerca del cañón, más lejos) · 1-4 arma · ESPACIO o clic: fuego</p>}
+        {touch && <p className="lom-keys">Tocá un cuadrado para elegir la máquina · un dedo en la pantalla: mira y fuerza · dos dedos: mover la cámara</p>}
       </aside>
       {screen === 'paused' && <div className="lom-overlay" role="dialog" aria-label="Pausa"><div className="lom-card"><h2>Pausa</h2>
         <button type="button" className="lom-go" onClick={() => go('playing')} autoFocus>Seguir ▶</button>

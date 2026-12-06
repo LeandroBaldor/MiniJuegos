@@ -280,6 +280,9 @@ export const MACHINES: Record<MachineId, MachineDef> = {
 // Todas un 30% más grandes que en la versión 2 (pedido del usuario, corrección 2).
 export const MACHINE_SIZE = 1.3;
 for (const d of Object.values(MACHINES)) d.scale *= MACHINE_SIZE;
+// Las explosiones de los misiles principales (el arma 1, si es de misiles), el doble de grandes (corrección 4).
+export const MAIN_MISSILE_BOOM = 2;
+for (const d of Object.values(MACHINES)) if (d.weapons[0].kind === 'missile') d.weapons[0].radius *= MAIN_MISSILE_BOOM;
 export const MACHINE_IDS = Object.keys(MACHINES) as MachineId[];
 
 // ------------------------------------------------------------- Medidas en el mundo

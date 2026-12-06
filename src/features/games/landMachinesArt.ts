@@ -392,10 +392,11 @@ export function drawAimGuide(x: CanvasRenderingContext2D, g: Game, m: Machine) {
   const w = weaponOf(m), [ox, oy] = originOf(m, w), [dx, dy] = aimDir(m), pts: number[] = [];
   let end: [number, number] | null = null;
   if (BALLISTIC.includes(w.kind) || w.kind === 'airstrike') {
-    const gs = w.kind === 'bouncer' ? 2 : 1, v = w.speed;
+    // con la fuerza que da el mouse: la curva completa, hasta donde cae (corrección 4)
+    const gs = w.kind === 'bouncer' ? 2 : 1, v = w.speed * m.power;
     let px = ox, py = oy, vy = dy * v;
     const vx = dx * v;
-    for (let s = 0; s < (w.kind === 'airstrike' ? 120 : 50); s++) {
+    for (let s = 0; s < 240; s++) {
       vy += (G * gs) / 60; px += vx / 60; py += vy / 60;
       if (px < 0 || px > WORLD_W || py > WORLD_H) break;
       const cx = Math.floor(px / B), cy = Math.floor(py / B);

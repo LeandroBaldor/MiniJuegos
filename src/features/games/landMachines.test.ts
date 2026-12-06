@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MACHINES, MACHINE_IDS, MACHINE_SIZE, bodyBox, machineStats, rel } from './landMachinesData';
+import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { COLS, M, MATS, ROWS, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
-import { DAMAGE_SCALE, MAX_TEAM, MOVES, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
+import { DAMAGE_SCALE, MAX_TEAM, POWER_MIN, cycleMachine, selectMachine, MOVES, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
 const toTurn = (g: Game) => { while (g.phase !== 'turn') stepGame(g, 1 / 60, [noInput(), noInput()]); };
@@ -78,7 +78,7 @@ describe('Land of Machines: la partida por turnos', () => {
     expect(g.ms).toHaveLength(5); expect(g.phase).toBe('intro');
     toTurn(g);
     expect(activeMachine(g)!.team).toBe(1);
-    expect(TURN_T).toBe(15);
+    expect(TURN_T).toBe(30);
     expect(g.turnLeft).toBeCloseTo(TURN_T, 0);
     expect(teamHp(g, 0)).toBe(100);
   });
@@ -128,6 +128,33 @@ describe('Land of Machines: la partida por turnos', () => {
     const x = a.x; run(g, 0.5, [{ ...noInput(), left: true }, noInput()]); expect(a.x).toBeLessThan(x - 10);
     const h = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(h); run(h, 0.5);
     h.moveLeft = 30; h.move = 'moving'; h.moves = 1; run(h, 2, [{ ...noInput(), right: true }, noInput()]); expect(h.move).toBe('used');
+  });
+  it('la persona elige con qué máquina ataca (flechas o el panel) antes de moverse; la computadora no elige', () => {
+    const g = newGame([['laserbot', 'tank', 'yellowbot'], ['explorer', 'redbot']], [true, false], 1, 0, 11); toTurn(g);
+    expect(g.choosing).toBe(true); expect(g.active).toBe(0);
+    run(g, 0.3, [{ ...noInput(), right: true }, noInput()]); expect(g.moves).toBe(0); expect(g.moveDist).toBe(0); // eligiendo no se mueve
+    expect(cycleMachine(g, 1)).toBe(true); expect(g.active).toBe(1);
+    expect(cycleMachine(g, -1)).toBe(true); expect(cycleMachine(g, -1)).toBe(true); expect(g.active).toBe(2);
+    expect(selectMachine(g, 3)).toBe(false); // una del rival, no
+    g.ms[1].hp = 0; g.ms[1].dead = true; expect(selectMachine(g, 1)).toBe(false);
+    expect(selectMachine(g, 0)).toBe(true); g.choosing = false;
+    run(g, 0.5, [{ ...noInput(), right: true }, noInput()]); expect(g.move).toBe('moving');
+    expect(selectMachine(g, 2)).toBe(false); // ya se movió
+    // después del turno sigue la rotación desde la elegida; la computadora no tiene que elegir
+    for (let k = 0; k < 60 * 40 && !(g.phase === 'turn' && g.turnTeam === 1); k++) stepGame(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]);
+    expect(g.choosing).toBe(false);
+  });
+  it('la fuerza del disparo (el mouse) cambia lo lejos que va el misil', () => {
+    const far = (power: number) => { const g = newGame([['tank'], ['laserbot']], [true, true], 1, 0, 4); toTurn(g); const m = g.ms[0]; m.aim = 40; m.weapon = 0;
+      run(g, 1 / 60, [{ ...noInput(), aimPower: power }, noInput()]); expect(m.power).toBeCloseTo(Math.max(POWER_MIN, power));
+      fireWeapon(g, m); run(g, 2 / 60); const p = g.projs.find(q => q.kind === 'missile')!; return Math.hypot(p.vx, p.vy); };
+    expect(far(1)).toBeGreaterThan(far(0.5) * 1.8);
+    expect(far(0.1)).toBeCloseTo(far(POWER_MIN), 0);
+  });
+  it('las explosiones de los misiles principales son el doble de grandes', () => {
+    expect(MAIN_MISSILE_BOOM).toBe(2);
+    for (const id of MACHINE_IDS) expect(MACHINES[id].weapons[0].kind).toBe('missile');
+    expect(MACHINES.bluetank.weapons[0].radius).toBe(104); expect(MACHINES.mechagorilla.weapons[0].radius).toBe(92);
   });
   it('al disparar usa la imagen con el cañón levantado y el misil sale de la boca', () => {
     const g = newGame([['tank'], ['laserbot']], [true, true], 1, 0, 4); toTurn(g);

@@ -58,10 +58,28 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByTestId('lom-life-0')).toHaveText('100%');
   await waitTurn(page, 0);
   await expect(page.getByTestId('lom-timer')).toBeVisible();
-  // el cartel de arriba: 1 movimiento + 1 disparo, con 15 segundos
+  // las ayudas (arriba de la máquina): 2 movimientos + 1 disparo, con 30 segundos
   await expect(page.getByTestId('lom-steps')).toContainText('2 MOVIMIENTOS');
   await expect(page.getByTestId('lom-steps')).toContainText('1 DISPARO');
-  expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(15);
+  expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(30);
+  expect(await lom(page, 'g.turnLeft')).toBeGreaterThan(15);
+  // al empezar elige con qué máquina ataca: con las flechas o tocando su cuadrado del menú de la derecha
+  await expect(page.getByTestId('lom-choose')).toBeVisible();
+  const first = await lom(page, 'g.active') as number;
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => lom(page, 'g.active')).toBe(1 - first);
+  await page.getByTestId(`lom-sq-0-${first}`).click();
+  await expect.poll(() => lom(page, 'g.active')).toBe(first);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('lom-choose')).toHaveCount(0);
+  // los botones de ayudas y música del menú de la derecha
+  await page.getByTestId('lom-helps').click();
+  await expect(page.getByTestId('lom-steps')).toHaveCount(0);
+  await page.getByTestId('lom-helps').click();
+  await expect(page.getByTestId('lom-steps')).toBeVisible();
+  await page.getByTestId('lom-music').click();
+  await expect(page.getByTestId('lom-music')).toContainText('No');
+  await page.getByTestId('lom-music').click();
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
   await expect(page.getByTestId('lom-move-pip-0')).toHaveText('✔');
   await expect(page.getByTestId('lom-step-move')).toHaveAttribute('data-state', 'ready');
@@ -70,6 +88,7 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   // la alarma de los últimos 5 segundos
   await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 4.5; });
   await expect(page.locator('.lom-stage--alarm')).toBeVisible();
+  await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 25; });
   // armas: 4 con su explicación; se cambia con los números o tocándolas
   await expect(page.locator('[data-testid^="lom-weapon-"]')).toHaveCount(4);
   await page.getByTestId('lom-weapon-2').click();

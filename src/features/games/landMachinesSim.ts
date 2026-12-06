@@ -12,13 +12,15 @@ import {
 export type Difficulty = 0 | 1 | 2;
 export const DIFFICULTY_NAMES = ['Fácil', 'Normal', 'Difícil'] as const;
 export type Team = 0 | 1;
-export interface Input { left: boolean; right: boolean; up: boolean; aimUp: boolean; aimDown: boolean; fire: boolean; weapon: number | null; aimTo: number | null }
-export const noInput = (): Input => ({ left: false, right: false, up: false, aimUp: false, aimDown: false, fire: false, weapon: null, aimTo: null });
+// aimPower: la fuerza del disparo (de POWER_MIN a 1) que da el mouse o el dedo; faceTo: hacia dónde mira (el mouse
+// del otro lado la da vuelta, sin gastar movimiento)
+export interface Input { left: boolean; right: boolean; up: boolean; aimUp: boolean; aimDown: boolean; fire: boolean; weapon: number | null; aimTo: number | null; aimPower?: number | null; faceTo?: 1 | -1 | null }
+export const noInput = (): Input => ({ left: false, right: false, up: false, aimUp: false, aimDown: false, fire: false, weapon: null, aimTo: null, aimPower: null, faceTo: null });
 
 export interface Machine {
   i: number; team: Team; id: MachineId; def: MachineDef; box: { w: number; h: number; cx: number };
   x: number; y: number; vx: number; vy: number; face: 1 | -1; aim: number; weapon: number;
-  hp: number; hitT: number; fuel: number; ground: boolean;
+  hp: number; hitT: number; fuel: number; ground: boolean; power: number;
   fireT: number; kick: number; jumpCd: number; spikeCd: number;
   thrusting: boolean; moving: boolean; burning: number; walkT: number;
   salvo: { at: number; k: number; w: number }[]; dead: boolean;
@@ -39,7 +41,7 @@ export type GameEvent =
   | { type: 'boom'; size: number; fx: string; x: number } | { type: 'hit'; i: number; dmg: number }
   | { type: 'break'; mat: number } | { type: 'land'; n: number; speed: number } | { type: 'barrel' }
   | { type: 'laser' } | { type: 'ko'; i: number } | { type: 'fight' } | { type: 'bounce' } | { type: 'jump'; i: number }
-  | { type: 'ignite' } | { type: 'turn'; team: Team; i: number } | { type: 'dead'; i: number } | { type: 'quake' } | { type: 'sudden' };
+  | { type: 'ignite' } | { type: 'turn'; team: Team; i: number } | { type: 'select'; i: number } | { type: 'dead'; i: number } | { type: 'quake' } | { type: 'sudden' };
 export type Phase = 'intro' | 'turn' | 'shot' | 'settle' | 'ko' | 'done';
 export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'; weapon: number; goal: number; moveDir: -1 | 1; moveT: number; upT: number; tries: number; stuck: number; lastX: number; moveN?: number }
 export interface Game {
@@ -50,13 +52,16 @@ export interface Game {
   // MOVES movimientos por turno: 'ready' (puede moverse), 'moving' (se está moviendo), 'used' (ya hizo todos);
   // moves: cuántos movimientos ya hizo en el turno
   move: 'ready' | 'moving' | 'used'; moves: number; moveLeft: number; moveIdle: number; moveDist: number;
+  // choosing: al empezar el turno de una persona con varias máquinas, elige con cuál juega (flechas o el panel)
+  choosing: boolean;
   ai: AiPlan | null; lastBoom: { x: number; y: number; t: number } | null;
 }
 
 // ------------------------------------------------------------- Constantes
 export const THRUST = 1500, MAX_UP = 330, FUEL_USE = 0.32, JUMP_V = 315;
 export const AIM_MIN = -15, AIM_MAX = 88, AIM_SPEED = 60;
-export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 15, RETREAT_T = 3;
+export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 30, RETREAT_T = 3;
+export const POWER_MIN = 0.35; // la fuerza más chica del disparo (el mouse lejos del cañón)
 // En cada turno, MOVES movimientos (cada uno de hasta MOVE_MAX de distancia) y un disparo (corrección 3: eran 1). Cada
 // movimiento termina al soltar las teclas MOVE_END segundos, al disparar o al gastar la distancia. Los que le quedan puede usarlos en los segundos
 // después de disparar. Ya usado, ← → solo dan vuelta la máquina.
@@ -72,7 +77,7 @@ function newMachine(i: number, team: Team, id: MachineId, at: [number, number]):
   const def = MACHINES[id];
   return {
     i, team, id, def, box: bodyBox(def), x: at[0], y: at[1], vx: 0, vy: 0, face: team === 0 ? 1 : -1, aim: 25, weapon: 0,
-    hp: 100, hitT: 0, fuel: 1, ground: false, fireT: 0, kick: 0, jumpCd: 0, spikeCd: 0, thrusting: false, moving: false, burning: 0, walkT: 0,
+    hp: 100, hitT: 0, fuel: 1, ground: false, power: 1, fireT: 0, kick: 0, jumpCd: 0, spikeCd: 0, thrusting: false, moving: false, burning: 0, walkT: 0,
     salvo: [], dead: false, dmgDone: 0, shots: 0,
   };
 }
@@ -83,7 +88,7 @@ export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boo
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,
     shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null,
-    move: 'ready', moves: 0, moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
+    move: 'ready', moves: 0, choosing: false, moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
   };
 }
 
@@ -180,7 +185,8 @@ export function explode(g: Game, x: number, y: number, radius: number, dmg: numb
     const k = 1 - (d / radius) * 0.7;
     if (dmg > 0) hurt(g, m, dmg * k * (m.i === owner ? 0.5 : 1), owner);
     const [cx] = centerOf(m), dir = Math.sign(cx - x) || 1;
-    m.vx += dir * 300 * k * (radius / 50); m.vy -= 230 * k * (radius / 50); m.ground = false;
+    const push = Math.min(radius / 50, 1.6); // (las explosiones grandes no tiran más lejos que antes)
+    m.vx += dir * 300 * k * push; m.vy -= 230 * k * push; m.ground = false;
   }
   const c = color ?? (fx === 'volt-yellow' ? '#fde047' : fx === 'volt-green' || fx === 'shock-green' ? '#4ade80' : fx === 'shock-violet' ? '#a855f7' : fx === 'cluster' ? '#c084fc' : fx === 'energy' ? '#f87171' : '#ff9a2e');
   g.booms.push({ x, y, r: radius * 1.15, t: 0, life: big ? 1.1 : 0.7, color: c, kind: big ? 'big' : fx === 'volt-yellow' ? 'volt-yellow' : fx === 'volt-green' ? 'volt-green' : fx === 'shock-green' || fx === 'shock-violet' ? 'shock' : fx === 'energy' ? 'energy' : fx === 'small' ? 'small' : 'fire' });
@@ -221,7 +227,7 @@ function launch(g: Game, m: Machine, wi: number, k: number) {
   const w = m.def.weapons[wi], [ox, oy] = originOf(m, w), [dx, dy] = aimDir(m);
   const base = { owner: m.i, dmg: w.dmg, radius: w.radius, blocks: w.blocks, color: w.color, glow: w.glow, fx: w.fx ?? 'none' as MissileFx };
   if (w.kind === 'missile') {
-    const v = w.speed * (1 + k * (w.step ?? 0)), st = w.style ?? 'metal';
+    const v = w.speed * m.power * (1 + k * (w.step ?? 0)), st = w.style ?? 'metal';
     proj(g, { ...base, kind: 'missile', x: ox, y: oy, vx: dx * v, vy: dy * v, style: st, size: st === 'small' || st === 'violet' ? 3 : st === 'heavy' || st === 'fire' || st === 'gold' ? 5 : 4, split: w.fx === 'cluster' });
     g.events.push({ type: 'launch', style: st, owner: m.i });
   } else if (w.kind === 'spread') {
@@ -250,13 +256,13 @@ export function fireWeapon(g: Game, m: Machine): boolean {
       break;
     case 'back':
       for (let k = 0; k < w.n; k++) {
-        const [ax, ay] = aimDir(m, m.aim + (g.rand() - 0.5) * 12), v = w.speed * (0.88 + g.rand() * 0.24);
+        const [ax, ay] = aimDir(m, m.aim + (g.rand() - 0.5) * 12), v = w.speed * m.power * (0.88 + g.rand() * 0.24);
         proj(g, { ...base, kind: 'bullet', x: ox + (g.rand() - 0.5) * 8, y: oy, vx: ax * v, vy: ay * v, size: 3, t: -k * 0.07, life: 7 });
       }
       break;
     case 'grenade':
       for (let k = 0; k < w.n; k++) {
-        const [ax, ay] = aimDir(m, m.aim + (w.n > 1 ? (g.rand() - 0.5) * 14 : 0)), v = w.speed * (w.n > 1 ? 0.85 + g.rand() * 0.3 : 1);
+        const [ax, ay] = aimDir(m, m.aim + (w.n > 1 ? (g.rand() - 0.5) * 14 : 0)), v = w.speed * m.power * (w.n > 1 ? 0.85 + g.rand() * 0.3 : 1);
         proj(g, { ...base, kind: 'grenade', x: ox, y: oy, vx: ax * v, vy: ay * v, size: w.size ?? 5, fuse: (w.fuse ?? 5) + k * 0.12, life: 30, t: -k * 0.09 });
       }
       break;
@@ -274,7 +280,7 @@ export function fireWeapon(g: Game, m: Machine): boolean {
       break;
     }
     case 'bouncer':
-      for (let k = 0; k < w.n; k++) proj(g, { ...base, kind: 'bouncer', x: ox, y: oy, vx: dx * w.speed * (1 - k * 0.12), vy: dy * w.speed - 200, size: w.size ?? 10, life: 7, t: -k * 0.18 });
+      for (let k = 0; k < w.n; k++) proj(g, { ...base, kind: 'bouncer', x: ox, y: oy, vx: dx * w.speed * m.power * (1 - k * 0.12), vy: dy * w.speed * m.power - 200, size: w.size ?? 10, life: 7, t: -k * 0.18 });
       break;
     case 'beam':
       g.beams.push({ owner: m.i, t: 0, dur: w.dur ?? 0.95, dps: w.dmg, blocks: w.blocks, pierce: (w.pierce ?? 0) > 0, color: w.color, glow: w.glow, volt: !!w.volt, from: w.from, x0: ox, y0: oy, x1: ox, y1: oy });
@@ -285,7 +291,7 @@ export function fireWeapon(g: Game, m: Machine): boolean {
       m.vx -= m.face * (w.recoil ?? 80);
       break;
     case 'airstrike': {
-      const [lx] = landingPoint(g, ox, oy, dx * w.speed, dy * w.speed);
+      const [lx] = landingPoint(g, ox, oy, dx * w.speed * m.power, dy * w.speed * m.power);
       g.booms.push({ x: lx, y: 30, r: 26, t: 0, life: 1.4, color: w.glow, kind: 'marker' });
       for (let k = 0; k < w.n; k++) proj(g, { ...base, kind: 'bomb', x: lx + (k - (w.n - 1) / 2) * 42, y: -80 - k * 30, vx: 0, vy: 240, size: 6, life: 8, t: -0.6 - k * 0.1 });
       break;
@@ -449,6 +455,8 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
   const canAim = control && g.phase === 'turn';
   if (canAim) {
     if (inp.weapon !== null && inp.weapon >= 0 && inp.weapon < 4) m.weapon = inp.weapon;
+    if (inp.faceTo) m.face = inp.faceTo;
+    if (inp.aimPower != null) m.power = Math.max(POWER_MIN, Math.min(1, inp.aimPower));
     if (inp.aimTo !== null) { const diff = inp.aimTo - m.aim; m.aim += Math.max(-AIM_SPEED * 2 * dt, Math.min(AIM_SPEED * 2 * dt, diff)); }
     if (inp.aimUp) m.aim += AIM_SPEED * dt;
     if (inp.aimDown) m.aim -= AIM_SPEED * dt;
@@ -683,10 +691,31 @@ function startTurn(g: Game, team: Team) {
   if (pick < 0) return;
   g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null;
   g.move = 'ready'; g.moves = 0; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
-  const m = g.ms[pick]; m.fuel = 1;
+  g.choosing = g.humans[team] && alive(g, team).length > 1;
+  const m = g.ms[pick]; m.fuel = 1; m.power = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }
   const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1; // mira al rival más cercano
   g.events.push({ type: 'turn', team, i: pick });
+}
+// La persona elige con qué máquina juega el turno (antes de moverse o disparar).
+export function canSelect(g: Game, i: number) {
+  const m = g.ms[i];
+  return g.phase === 'turn' && !!m && !m.dead && m.team === g.turnTeam && g.humans[m.team] && g.moves === 0 && g.move === 'ready' && g.moveDist <= 8;
+}
+export function selectMachine(g: Game, i: number): boolean {
+  if (!canSelect(g, i) || g.active === i) return canSelect(g, i);
+  const list = teamOf(g, g.turnTeam), k = list.findIndex(o => o.i === i);
+  g.active = i; g.next[g.turnTeam] = (k + 1) % list.length; g.moveDist = 0; g.ai = null;
+  const m = g.ms[i]; m.fuel = 1; m.power = 1;
+  const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1;
+  g.events.push({ type: 'select', i });
+  return true;
+}
+// La máquina viva siguiente (dir 1) o anterior (−1) del equipo del turno.
+export function cycleMachine(g: Game, dir: 1 | -1): boolean {
+  const list = alive(g, g.turnTeam); if (list.length < 2) return false;
+  const k = list.findIndex(o => o.i === g.active);
+  return selectMachine(g, list[(k + dir + list.length) % list.length].i);
 }
 // ¿Queda algo moviéndose (disparos, rayos, ráfagas, bloques cayendo)?
 export function busy(g: Game) {
@@ -755,7 +784,8 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
   const act = activeMachine(g);
   for (const m of g.ms) {
     const control = !!act && m.i === act.i && (g.phase === 'turn' || g.phase === 'shot');
-    const inp = control ? (g.humans[m.team] ? inputs[m.team] : aiInput(g, m, dt)) : noInput();
+    let inp = control ? (g.humans[m.team] ? inputs[m.team] : aiInput(g, m, dt)) : noInput();
+    if (control && g.humans[m.team] && g.choosing) inp = { ...noInput(), weapon: inp.weapon, aimTo: inp.aimTo, aimPower: inp.aimPower, faceTo: inp.faceTo }; // eligiendo: solo apunta
     stepMachine(g, m, inp, dt, control);
   }
   // las máquinas no se atraviesan
