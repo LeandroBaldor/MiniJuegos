@@ -9,11 +9,13 @@
 // Todo en unidades del mundo (y hacia abajo). Sin dibujo: eso está en landMachinesArt.ts.
 
 export const B = 40; // lado de un bloque
-export const COLS = 44, ROWS = 20;
+export const COLS = 90, ROWS = 34;
+export const CHUNK = 16; // la capa del escenario se dibuja por pedazos de 16 × 16 bloques
+export const CHUNK_COLS = Math.ceil(COLS / CHUNK), CHUNK_ROWS = Math.ceil(ROWS / CHUNK);
 export const WORLD_W = COLS * B, WORLD_H = ROWS * B;
 export const G = 600; // gravedad
 
-export const enum M { Empty = 0, Bedrock, Dirt, Brick, Concrete, Metal, Crate, Barrel, Rubble, Spikes, Laser, Anchor }
+export const enum M { Empty = 0, Bedrock, Dirt, Brick, Concrete, Metal, Crate, Barrel, Rubble, Spikes, Laser, Anchor, SpikesDown }
 export interface Material { name: string; hp: number; span: number; flammable: boolean; solid: boolean; color: string }
 export const MATS: Record<number, Material> = {
   [M.Empty]: { name: 'aire', hp: 0, span: 0, flammable: false, solid: false, color: '#000' },
@@ -22,23 +24,25 @@ export const MATS: Record<number, Material> = {
   [M.Brick]: { name: 'ladrillo', hp: 1.0, span: 2, flammable: false, solid: true, color: '#9a4b32' },
   [M.Concrete]: { name: 'hormigón', hp: 1.5, span: 3, flammable: false, solid: true, color: '#8d8a84' },
   [M.Metal]: { name: 'metal', hp: 2.4, span: 4, flammable: false, solid: true, color: '#5f6b75' },
-  [M.Crate]: { name: 'caja', hp: 0.8, span: 1, flammable: true, solid: true, color: '#a06a33' },
-  [M.Barrel]: { name: 'barril', hp: 0.6, span: 0, flammable: true, solid: true, color: '#b91c1c' },
+  [M.Crate]: { name: 'caja', hp: 0.8, span: 3, flammable: true, solid: true, color: '#a06a33' },
+  [M.Barrel]: { name: 'barril', hp: 0.6, span: 3, flammable: true, solid: true, color: '#b91c1c' },
   [M.Rubble]: { name: 'escombro', hp: 0.5, span: 1, flammable: false, solid: true, color: '#6e655b' },
   [M.Spikes]: { name: 'pinches', hp: 3, span: 1, flammable: false, solid: true, color: '#4b5563' },
-  [M.Laser]: { name: 'láser', hp: 1.4, span: 1, flammable: false, solid: true, color: '#334155' },
+  [M.Laser]: { name: 'láser', hp: 1.4, span: 3, flammable: false, solid: true, color: '#334155' },
   [M.Anchor]: { name: 'antigravedad', hp: 1.3, span: 3, flammable: false, solid: true, color: '#1e293b' },
+  [M.SpikesDown]: { name: 'pinches colgantes', hp: 2.2, span: 4, flammable: false, solid: true, color: '#4b5563' },
 };
 
 export interface Fragment { x: number; y: number; vx: number; vy: number; r: number; vr: number; s: number; mat: number; life: number; pts: number[]; hot: number }
 export interface FallCell { dx: number; dy: number; mat: number; hp: number; burn: number; dir: number }
 export interface Falling { id: number; x: number; y: number; vy: number; cells: FallCell[]; hit: Set<number> }
-export interface LaserTrap { cell: number; dir: 0 | 1 | 2; phase: number } // dir: 0 izquierda, 1 derecha, 2 abajo
+export interface LaserTrap { cell: number; dir: 0 | 1 | 2 | 3; phase: number } // dir: 0 izquierda, 1 derecha, 2 abajo, 3 arriba
 export interface FirePatch { x: number; y: number; t: number; life: number }
 
 export interface World {
   mat: Uint8Array; hp: Float32Array; burn: Float32Array; dir: Uint8Array; seed: Uint8Array;
   version: number; // cambia cada vez que cambia la grilla (para volver a dibujar el escenario)
+  chunkVer: Uint32Array; // lo mismo, por pedazo (solo se vuelve a dibujar el pedazo que cambió)
   supportDirty: boolean;
   falling: Falling[]; fragments: Fragment[]; patches: FirePatch[];
   lasers: LaserTrap[];
@@ -46,10 +50,18 @@ export interface World {
   events: WorldEvent[];
   rand: () => number;
 }
-export type WorldEvent = { type: 'break'; x: number; y: number; mat: number } | { type: 'land'; x: number; y: number; n: number; speed: number }
+export type WorldEvent = { type: 'break'; x: number; y: number; mat: number } | { type: 'land'; x: number; y: number; n: number; speed: number; spikes?: boolean }
   | { type: 'barrel'; x: number; y: number } | { type: 'ignite'; x: number; y: number };
 
 export const idx = (cx: number, cy: number) => cy * COLS + cx;
+// Marca que cambió el bloque (cx, cy): se vuelven a dibujar su pedazo y los de al lado que muestran sus caras.
+export function touch(w: World, cx: number, cy: number) {
+  w.version++;
+  for (const [x, y] of [[cx, cy], [cx, cy + 1], [cx - 1, cy]]) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
+    w.chunkVer[Math.floor(y / CHUNK) * CHUNK_COLS + Math.floor(x / CHUNK)]++;
+  }
+}
 export const inside = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS;
 export function matAt(w: World, cx: number, cy: number) { return inside(cx, cy) ? w.mat[idx(cx, cy)] : cy >= ROWS ? M.Bedrock : M.Empty; }
 export function solidAt(w: World, cx: number, cy: number) { return MATS[matAt(w, cx, cy)].solid; }
@@ -61,57 +73,82 @@ export function solidPoint(w: World, x: number, y: number) {
   return solidAt(w, Math.floor(x / B), Math.floor(y / B));
 }
 
-// ------------------------------------------------------------- El escenario: la refinería en ruinas
+// ------------------------------------------------------------- El escenario: la refinería en ruinas (grande)
+// La mitad izquierda se arma y se copia espejada a la derecha; en el medio, el fuerte con dos torres y un puente.
+// Trampas por abajo: pozos con pinches, láseres que disparan para arriba desde el piso y barriles enterrados.
+// Trampas por arriba: plataformas flotantes con pinches colgando y cajas encima: si se rompe su generador
+// antigravedad, se caen sobre lo que haya abajo.
 export function buildStage(rand: () => number): World {
   const n = COLS * ROWS;
   const w: World = {
     mat: new Uint8Array(n), hp: new Float32Array(n), burn: new Float32Array(n), dir: new Uint8Array(n), seed: new Uint8Array(n),
-    version: 0, supportDirty: false, falling: [], fragments: [], patches: [], lasers: [], nextId: 1, events: [], rand,
+    version: 0, chunkVer: new Uint32Array(CHUNK_COLS * CHUNK_ROWS), supportDirty: false, falling: [], fragments: [], patches: [], lasers: [], nextId: 1, events: [], rand,
   };
   for (let i = 0; i < n; i++) w.seed[i] = Math.floor(rand() * 256);
   const put = (cx: number, cy: number, m: M, d = 0) => { if (!inside(cx, cy)) return; const i = idx(cx, cy); w.mat[i] = m; w.hp[i] = MATS[m].hp; w.dir[i] = d; };
-  const rect = (x0: number, y0: number, x1: number, y1: number, m: M) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, m); };
-  const both = (f: (mirror: (x: number) => number) => void) => { f(x => x); f(x => COLS - 1 - x); };
+  const rect = (x0: number, y0: number, x1: number, y1: number, m: M) => { for (let y = y0; y <= y1; y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) put(x, y, m); };
+  const burn = (cx: number, cy: number) => { w.burn[idx(cx, cy)] = 30; };
+  const both = (f: (mx: (x: number) => number, side: 0 | 1) => void) => { f(x => x, 0); f(x => COLS - 1 - x, 1); };
 
-  rect(0, 19, COLS - 1, 19, M.Bedrock);
-  rect(0, 16, COLS - 1, 18, M.Dirt);
-  rect(0, 16, COLS - 1, 16, M.Concrete); // losa de la superficie
+  rect(0, ROWS - 1, COLS - 1, ROWS - 1, M.Bedrock);
+  // el piso: tierra con una losa de hormigón arriba, a distintas alturas
+  const ground = (x0: number, x1: number, top: number) => { rect(x0, top, x1, ROWS - 2, M.Dirt); rect(x0, top, x1, top, M.Concrete); };
   both(mx => {
-    // pozos con pinches
-    for (let x = 14; x <= 16; x++) { put(mx(x), 16, M.Empty); put(mx(x), 17, M.Spikes); }
+    for (const [x0, x1, top] of [[0, 6, 27], [7, 12, 26], [13, 16, 27], [20, 28, 27], [29, 33, 26], [34, 44, 27]]) ground(mx(x0), mx(x1), top);
+    // pozo con pinches (trampa de abajo)
+    rect(mx(17), 29, mx(19), ROWS - 2, M.Dirt); rect(mx(17), 29, mx(19), 29, M.Spikes);
+    // barriles enterrados: si una explosión llega abajo, revientan
+    rect(mx(22), 29, mx(24), 29, M.Barrel);
+    // láseres en el piso que disparan para arriba
+    put(mx(11), 26, M.Laser, 3); put(mx(36), 27, M.Laser, 3);
     // parapeto de la base y cajas
-    rect(Math.min(mx(7), mx(7)), 14, Math.max(mx(7), mx(7)), 15, M.Brick);
-    put(mx(8), 15, M.Crate);
-    for (const [x, y] of [[10, 15], [11, 15], [10, 14]]) put(mx(x), y, M.Crate);
-    put(mx(12), 15, M.Brick);
-    // barriles al pie de la torre
-    put(mx(17), 15, M.Barrel); put(mx(18), 15, M.Barrel);
-    // plataforma flotante baja (con su generador antigravedad en el medio)
-    for (let x = 9; x <= 13; x++) put(mx(x), 10, M.Concrete);
-    put(mx(11), 10, M.Anchor);
-    put(mx(10), 9, M.Crate);
-    // plataforma flotante alta, con un láser que dispara hacia abajo
-    for (let x = 14; x <= 16; x++) put(mx(x), 6, M.Metal);
-    put(mx(15), 6, M.Anchor);
-    put(mx(16), 6, M.Laser, 2);
+    rect(mx(7), 24, mx(7), 25, M.Brick); put(mx(8), 25, M.Crate);
+    // estructura de cajas (pirámide)
+    rect(mx(20), 26, mx(26), 26, M.Crate); rect(mx(21), 25, mx(25), 25, M.Crate); rect(mx(22), 24, mx(24), 24, M.Crate); put(mx(23), 23, M.Crate); put(mx(27), 26, M.Barrel);
+    // torre de vigilancia de ladrillo con su láser hacia el medio
+    rect(mx(30), 18, mx(32), 25, M.Brick); rect(mx(31), 20, mx(31), 21, M.Empty); rect(mx(29), 17, mx(33), 17, M.Metal);
+    put(mx(32), 24, M.Laser, mx(1) === 1 ? 1 : 0);
+    put(mx(30), 16, M.Crate); put(mx(32), 16, M.Barrel);
+    rect(mx(37), 26, mx(38), 26, M.Barrel); put(mx(35), 26, M.Crate); put(mx(35), 25, M.Crate);
+    // plataformas flotantes (cada una con su generador antigravedad)
+    // 1: arriba de la base, con pinches colgando (trampa de arriba)
+    rect(mx(2), 14, mx(6), 14, M.Metal); put(mx(4), 14, M.Anchor); rect(mx(3), 15, mx(5), 15, M.SpikesDown); rect(mx(3), 12, mx(5), 13, M.Crate);
+    // 2: con cajas encima y un láser que dispara para abajo
+    rect(mx(8), 19, mx(13), 19, M.Concrete); put(mx(10), 19, M.Anchor); rect(mx(11), 17, mx(12), 18, M.Crate); put(mx(13), 19, M.Laser, 2);
+    // 3: con una pirámide de cajas y un barril
+    rect(mx(15), 13, mx(19), 13, M.Concrete); put(mx(17), 13, M.Anchor); put(mx(15), 12, M.Barrel); rect(mx(17), 12, mx(19), 12, M.Crate); put(mx(18), 11, M.Crate);
+    // 4: alta, de metal, con pinches colgando arriba de la pirámide de cajas
+    rect(mx(22), 9, mx(28), 9, M.Metal); put(mx(25), 9, M.Anchor); rect(mx(23), 10, mx(27), 10, M.SpikesDown); rect(mx(24), 7, mx(26), 8, M.Crate);
+    // 5: con cajas y un barril
+    rect(mx(30), 12, mx(35), 12, M.Concrete); put(mx(32), 12, M.Anchor); rect(mx(33), 10, mx(35), 11, M.Crate); put(mx(31), 11, M.Barrel);
+    // 6: la más alta, con un láser hacia abajo
+    rect(mx(10), 6, mx(14), 6, M.Metal); put(mx(12), 6, M.Anchor); put(mx(14), 6, M.Laser, 2); put(mx(10), 5, M.Crate);
   });
-  // la torre del medio: tapa a los dos, que no se pueden disparar de frente
-  rect(19, 6, 24, 15, M.Brick);
-  rect(19, 6, 19, 15, M.Concrete); rect(24, 6, 24, 15, M.Concrete);
-  rect(19, 11, 24, 11, M.Metal);
-  rect(18, 5, 25, 5, M.Metal);
-  rect(21, 8, 22, 9, M.Empty); rect(21, 13, 22, 14, M.Empty); // ventanas
-  put(19, 14, M.Laser, 0); put(24, 14, M.Laser, 1); // láseres a los costados de la torre
-  rect(19, 4, 22, 4, M.Crate); put(23, 4, M.Barrel);
-  w.burn[idx(20, 4)] = 30; w.burn[idx(21, 4)] = 30; // una parte ya está prendida fuego
-  // remates de ladrillo arriba de las plataformas bajas
-  for (const x of [13, 30]) put(x, 9, M.Brick);
+  // el fuerte del medio
+  ground(39, 50, 27);
+  rect(40, 18, 49, 26, M.Brick); rect(40, 18, 40, 26, M.Concrete); rect(49, 18, 49, 26, M.Concrete);
+  rect(40, 22, 49, 22, M.Metal); rect(43, 23, 46, 24, M.Empty); rect(43, 19, 46, 20, M.Empty);
+  put(40, 25, M.Laser, 0); put(49, 25, M.Laser, 1);
+  rect(40, 12, 41, 17, M.Concrete); rect(48, 12, 49, 17, M.Concrete);
+  rect(39, 11, 42, 11, M.Metal); rect(47, 11, 50, 11, M.Metal);
+  rect(42, 12, 47, 12, M.Metal); // el puente entre las torres
+  rect(43, 13, 46, 13, M.SpikesDown); // pinches colgando abajo del puente
+  put(44, 11, M.Barrel); put(45, 11, M.Barrel);
+  rect(40, 10, 41, 10, M.Crate); rect(48, 10, 49, 10, M.Crate); burn(40, 10); burn(49, 10); // arriba de las torres ya hay fuego
+  rect(41, 9, 41, 9, M.Crate); rect(48, 9, 48, 9, M.Crate);
 
-  for (let i = 0; i < n; i++) if (w.mat[i] === M.Laser) w.lasers.push({ cell: i, dir: w.dir[i] as 0 | 1 | 2, phase: rand() * 2 });
+  for (let i = 0; i < n; i++) if (w.mat[i] === M.Laser) w.lasers.push({ cell: i, dir: w.dir[i] as 0 | 1 | 2 | 3, phase: rand() * 2 });
   return w;
 }
-// Dónde arranca cada jugador (centro de la base, sobre el piso).
-export const SPAWNS: [number, number][] = [[3 * B + B / 2, 16 * B], [(COLS - 4) * B + B / 2, 16 * B]];
+// Dónde arrancan las máquinas de cada equipo: columnas de su lado, sobre el primer piso firme desde la fila 20 para abajo.
+const SPAWN_COLS = [2, 5, 8, 14, 24];
+export function spawnPoints(w: World, team: 0 | 1, n: number): [number, number][] {
+  return SPAWN_COLS.slice(0, n).map(c => {
+    const cx = team === 0 ? c : COLS - 1 - c;
+    let cy = 20; while (cy < ROWS - 1 && !MATS[w.mat[idx(cx, cy)]].solid) cy++;
+    return [cx * B + B / 2, cy * B];
+  });
+}
 
 // ------------------------------------------------------------- Daño y roturas
 function shatter(w: World, x: number, y: number, mat: number, n: number, power: number, hot = 0) {
@@ -133,7 +170,7 @@ export function destroyCell(w: World, cx: number, cy: number, power = 300, hot =
   shatter(w, x, y, m, m === M.Crate ? 9 : 7, power, hot);
   w.events.push({ type: m === M.Barrel ? 'barrel' : 'break', x, y, mat: m });
   if (m === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== i);
-  w.version++; w.supportDirty = true;
+  touch(w, cx, cy); w.supportDirty = true;
 }
 export function damageCell(w: World, cx: number, cy: number, amount: number, power = 300, hot = 0) {
   if (!inside(cx, cy)) return;
@@ -142,12 +179,12 @@ export function damageCell(w: World, cx: number, cy: number, amount: number, pow
   const before = w.hp[i];
   w.hp[i] -= amount;
   if (w.hp[i] <= 0) destroyCell(w, cx, cy, power, hot);
-  else if (Math.floor(before / MATS[m].hp * 3) !== Math.floor(w.hp[i] / MATS[m].hp * 3)) w.version++; // cambia el dibujo de las grietas
+  else if (Math.floor(before / MATS[m].hp * 3) !== Math.floor(w.hp[i] / MATS[m].hp * 3)) touch(w, cx, cy); // cambia el dibujo de las grietas
 }
 export function ignite(w: World, cx: number, cy: number) {
   if (!inside(cx, cy)) return;
   const i = idx(cx, cy);
-  if (MATS[w.mat[i]].flammable && w.burn[i] <= 0) { w.burn[i] = w.mat[i] === M.Barrel ? 2.2 : 9 + w.rand() * 5; w.events.push({ type: 'ignite', x: cx * B + B / 2, y: cy * B + B / 2 }); w.version++; }
+  if (MATS[w.mat[i]].flammable && w.burn[i] <= 0) { w.burn[i] = w.mat[i] === M.Barrel ? 2.2 : 9 + w.rand() * 5; w.events.push({ type: 'ignite', x: cx * B + B / 2, y: cy * B + B / 2 }); touch(w, cx, cy); }
 }
 // Una explosión: daña los bloques del radio (menos cuanto más lejos).
 export function blastCells(w: World, x: number, y: number, radius: number, power: number, fire = false) {
@@ -218,11 +255,10 @@ export function updateSupport(w: World) {
     for (const j of cells) {
       fall.cells.push({ dx: j % COLS - minX, dy: ((j / COLS) | 0) - minY, mat: w.mat[j], hp: w.hp[j], burn: w.burn[j], dir: w.dir[j] });
       if (w.mat[j] === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== j);
-      w.mat[j] = M.Empty; w.hp[j] = 0; w.burn[j] = 0;
+      w.mat[j] = M.Empty; w.hp[j] = 0; w.burn[j] = 0; touch(w, j % COLS, (j / COLS) | 0);
     }
     w.falling.push(fall);
   }
-  w.version++;
 }
 // ¿El grupo que cae choca con algo si baja a esta altura?
 function fallBlocked(w: World, f: Falling, y: number) {
@@ -255,13 +291,14 @@ export function stepFalling(w: World, dt: number) {
       // lo que golpea fuerte se rompe; lo demás queda como escombro (ruinas)
       if (hp <= 0 || (speed > 320 && w.rand() < 0.35)) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 6, 120 + speed * 0.35); broke++; if (c.mat === M.Barrel) w.events.push({ type: 'barrel', x: cx * B + B / 2, y: cy * B + B / 2 }); continue; }
       const i = idx(cx, cy);
-      const keep = c.mat === M.Barrel || c.mat === M.Crate || c.mat === M.Metal || c.mat === M.Spikes ? c.mat : speed > 200 ? M.Rubble : c.mat;
+      const keep = c.mat === M.Barrel || c.mat === M.Crate || c.mat === M.Metal || c.mat === M.Spikes || c.mat === M.SpikesDown ? c.mat : speed > 200 ? M.Rubble : c.mat;
       w.mat[i] = keep; w.hp[i] = keep === M.Rubble ? Math.min(MATS[M.Rubble].hp, hp) : hp; w.burn[i] = c.burn; w.dir[i] = c.dir;
-      if (keep === M.Laser) w.lasers.push({ cell: i, dir: c.dir as 0 | 1 | 2, phase: 0 });
+      if (keep === M.Laser) w.lasers.push({ cell: i, dir: c.dir as 0 | 1 | 2 | 3, phase: 0 });
+      touch(w, cx, cy);
       // golpea lo que está abajo
       if (speed > 250 && inside(cx, cy + 1)) damageCell(w, cx, cy + 1, speed / 900, 160);
     }
-    w.events.push({ type: 'land', x: (baseX + 0.5) * B, y: (baseY + 1) * B, n: f.cells.length, speed: speed + broke * 10 });
+    w.events.push({ type: 'land', x: (baseX + 0.5) * B, y: (baseY + 1) * B, n: f.cells.length, speed: speed + broke * 10, spikes: f.cells.some(c => c.mat === M.SpikesDown) });
     w.version++; w.supportDirty = true;
   }
 }
@@ -310,7 +347,7 @@ export function stepFragments(w: World, dt: number) {
 }
 
 // ------------------------------------------------------------- Láseres
-export const LASER_PERIOD = 5, LASER_WARN = 0.9, LASER_ON = 1.7, LASER_RANGE = 8;
+export const LASER_PERIOD = 5, LASER_WARN = 0.9, LASER_ON = 1.7, LASER_RANGE = 9;
 // Estado de un láser: 0 apagado, 1 avisando, 2 disparando.
 export function laserState(l: LaserTrap, t: number): 0 | 1 | 2 {
   const p = (t + l.phase) % LASER_PERIOD;
@@ -319,7 +356,7 @@ export function laserState(l: LaserTrap, t: number): 0 | 1 | 2 {
 // El rayo del láser: desde la cara del emisor hasta el primer bloque (o el alcance).
 export function laserBeam(w: World, l: LaserTrap): { x0: number; y0: number; x1: number; y1: number } {
   const cx = l.cell % COLS, cy = (l.cell / COLS) | 0;
-  const dx = l.dir === 0 ? -1 : l.dir === 1 ? 1 : 0, dy = l.dir === 2 ? 1 : 0;
+  const dx = l.dir === 0 ? -1 : l.dir === 1 ? 1 : 0, dy = l.dir === 2 ? 1 : l.dir === 3 ? -1 : 0;
   let k = 1;
   for (; k <= LASER_RANGE; k++) if (solidAt(w, cx + dx * k, cy + dy * k)) break;
   const x0 = cx * B + B / 2 + dx * B / 2, y0 = cy * B + B / 2 + dy * B / 2;

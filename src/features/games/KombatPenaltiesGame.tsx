@@ -185,18 +185,20 @@ export function KickDots({ kicks, total, testId }: { kicks: boolean[]; total: nu
 
 // El cuadro del piedra, papel o tijera (borde rojo, fondo negro, los dos brazos frente a frente).
 // order: los textos de la elección del que gana (Kombat Football: atacar o defender primero); por defecto, los de los penales.
-export function RpsBox({ rps, two, chars, labels, onHand, onOrder, order = { first: 'Patear primero', second: 'Patear segundo', ask: '¿Patear primero o segundo?', firstIcon: '⚽', secondIcon: '🧤' } }: { rps: Rps; two: boolean; chars: [CharId, CharId]; labels: [string, string]; onHand: (h: Hand) => void; onOrder: (o: 'first' | 'second') => void; order?: { first: string; second: string; ask: string; firstIcon: string; secondIcon: string } }) {
+// names / winLine (Land of Machines): otros nombres en lugar de los personajes y el texto de cuando gana uno.
+export function RpsBox({ rps, two, chars, labels, onHand, onOrder, order = { first: 'Patear primero', second: 'Patear segundo', ask: '¿Patear primero o segundo?', firstIcon: '⚽', secondIcon: '🧤' }, names, winLine }: { rps: Rps; two: boolean; chars: [CharId, CharId]; labels: [string, string]; onHand: (h: Hand) => void; onOrder: (o: 'first' | 'second') => void; order?: { first: string; second: string; ask: string; firstIcon: string; secondIcon: string }; names?: [string, string]; winLine?: string }) {
+  const nameOf = (i: 0 | 1) => names?.[i] ?? CHARS[chars[i]].name;
   const arm = (color: 'rojo' | 'azul', side: 0 | 1) => { const h = rps.hands[side]; const showHand = (rps.stage === 'anim' && rps.frame >= 5) || rps.stage === 'order'; return ARMS[color][showHand && h ? h : 1]; };
-  const humanWinner = rps.stage === 'order' && rps.winner !== null && !rps.cpuOrder;
+  const humanWinner = rps.stage === 'order' && rps.winner !== null && !rps.cpuOrder && !winLine;
   const title = rps.stage === 'pick'
-    ? (two ? `${labels[rps.picker]} · ${CHARS[chars[rps.picker]].name}: elegí (que no mire el otro)` : 'Piedra, papel o tijera: ¿quién elige?')
+    ? (two ? `${labels[rps.picker]} · ${nameOf(rps.picker)}: elegí (que no mire el otro)` : 'Piedra, papel o tijera: ¿quién elige?')
     : rps.stage === 'anim' ? (rps.frame >= 5 ? (rpsWinner(rps.hands[0]!, rps.hands[1]!) === null ? '¡Empate! Otra vez…' : '¡Ya!') : ['Piedra…', 'papel…', 'o…', 'tijera…', '¡ya!'][Math.min(4, rps.frame)])
-    : rps.winner !== null ? `¡Ganó ${two ? `${labels[rps.winner]} · ` : ''}${CHARS[chars[rps.winner]].name}! ${rps.cpuOrder ? `Elige ${(rps.cpuOrder === 'first' ? order.first : order.second).toLowerCase()}` : order.ask}` : '';
+    : rps.winner !== null ? `¡Ganó ${two && !names ? `${labels[rps.winner]} · ` : ''}${nameOf(rps.winner)}! ${winLine ?? (rps.cpuOrder ? `Elige ${(rps.cpuOrder === 'first' ? order.first : order.second).toLowerCase()}` : order.ask)}` : '';
   return <div className={`kp-rps kp-rps--${rps.stage}`} role="dialog" aria-label="Piedra, papel o tijera" data-testid="kp-rps">
     <b className="kp-rps-title" data-testid="kp-rps-title">{title}</b>
     <div className="kp-rps-arms">
-      <figure className={rps.winner === 0 ? 'kp-rps-win' : rps.winner === 1 ? 'kp-rps-lose' : ''}><img src={arm('rojo', 0)} alt="" /><figcaption>{CHARS[chars[0]].name}{rps.stage === 'pick' && rps.hands[0] ? ' ✓' : ''}</figcaption></figure>
-      <figure className={rps.winner === 1 ? 'kp-rps-win' : rps.winner === 0 ? 'kp-rps-lose' : ''}><img src={arm('azul', 1)} alt="" /><figcaption>{CHARS[chars[1]].name}{rps.stage === 'pick' && (two ? rps.hands[1] : true) && rps.hands[1] ? ' ✓' : ''}</figcaption></figure>
+      <figure className={rps.winner === 0 ? 'kp-rps-win' : rps.winner === 1 ? 'kp-rps-lose' : ''}><img src={arm('rojo', 0)} alt="" /><figcaption>{nameOf(0)}{rps.stage === 'pick' && rps.hands[0] ? ' ✓' : ''}</figcaption></figure>
+      <figure className={rps.winner === 1 ? 'kp-rps-win' : rps.winner === 0 ? 'kp-rps-lose' : ''}><img src={arm('azul', 1)} alt="" /><figcaption>{nameOf(1)}{rps.stage === 'pick' && (two ? rps.hands[1] : true) && rps.hands[1] ? ' ✓' : ''}</figcaption></figure>
     </div>
     <div className="kp-rps-buttons">{/* (siempre ocupa su lugar: así el cuadro no cambia de alto y los brazos no se mueven de sitio) */}
       {rps.stage === 'pick' && (['piedra', 'papel', 'tijera'] as Hand[]).map((h, i) => <button key={h} type="button" data-testid={`kp-hand-${h}`} onClick={() => onHand(h)}>{HAND_NAMES[h]} <kbd>{['←', '↓', '→'][i]}</kbd></button>)}

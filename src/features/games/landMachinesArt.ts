@@ -1,8 +1,8 @@
 // Land of Machines: el dibujo. Los bloques se ven con la misma inclinación que los diseños de las máquinas (de
 // costado, un poco desde arriba y desde adelante): la cara de adelante, la de arriba y la de la derecha.
-import { MACHINES, type MachineDef } from './landMachinesData';
-import { B, COLS, G, LASER_WARN, M, MATS, ROWS, WORLD_H, WORLD_W, idx, laserBeam, laserState, type Falling, type World } from './landMachinesWorld';
-import { AIM_MAX, auraColor, aimDir, boxOf, muzzleOf, poseOf, secPoint, styleColors, worldPoint, type Game, type Machine, type Proj } from './landMachinesSim';
+import { BALLISTIC, MACHINES, STRAIGHT, type MachineDef } from './landMachinesData';
+import { B, CHUNK, CHUNK_COLS, CHUNK_ROWS, COLS, G, M, MATS, ROWS, WORLD_H, WORLD_W, idx, laserBeam, laserState, type Falling, type World } from './landMachinesWorld';
+import { activeMachine, auraColor, aimDir, boxOf, landingPoint, originOf, poseOf, secPoint, styleColors, weaponOf, worldPoint, type Game, type Machine, type Proj } from './landMachinesSim';
 
 // ------------------------------------------------------------- Imágenes de las máquinas
 const images = new Map<string, HTMLImageElement>();
@@ -86,6 +86,10 @@ function paintFront(mat: number, v: number): HTMLCanvasElement {
     x.fillStyle = grad('#4b5563', '#1f2937'); x.fillRect(0, 44, T, 36);
     x.fillStyle = '#9ca3af'; x.fillRect(0, 44, T, 4);
     for (let k = 0; k < 5; k++) { const sx = 4 + k * 16; const gr = x.createLinearGradient(sx, 0, sx + 12, 0); gr.addColorStop(0, '#6b7280'); gr.addColorStop(0.5, '#f3f4f6'); gr.addColorStop(1, '#4b5563'); x.fillStyle = gr; x.beginPath(); x.moveTo(sx, 46); x.lineTo(sx + 6, 6 + (k % 2) * 8); x.lineTo(sx + 12, 46); x.closePath(); x.fill(); x.fillStyle = '#7f1d1d'; x.beginPath(); x.moveTo(sx + 4, 14 + (k % 2) * 8); x.lineTo(sx + 6, 6 + (k % 2) * 8); x.lineTo(sx + 8, 14 + (k % 2) * 8); x.fill(); }
+  } else if (mat === M.SpikesDown) {
+    x.fillStyle = grad('#1f2937', '#4b5563'); x.fillRect(0, 0, T, 34);
+    x.fillStyle = '#9ca3af'; x.fillRect(0, 30, T, 4);
+    for (let k = 0; k < 5; k++) { const sx = 4 + k * 16; const gr = x.createLinearGradient(sx, 0, sx + 12, 0); gr.addColorStop(0, '#6b7280'); gr.addColorStop(0.5, '#f3f4f6'); gr.addColorStop(1, '#4b5563'); x.fillStyle = gr; x.beginPath(); x.moveTo(sx, 32); x.lineTo(sx + 6, 74 - (k % 2) * 8); x.lineTo(sx + 12, 32); x.closePath(); x.fill(); x.fillStyle = '#7f1d1d'; x.beginPath(); x.moveTo(sx + 4, 66 - (k % 2) * 8); x.lineTo(sx + 6, 74 - (k % 2) * 8); x.lineTo(sx + 8, 66 - (k % 2) * 8); x.fill(); }
   } else if (mat === M.Laser) {
     x.fillStyle = grad('#475569', '#0f172a'); x.fillRect(0, 0, T, T);
     x.strokeStyle = '#f59e0b'; x.lineWidth = 3; x.strokeRect(3, 3, T - 6, T - 6);
@@ -100,7 +104,7 @@ function paintFront(mat: number, v: number): HTMLCanvasElement {
 function tex(mat: number): Tex {
   let t = textures.get(mat);
   if (!t) {
-    const base = mat === M.Metal ? '#6b7884' : mat === M.Crate ? '#a87440' : mat === M.Dirt ? '#5d7a2e' : mat === M.Spikes ? '#4b5563' : MATS[mat].color;
+    const base = mat === M.Metal ? '#6b7884' : mat === M.Crate ? '#a87440' : mat === M.Dirt ? '#5d7a2e' : mat === M.Spikes || mat === M.SpikesDown ? '#4b5563' : MATS[mat].color;
     t = { front: [0, 1, 2].map(v => paintFront(mat, v)), top: shade(base, mat === M.Dirt ? 0 : 0.28), side: shade(base, -0.38) };
     textures.set(mat, t);
   }
@@ -123,7 +127,7 @@ function cracks(): HTMLCanvasElement[][] {
 }
 // Un bloque: cara de adelante (con su textura), y si están libres, la de arriba y la de la derecha.
 function drawCell(x: CanvasRenderingContext2D, mat: number, px: number, py: number, seed: number, hpFrac: number, topFree: boolean, rightFree: boolean, burn: number) {
-  const t = tex(mat), full = mat !== M.Barrel && mat !== M.Spikes;
+  const t = tex(mat), full = mat !== M.Barrel && mat !== M.Spikes && mat !== M.SpikesDown;
   if (full) {
     if (topFree) { x.fillStyle = t.top; x.beginPath(); x.moveTo(px, py); x.lineTo(px + DX, py - DY); x.lineTo(px + B + DX, py - DY); x.lineTo(px + B, py); x.closePath(); x.fill(); x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 1; x.stroke(); }
     if (rightFree) { x.fillStyle = t.side; x.beginPath(); x.moveTo(px + B, py); x.lineTo(px + B + DX, py - DY); x.lineTo(px + B + DX, py + B - DY); x.lineTo(px + B, py + B); x.closePath(); x.fill(); }
@@ -133,25 +137,37 @@ function drawCell(x: CanvasRenderingContext2D, mat: number, px: number, py: numb
   if (burn > 0) { x.fillStyle = `rgba(20,8,0,${Math.min(0.55, 0.15 + (10 - Math.min(10, burn)) * 0.05)})`; x.fillRect(px, py, B, B); }
 }
 
-// ------------------------------------------------------------- La capa del escenario (se rehace al cambiar)
-interface Layer { c: HTMLCanvasElement; version: number; res: number }
-const layers = new WeakMap<World, Layer>();
-function sceneLayer(w: World, res: number) {
-  let L = layers.get(w);
-  if (!L || L.res !== res) { L = { c: canvas(Math.ceil((WORLD_W + 20) * res), Math.ceil((WORLD_H + 20) * res)), version: -1, res }; layers.set(w, L); }
-  if (L.version !== w.version) {
-    const x = L.c.getContext('2d')!;
-    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, L.c.width, L.c.height);
-    x.setTransform(res, 0, 0, res, 0, 20 * res);
-    for (let cy = ROWS - 1; cy >= 0; cy--) for (let cx = 0; cx < COLS; cx++) {
+// ------------------------------------------------------------- La capa del escenario, por pedazos (se rehace el que cambia)
+interface Chunk { c: HTMLCanvasElement; ver: number; res: number }
+const chunkMaps = new WeakMap<World, Chunk[]>();
+const MARGIN = 12; // lugar para las caras de arriba y derecha que sobresalen del pedazo
+function chunkCanvas(w: World, ci: number, res: number) {
+  let list = chunkMaps.get(w);
+  if (!list) { list = []; chunkMaps.set(w, list); }
+  let ch = list[ci];
+  const size = CHUNK * B + MARGIN;
+  if (!ch || ch.res !== res) { ch = { c: canvas(Math.ceil(size * res), Math.ceil(size * res)), ver: -1, res }; list[ci] = ch; }
+  if (ch.ver !== w.chunkVer[ci]) {
+    const x = ch.c.getContext('2d')!, cx0 = (ci % CHUNK_COLS) * CHUNK, cy0 = Math.floor(ci / CHUNK_COLS) * CHUNK;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, ch.c.width, ch.c.height);
+    x.setTransform(res, 0, 0, res, 0, MARGIN * res);
+    const solid = (a: number, b: number) => a >= 0 && b >= 0 && a < COLS && b < ROWS && MATS[w.mat[idx(a, b)]].solid && w.mat[idx(a, b)] !== M.Barrel && w.mat[idx(a, b)] !== M.Spikes && w.mat[idx(a, b)] !== M.SpikesDown;
+    for (let cy = Math.min(ROWS, cy0 + CHUNK) - 1; cy >= cy0; cy--) for (let cx = cx0; cx < Math.min(COLS, cx0 + CHUNK); cx++) {
       const i = idx(cx, cy), m = w.mat[i];
       if (!m) continue;
-      const solid = (a: number, b: number) => a >= 0 && b >= 0 && a < COLS && b < ROWS && MATS[w.mat[idx(a, b)]].solid && w.mat[idx(a, b)] !== M.Barrel && w.mat[idx(a, b)] !== M.Spikes;
-      drawCell(x, m, cx * B, cy * B, w.seed[i], w.hp[i] / MATS[m].hp, !solid(cx, cy - 1), !solid(cx + 1, cy), w.burn[i]);
+      drawCell(x, m, (cx - cx0) * B, (cy - cy0) * B, w.seed[i], w.hp[i] / MATS[m].hp, !solid(cx, cy - 1), !solid(cx + 1, cy), w.burn[i]);
     }
-    L.version = w.version;
+    ch.ver = w.chunkVer[ci];
   }
-  return L.c;
+  return ch.c;
+}
+function drawScene(x: CanvasRenderingContext2D, w: World, res: number, vx0: number, vy0: number, vx1: number, vy1: number) {
+  const size = CHUNK * B;
+  for (let r = CHUNK_ROWS - 1; r >= 0; r--) for (let c = 0; c < CHUNK_COLS; c++) {
+    const x0 = c * size, y0 = r * size;
+    if (x0 > vx1 || x0 + size + MARGIN < vx0 || y0 > vy1 || y0 + size < vy0 - MARGIN) continue;
+    x.drawImage(chunkCanvas(w, r * CHUNK_COLS + c, res), x0, y0 - MARGIN, size + MARGIN, size + MARGIN);
+  }
 }
 
 // ------------------------------------------------------------- Fondo: la refinería en ruinas al atardecer
@@ -204,11 +220,16 @@ function backdrop(w: number, h: number, horizon: number, k: number) {
 }
 
 // ------------------------------------------------------------- Cámara
-export interface View { k: number; ox: number; oy: number; w: number; h: number }
-export function viewFor(w: number, h: number): View {
-  const k = Math.min(w / WORLD_W, h / WORLD_H);
-  return { k, ox: (w - WORLD_W * k) / 2, oy: h - WORLD_H * k, w, h };
+// cam: el punto del mundo en el centro de la pantalla y el zoom (k: píxeles por unidad del mundo).
+export interface Cam { x: number; y: number; k: number }
+export const baseZoom = (w: number, h: number) => Math.max(0.45, Math.min(1.3, Math.min(w / 1300, h / 660)));
+export function clampCam(c: Cam, w: number, h: number): Cam {
+  const k = Math.max(Math.min(w / WORLD_W, h / (WORLD_H + 300)), Math.min(2, c.k)), hw = w / 2 / k, hh = h / 2 / k;
+  const x = WORLD_W > hw * 2 ? Math.max(hw, Math.min(WORLD_W - hw, c.x)) : WORLD_W / 2;
+  const top = -280, y = WORLD_H - top > hh * 2 ? Math.max(top + hh, Math.min(WORLD_H - hh + 20, c.y)) : (WORLD_H + top) / 2;
+  return { x, y, k };
 }
+export const screenToWorld = (c: Cam, w: number, h: number, sx: number, sy: number): [number, number] => [(sx - w / 2) / c.k + c.x, (sy - h / 2) / c.k + c.y];
 
 // ------------------------------------------------------------- Fuego, láseres y anclas
 function flame(x: CanvasRenderingContext2D, cx: number, by: number, wd: number, ht: number, t: number, seed: number) {
@@ -264,7 +285,6 @@ function drawTraps(x: CanvasRenderingContext2D, w: World, t: number) {
       const hit = x.createRadialGradient(r.x1, r.y1, 1, r.x1, r.y1, 18); hit.addColorStop(0, 'rgba(255,220,220,.9)'); hit.addColorStop(1, 'rgba(255,0,40,0)'); x.fillStyle = hit; x.beginPath(); x.arc(r.x1, r.y1, 18, 0, 7); x.fill();
     }
     x.restore();
-    void LASER_WARN;
   }
   // generadores antigravedad: brillo celeste abajo
   x.save(); x.globalCompositeOperation = 'lighter';
@@ -314,7 +334,7 @@ function drawFlameJet(x: CanvasRenderingContext2D, px: number, py: number, ang: 
 function drawLauncher(x: CanvasRenderingContext2D, m: Machine) {
   // al BlueTank le falta de dónde salen las granadas: un lanzagranadas chico arriba de la torreta
   const [sx, sy] = secPoint(m);
-  x.save(); x.translate(sx, sy + 6); x.scale(m.face, 1);
+  x.save(); x.translate(sx, sy + 3); x.scale(m.face * 0.55, 0.55);
   x.fillStyle = '#1e3a8a'; x.strokeStyle = '#0b1640'; x.lineWidth = 1.5;
   x.beginPath(); x.roundRect(-12, -6, 22, 10, 2); x.fill(); x.stroke();
   x.save(); x.rotate(-0.6); x.fillStyle = '#334155'; x.fillRect(2, -4, 14, 6); x.fillStyle = '#4ade80'; x.fillRect(14, -3, 2.5, 4); x.restore();
@@ -326,18 +346,18 @@ export function drawMachine(x: CanvasRenderingContext2D, m: Machine, t: number, 
   if (!im || m.dead) return;
   const [w, h, fx] = d.size[v];
   let bob = 0;
-  if (d.mobility === 'hover') bob = Math.sin(t * 3 + m.i) * 3;
-  else if (m.ground && m.moving && d.mobility !== 'wheels') bob = -Math.abs(Math.sin(m.walkT / 22)) * 3;
+  if (d.mobility === 'hover') bob = Math.sin(t * 3 + m.i) * 2;
+  else if (m.ground && m.moving && d.mobility !== 'wheels') bob = -Math.abs(Math.sin(m.walkT / 14)) * 2;
   else if (m.ground && m.moving) bob = Math.sin(t * 40) * 0.7;
-  const kickX = -m.face * m.kick * 7, tilt = -m.kick * 0.05;
+  const sz = d.scale / 0.17, kickX = -m.face * m.kick * 4, tilt = -m.kick * 0.05; // sz: las llamas, del tamaño de la máquina
   // propulsores de abajo (detrás de la máquina)
   if (d.mobility !== 'wheels') {
     const on = m.thrusting, hover = d.mobility === 'hover';
-    if (on || hover) for (const tp of d.thrusters) { const [px, py] = worldPoint(m, 0, tp); drawFlameJet(x, px + kickX, py + bob - 2, Math.PI / 2, on ? 34 : hover ? 14 : 0, on ? 13 : 10, d.aura === 'none' ? 'fire' : d.aura, t); }
-    if (d.back && (Math.abs(m.vx) > 40 || m.thrusting)) { const [px, py] = worldPoint(m, 0, d.back); drawFlameJet(x, px + kickX, py + bob, m.face > 0 ? Math.PI : 0, Math.min(30, 12 + Math.abs(m.vx) / 8), 11, d.aura === 'none' ? 'fire' : d.aura, t); }
+    if (on || hover) for (const tp of d.thrusters) { const [px, py] = worldPoint(m, 0, tp); drawFlameJet(x, px + kickX, py + bob - 1, Math.PI / 2, (on ? 34 : hover ? 14 : 0) * sz, (on ? 13 : 10) * sz, d.aura === 'none' ? 'fire' : d.aura, t); }
+    if (d.back && (Math.abs(m.vx) > 40 || m.thrusting)) { const [px, py] = worldPoint(m, 0, d.back); drawFlameJet(x, px + kickX, py + bob, m.face > 0 ? Math.PI : 0, Math.min(30, 12 + Math.abs(m.vx) / 8) * sz, 11 * sz, d.aura === 'none' ? 'fire' : d.aura, t); }
   }
   x.save();
-  x.translate(m.x + kickX, m.y + bob - 4);
+  x.translate(m.x + kickX, m.y + bob - 3);
   x.rotate(tilt * m.face);
   x.scale(m.face * d.scale, d.scale);
   x.translate(-fx, -h);
@@ -346,34 +366,63 @@ export function drawMachine(x: CanvasRenderingContext2D, m: Machine, t: number, 
   if (m.hitT > 0) { x.globalAlpha = Math.min(1, m.hitT / 0.25) * 0.62; x.drawImage(redOf(src, im), 0, 0, w, h); }
   x.restore();
   if (d.launcher) drawLauncher(x, m);
-  if (m.burning > 0) { x.save(); x.globalCompositeOperation = 'lighter'; const b = boxOf(m); for (let k = 0; k < 3; k++) flame(x, b.x0 + (b.x1 - b.x0) * (0.25 + k * 0.25), b.y1 - 4, 22, 34, t, k + m.i * 3); x.restore(); }
+  if (m.burning > 0) { x.save(); x.globalCompositeOperation = 'lighter'; const b = boxOf(m); for (let k = 0; k < 3; k++) flame(x, b.x0 + (b.x1 - b.x0) * (0.25 + k * 0.25), b.y1 - 3, 14, 22, t, k + m.i * 3); x.restore(); }
 }
-// La línea punteada de la mira (solo para las personas): por dónde va a ir el misil.
+export const TEAM_COLORS = ['#3b82f6', '#ef4444'] as const;
+// Arriba de cada máquina: su vida en el color de su equipo; arriba de la que juega, una flecha dorada.
+function drawLabel(x: CanvasRenderingContext2D, g: Game, m: Machine, t: number) {
+  if (m.dead) return;
+  const b = boxOf(m), cx = (b.x0 + b.x1) / 2, top = b.y0 - 10, act = g.active === m.i && (g.phase === 'turn' || g.phase === 'shot');
+  const text = `${Math.ceil(m.hp)}%`;
+  x.save(); x.font = '800 11px "Land Orbitron", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const tw = x.measureText(text).width + 10;
+  x.fillStyle = 'rgba(5,10,20,.8)'; x.strokeStyle = TEAM_COLORS[m.team]; x.lineWidth = 1.5;
+  x.beginPath(); x.roundRect(cx - tw / 2, top - 8, tw, 15, 4); x.fill(); x.stroke();
+  x.fillStyle = m.hp < 25 ? '#fca5a5' : '#fff'; x.fillText(text, cx, top);
+  if (act) {
+    const y = top - 18 - Math.abs(Math.sin(t * 5)) * 6;
+    x.fillStyle = '#f5d68a'; x.strokeStyle = '#3b2a08'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(cx - 9, y - 9); x.lineTo(cx + 9, y - 9); x.lineTo(cx, y + 3); x.closePath(); x.fill(); x.stroke();
+  }
+  x.restore();
+}
+// La mira (solo para las personas): por dónde va a ir el disparo según el arma elegida.
 export function drawAimGuide(x: CanvasRenderingContext2D, g: Game, m: Machine) {
   if (m.dead) return;
-  const [mx, my] = muzzleOf(m), [dx, dy] = aimDir(m), v = m.def.main.speed;
-  let px = mx, py = my, vy = dy * v;
-  const vx = dx * v;
-  const ready = m.cdMain <= 0, pts: number[] = [];
-  for (let s = 0; s < 70; s++) {
-    vy += G / 60; px += vx / 60; py += vy / 60;
-    if (px < 0 || px > WORLD_W || py > WORLD_H) break;
-    const cx = Math.floor(px / B), cy = Math.floor(py / B);
-    if (cy >= 0 && cx >= 0 && cx < COLS && cy < ROWS && MATS[g.world.mat[idx(cx, cy)]].solid) break;
-    pts.push(px, py);
+  const w = weaponOf(m), [ox, oy] = originOf(m, w), [dx, dy] = aimDir(m), pts: number[] = [];
+  let end: [number, number] | null = null;
+  if (BALLISTIC.includes(w.kind) || w.kind === 'airstrike') {
+    const gs = w.kind === 'bouncer' ? 2 : 1, v = w.speed;
+    let px = ox, py = oy, vy = dy * v;
+    const vx = dx * v;
+    for (let s = 0; s < (w.kind === 'airstrike' ? 120 : 50); s++) {
+      vy += (G * gs) / 60; px += vx / 60; py += vy / 60;
+      if (px < 0 || px > WORLD_W || py > WORLD_H) break;
+      const cx = Math.floor(px / B), cy = Math.floor(py / B);
+      if (cy >= 0 && cx >= 0 && cx < COLS && cy < ROWS && MATS[g.world.mat[idx(cx, cy)]].solid) break;
+      pts.push(px, py);
+    }
+    if (w.kind === 'airstrike') end = landingPoint(g, ox, oy, vx, dy * v);
+  } else if (STRAIGHT.includes(w.kind) || w.kind === 'mini' || w.kind === 'homing') {
+    const len = w.kind === 'homing' || w.kind === 'mini' ? 110 : 340;
+    pts.push(ox, oy, ox + dx * len, oy + dy * len);
+  } else if (w.kind === 'drop') {
+    pts.push(ox, oy + 6, ox, oy + 260);
   }
   x.save();
-  x.lineCap = 'round'; x.setLineDash([7, 9]); x.lineDashOffset = -g.t * 40;
-  for (const [wd, col] of [[5, 'rgba(0,0,0,.35)'], [2.5, ready ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.3)']] as [number, string][]) {
+  x.lineCap = 'round'; x.setLineDash([6, 8]); x.lineDashOffset = -g.t * 40;
+  for (const [wd, col] of [[4.5, 'rgba(0,0,0,.4)'], [2.2, 'rgba(255,255,255,.88)']] as [number, string][]) {
     x.strokeStyle = col; x.lineWidth = wd; x.beginPath();
     for (let k = 0; k < pts.length; k += 2) (k ? x.lineTo : x.moveTo).call(x, pts[k], pts[k + 1]);
     x.stroke();
   }
   x.setLineDash([]);
-  if (pts.length > 2) { const ex = pts[pts.length - 2], ey = pts[pts.length - 1]; x.strokeStyle = ready ? 'rgba(255,214,120,.9)' : 'rgba(255,255,255,.3)'; x.lineWidth = 2; x.beginPath(); x.arc(ex, ey, 7, 0, 7); x.stroke(); }
+  if (w.kind === 'quake') { x.strokeStyle = 'rgba(245,214,138,.75)'; x.lineWidth = 2; x.setLineDash([5, 6]); x.beginPath(); x.arc(centerOfBox(m)[0], m.y, w.radius, Math.PI, 0); x.stroke(); x.setLineDash([]); }
+  if (end) { x.strokeStyle = w.glow; x.lineWidth = 2; x.globalAlpha = 0.8; x.beginPath(); x.moveTo(end[0], end[1]); x.lineTo(end[0], end[1] - 600); x.stroke(); x.beginPath(); x.arc(end[0], end[1] - 4, 9, 0, 7); x.stroke(); x.globalAlpha = 1; }
+  if (pts.length > 2 && !end) { const ex = pts[pts.length - 2], ey = pts[pts.length - 1]; x.strokeStyle = 'rgba(245,214,138,.95)'; x.lineWidth = 2; x.beginPath(); x.arc(ex, ey, 6, 0, 7); x.stroke(); }
   x.restore();
-  void AIM_MAX;
 }
+const centerOfBox = (m: Machine): [number, number] => { const b = boxOf(m); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
 
 // ------------------------------------------------------------- Proyectiles, rayos, explosiones y partículas
 function glowDot(x: CanvasRenderingContext2D, px: number, py: number, r: number, inner: string, outer: string) {
@@ -405,8 +454,27 @@ function drawMissileBody(x: CanvasRenderingContext2D, p: Proj, t: number) {
 function drawProj(x: CanvasRenderingContext2D, p: Proj, t: number) {
   if (p.t < 0) return;
   if (p.kind === 'missile' || p.kind === 'mini') { drawMissileBody(x, p, t); return; }
+  if (p.kind === 'bomb' || p.kind === 'drill') {
+    const ang = Math.atan2(p.vy, p.vx), s2 = p.size;
+    x.save(); x.globalCompositeOperation = 'lighter'; glowDot(x, p.x, p.y, s2 * 3, 'rgba(255,255,255,.6)', p.glow); x.restore();
+    x.save(); x.translate(p.x, p.y); x.rotate(ang);
+    if (p.kind === 'bomb') {
+      x.fillStyle = '#1f2937'; x.strokeStyle = '#000'; x.lineWidth = 1; x.beginPath(); x.ellipse(0, 0, s2 * 1.5, s2, 0, 0, 7); x.fill(); x.stroke();
+      x.fillStyle = p.glow; x.fillRect(-s2 * 2.2, -s2 * 0.9, s2 * 0.8, s2 * 1.8); x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(-s2 * 0.6, -s2 * 0.6, s2 * 1.2, s2 * 0.3);
+    } else {
+      x.fillStyle = '#cbd5e1'; x.beginPath(); x.moveTo(s2 * 2.6, 0); x.lineTo(0, -s2); x.lineTo(-s2 * 1.6, -s2); x.lineTo(-s2 * 1.6, s2); x.lineTo(0, s2); x.closePath(); x.fill();
+      x.strokeStyle = '#475569'; x.lineWidth = 1; for (let k = 0; k < 4; k++) { const ox2 = s2 * 2.4 - k * s2 * 0.7 - ((t * 40) % (s2 * 0.7)); x.beginPath(); x.moveTo(ox2, -s2 * (0.2 + k * 0.22)); x.lineTo(ox2 - s2 * 0.4, s2 * (0.2 + k * 0.22)); x.stroke(); }
+      x.fillStyle = p.glow; x.fillRect(-s2 * 1.9, -s2 * 0.7, s2 * 0.4, s2 * 1.4);
+    }
+    x.restore();
+    return;
+  }
   x.save(); x.globalCompositeOperation = 'lighter';
-  if (p.kind === 'bullet' || p.kind === 'shard' || p.kind === 'homing') {
+  if (p.kind === 'bolt') {
+    const len = 0.022;
+    x.strokeStyle = p.glow; x.lineCap = 'round'; x.lineWidth = p.size * 2.4; x.globalAlpha = 0.45; x.beginPath(); x.moveTo(p.x - p.vx * len, p.y - p.vy * len); x.lineTo(p.x, p.y); x.stroke();
+    x.strokeStyle = p.color; x.lineWidth = p.size; x.globalAlpha = 1; x.beginPath(); x.moveTo(p.x - p.vx * len * 0.7, p.y - p.vy * len * 0.7); x.lineTo(p.x, p.y); x.stroke();
+  } else if (p.kind === 'bullet' || p.kind === 'shard' || p.kind === 'homing') {
     if (p.trail.length > 2) { x.strokeStyle = p.glow; x.lineCap = 'round'; for (let k = 2; k < p.trail.length; k += 2) { x.globalAlpha = (k / p.trail.length) * 0.6; x.lineWidth = p.size * (k / p.trail.length) * 1.6; x.beginPath(); x.moveTo(p.trail[k - 2], p.trail[k - 1]); x.lineTo(p.trail[k], p.trail[k + 1]); x.stroke(); } x.globalAlpha = 1; }
     glowDot(x, p.x, p.y, p.size * (p.kind === 'homing' ? 4 : 3), p.color, p.glow);
     if (p.kind === 'homing') { x.fillStyle = '#fff'; x.beginPath(); x.arc(p.x, p.y, p.size * 0.6, 0, 7); x.fill(); }
@@ -458,7 +526,9 @@ function drawBooms(x: CanvasRenderingContext2D, g: Game) {
   x.save(); x.globalCompositeOperation = 'lighter';
   for (const b of g.booms) {
     const f = b.t / b.life, r = b.r * (0.35 + f * 0.9), a = 1 - f;
-    if (b.kind === 'shock') { x.strokeStyle = `rgba(74,222,128,${a})`; x.lineWidth = 8 * a + 2; x.beginPath(); x.arc(b.x, b.y, b.r * (0.3 + f * 1.9), 0, 7); x.stroke(); }
+    if (b.kind === 'marker') { x.globalAlpha = Math.min(1, (b.life - b.t) * 2) * (0.5 + 0.5 * Math.sin(b.t * 30)); const gr2 = x.createLinearGradient(b.x - 10, 0, b.x + 10, 0); gr2.addColorStop(0, 'rgba(0,0,0,0)'); gr2.addColorStop(0.5, b.color); gr2.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr2; x.fillRect(b.x - 10, -300, 20, WORLD_H + 300); continue; }
+    if (b.kind === 'quake') { x.globalAlpha = a; for (let k = 0; k < 3; k++) { x.strokeStyle = b.color; x.lineWidth = 6 * a; x.beginPath(); x.ellipse(b.x, b.y, b.r * (0.2 + f * 1.1) * (1 - k * 0.2), b.r * 0.18 * (1 - k * 0.2), 0, Math.PI, 0); x.stroke(); } continue; }
+    if (b.kind === 'shock') { x.strokeStyle = b.color; x.globalAlpha = a; x.lineWidth = 8 * a + 2; x.beginPath(); x.arc(b.x, b.y, b.r * (0.3 + f * 1.9), 0, 7); x.stroke(); x.globalAlpha = 1; }
     const core = b.kind === 'volt-yellow' ? 'rgba(255,250,200,' : b.kind === 'volt-green' || b.kind === 'shock' ? 'rgba(220,255,210,' : b.kind === 'energy' ? 'rgba(255,210,210,' : 'rgba(255,240,190,';
     const gr = x.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
     gr.addColorStop(0, core + a + ')'); gr.addColorStop(0.3, b.color); gr.addColorStop(0.7, b.kind === 'fire' || b.kind === 'big' ? 'rgba(200,40,10,.5)' : 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -499,30 +569,34 @@ function drawPieces(x: CanvasRenderingContext2D, g: Game) {
 }
 
 // ------------------------------------------------------------- Todo junto
-export function drawGame(x: CanvasRenderingContext2D, g: Game, w: number, h: number, dpr: number, guides: boolean[]) {
+export function drawGame(x: CanvasRenderingContext2D, g: Game, w: number, h: number, dpr: number, cam: Cam, guide: boolean) {
   if (w < 4 || h < 4) return;
-  const view = viewFor(w, h), t = g.t;
+  const t = g.t, k = cam.k;
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
-  x.drawImage(backdrop(Math.ceil(w), Math.ceil(h), view.oy + 15.5 * B * view.k, view.k), 0, 0, w, h);
-  // ascuas que suben
+  // fondo: se mueve un poco con la cámara (paralaje)
+  const horizon = h / 2 + (27 * B - cam.y) * k * 0.35;
+  x.drawImage(backdrop(Math.ceil(w), Math.ceil(h * 1.6), h * 0.8, Math.max(0.6, k)), 0, Math.min(0, Math.max(h - h * 1.6, horizon - h * 0.8)), w, h * 1.6);
   x.save(); x.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < 40; k++) { const ph = (t * (0.05 + (k % 7) * 0.012) + k * 0.137) % 1, ex = ((k * 97.3) % w) + Math.sin(t + k) * 20, ey = h - ph * h * 1.1; x.fillStyle = `rgba(255,${120 + (k % 5) * 20},40,${0.5 * (1 - ph)})`; x.fillRect(ex, ey, 2, 2); }
+  for (let q = 0; q < 40; q++) { const ph = (t * (0.05 + (q % 7) * 0.012) + q * 0.137) % 1, ex = ((q * 97.3) % w) + Math.sin(t + q) * 20, ey = h - ph * h * 1.1; x.fillStyle = `rgba(255,${120 + (q % 5) * 20},40,${0.5 * (1 - ph)})`; x.fillRect(ex, ey, 2, 2); }
   x.restore();
   const sx = (Math.random() - 0.5) * g.shake, sy = (Math.random() - 0.5) * g.shake;
-  x.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * (view.ox + sx), dpr * (view.oy + sy));
-  const res = Math.min(2, Math.max(1, dpr * view.k * 1.2));
-  x.drawImage(sceneLayer(g.world, res), 0, -20, WORLD_W + 20, WORLD_H + 20);
+  x.setTransform(dpr * k, 0, 0, dpr * k, dpr * (w / 2 - cam.x * k + sx), dpr * (h / 2 - cam.y * k + sy));
+  const vx0 = cam.x - w / 2 / k, vx1 = cam.x + w / 2 / k, vy0 = cam.y - h / 2 / k, vy1 = cam.y + h / 2 / k;
+  const res = dpr * k > 1.3 ? 2 : dpr * k > 0.8 ? 1.25 : 0.9;
+  drawScene(x, g.world, res, vx0, vy0, vx1, vy1);
   for (const f of g.world.falling) drawFalling(x, f, g.world);
   drawTraps(x, g.world, t);
   drawFires(x, g.world, t);
   drawFragments(x, g.world);
   for (const m of g.ms) drawMachine(x, m, t);
-  g.ms.forEach((m, i) => { if (guides[i] && g.phase === 'fight') drawAimGuide(x, g, m); });
+  const act = activeMachine(g);
+  if (guide && act && g.phase === 'turn') drawAimGuide(x, g, act);
   for (const p of g.projs) drawProj(x, p, t);
   drawBeams(x, g, t);
   drawPieces(x, g);
   drawParts(x, g);
   drawBooms(x, g);
+  for (const m of g.ms) drawLabel(x, g, m, t);
   if (g.flash > 0) { x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = `rgba(255,240,210,${g.flash * 0.6})`; x.fillRect(0, 0, w, h); }
 }
 export { WORLD_W, WORLD_H };

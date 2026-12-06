@@ -1,10 +1,28 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Land of Machines: menú, elección de máquina, partida, torneo y multijugador (en desarrollo existe window.__lom).
+// Land of Machines: menú, equipos, piedra-papel-tijera, partida por turnos, torneo y multijugador (en desarrollo existe window.__lom).
 const BASE = '/MiniJuegos/';
 type W = Window & { __lom: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 const lom = (page: Page, f: string) => page.evaluate(`(() => { const g = window.__lom; return ${f}; })()`);
-const toFight = (page: Page) => page.waitForFunction(() => { const g = (window as unknown as W).__lom; return g && g.phase === 'fight'; }, null, { timeout: 20_000 });
+
+// juega el piedra, papel o tijera hasta que arranca la partida
+async function playRps(page: Page, multi = false) {
+  for (let k = 0; k < 8; k++) {
+    const hand = page.getByTestId('kp-hand-piedra');
+    if (await hand.isVisible().catch(() => false)) { await hand.click(); if (multi) await page.getByTestId('kp-hand-tijera').click(); }
+    const started = await page.waitForFunction(() => { const g = (window as unknown as W).__lom; return g && g.phase === 'turn'; }, null, { timeout: 6_000 }).then(() => true, () => false);
+    if (started) return;
+  }
+  throw new Error('no arrancó la partida');
+}
+// espera el turno de un equipo (si es el otro, se le termina el tiempo)
+async function waitTurn(page: Page, team: number) {
+  await page.waitForFunction((t) => {
+    const g = (window as unknown as W).__lom;
+    if (g.phase === 'turn' && g.ms[g.active].team !== t) g.turnLeft = Math.min(g.turnLeft, 0.05);
+    return g.phase === 'turn' && g.ms[g.active].team === t;
+  }, team, { timeout: 40_000, polling: 100 });
+}
 
 test('Land of Machines aparece en MiniJuegos y abre su menú', async ({ page }) => {
   await page.goto(BASE + '#/juegos');
@@ -15,72 +33,92 @@ test('Land of Machines aparece en MiniJuegos y abre su menú', async ({ page }) 
   await expect(page.getByRole('dialog', { name: 'Controles' })).toBeVisible();
 });
 
-test('Batalla: grilla de 16 máquinas, se elige una y el rival, y se pelea con la vida en porcentaje', async ({ page }) => {
-  test.setTimeout(90_000);
+test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y partida por turnos con armas y equipos', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto(BASE + '#/juegos/maquinas');
   await page.getByTestId('lom-battle').click();
   await expect(page.locator('.lom-cell')).toHaveCount(16);
+  await page.getByTestId('lom-count-0-2').click();
+  await page.getByTestId('lom-count-1-3').click();
   await page.getByTestId('lom-cell-mechatiger').click();
+  await page.getByTestId('lom-cell-tank').click();
+  await expect(page.getByTestId('lom-slot-0-1')).toBeVisible();
   await page.getByTestId('lom-pick-rival').click();
   await page.getByTestId('lom-cell-bluetank').click();
   await page.getByTestId('lom-confirm').click();
-  await expect(page.locator('.lom-vs')).toBeVisible();
-  await toFight(page);
+  await expect(page.getByTestId('kp-rps')).toBeVisible();
+  await playRps(page);
+  // el rival que faltaba se completa al azar: 2 contra 3
+  expect(await lom(page, 'g.ms.map(m => m.team).join()')).toBe('0,0,1,1,1');
+  expect(await lom(page, 'g.ms.slice(0, 3).map(m => m.id).join()')).toBe('mechatiger,tank,bluetank');
+  await expect(page.locator('[data-testid^="lom-sq-0-"]')).toHaveCount(2);
+  await expect(page.locator('[data-testid^="lom-sq-1-"]')).toHaveCount(3);
   await expect(page.getByTestId('lom-life-0')).toHaveText('100%');
-  await expect(page.getByTestId('lom-life-1')).toHaveText('100%');
-  expect(await lom(page, 'g.ms.map(m => m.id).join()')).toBe('mechatiger,bluetank');
-  // moverse, apuntar y disparar: el misil sale y la máquina usa la imagen con el cañón levantado
-  await page.keyboard.down('ArrowRight'); await page.keyboard.down('KeyW'); await page.waitForTimeout(400);
-  await page.keyboard.up('ArrowRight'); await page.keyboard.up('KeyW');
-  expect(await lom(page, 'g.ms[0].aim')).toBeGreaterThan(22);
+  await waitTurn(page, 0);
+  await expect(page.getByTestId('lom-timer')).toBeVisible();
+  // armas: 4 con su explicación; se cambia con los números o tocándolas
+  await expect(page.locator('[data-testid^="lom-weapon-"]')).toHaveCount(4);
+  await page.getByTestId('lom-weapon-2').click();
+  expect(await lom(page, 'g.ms[g.active].weapon')).toBe(2);
+  await page.keyboard.press('Digit1');
+  await expect.poll(() => lom(page, 'g.ms[g.active].weapon')).toBe(0);
+  // apuntar y disparar: termina el turno
+  await page.keyboard.down('KeyW'); await page.waitForTimeout(300); await page.keyboard.up('KeyW');
   await page.keyboard.press('Space');
-  await page.waitForFunction(() => (window as unknown as W).__lom.ms[0].shots > 0);
-  // daño: baja el porcentaje de arriba
-  await page.evaluate(() => { const g = (window as unknown as W).__lom; g.ms[1].hp = 37; });
-  await expect(page.getByTestId('lom-life-1')).toHaveText('37%');
+  await page.waitForFunction(() => (window as unknown as W).__lom.ms.some((m: { shots: number }) => m.shots > 0));
+  // el porcentaje de arriba es el promedio del equipo
+  await page.evaluate(() => { const g = (window as unknown as W).__lom; g.ms[0].hp = 40; });
+  await expect(page.getByTestId('lom-life-0')).toHaveText('70%');
+  await expect(page.getByTestId('lom-sq-0-0')).toContainText('40%');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Pausa' })).toBeVisible();
   const t = await lom(page, 'g.t'); await page.waitForTimeout(300);
   expect(await lom(page, 'g.t')).toBe(t);
   await page.getByRole('button', { name: /Seguir/ }).click();
-  // K.O.: resultado y revancha
-  await page.evaluate(() => { const g = (window as unknown as W).__lom; const m = g.ms[0]; m.human = false; m.ai = { think: 0.1, goal: null, fireWhenAimed: false, moveDir: 0, moveT: 0, upT: 0, secT: 0, stuck: 0, lastX: m.x }; g.ms[1].hp = 1; });
+  // K.O.: el rival se queda sin máquinas
+  await page.evaluate(() => { const g = (window as unknown as W).__lom; for (const m of g.ms) if (m.team === 1) { m.hp = 0; m.dead = true; } });
   await expect(page.getByRole('dialog', { name: 'Resultado' })).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('lom-rematch').click();
-  await toFight(page);
-  expect(await lom(page, 'g.ms.map(m => m.hp).join()')).toBe('100,100');
+  await playRps(page);
+  expect(await lom(page, 'g.ms.map(m => m.hp).join()')).toBe('100,100,100,100,100');
 });
 
-test('Torneo: 8 rivales, se arranca abajo y al ganar se sube al siguiente', async ({ page }) => {
-  test.setTimeout(90_000);
+test('Torneo: 8 equipos rivales, se arranca abajo y al ganar se sube al siguiente', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto(BASE + '#/juegos/maquinas');
   await page.getByTestId('lom-tower').click();
+  await page.getByTestId('lom-count-0-1').click(); await page.getByTestId('lom-count-1-1').click();
   await page.getByTestId('lom-cell-tank').click();
   await page.getByTestId('lom-confirm').click();
   await expect(page.locator('.lom-rung')).toHaveCount(8);
   await expect(page.getByTestId('lom-rung-0')).toHaveClass(/lom-rung--now/);
   await page.getByTestId('lom-ladder-go').click();
-  await toFight(page);
-  await page.evaluate(() => { const g = (window as unknown as W).__lom; g.ms[1].hp = 0.01; g.ms[1].human = true; const m = g.ms[0]; m.human = false; m.ai = { think: 0.1, goal: null, fireWhenAimed: false, moveDir: 0, moveT: 0, upT: 0, secT: 0, stuck: 0, lastX: m.x }; });
+  await playRps(page);
+  await page.evaluate(() => { const g = (window as unknown as W).__lom; for (const m of g.ms) if (m.team === 1) { m.hp = 0; m.dead = true; } g.turnLeft = 0.05; });
   await page.getByTestId('lom-next').click({ timeout: 60_000 });
   await expect(page.getByTestId('lom-rung-1')).toHaveClass(/lom-rung--now/);
   await expect(page.getByTestId('lom-rung-0')).toHaveClass(/lom-rung--done/);
 });
 
-test('Multijugador: cada jugador elige su máquina y usa sus teclas', async ({ page }) => {
-  test.setTimeout(60_000);
+test('Multijugador: cada jugador arma su equipo y juegan por turnos con las mismas teclas', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto(BASE + '#/juegos/maquinas');
   await page.getByTestId('lom-multi').click();
+  await page.getByTestId('lom-count-0-1').click(); await page.getByTestId('lom-count-1-1').click();
   await page.getByTestId('lom-cell-redbot').click();
   await page.getByTestId('lom-cell-killership').click();
   await page.getByTestId('lom-confirm').click();
-  await toFight(page);
-  expect(await lom(page, 'g.ms.map(m => m.human).join()')).toBe('true,true');
-  const x = await lom(page, 'g.ms.map(m => m.x)') as number[];
-  await page.keyboard.down('KeyD'); await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(500);
-  await page.keyboard.up('KeyD'); await page.keyboard.up('ArrowLeft');
-  const y = await lom(page, 'g.ms.map(m => m.x)') as number[];
-  expect(y[0]).toBeGreaterThan(x[0]); expect(y[1]).toBeLessThan(x[1]);
-  await page.keyboard.press('KeyF'); await page.keyboard.press('KeyL');
-  await page.waitForFunction(() => (window as unknown as W).__lom.ms.every((m: { shots: number }) => m.shots > 0));
+  await playRps(page, true);
+  expect(await lom(page, 'g.humans.join()')).toBe('true,true');
+  expect(await lom(page, 'g.ms.map(m => m.id).join()')).toBe('redbot,killership');
+  for (const team of [0, 1]) {
+    await page.waitForFunction((t) => { const g = (window as unknown as W).__lom; return g.phase === 'turn' && g.ms[g.active].team === t; }, team, { timeout: 40_000 });
+    await page.waitForTimeout(400);
+    const i = await lom(page, 'g.active') as number, x = await lom(page, 'g.ms[g.active].x') as number;
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
+    expect(await lom(page, `g.ms[${i}].x`)).not.toBe(x);
+    await page.keyboard.press('Space');
+    await page.waitForFunction((k) => (window as unknown as W).__lom.ms[k].shots > 0, i);
+    if (team === 0) await page.waitForFunction(() => { const g = (window as unknown as W).__lom; return g.phase !== 'turn' || g.ms[g.active].team === 1; });
+  }
 });

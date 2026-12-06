@@ -86,6 +86,9 @@ export function playLomEvents(events: GameEvent[]) {
         else if (e.kind.startsWith('fireball')) { playKfFire(0.9); noise('bandpass', 400, 1500, 0.5, 0.4); }
         else if (e.kind === 'bouncer') playKfEnergy(0.8, 1.4);
         else if (e.kind === 'homing') { playKfEnergy(0.7, 1.1); for (let k = 0; k < 5; k++) tone('sine', 700, 1300, 0.12, 0.08, k * 0.12); }
+        else if (e.kind.startsWith('spread')) { if (e.kind.endsWith('fire')) playKfFire(0.8); for (let k = 0; k < 6; k++) { noise('bandpass', 2400, 1200, 0.06, 0.22, k * 0.05, 1.6); tone('square', 1200, 500, 0.05, 0.05, k * 0.05); } }
+        else if (e.kind === 'drop') { for (let k = 0; k < 6; k++) tone('sine', 900, 200, 0.5, 0.08, k * 0.18); }
+        else if (e.kind === 'airstrike') { tone('sawtooth', 600, 1400, 0.4, 0.08); for (let k = 0; k < 5; k++) tone('sine', 1500, 300, 0.7, 0.07, 0.6 + k * 0.12); }
         else if (e.kind === 'grenade') { for (let k = 0; k < 6; k++) { noise('bandpass', 700, 300, 0.12, 0.3, k * 0.09, 1.5); tone('square', 180, 90, 0.06, 0.08, k * 0.09); } }
         else { for (let k = 0; k < 8; k++) { noise('bandpass', 2000, 900, 0.09, 0.25, k * 0.07, 1.4); tone('square', 900, 300, 0.07, 0.06, k * 0.07); } }
         break;
@@ -95,11 +98,15 @@ export function playLomEvents(events: GameEvent[]) {
       case 'land': crash(e.n, e.speed); break;
       case 'barrel': break; // la explosión ya suena
       case 'laser': if (once('laser', 0.5)) { playKfLaser(); tone('sawtooth', 1200, 2200, 0.25, 0.06); } break;
-      case 'ko': playPenExplosion(); setTimeout(() => playPenExplosion(), 260); noise('lowpass', 700, 40, 2.4, 1); break;
+      case 'ko': tone('square', 523, 523, 0.18, 0.14); tone('square', 659, 659, 0.18, 0.14, 0.18); tone('square', 784, 784, 0.4, 0.14, 0.36); break;
       case 'fight': tone('square', 440, 440, 0.12, 0.15); tone('square', 880, 880, 0.3, 0.15, 0.12); break;
       case 'bounce': if (once('bounce', 0.06)) tone('triangle', 300, 140, 0.08, 0.12); break;
       case 'jump': noise('bandpass', 300, 120, 0.2, 0.3); tone('sine', 120, 60, 0.18, 0.25); break;
       case 'ignite': if (once('ignite', 1.2)) playKfFire(0.45); break;
+      case 'turn': tone('triangle', 660, 660, 0.1, 0.12); tone('triangle', 990, 990, 0.16, 0.12, 0.1); break;
+      case 'dead': playPenExplosion(); noise('lowpass', 700, 40, 1.8, 0.9); break;
+      case 'quake': noise('lowpass', 300, 30, 1.6, 1); tone('sine', 60, 25, 1.2, 0.6); if (once('thunder', 1)) playKfThunder(0.6); break;
+      case 'sudden': tone('sawtooth', 220, 110, 0.6, 0.15); tone('sawtooth', 165, 82, 0.8, 0.15, 0.3); break;
     }
   }
 }
