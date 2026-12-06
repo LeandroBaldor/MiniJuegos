@@ -6,9 +6,9 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointer
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
-import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, MOVE_MAX, SUDDEN_TURN, TURN_T, activeMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, MOVES, MOVE_MAX, SUDDEN_TURN, TURN_T, activeMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
-import { lomThrust, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
+import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
 import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
 import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
 import { cpuHand, rpsWinner, type Hand } from './kombatPenalties';
@@ -19,6 +19,7 @@ import './landMachines.css';
 type Mode = 'battle' | 'multi' | 'tower';
 type Screen = 'title' | 'controls' | 'select' | 'ladder' | 'rps' | 'vs' | 'playing' | 'paused' | 'result' | 'champion';
 const REC_KEY = 'escritorio-personal-juegos:land-machines';
+const MENU_VOL = 0.6 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte
 export const TOWER_SIZE = 8;
 export interface LomRecord { wins: number; losses: number; cups: number }
 export function readLomRecord(): LomRecord {
@@ -76,7 +77,7 @@ function Bar({ title, record, onBack }: { title: string; record: LomRecord; onBa
   </div>;
 }
 
-interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; moveLeft: number }
+interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; moves: number; moveLeft: number }
 interface Banner { id: number; text: string; kind: 'turn' | 'dead' | 'sudden' | 'ko' | 'go' }
 
 export function LandOfMachines() {
@@ -118,7 +119,8 @@ export function LandOfMachines() {
   // (los navegadores la dejan sonar después del primer toque, por eso se vuelve a intentar)
   useEffect(() => {
     const inGame = screen === 'vs' || screen === 'playing' || screen === 'paused' || screen === 'result';
-    const update = () => { setLandMenuMusic(!inGame); if (inGame) setLandGameMusic(!document.hidden); else resetLandGameMusic(); };
+    // (más fuerte que en Land of Warriors: el menú un 20% y la partida un 50%, corrección 3)
+    const update = () => { setLandMenuMusic(!inGame, MENU_VOL); if (inGame) setLandGameMusic(!document.hidden, false, GAME_VOL); else resetLandGameMusic(); };
     update();
     const id = setInterval(update, 1500);
     window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
@@ -209,7 +211,7 @@ export function LandOfMachines() {
     if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') return;
     const cv = canvasRef.current; if (!cv) return;
     const ctx = cv.getContext('2d'); if (!ctx) return;
-    let raf = 0, last = performance.now(), hudT = 0, acc = 0;
+    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const g = gameRef.current; if (!g) return;
@@ -240,6 +242,10 @@ export function LandOfMachines() {
             else if (e.type === 'launch' || e.type === 'second') manual.current = 0;
           }
         }
+        // alarma en los últimos 5 segundos del turno (una vez por segundo)
+        const sec = g.phase === 'turn' ? Math.ceil(g.turnLeft) : 0;
+        if (sec >= 1 && sec <= 5 && sec !== alarmSec && screenRef.current === 'playing') playLomAlarm(sec);
+        alarmSec = sec;
         lomThrust(g.ms.some(m => m.thrusting && !m.dead));
         if (g.phase === 'done' && screenRef.current === 'playing') finish(g);
       } else lomThrust(false);
@@ -253,7 +259,7 @@ export function LandOfMachines() {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.08;
-        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, moveLeft: g.moveLeft });
+        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, moves: g.moves, moveLeft: g.moveLeft });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -358,9 +364,9 @@ export function LandOfMachines() {
           <button type="button" className="lom-ghost" onClick={() => go('controls')}>Controles</button>
         </div> : <div className="lom-card lom-controls" role="dialog" aria-label="Controles">
           <h2>Controles</h2>
-          <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {TURN_T} segundos para hacer <b>un movimiento y un disparo</b>: moverte una vez (el movimiento termina cuando soltás las teclas), elegir el arma, apuntar y disparar. Si no te moviste antes, podés moverte en los 3 segundos después de disparar.</p>
+          <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {TURN_T} segundos para hacer <b>{MOVES} movimientos y un disparo</b>: moverte hasta {MOVES} veces (cada movimiento termina cuando soltás las teclas), elegir el arma, apuntar y disparar. Los movimientos que no usaste los podés usar en los 3 segundos después de disparar. En los últimos 5 segundos suena una alarma.</p>
           <ul>
-            <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas) · ya movida, <kbd>←</kbd><kbd>→</kbd> solo la dan vuelta</li>
+            <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas) · sin movimientos, <kbd>←</kbd><kbd>→</kbd> solo la dan vuelta</li>
             <li><kbd>W</kbd><kbd>S</kbd> o el mouse: subir y bajar la mira</li>
             <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (o <kbd>Q</kbd><kbd>E</kbd>) elegir el arma, también en el menú de la derecha</li>
             <li><kbd>ESPACIO</kbd>, <kbd>ENTER</kbd> o clic: disparar</li>
@@ -459,13 +465,14 @@ export function LandOfMachines() {
           {hud && hud.turns > SUDDEN_TURN && <em>MUERTE SÚBITA</em>}
         </div>
       </div>
-      <div className="lom-stage">
+      <div className={`lom-stage${screen === 'playing' && hud?.phase === 'turn' && hud.turnLeft <= 5 ? ' lom-stage--alarm' : ''}`}>
         <canvas ref={canvasRef} className="lom-canvas" aria-label="Partida de Land of Machines" role="img" data-testid="lom-canvas"
           onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerLeave={() => { pointer.current.on = false; }} onWheel={onWheel} />
-        {hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}`} data-testid="lom-steps" aria-label="En cada turno: 1 movimiento y 1 disparo">
+        {hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}`} data-testid="lom-steps" aria-label={`En cada turno: ${MOVES} movimientos y 1 disparo`}>
           <span className="lom-steps-who">{humanTurn ? (mode === 'multi' ? `JUGADOR ${activeTeam + 1}` : 'TU TURNO') : 'COMPUTADORA'}</span>
           <span className={`lom-step lom-step--${hud.move}`} data-testid="lom-step-move" data-state={hud.move}>
-            <b>🚶 1 MOVIMIENTO</b>{hud.move === 'used' ? <em>✔</em> : <i><u style={{ width: `${(hud.moveLeft / MOVE_MAX) * 100}%` }} /></i>}
+            <b>🚶 {MOVES} MOVIMIENTOS</b>
+            <span className="lom-pips">{Array.from({ length: MOVES }, (_, k) => <i key={k} className={k < hud.moves ? 'done' : k === hud.moves && hud.move === 'moving' ? 'now' : ''} data-testid={`lom-move-pip-${k}`}>{k < hud.moves ? '✔' : k === hud.moves && hud.move === 'moving' ? <u style={{ width: `${(hud.moveLeft / MOVE_MAX) * 100}%` }} /> : null}</i>)}</span>
           </span>
           <span className="lom-steps-plus">+</span>
           <span className={`lom-step lom-step--${hud.phase === 'shot' ? 'used' : 'ready'}`} data-testid="lom-step-fire"><b>💥 1 DISPARO</b>{hud.phase === 'shot' && <em>✔</em>}</span>

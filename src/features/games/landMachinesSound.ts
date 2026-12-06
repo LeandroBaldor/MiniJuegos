@@ -43,6 +43,7 @@ export const playLomButton = () => playKfButton();
 export function setLomMusic(on: boolean) { setKfMusic(on && lomVolume > 0.01, 0.16 * lomVolume); }
 export function lomThrust(on: boolean) { setThrustSound(on && lomVolume > 0.01); }
 
+const LASER_VOL = 0.5; // el sonido de los láseres, a la mitad (corrección 3)
 const last = new Map<string, number>();
 function once(key: string, gap: number) { const n = performance.now(); if ((last.get(key) ?? 0) > n - gap * 1000) return false; last.set(key, n); return true; }
 // Lanzamiento de un misil: un soplido que sube y un golpe grave.
@@ -82,7 +83,7 @@ export function playLomEvents(events: GameEvent[]) {
     switch (e.type) {
       case 'launch': launch(e.style); break;
       case 'second':
-        if (e.kind.startsWith('beam')) { if (e.kind.endsWith('volt')) playKfElectric(0.9); else playKfLaser(); tone('sawtooth', 300, 900, 0.5, 0.15); }
+        if (e.kind.startsWith('beam')) { if (e.kind.endsWith('volt')) playKfElectric(0.9); else playKfLaser(0.9 * LASER_VOL); tone('sawtooth', 300, 900, 0.5, 0.15 * LASER_VOL); }
         else if (e.kind.startsWith('fireball')) { playKfFire(0.9); noise('bandpass', 400, 1500, 0.5, 0.4); }
         else if (e.kind === 'bouncer') playKfEnergy(0.8, 1.4);
         else if (e.kind === 'homing') { playKfEnergy(0.7, 1.1); for (let k = 0; k < 5; k++) tone('sine', 700, 1300, 0.12, 0.08, k * 0.12); }
@@ -97,7 +98,7 @@ export function playLomEvents(events: GameEvent[]) {
       case 'break': breakSound(e.mat); break;
       case 'land': crash(e.n, e.speed); break;
       case 'barrel': break; // la explosión ya suena
-      case 'laser': if (once('laser', 0.5)) { playKfLaser(); tone('sawtooth', 1200, 2200, 0.25, 0.06); } break;
+      case 'laser': if (once('laser', 0.5)) { playKfLaser(0.9 * LASER_VOL); tone('sawtooth', 1200, 2200, 0.25, 0.06 * LASER_VOL); } break;
       case 'ko': tone('square', 523, 523, 0.18, 0.14); tone('square', 659, 659, 0.18, 0.14, 0.18); tone('square', 784, 784, 0.4, 0.14, 0.36); break;
       case 'fight': tone('square', 440, 440, 0.12, 0.15); tone('square', 880, 880, 0.3, 0.15, 0.12); break;
       case 'bounce': if (once('bounce', 0.06)) tone('triangle', 300, 140, 0.08, 0.12); break;
@@ -111,3 +112,9 @@ export function playLomEvents(events: GameEvent[]) {
   }
 }
 export const playLomVs = () => playKfVsVoice();
+// Alarma de los últimos 5 segundos del turno: dos tonos de sirena por segundo (más agudos en los últimos 2).
+export function playLomAlarm(sec: number) {
+  const hi = sec <= 2 ? 1180 : 980, lo = hi * 0.75, v = sec <= 2 ? 0.2 : 0.15;
+  tone('square', hi, hi, 0.16, v); tone('square', lo, lo, 0.16, v, 0.18);
+  tone('sawtooth', hi * 0.5, hi * 0.5, 0.3, v * 0.35);
+}

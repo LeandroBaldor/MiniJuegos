@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, bodyBox, machineStats, rel } from './landMachinesData';
 import { COLS, M, MATS, ROWS, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
-import { DAMAGE_SCALE, MAX_TEAM, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
+import { DAMAGE_SCALE, MAX_TEAM, MOVES, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
 const toTurn = (g: Game) => { while (g.phase !== 'turn') stepGame(g, 1 / 60, [noInput(), noInput()]); };
@@ -105,26 +105,29 @@ describe('Land of Machines: la partida por turnos', () => {
     for (let k = 0; k < 60 * 20 && g.phase !== 'turn'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
     expect(activeMachine(g)!.team).toBe(1);
   });
-  it('en cada turno hay un solo movimiento: al soltar las teclas termina y después ← → solo dan vuelta la máquina', () => {
+  it('en cada turno hay dos movimientos: cada uno termina al soltar las teclas y después ← → solo dan vuelta la máquina', () => {
+    expect(MOVES).toBe(2);
     const g = newGame([['laserbot'], ['tank']], [true, true], 1, 0, 3); toTurn(g); run(g, 0.5);
     const a = g.ms[0], R = { ...noInput(), right: true }, L = { ...noInput(), left: true };
     expect(g.move).toBe('ready');
-    run(g, 1 / 60, [L, noInput()]); run(g, 0.4); expect(g.move).toBe('ready'); // un toque para darse vuelta no cuenta
+    run(g, 1 / 60, [L, noInput()]); run(g, 0.4); expect(g.move).toBe('ready'); expect(g.moves).toBe(0); // un toque para darse vuelta no cuenta
     run(g, 0.5, [R, noInput()]); expect(g.move).toBe('moving'); expect(g.moveLeft).toBeLessThan(MOVE_MAX);
-    run(g, MOVE_END + 0.1); expect(g.move).toBe('used');
+    run(g, MOVE_END + 0.1); expect(g.move).toBe('ready'); expect(g.moves).toBe(1); expect(g.moveLeft).toBe(MOVE_MAX);
+    run(g, 0.4, [L, noInput()]); expect(g.move).toBe('moving');
+    run(g, MOVE_END + 0.1); expect(g.move).toBe('used'); expect(g.moves).toBe(2);
     run(g, 0.3); const x = a.x;
-    run(g, 0.6, [L, noInput()]); expect(Math.abs(a.x - x)).toBeLessThan(1); expect(a.face).toBe(-1);
+    run(g, 0.6, [R, noInput()]); expect(Math.abs(a.x - x)).toBeLessThan(1); expect(a.face).toBe(1);
     run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]); expect(g.phase).toBe('shot');
     run(g, 0.6); const x2 = a.x; // (el retroceso del disparo la corre un poco)
-    run(g, 0.6, [R, noInput()]); expect(Math.abs(a.x - x2)).toBeLessThan(1); // tampoco después de disparar
+    run(g, 0.6, [L, noInput()]); expect(Math.abs(a.x - x2)).toBeLessThan(1); // tampoco después de disparar
   });
-  it('el movimiento tiene un largo máximo; si no se movió, puede usarlo después de disparar', () => {
+  it('cada movimiento tiene un largo máximo; si no se movió, puede usarlos después de disparar', () => {
     const g = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(g); run(g, 0.5);
     const a = g.ms[0];
-    run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]); expect(g.phase).toBe('shot'); expect(g.move).toBe('ready');
+    run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]); expect(g.phase).toBe('shot'); expect(g.move).toBe('ready'); expect(g.moves).toBe(0);
     const x = a.x; run(g, 0.5, [{ ...noInput(), left: true }, noInput()]); expect(a.x).toBeLessThan(x - 10);
     const h = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(h); run(h, 0.5);
-    h.moveLeft = 30; h.move = 'moving'; run(h, 2, [{ ...noInput(), right: true }, noInput()]); expect(h.move).toBe('used');
+    h.moveLeft = 30; h.move = 'moving'; h.moves = 1; run(h, 2, [{ ...noInput(), right: true }, noInput()]); expect(h.move).toBe('used');
   });
   it('al disparar usa la imagen con el cañón levantado y el misil sale de la boca', () => {
     const g = newGame([['tank'], ['laserbot']], [true, true], 1, 0, 4); toTurn(g);

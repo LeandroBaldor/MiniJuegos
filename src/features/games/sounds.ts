@@ -1478,7 +1478,7 @@ let lastJump = 0;
 export function playKfJump() { const c = running(); if (!c || c.currentTime - lastJump < 0.06) return; lastJump = c.currentTime; playSample(kf('salto'), 0.7); }
 // Los láseres del mapa.
 let lastKfLaser = 0;
-export function playKfLaser() { const c = running(); if (!c || c.currentTime - lastKfLaser < 0.3) return; lastKfLaser = c.currentTime; playSample(kf('laser'), 0.9); }
+export function playKfLaser(volume = 0.9) { const c = running(); if (!c || c.currentTime - lastKfLaser < 0.3) return; lastKfLaser = c.currentTime; playSample(kf('laser'), volume); }
 // Fuego, electricidad, energía y truenos (las grabaciones), con un poco de variación de tono para que no cansen.
 const lastAt: Record<string, number> = {};
 function kfOnce(name: string, volume: number, gap: number, rate = 1, delay = 0) { const c = running(); if (!c || c.currentTime - (lastAt[name] ?? -9) < gap) return; lastAt[name] = c.currentTime; playSample(kf(name), volume, delay, rate); }

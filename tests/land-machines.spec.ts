@@ -59,11 +59,17 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await waitTurn(page, 0);
   await expect(page.getByTestId('lom-timer')).toBeVisible();
   // el cartel de arriba: 1 movimiento + 1 disparo, con 15 segundos
-  await expect(page.getByTestId('lom-steps')).toContainText('1 MOVIMIENTO');
+  await expect(page.getByTestId('lom-steps')).toContainText('2 MOVIMIENTOS');
   await expect(page.getByTestId('lom-steps')).toContainText('1 DISPARO');
   expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(15);
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
+  await expect(page.getByTestId('lom-move-pip-0')).toHaveText('✔');
+  await expect(page.getByTestId('lom-step-move')).toHaveAttribute('data-state', 'ready');
+  await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(400); await page.keyboard.up('ArrowLeft');
   await expect(page.getByTestId('lom-step-move')).toHaveAttribute('data-state', 'used');
+  // la alarma de los últimos 5 segundos
+  await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 4.5; });
+  await expect(page.locator('.lom-stage--alarm')).toBeVisible();
   // armas: 4 con su explicación; se cambia con los números o tocándolas
   await expect(page.locator('[data-testid^="lom-weapon-"]')).toHaveCount(4);
   await page.getByTestId('lom-weapon-2').click();

@@ -214,7 +214,10 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-steps-plus{color:#a9c4d8;font-size:1.2em}
 .lom-step{display:flex;align-items:center;gap:.35rem;padding:.18rem .5rem;border-radius:7px;border:1px solid #3b82f6aa;background:#1e3a8a55;color:#fff;letter-spacing:.06em}
 .lom-step b{font-weight:900}
-.lom-step i{display:block;width:46px;height:6px;border-radius:3px;background:#0008;overflow:hidden}
+.lom-pips{display:flex;gap:.25rem}
+.lom-pips i{display:flex;align-items:center;justify-content:center;width:30px;height:12px;border-radius:4px;background:#0008;border:1px solid #4ade8066;overflow:hidden;font-style:normal;font-size:.62rem;color:#4ade80}
+.lom-pips i.now{border-color:#4ade80;justify-content:flex-start}
+.lom-pips i.done{background:#14532d88;border-color:#4ade80aa}
 .lom-step u{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#a3e635);text-decoration:none;transition:width .1s linear}
 .lom-step em{font-style:normal;color:#4ade80}
 .lom-step--moving{border-color:#4ade80;box-shadow:0 0 10px #22c55e88;animation:lomPulse .5s infinite alternate}
@@ -225,4 +228,9 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-team-box{cursor:pointer}
 .lom-picking{font:900 .55rem var(--lom-font);font-style:normal;color:#0b1a3a;background:var(--lom-team);border-radius:4px;padding:.1rem .35rem;letter-spacing:.1em;margin-left:auto;margin-right:.4rem;animation:lomPulse .6s infinite alternate}
 .lom-row--tight{gap:.35rem;flex-wrap:wrap;justify-content:center;margin-top:.3rem}
-@media (max-width:700px){.lom-steps-who{display:none}.lom-step i{width:30px}}
+@media (max-width:700px){.lom-steps-who{display:none}}
+
+/* Corrección 3: alarma de los últimos 5 segundos */
+.lom-stage--alarm::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 4px #ef4444,inset 0 0 60px #ef4444aa;animation:lomAlarm .5s infinite alternate}
+@keyframes lomAlarm{from{opacity:.25}to{opacity:1}}
+@media (max-width:700px){.lom-pips i{width:22px}}
