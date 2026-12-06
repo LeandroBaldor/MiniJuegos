@@ -59,7 +59,7 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   // armas: 4 con su explicación; se cambia con los números o tocándolas
   await expect(page.locator('[data-testid^="lom-weapon-"]')).toHaveCount(4);
   await page.getByTestId('lom-weapon-2').click();
-  expect(await lom(page, 'g.ms[g.active].weapon')).toBe(2);
+  await expect.poll(() => lom(page, 'g.ms[g.active].weapon')).toBe(2);
   await page.keyboard.press('Digit1');
   await expect.poll(() => lom(page, 'g.ms[g.active].weapon')).toBe(0);
   // apuntar y disparar: termina el turno
