@@ -284,4 +284,11 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-stage-card b{font:800 .72rem var(--lom-font);letter-spacing:.06em;text-transform:uppercase;color:var(--lom-gold2,#f3d27a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lom-stage-card small{font:600 .68rem system-ui,sans-serif;color:#a9c4d8}
 .lom-stages-go{min-width:min(420px,90%);font-size:1.1rem}
+.lom-stage-preview{margin:0;width:100%;max-width:1400px;display:flex;flex-direction:column;gap:.35rem;padding:.5rem;border:2px solid var(--lom-gold,#c8a24a);border-radius:12px;background:#060c18;box-shadow:0 0 24px #f3d27a33}
+.lom-stage-preview img,.lom-stage-preview-random{display:block;width:100%;aspect-ratio:3600/1360;object-fit:cover;border-radius:8px;background:#060c18}
+.lom-stage-preview-random{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;font-size:4rem;background:radial-gradient(#1c3360,#08101f)}
+.lom-stage-preview-random small{font:600 .85rem system-ui,sans-serif;color:#a9c4d8}
+.lom-stage-preview figcaption{display:flex;align-items:baseline;gap:.6rem;padding:0 .2rem}
+.lom-stage-preview figcaption b{font:800 .9rem var(--lom-font);letter-spacing:.08em;text-transform:uppercase;color:var(--lom-gold2,#f3d27a)}
+.lom-stage-preview figcaption small{font:600 .75rem system-ui,sans-serif;color:#a9c4d8}
 @media (max-width:700px){.lom-stage-grid{grid-template-columns:repeat(2,1fr)}}

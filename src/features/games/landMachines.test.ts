@@ -55,7 +55,7 @@ describe('Land of Machines: el escenario', () => {
       expect(w.falling, `escenario ${st}`).toHaveLength(0);
       const count = (m: number) => Array.from(w.mat).filter(x => x === m).length;
       expect(count(M.Laser) + count(M.Spikes) + count(M.SpikesDown), `${st}`).toBe(0); expect(w.lasers).toHaveLength(0);
-      expect(count(M.Crate), `${st}`).toBeGreaterThan(20); expect(count(M.Barrel), `${st}`).toBeGreaterThan(6); expect(count(M.Anchor), `${st}`).toBeGreaterThanOrEqual(6);
+      expect(count(M.Crate), `${st}`).toBeGreaterThan(20); expect(count(M.Barrel), `${st}`).toBeGreaterThan(6); expect(count(M.Anchor), `${st}`).toBeGreaterThanOrEqual(2); // pocas plataformas flotantes (corrección 11)
       const cost = supportCost(w);
       for (let i = 0; i < COLS * ROWS; i++) if (MATS[w.mat[i]].solid && w.mat[i] !== M.Bedrock) expect(cost[i], `${st} ${i}`).toBeLessThanOrEqual(MATS[w.mat[i]].span);
       // cada máquina arranca parada sobre algo firme, con lugar arriba, y del lado de su equipo
@@ -72,9 +72,6 @@ describe('Land of Machines: el escenario', () => {
         const xs = sp.map(p => p[0]).sort((a, b) => a - b);
         for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1], `${st}`).toBeGreaterThanOrEqual(4 * B);
       }
-      // lleno de cosas, también arriba (filas 1 a 10): no más de un 78% de aire ahí (antes casi todo era aire)
-      let airTop = 0; for (let y = 1; y <= 10; y++) for (let x = 0; x < COLS; x++) if (w.mat[idx(x, y)] === M.Empty) airTop++;
-      expect(airTop / (COLS * 10), `escenario ${st}: arriba muy vacío`).toBeLessThan(0.78);
       layouts.add(Array.from(w.mat).join(''));
     }
     expect(layouts.size).toBe(STAGE_COUNT); // todos distintos
@@ -242,6 +239,15 @@ describe('Land of Machines: la partida por turnos', () => {
     explode(g, cx, cy, 50, 20, 2, 0, 'none');
     expect(foe.hp).toBeCloseTo(100 - 20 * DAMAGE_SCALE * foe.def.armor, 0);
     expect(foe.hitT).toBe(1);
+  });
+  it('los disparos propios no le hacen daño a la máquina que disparó (corrección 11)', () => {
+    const g = newGame([['laserbot', 'tank'], ['tank']], [true, true], 1, 0, 5); toTurn(g);
+    const me = g.ms[0], mate = g.ms[1], [cx, cy] = centerOf(me);
+    explode(g, cx, cy, 80, 30, 2, me.i, 'fire', true);
+    run(g, 0.5);
+    expect(me.hp).toBe(100); expect(me.hitT).toBe(0);
+    explode(g, ...centerOf(mate), 50, 20, 2, me.i, 'none');
+    expect(mate.hp).toBeLessThan(100); // a los compañeros sí
   });
   it('las 64 armas salen y hacen algo', () => {
     for (const id of MACHINE_IDS) for (let wi = 0; wi < 4; wi++) {

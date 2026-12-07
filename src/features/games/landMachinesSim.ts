@@ -150,6 +150,7 @@ export const styleColors = (s: string) => STYLE_COLOR[s] ?? STYLE_COLOR.none;
 // ------------------------------------------------------------- Daño
 function hurt(g: Game, m: Machine, amount: number, from: number) {
   if (m.dead || g.phase === 'intro' || g.phase === 'done' || amount <= 0) return;
+  if (from === m.i) return; // los disparos propios no le hacen daño a la máquina que disparó (corrección 11)
   const real = amount * m.def.armor * DAMAGE_SCALE;
   m.hp = Math.max(0, m.hp - real); m.hitT = 1;
   if (from >= 0 && g.ms[from].team !== m.team) g.ms[from].dmgDone += real;

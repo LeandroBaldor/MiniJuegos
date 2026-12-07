@@ -29,3 +29,15 @@ let matchAudio:HTMLAudioElement|null=null,matchEnabled=false,matchMuted=false;
 function matchPlayer(){if(!matchAudio&&typeof Audio!=='undefined'){matchAudio=new Audio(gameMusic);matchAudio.preload='auto';matchAudio.loop=true;matchAudio.volume=.22;matchAudio.addEventListener('ended',()=>{if(!matchAudio||!matchEnabled||matchMuted)return;matchAudio.currentTime=0;void matchAudio.play().catch(()=>{});});}return matchAudio;}
 export function setLandGameMusic(on:boolean,muted=false,volume=.22){matchEnabled=on;matchMuted=muted;if(!matchAudio&&!on)return;const p=matchPlayer();if(!p)return;p.volume=Math.min(1,volume);p.muted=muted;if(on&&!muted){if(p.paused)void p.play().catch(()=>{});}else p.pause();}
 export function resetLandGameMusic(){matchEnabled=false;if(matchAudio){matchAudio.pause();matchAudio.currentTime=0;}}
+
+// Lluvia y truenos de fondo en los escenarios donde llueve (corrección 11): suena en loop con la música de la partida
+// y se apaga con el mismo botón de música.
+let rainAudio: HTMLAudioElement | null = null;
+export function setLandRain(src: string | null, on: boolean, volume = 0.5) {
+  if (!src || !on) { if (rainAudio && !rainAudio.paused) rainAudio.pause(); return; }
+  if (typeof Audio === 'undefined') return;
+  if (!rainAudio) { rainAudio = new Audio(src); rainAudio.loop = true; rainAudio.preload = 'auto'; }
+  rainAudio.volume = Math.min(1, volume);
+  if (rainAudio.paused) void rainAudio.play().catch(() => {});
+}
+export function resetLandRain() { if (rainAudio) { rainAudio.pause(); rainAudio.currentTime = 0; } }

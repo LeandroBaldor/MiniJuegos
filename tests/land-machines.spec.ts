@@ -53,6 +53,9 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.locator('.lom-stage-card img')).toHaveCount(16);
   await page.getByTestId('lom-stage-4').click();
   await expect(page.getByTestId('lom-stage-4')).toHaveAttribute('aria-selected', 'true');
+  // abajo, la vista grande del escenario elegido (corrección 11)
+  await expect(page.getByTestId('lom-stage-preview')).toContainText('Kepler');
+  await expect(page.getByTestId('lom-stage-preview').locator('img')).toHaveAttribute('src', /vista-04/);
   await page.getByTestId('lom-battle-go').click();
   await expect(page.getByTestId('kp-rps')).toBeVisible();
   await playRps(page);

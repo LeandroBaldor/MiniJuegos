@@ -14,9 +14,28 @@ import { preloadStagePhoto } from './landMachinesArt';
 // las miniaturas de los escenarios (la pantalla para elegir escenario, corrección 9)
 const MINIS = import.meta.glob('./assets/land-machines/fondos/mini-*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const miniOf = (i: number) => MINIS[`./assets/land-machines/fondos/mini-${String(i).padStart(2, '0')}.webp`];
+// La vista grande del escenario elegido, abajo de las miniaturas (corrección 11): se ven bien las construcciones.
+const PREVIEWS = import.meta.glob('./assets/land-machines/fondos/vista-*.webp', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>;
+function StagePreview({ stage }: { stage: number | 'random' }) {
+  const [url, setUrl] = useState<{ stage: number; src: string } | null>(null);
+  useEffect(() => {
+    if (stage === 'random') return;
+    let alive = true;
+    const load = PREVIEWS[`./assets/land-machines/fondos/vista-${String(stage).padStart(2, '0')}.webp`];
+    if (load) void load().then(src => { if (alive) setUrl({ stage, src }); });
+    return () => { alive = false; };
+  }, [stage]);
+  const st = stage === 'random' ? null : STAGES[stage];
+  const src = stage !== 'random' && url?.stage === stage ? url.src : stage !== 'random' ? miniOf(stage) : null;
+  return <figure className="lom-stage-preview" data-testid="lom-stage-preview">
+    {src ? <img src={src} alt={`Escenario ${st!.name}`} /> : <span className="lom-stage-preview-random">🎲<small>Te toca uno cualquiera de los 16</small></span>}
+    <figcaption><b>{st ? (stage === 0 ? '★ ' : `${stage}. `) + st.name : 'Al azar'}</b>{st && <small>{stage === 0 ? `${st.genre} · el clásico` : st.genre}</small>}</figcaption>
+  </figure>;
+}
 const STAGE_CHOICES: (number | 'random')[] = [...Array.from({ length: STAGE_COUNT - 1 }, (_, i) => i + 1), 0, 'random'];
 import { STAGE_COUNT } from './landMachinesWorld';
-import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
+import { preloadLandSounds, resetLandGameMusic, resetLandRain, setLandGameMusic, setLandMenuMusic, setLandRain } from './landAudio';
+import rainSound from './assets/land-machines/rain-thunder.mp3';
 import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
 import { cpuHand, rpsWinner, type Hand } from './kombatPenalties';
 import { playPenArm } from './sounds';
@@ -27,6 +46,7 @@ type Mode = 'battle' | 'multi' | 'tower';
 type Screen = 'title' | 'controls' | 'select' | 'stages' | 'ladder' | 'rps' | 'vs' | 'playing' | 'paused' | 'result' | 'champion';
 const REC_KEY = 'escritorio-personal-juegos:land-machines';
 const MENU_VOL = 0.6 * 1.2 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte (el menú, +20% dos veces)
+const RAIN_VOL = 0.55; // lluvia y truenos de fondo (corrección 11)
 // Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
 const PREF_KEY = 'escritorio-personal-juegos:land-machines-opciones';
 function readPrefs(): { helps: boolean; music: boolean } { try { return { helps: true, music: true, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { helps: true, music: true }; } }
@@ -146,13 +166,19 @@ export function LandOfMachines() {
   useEffect(() => {
     const inGame = screen === 'vs' || screen === 'playing' || screen === 'paused' || screen === 'result';
     // (más fuerte que en Land of Warriors: el menú un 20% y la partida un 50%, corrección 3)
-    const update = () => { setLandMenuMusic(!inGame, MENU_VOL); if (inGame) setLandGameMusic(!document.hidden, !prefs.music, GAME_VOL); else resetLandGameMusic(); };
+    // en los escenarios con lluvia, además, lluvia y truenos (corrección 11)
+    const rainy = inGame && !!match && STAGES[match.stage]?.weather === 'rain';
+    const update = () => {
+      setLandMenuMusic(!inGame, MENU_VOL);
+      if (inGame) setLandGameMusic(!document.hidden, !prefs.music, GAME_VOL); else resetLandGameMusic();
+      if (rainy) setLandRain(rainSound, !document.hidden && prefs.music, RAIN_VOL); else resetLandRain();
+    };
     update();
     const id = setInterval(update, 1500);
     window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
     return () => { clearInterval(id); window.removeEventListener('pointerdown', update); window.removeEventListener('keydown', update); document.removeEventListener('visibilitychange', update); };
-  }, [screen, prefs.music]);
-  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); lomThrust(false); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
+  }, [screen, prefs.music, match]);
+  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); resetLandRain(); lomThrust(false); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
 
   const go = useCallback((s: Screen) => { screenRef.current = s; setScreen(s); }, []);
   const showBanner = useCallback((text: string, kind: Banner['kind']) => setBanner({ id: Math.random(), text, kind }), []);
@@ -515,6 +541,7 @@ export function LandOfMachines() {
             </button>;
           })}
         </div>
+        <StagePreview stage={stagePick} />
         <button type="button" className="lom-go lom-stages-go" data-testid="lom-battle-go" onClick={toBattle}>Ir a la batalla ▶</button>
         <p className="lom-help">Tocá un escenario para elegirlo (tocalo otra vez para ir directo) · flechas y ENTER</p>
       </div>
