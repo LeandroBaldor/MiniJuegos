@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { STAGES } from './landMachinesStages';
 import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, canEscape, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
-import { DAMAGE_SCALE, MAX_TEAM, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
+import { DAMAGE_SCALE, MAX_TEAM, chooseStrat, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
 const toTurn = (g: Game) => { while (g.phase !== 'turn') stepGame(g, 1 / 60, [noInput(), noInput()]); };
@@ -240,14 +240,36 @@ describe('Land of Machines: la partida por turnos', () => {
     expect(foe.hp).toBeCloseTo(100 - 20 * DAMAGE_SCALE * foe.def.armor, 0);
     expect(foe.hitT).toBe(1);
   });
-  it('los disparos propios no le hacen daño a la máquina que disparó (corrección 11)', () => {
+  it('solo le bajan la vida los ataques del rival (corrección 12)', () => {
     const g = newGame([['laserbot', 'tank'], ['tank']], [true, true], 1, 0, 5); toTurn(g);
-    const me = g.ms[0], mate = g.ms[1], [cx, cy] = centerOf(me);
-    explode(g, cx, cy, 80, 30, 2, me.i, 'fire', true);
+    const me = g.ms[0], mate = g.ms[1], foe = g.ms[2];
+    g.attacker = me.team;
+    explode(g, ...centerOf(me), 80, 30, 2, me.i, 'fire', true); // su propio disparo
+    explode(g, ...centerOf(mate), 50, 20, 2, me.i, 'none'); // el de un compañero
     run(g, 0.5);
-    expect(me.hp).toBe(100); expect(me.hitT).toBe(0);
-    explode(g, ...centerOf(mate), 50, 20, 2, me.i, 'none');
-    expect(mate.hp).toBeLessThan(100); // a los compañeros sí
+    expect(me.hp).toBe(100); expect(me.hitT).toBe(0); expect(mate.hp).toBe(100);
+    explode(g, ...centerOf(foe), 50, 20, 2, me.i, 'none'); // al rival sí
+    expect(foe.hp).toBeLessThan(100);
+    // lo que no es un disparo (caídas, fuego, derrumbes) solo lastima si lo provocó el rival
+    const g2 = newGame([['tank'], ['tank']], [true, true], 1, 0, 5); toTurn(g2);
+    const a = g2.ms[0], b = g2.ms[1];
+    g2.attacker = null; explode(g2, ...centerOf(a), 50, 20, 2, -1, 'none'); expect(a.hp).toBe(100);
+    g2.attacker = b.team; explode(g2, ...centerOf(a), 50, 20, 2, -1, 'none'); expect(a.hp).toBeLessThan(100);
+  });
+  it('la computadora elige entre varias estrategias y juega su turno con ellas (corrección 12)', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) for (const st of [2, 5, 9, 12]) {
+      const g = newGame([['tank', 'redbot', 'mechawing'], ['mechagorilla', 'killership', 'tbot']], [false, false], 2, 0, seed, st); toTurn(g);
+      if (seed % 3 === 0) g.ms[3 + (seed % 3)].hp = 30;
+      if (seed % 4 === 0) g.ms[g.active].hp = 40;
+      seen.add(chooseStrat(g, activeMachine(g)!).name);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(5);
+    // una partida entre dos computadoras avanza y alguien pierde vida
+    const g = newGame([['tank', 'redbot'], ['mechagorilla', 'tbot']], [false, false], 2, 0, 11, 8);
+    for (let k = 0; k < 60 * 120 && g.phase !== 'done'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
+    expect(g.turns).toBeGreaterThan(2);
+    expect(teamHp(g, 0) + teamHp(g, 1)).toBeLessThan(200);
   });
   it('las 64 armas salen y hacen algo', () => {
     for (const id of MACHINE_IDS) for (let wi = 0; wi < 4; wi++) {

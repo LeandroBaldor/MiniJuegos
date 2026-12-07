@@ -53,6 +53,10 @@ export interface Game {
   // move: 'ready' (puede moverse), 'moving' (se está moviendo), 'used' (ya usó todas)
   move: 'ready' | 'moving' | 'used'; actions: number; acts: ('move' | 'shot')[]; moveLeft: number; moveIdle: number; moveDist: number;
   ai: AiPlan | null; lastBoom: { x: number; y: number; t: number } | null;
+  // quién atacó último en este turno (corrección 12): solo bajan la vida los ataques del rival
+  attacker: Team | null;
+  // la estrategia que eligió la computadora para este turno (corrección 12)
+  strat: Strat | null;
 }
 
 // ------------------------------------------------------------- Constantes
@@ -85,7 +89,7 @@ export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boo
   for (const team of [0, 1] as Team[]) { const pts = spawnPoints(world, team, teams[team].length); teams[team].forEach((id, k) => ms.push(newMachine(ms.length, team, id, pts[k]))); }
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,
-    shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null,
+    shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null, attacker: null, strat: null,
     move: 'ready', actions: 0, acts: [], moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
   };
 }
@@ -150,7 +154,10 @@ export const styleColors = (s: string) => STYLE_COLOR[s] ?? STYLE_COLOR.none;
 // ------------------------------------------------------------- Daño
 function hurt(g: Game, m: Machine, amount: number, from: number) {
   if (m.dead || g.phase === 'intro' || g.phase === 'done' || amount <= 0) return;
-  if (from === m.i) return; // los disparos propios no le hacen daño a la máquina que disparó (corrección 11)
+  // Solo le bajan la vida los ataques del rival (corrección 12): ni sus propios disparos, ni los de su equipo, ni lo que
+  // le pase por moverse en su turno (caídas, fuego); lo que provoca un disparo rival (derrumbes, fuego, caídas) sí.
+  const src = from >= 0 ? g.ms[from].team : g.attacker;
+  if (src === null || src === m.team) return;
   const real = amount * m.def.armor * DAMAGE_SCALE;
   m.hp = Math.max(0, m.hp - real); m.hitT = 1;
   if (from >= 0 && g.ms[from].team !== m.team) g.ms[from].dmgDone += real;
@@ -266,6 +273,7 @@ function launch(g: Game, m: Machine, wi: number, k: number) {
 }
 export function fireWeapon(g: Game, m: Machine): boolean {
   if (m.dead || g.phase !== 'turn' || g.active !== m.i) return false;
+  g.attacker = m.team;
   const w = weaponOf(m), wi = m.weapon, [ox, oy] = originOf(m, w), [dx, dy] = aimDir(m);
   const foe = nearestEnemy(g, m, ox, oy), [tx, ty] = foe ? centerOf(foe) : [ox + m.face * 400, oy];
   m.shots++;
@@ -625,7 +633,7 @@ export interface Shot { weapon: number; deg: number; value: number; score: numbe
 // paredes), prefiere al rival más dañado (y rematar al que puede destruir), y busca derrumbes: probar la explosión en una
 // copia del escenario y ver si le cae algo encima a un rival, si le saca el piso (mejor si abajo hay pinches) o si se
 // lastima a sí misma. En fácil juega como antes.
-export function bestShot(g: Game, m: Machine, opts: { quick?: boolean } = {}): Shot {
+export function bestShot(g: Game, m: Machine, opts: { quick?: boolean; target?: number; collapseW?: number } = {}): Shot {
   const diff = g.difficulty, smart = diff >= 1, foes = enemies(g, m);
   const cands: (Shot & { ix: number; iy: number })[] = [];
   m.def.weapons.forEach((w, wi) => {
@@ -641,6 +649,7 @@ export function bestShot(g: Game, m: Machine, opts: { quick?: boolean } = {}): S
       if (smart && at && hit > 0 && foes.length) {
         let foe = foes[0], fd = Infinity; for (const o of foes) { const d = boxDist(o, at[0], at[1]); if (d < fd) { fd = d; foe = o; } }
         value *= 1 + (100 - foe.hp) / 160; // al más dañado
+        if (opts.target !== undefined && foe.i === opts.target) value *= 1.8; // el objetivo de la estrategia
         if (foe.hp <= total * DAMAGE_SCALE * foe.def.armor * hit) value *= 1.5; // lo puede destruir
       }
       cands.push({ weapon: wi, deg: a, power: pw, value, score: s, ix: at ? at[0] : NaN, iy: at ? at[1] : NaN });
@@ -653,8 +662,8 @@ export function bestShot(g: Game, m: Machine, opts: { quick?: boolean } = {}): S
     near.sort((a, b) => Math.min(...foes.map(o => Math.abs(centerOf(o)[0] - a.ix))) - Math.min(...foes.map(o => Math.abs(centerOf(o)[0] - b.ix))));
     for (const c of near) {
       const key = `${Math.floor(c.ix / B)},${Math.floor(c.iy / B)},${c.weapon}`;
-      if (!cache.has(key)) { if (cache.size >= 20) continue; cache.set(key, collapseValue(g, m, c.ix, c.iy, m.def.weapons[c.weapon])); }
-      c.value += cache.get(key)!;
+      if (!cache.has(key)) { if (cache.size >= ((opts.collapseW ?? 1) > 1 ? 30 : 20)) continue; cache.set(key, collapseValue(g, m, c.ix, c.iy, m.def.weapons[c.weapon])); }
+      c.value += cache.get(key)! * (opts.collapseW ?? 1);
     }
   }
   let best: Shot = { weapon: 0, deg: m.aim, value: -1, score: Infinity, power: 1 };
@@ -723,18 +732,78 @@ export function dangerAt(g: Game, m: Machine, x: number): boolean {
   for (const p of w.patches) if (Math.abs(p.x - x) < half + 14 && Math.abs(p.y - y1) < 24) return true;
   return false;
 }
+// Estrategias de la computadora (corrección 12). Al empezar su turno elige una según cómo viene la partida (con algo de
+// azar para no ser predecible) y la sigue con sus 3 acciones:
+//  · remate: va por el rival más dañado hasta destruirlo.
+//  · derrumbe: busca tirarle encima al rival lo que tiene arriba o sacarle el piso (pesa más el derrumbe que el golpe).
+//  · asalto: tres disparos seguidos al mejor blanco.
+//  · golpe y cubrirse: dispara dos veces y con la última acción se aleja del rival (si está dañada o va perdiendo).
+//  · avance: primero se acerca (o rodea lo que tapa el tiro) y después dispara.
+//  · altura: si vuela, primero sube para tirar desde arriba y después dispara.
+// En fácil juega como antes (siempre al mejor tiro que encuentre, con errores).
+export type StratName = 'remate' | 'derrumbe' | 'asalto' | 'cubrirse' | 'avance' | 'altura';
+export type StratStep = 'shot' | 'advance' | 'retreat' | 'climb';
+export interface Strat { name: StratName; target: number; plan: StratStep[] }
+export const STRAT_LABEL: Record<StratName, string> = { remate: 'Remate', derrumbe: 'Derrumbe', asalto: 'Asalto', cubrirse: 'Golpe y cubrirse', avance: 'Avance', altura: 'Desde arriba' };
+const STRAT_PLAN: Record<StratName, StratStep[]> = {
+  remate: ['shot', 'shot', 'shot'], derrumbe: ['shot', 'shot', 'shot'], asalto: ['shot', 'shot', 'shot'],
+  cubrirse: ['shot', 'shot', 'retreat'], avance: ['advance', 'shot', 'shot'], altura: ['climb', 'shot', 'shot'],
+};
+// ¿Cuántos bloques tiene arriba el rival (lo que se le puede caer encima)?
+function weightAbove(g: Game, o: Machine) {
+  const b = boxOf(o), c0 = Math.floor(b.x0 / B) - 1, c1 = Math.floor(b.x1 / B) + 1, top = Math.floor(b.y0 / B);
+  let n = 0;
+  for (let cx = c0; cx <= c1; cx++) for (let cy = top - 1; cy >= Math.max(0, top - 10); cy--) if (inside(cx, cy) && MATS[g.world.mat[idx(cx, cy)]].solid) n++;
+  return n;
+}
+export function chooseStrat(g: Game, m: Machine): Strat {
+  const foes = enemies(g, m);
+  const pick = (name: StratName, target: number): Strat => ({ name, target, plan: STRAT_PLAN[name] });
+  if (!foes.length) return pick('asalto', -1);
+  const weakest = foes.reduce((a, b) => (b.hp < a.hp ? b : a));
+  const nearest = nearestEnemy(g, m, ...centerOf(m))!;
+  if (g.difficulty === 0) return pick('asalto', nearest.i);
+  const heavy = foes.reduce((a, b) => (weightAbove(g, b) > weightAbove(g, a) ? b : a));
+  const quick = bestShot(g, m, { quick: true });
+  const mine = teamHp(g, m.team), theirs = teamHp(g, (1 - m.team) as Team);
+  const flies = m.def.mobility !== 'wheels', [, my] = centerOf(m), [, ny] = centerOf(nearest);
+  const opts: [StratName, number, number][] = [
+    ['remate', weakest.hp <= 40 ? (g.difficulty === 2 ? 6 : 4) : weakest.hp <= 65 ? 1 : 0, weakest.i],
+    ['derrumbe', weightAbove(g, heavy) >= 6 ? 3 : weightAbove(g, heavy) >= 2 ? 1.2 : 0.2, heavy.i],
+    ['asalto', quick.value > 9 ? 2 : 0.6, nearest.i],
+    ['cubrirse', m.hp < 55 || mine < theirs - 10 ? 2.5 : 0.5, nearest.i],
+    ['avance', quick.value <= 9 ? 4 : 0.4, nearest.i],
+    ['altura', flies && m.fuel > 0.5 ? (ny < my - 60 || quick.value <= 9 ? 2.5 : 0.7) : 0, nearest.i],
+  ];
+  const sum = opts.reduce((a, o) => a + o[1], 0);
+  let r = g.rand() * sum;
+  for (const [name, wgt, target] of opts) { r -= wgt; if (r <= 0 && wgt > 0) return pick(name, target); }
+  return pick('asalto', nearest.i);
+}
 export function aiInput(g: Game, m: Machine, dt: number): Input {
   const inp = noInput();
   if (!g.ai) g.ai = { t: 0.9, stage: 'think', weapon: 0, goal: m.aim, moveDir: m.face, moveT: 0, upT: 0, tries: 0, stuck: 0, lastX: m.x };
   const ai = g.ai, diff = g.difficulty;
   ai.t -= dt; ai.moveT -= dt; ai.upT -= dt;
-  const foe = nearestEnemy(g, m, m.x, m.y);
+  if (g.phase !== 'turn') return inp;
+  if (!g.strat || (g.strat.target >= 0 && g.ms[g.strat.target]?.dead)) g.strat = chooseStrat(g, m);
+  const strat = g.strat, tgt = strat.target >= 0 && !g.ms[strat.target].dead ? g.ms[strat.target] : null;
+  const foe = tgt ?? nearestEnemy(g, m, m.x, m.y);
   if (!foe) return inp;
   const [fx] = centerOf(foe), [cx] = centerOf(m), want: 1 | -1 = fx > cx ? 1 : -1;
-  if (g.phase !== 'turn') return inp;
   if (ai.stage === 'think' && ai.t <= 0) {
+    const step = strat.plan[g.actions] ?? 'shot';
+    const canMove = g.move === 'ready' && g.turnLeft > 6;
+    // pasos de movimiento de la estrategia (la retirada puede ser la última acción; los demás dejan una para disparar)
+    if (step !== 'shot' && canMove && (step === 'retreat' || ACTIONS - g.actions > 1)) {
+      ai.stage = 'move'; ai.moveN = g.actions; ai.tries++;
+      if (step === 'retreat') { ai.moveDir = (-want) as 1 | -1; ai.moveT = 1.2 + g.rand() * 0.8; if (m.def.mobility !== 'wheels') ai.upT = 0.3; }
+      else if (step === 'climb') { ai.moveDir = want; ai.moveT = 0.5 + g.rand() * 0.5; ai.upT = 1.1 + g.rand() * 0.5; }
+      else { const far = Math.abs(fx - cx) > 900; ai.moveDir = want; ai.moveT = far ? 4 : 1.4 + g.rand() * 1.2; if (m.def.mobility !== 'wheels' && g.rand() < 0.5) ai.upT = 0.4 + g.rand() * 0.5; }
+      return inp;
+    }
     if (m.face !== want) { inp.left = want < 0; inp.right = want > 0; return inp; } // mirar al rival antes de calcular
-    const shot = bestShot(g, m);
+    const shot = bestShot(g, m, { target: tgt?.i, collapseW: strat.name === 'derrumbe' ? 2.2 : 1 });
     const good = shot.value > 9 && (hitFactor(shot.score, m.def.weapons[shot.weapon].radius) > 0.55 || (diff >= 1 && shot.value > 16));
     // con las acciones que le quedan: si no tiene buen tiro se mueve (siempre deja una para disparar); si tiene, dispara
     if (!good && ACTIONS - g.actions > 1 && g.move === 'ready' && g.turnLeft > 6) {
@@ -761,7 +830,7 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     if (ai.upT > 0) inp.up = true;
   }
   ai.lastX = m.x;
-  if (g.turnLeft < 2 && ai.stage !== 'aim') { const s = bestShot(g, m); ai.weapon = s.weapon; ai.goal = s.deg; ai.power = s.power; ai.stage = 'aim'; ai.t = 0; }
+  if (g.turnLeft < 2 && ai.stage !== 'aim') { const s = bestShot(g, m, { quick: true, target: tgt?.i }); ai.weapon = s.weapon; ai.goal = s.deg; ai.power = s.power; ai.stage = 'aim'; ai.t = 0; }
   if (ai.stage === 'aim') {
     inp.weapon = ai.weapon; inp.aimPower = ai.power ?? 1;
     if (m.face !== want && m.def.weapons[ai.weapon].kind !== 'drop') { inp.left = want < 0; inp.right = want > 0; }
@@ -778,7 +847,7 @@ function startTurn(g: Game, team: Team) {
   let pick = -1;
   for (let s = 0; s < list.length; s++) { const c = list[(k + s) % list.length]; if (!c.dead) { pick = c.i; g.next[team] = (k + s + 1) % list.length; break; } }
   if (pick < 0) return;
-  g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null;
+  g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null; g.attacker = null; g.strat = null;
   g.move = 'ready'; g.actions = 0; g.acts = []; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
   const m = g.ms[pick]; m.fuel = 1; m.power = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }

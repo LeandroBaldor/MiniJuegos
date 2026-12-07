@@ -49,8 +49,8 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByTestId('lom-slot-1-0')).toBeVisible();
     // después de las máquinas, la pantalla de escenarios: 15 nuevos, el clásico y al azar, con su miniatura
   await page.getByTestId('lom-confirm').click();
-  await expect(page.locator('.lom-stage-card')).toHaveCount(17);
-  await expect(page.locator('.lom-stage-card img')).toHaveCount(16);
+  await expect(page.locator('.lom-stage-card')).toHaveCount(16); // los 15 y al azar (corrección 12: sin la Refinería en llamas)
+  await expect(page.locator('.lom-stage-card img')).toHaveCount(15);
   await page.getByTestId('lom-stage-4').click();
   await expect(page.getByTestId('lom-stage-4')).toHaveAttribute('aria-selected', 'true');
   // abajo, la vista grande del escenario elegido (corrección 11)

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointer
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
-import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
 import { STAGES } from './landMachinesStages';
@@ -28,11 +28,12 @@ function StagePreview({ stage }: { stage: number | 'random' }) {
   const st = stage === 'random' ? null : STAGES[stage];
   const src = stage !== 'random' && url?.stage === stage ? url.src : stage !== 'random' ? miniOf(stage) : null;
   return <figure className="lom-stage-preview" data-testid="lom-stage-preview">
-    {src ? <img src={src} alt={`Escenario ${st!.name}`} /> : <span className="lom-stage-preview-random">🎲<small>Te toca uno cualquiera de los 16</small></span>}
-    <figcaption><b>{st ? (stage === 0 ? '★ ' : `${stage}. `) + st.name : 'Al azar'}</b>{st && <small>{stage === 0 ? `${st.genre} · el clásico` : st.genre}</small>}</figcaption>
+    {src ? <img src={src} alt={`Escenario ${st!.name}`} /> : <span className="lom-stage-preview-random">🎲<small>Te toca uno cualquiera de los 15</small></span>}
+    <figcaption><b>{st ? `${stage}. ${st.name}` : 'Al azar'}</b></figcaption>
   </figure>;
 }
-const STAGE_CHOICES: (number | 'random')[] = [...Array.from({ length: STAGE_COUNT - 1 }, (_, i) => i + 1), 0, 'random'];
+// Solo los 15 escenarios (corrección 12: sin la Refinería en llamas, que queda solo en el código) y al azar
+const STAGE_CHOICES: (number | 'random')[] = [...Array.from({ length: STAGE_COUNT - 1 }, (_, i) => i + 1), 'random'];
 import { STAGE_COUNT } from './landMachinesWorld';
 import { preloadLandSounds, resetLandGameMusic, resetLandRain, setLandGameMusic, setLandMenuMusic, setLandRain } from './landAudio';
 import rainSound from './assets/land-machines/rain-thunder.mp3';
@@ -40,6 +41,7 @@ import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
 import { cpuHand, rpsWinner, type Hand } from './kombatPenalties';
 import { playPenArm } from './sounds';
 import posterImg from './assets/land-machines/poster.webp';
+import homeBg from './assets/land-machines/fondos/fondo-05.webp';
 import './landMachines.css';
 
 type Mode = 'battle' | 'multi' | 'tower';
@@ -76,6 +78,27 @@ const randomTeam = (n: number) => Array.from({ length: n }, () => pick(MACHINE_I
 
 function MachineArt({ id, v = 0, flip = false, className = '' }: { id: MachineId; v?: 0 | 1; flip?: boolean; className?: string }) {
   return <img className={`lom-art ${className}${flip ? ' lom-flip' : ''}`} src={MACHINES[id].img[v]} alt="" draggable={false} />;
+}
+// El fondo del menú de inicio (corrección 12): las 16 máquinas ocupando toda la pantalla, 8 a la izquierda apuntando a la
+// derecha y 8 a la derecha apuntando a la izquierda (las de atrás más chicas). [x, abajo, ancho] en % de la pantalla.
+// [x, abajo, ancho] en % de la pantalla, horizontal y vertical (celular parado: 4 filas de 2 por lado, más grandes).
+const ARMY_SLOTS: [number, number, number][] = [
+  [0, 50, 14], [13, 53, 13], [26, 49, 13],
+  [1, 26, 16], [15, 29, 15], [28, 25, 14],
+  [-1, 1, 22], [19, 0, 22],
+];
+const ARMY_SLOTS_TALL: [number, number, number][] = [
+  [0, 76, 30], [18, 79, 28], [-2, 52, 32], [17, 55, 30],
+  [0, 27, 34], [17, 30, 32], [-3, 1, 38], [16, 3, 36],
+];
+function Army() {
+  return <div className="lom-army" aria-hidden="true">
+    {MACHINE_IDS.map((id, n) => {
+      const side = n < 8 ? 0 : 1, [x, y, w] = ARMY_SLOTS[n % 8], [px, py, pw] = ARMY_SLOTS_TALL[n % 8];
+      return <img key={id} src={MACHINES[id].img[0]} alt="" draggable={false} className={`lom-army-m lom-army-m--${side}`}
+        style={{ ['--x' as string]: x, ['--y' as string]: y, ['--w' as string]: w, ['--px' as string]: px, ['--py' as string]: py, ['--pw' as string]: pw, zIndex: 10 - Math.floor((n % 8) / 3), animationDelay: `${-(n * 0.37) % 3}s` }} />;
+    })}
+  </div>;
 }
 function StatBars({ id }: { id: MachineId }) {
   const s = machineStats(MACHINES[id]);
@@ -114,7 +137,7 @@ function Bar({ title, record, onBack }: { title: string; record: LomRecord; onBa
   </div>;
 }
 
-interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; actions: number; acts: Game['acts']; moveLeft: number; power: number; mine: number }
+interface Hud { phase: string; turnLeft: number; active: number; turnTeam: Team; weapon: number; hp: number[]; team: [number, number]; turns: number; move: Game['move']; actions: number; acts: Game['acts']; moveLeft: number; power: number; mine: number; strat: string | null }
 interface Banner { id: number; text: string; kind: 'turn' | 'dead' | 'sudden' | 'ko' | 'go' }
 
 export function LandOfMachines() {
@@ -186,7 +209,7 @@ export function LandOfMachines() {
 
   // ------------------------------------------------------------- Empezar una partida (después del piedra, papel o tijera)
   const startFight = useCallback((t: [MachineId[], MachineId[]], diff: Difficulty, first: Team) => {
-    const sp = stagePickRef.current, stage = sp === 'random' || modeRef.current === 'tower' ? Math.floor(Math.random() * STAGE_COUNT) : sp;
+    const sp = stagePickRef.current, stage = sp === 'random' || modeRef.current === 'tower' ? 1 + Math.floor(Math.random() * (STAGE_COUNT - 1)) : sp;
     const g = newGame(t, [true, modeRef.current === 'multi'], diff, first, Date.now(), stage);
     gameRef.current = g;
     const m = g.ms.find(o => o.team === first)!;
@@ -330,7 +353,7 @@ export function LandOfMachines() {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.08;
-        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, actions: g.actions, acts: g.acts.slice(), moveLeft: g.moveLeft, power: act?.power ?? 1, mine: alive(g, g.turnTeam).length });
+        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, actions: g.actions, acts: g.acts.slice(), moveLeft: g.moveLeft, power: act?.power ?? 1, mine: alive(g, g.turnTeam).length, strat: g.strat && !g.humans[g.turnTeam] && g.difficulty > 0 ? STRAT_LABEL[g.strat.name] : null });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -452,7 +475,7 @@ export function LandOfMachines() {
   const zoomBy = (f: number) => zoomAt(f);
 
   const mt = match?.teams ?? [[], []];
-  const teamName = (t: Team) => (mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : `COMPUTADORA · ${DIFFICULTY_NAMES[match?.diff ?? difficulty].toUpperCase()}`);
+  const teamName = (t: Team) => (mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : 'MÁQUINA');
   const hpOf = (t: Team) => { if (!hud || !match) return undefined; const off = t === 0 ? 0 : match.teams[0].length; return match.teams[t].map((_, k) => hud.hp[off + k]); };
   const activeId = hud && match && hud.active >= 0 ? (hud.active < match.teams[0].length ? match.teams[0][hud.active] : match.teams[1][hud.active - match.teams[0].length]) : null;
   const activeTeam: Team | null = hud && match && hud.active >= 0 ? (hud.active < match.teams[0].length ? 0 : 1) : null;
@@ -463,7 +486,8 @@ export function LandOfMachines() {
   return <section className="runner lom" style={fit} aria-label="Land of Machines" onClickCapture={e => { if ((e.target as Element).closest('button')) playLomButton(); }} onContextMenu={e => e.preventDefault()}>
     {(screen === 'title' || screen === 'controls') && <>
       <div className="lom-bar"><Link className="runner-back" to="/juegos">‹ Juegos</Link><h1 className="lom-logo" aria-label="Land of Machines">Land of Machines</h1><span className="lom-record">{record.wins + record.losses > 0 && <>Récord <b>{record.wins}G {record.losses}P</b>{record.cups > 0 && <> · 🏆 {record.cups}</>}</>}</span></div>
-      <div className="lom-title" style={{ backgroundImage: `url(${posterImg})` }}>
+      <div className={`lom-title${screen === 'title' ? ' lom-title--home' : ''}`} style={{ backgroundImage: screen === 'title' ? `url(${homeBg})` : `url(${posterImg})` }}>
+        {screen === 'title' && <Army />}
         {screen === 'title' ? <div className="lom-title-text">
           <h2 className="lom-metal" data-text="Land of Machines">Land of Machines</h2>
           <p>Dieciséis máquinas. Un escenario que se viene abajo.</p>
@@ -536,8 +560,7 @@ export function LandOfMachines() {
             return <button type="button" key={String(c)} role="option" aria-selected={on} className={`lom-stage-card${on ? ' on' : ''}`} data-testid={`lom-stage-${c}`}
               onClick={() => { if (on) toBattle(); else setStagePick(c); }}>
               {c === 'random' ? <span className="lom-stage-thumb lom-stage-thumb--random">🎲</span> : <img className="lom-stage-thumb" src={miniOf(c)} alt="" loading="lazy" />}
-              <b>{c === 'random' ? 'Al azar' : `${c === 0 ? '★' : c}. ${st!.name}`}</b>
-              <small>{c === 'random' ? 'Uno cualquiera' : c === 0 ? `${st!.genre} · el clásico` : st!.genre}</small>
+              <b>{c === 'random' ? 'Al azar' : `${c}. ${st!.name}`}</b>
             </button>;
           })}
         </div>
@@ -583,7 +606,7 @@ export function LandOfMachines() {
         <div className="lom-vs-art">{match.teams[t].map((id, k) => <MachineArt key={k} id={id} v={1} flip={t === 1} />)}</div>
         <h2 className="lom-logo">{teamName(t)}</h2><small>{match.first === t ? 'EMPIEZA' : 'SEGUNDO'}</small>
       </div>).reduce<ReactNode[]>((a, el, i) => (i ? [...a, <div key="vs" className="lom-vs-mark">VS</div>, el] : [el]), [])}
-      <p className="lom-vs-stage" data-testid="lom-vs-stage">Escenario: <b>{STAGES[match.stage]?.name}</b> · {STAGES[match.stage]?.genre}</p>
+      <p className="lom-vs-stage" data-testid="lom-vs-stage">Escenario: <b>{STAGES[match.stage]?.name}</b></p>
     </div>}
 
     {(screen === 'playing' || screen === 'paused' || screen === 'result') && match && <div className="lom-play">
@@ -597,6 +620,7 @@ export function LandOfMachines() {
           {match && <small className="lom-stage-name" data-testid="lom-stage-name">{STAGES[match.stage]?.name}</small>}
           {hud && (hud.phase === 'turn' || hud.phase === 'shot') && <strong className={hud.turnLeft < 6 ? 'lom-hurry' : ''} data-testid="lom-timer">{hud.phase === 'turn' ? Math.ceil(hud.turnLeft) : '·'}</strong>}
           {hud && hud.turns > SUDDEN_TURN && <em>MUERTE SÚBITA</em>}
+          {hud?.strat && hud.phase !== 'intro' && <small className="lom-strat" data-testid="lom-strat">Estrategia de la máquina: <b>{hud.strat}</b></small>}
         </div>
       </div>
       <div className={`lom-stage${screen === 'playing' && hud?.phase === 'turn' && hud.turnLeft <= 5 ? ' lom-stage--alarm' : ''}`}>
