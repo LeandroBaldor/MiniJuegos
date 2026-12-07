@@ -80,8 +80,8 @@ function newMachine(i: number, team: Team, id: MachineId, at: [number, number]):
   };
 }
 // teams: las máquinas de cada equipo; first: el equipo que empieza (el que ganó el piedra, papel o tijera).
-export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boolean], difficulty: Difficulty, first: Team = 0, seed = Date.now()): Game {
-  const rand = mulberry(seed), world = buildStage(rand), ms: Machine[] = [];
+export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boolean], difficulty: Difficulty, first: Team = 0, seed = Date.now(), stage = 0): Game {
+  const rand = mulberry(seed), world = buildStage(rand, stage), ms: Machine[] = [];
   for (const team of [0, 1] as Team[]) { const pts = spawnPoints(world, team, teams[team].length); teams[team].forEach((id, k) => ms.push(newMachine(ms.length, team, id, pts[k]))); }
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,

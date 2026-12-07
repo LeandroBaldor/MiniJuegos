@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
-import { B, COLS, M, MATS, ROWS, blastCells, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
+import { STAGES } from './landMachinesStages';
+import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
 import { DAMAGE_SCALE, MAX_TEAM, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
@@ -38,15 +39,34 @@ describe('Land of Machines: las 16 máquinas', () => {
 });
 
 describe('Land of Machines: el escenario', () => {
-  it('es grande y arranca firme: nada se cae solo', () => {
-    expect(COLS).toBeGreaterThanOrEqual(80);
-    const w = buildStage(Math.random); w.supportDirty = true; updateSupport(w);
-    expect(w.falling).toHaveLength(0);
-    expect(w.lasers).toHaveLength(0); expect(Array.from(w.mat).filter(x => x === M.Laser)).toHaveLength(0); // sin láseres (corrección 6)
-    const count = (m: number) => Array.from(w.mat).filter(x => x === m).length;
-    expect(count(M.Crate)).toBeGreaterThan(40); expect(count(M.SpikesDown)).toBeGreaterThan(5); expect(count(M.Anchor)).toBeGreaterThanOrEqual(6);
-    const cost = supportCost(w);
-    for (let i = 0; i < COLS * ROWS; i++) if (MATS[w.mat[i]].solid && w.mat[i] !== M.Bedrock) expect(cost[i]).toBeLessThanOrEqual(MATS[w.mat[i]].span);
+  it('hay 16 escenarios del mismo tamaño, todos arrancan firmes, sin pinches ni láseres', () => {
+    expect(COLS).toBeGreaterThanOrEqual(80); expect(STAGE_COUNT).toBe(16); expect(STAGES).toHaveLength(16);
+    const layouts = new Set<string>();
+    for (let st = 0; st < STAGE_COUNT; st++) {
+      const w = buildStage(Math.random, st); w.supportDirty = true; updateSupport(w);
+      expect(w.mat.length, `${st}`).toBe(COLS * ROWS); expect(w.stage).toBe(st);
+      expect(w.falling, `escenario ${st}`).toHaveLength(0);
+      const count = (m: number) => Array.from(w.mat).filter(x => x === m).length;
+      expect(count(M.Laser) + count(M.Spikes) + count(M.SpikesDown), `${st}`).toBe(0); expect(w.lasers).toHaveLength(0);
+      expect(count(M.Crate), `${st}`).toBeGreaterThan(20); expect(count(M.Barrel), `${st}`).toBeGreaterThan(6); expect(count(M.Anchor), `${st}`).toBeGreaterThanOrEqual(6);
+      const cost = supportCost(w);
+      for (let i = 0; i < COLS * ROWS; i++) if (MATS[w.mat[i]].solid && w.mat[i] !== M.Bedrock) expect(cost[i], `${st} ${i}`).toBeLessThanOrEqual(MATS[w.mat[i]].span);
+      // cada máquina arranca parada sobre algo firme, con lugar arriba, y del lado de su equipo
+      for (const team of [0, 1] as const) {
+        const sp = spawnPoints(w, team, MAX_TEAM);
+        expect(sp, `${st}`).toHaveLength(MAX_TEAM);
+        for (const [x, y] of sp) {
+          const cx = Math.floor(x / B), cy = y / B;
+          expect(MATS[w.mat[idx(cx, cy)]].solid, `${st} ${cx},${cy}`).toBe(true);
+          for (let up = 1; up <= 3; up++) expect(MATS[w.mat[idx(cx, cy - up)]].solid, `${st} ${cx},${cy - up}`).toBe(false);
+          expect(team === 0 ? cx < COLS / 2 : cx >= COLS / 2).toBe(true);
+        }
+        const xs = sp.map(p => p[0]).sort((a, b) => a - b);
+        for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1], `${st}`).toBeGreaterThanOrEqual(4 * B);
+      }
+      layouts.add(Array.from(w.mat).join(''));
+    }
+    expect(layouts.size).toBe(STAGE_COUNT); // todos distintos
   });
   it('si se rompe el generador antigravedad, la plataforma flotante (con sus pinchos) se cae', () => {
     const w = buildStage(Math.random);
@@ -119,11 +139,12 @@ describe('Land of Machines: la partida por turnos', () => {
     expect(g.turnLeft).toBeCloseTo(TURN_T, 0);
     expect(teamHp(g, 0)).toBe(100);
   });
-  it('al empezar ninguna máquina queda sobre un láser, un pozo o el fuego', () => {
-    for (const id of ['mechagorilla', 'killership', 'tank', 'explorer'] as const) for (const seed of [1, 2, 3]) {
-      const g = newGame([Array(MAX_TEAM).fill(id), Array(MAX_TEAM).fill(id)], [true, true], 1, 0, seed);
-      run(g, 8);
-      expect(g.ms.map(m => m.hp).join(), `${id} ${seed}`).toBe(Array(MAX_TEAM * 2).fill(100).join());
+  it('al empezar, en ningún escenario una máquina se lastima (fuego, pozo o algo que se cae)', () => {
+    for (let st = 0; st < STAGE_COUNT; st++) for (const id of ['mechagorilla', 'tank'] as const) {
+      const g = newGame([Array(MAX_TEAM).fill(id), Array(MAX_TEAM).fill(id)], [true, true], 1, 0, 3, st);
+      run(g, 6);
+      expect(g.ms.map(m => m.hp).join(), `escenario ${st} ${id}`).toBe(Array(MAX_TEAM * 2).fill(100).join());
+      expect(g.world.falling, `${st}`).toHaveLength(0);
     }
   });
   it('el porcentaje del equipo es el promedio de sus máquinas (las destruidas cuentan 0)', () => {

@@ -47,9 +47,14 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByRole('heading', { name: 'Elegí las máquinas de la computadora' })).toBeVisible();
   await page.getByTestId('lom-cell-bluetank').click();
   await expect(page.getByTestId('lom-slot-1-0')).toBeVisible();
+  // el escenario se elige (16: el de siempre y 15 nuevos, o al azar)
+  await expect(page.getByTestId('lom-stage').locator('option')).toHaveCount(17);
+  await page.getByTestId('lom-stage').selectOption('4');
   await page.getByTestId('lom-confirm').click();
   await expect(page.getByTestId('kp-rps')).toBeVisible();
   await playRps(page);
+  expect(await lom(page, 'g.world.stage')).toBe(4);
+  await expect(page.getByTestId('lom-stage-name')).toHaveText('Estación Orbital Kepler');
   // el rival que faltaba se completa al azar: 2 contra 3
   expect(await lom(page, 'g.ms.map(m => m.team).join()')).toBe('0,0,1,1,1');
   expect(await lom(page, 'g.ms.slice(0, 3).map(m => m.id).join()')).toBe('mechatiger,tank,bluetank');
@@ -168,4 +173,7 @@ test('Multijugador: cada jugador arma su equipo y juegan por turnos con las mism
       await page.waitForFunction((k) => (window as unknown as W).__lom.ms[k].shots > 1, i);
     }
   }
+  // el botón del menú de la derecha vuelve al menú principal
+  await page.getByTestId('lom-home').click();
+  await expect(page.getByTestId('lom-battle')).toBeVisible();
 });

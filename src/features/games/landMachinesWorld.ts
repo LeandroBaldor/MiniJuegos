@@ -49,6 +49,7 @@ export interface World {
   falling: Falling[]; fragments: Fragment[]; patches: FirePatch[];
   lasers: LaserTrap[];
   nextId: number;
+  stage: number; // cuál de los escenarios es (STAGES en landMachinesStages.ts)
   lastHit: { x: number; y: number } | null; // dónde fue lo último que rompió algo (para saber hacia dónde se vuelca lo que se cae)
   events: WorldEvent[];
   rand: () => number;
@@ -81,17 +82,25 @@ export function solidPoint(w: World, x: number, y: number) {
 // Trampas por abajo: pozos con pinches, láseres que disparan para arriba desde el piso y barriles enterrados.
 // Trampas por arriba: plataformas flotantes con pinches colgando y cajas encima: si se rompe su generador
 // antigravedad, se caen sobre lo que haya abajo.
-export function buildStage(rand: () => number): World {
+export const STAGE_COUNT = 16;
+export function buildStage(rand: () => number, stage = 0): World {
   const n = COLS * ROWS;
   const w: World = {
     mat: new Uint8Array(n), hp: new Float32Array(n), burn: new Float32Array(n), dir: new Uint8Array(n), seed: new Uint8Array(n),
-    version: 0, chunkVer: new Uint32Array(CHUNK_COLS * CHUNK_ROWS), supportDirty: false, falling: [], fragments: [], patches: [], lasers: [], nextId: 1, lastHit: null, events: [], rand,
+    version: 0, chunkVer: new Uint32Array(CHUNK_COLS * CHUNK_ROWS), supportDirty: false, falling: [], fragments: [], patches: [], lasers: [], nextId: 1, stage, lastHit: null, events: [], rand,
   };
   for (let i = 0; i < n; i++) w.seed[i] = Math.floor(rand() * 256);
   const put = (cx: number, cy: number, m: M, d = 0) => { if (!inside(cx, cy)) return; const i = idx(cx, cy); w.mat[i] = m; w.hp[i] = MATS[m].hp; w.dir[i] = d; };
   const rect = (x0: number, y0: number, x1: number, y1: number, m: M) => { for (let y = y0; y <= y1; y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) put(x, y, m); };
   const burn = (cx: number, cy: number) => { w.burn[idx(cx, cy)] = 30; };
   const both = (f: (mx: (x: number) => number, side: 0 | 1) => void) => { f(x => x, 0); f(x => COLS - 1 - x, 1); };
+  if (stage > 0) {
+    rect(0, ROWS - 1, COLS - 1, ROWS - 1, M.Bedrock);
+    const ground = (x0: number, x1: number, top: number, cap: M = M.Concrete) => { rect(x0, top, x1, ROWS - 2, M.Dirt); rect(x0, top, x1, top, cap); };
+    LAYOUTS[stage - 1]({ put, rect, burn, both, ground });
+    cleanStage(w);
+    return w;
+  }
 
   rect(0, ROWS - 1, COLS - 1, ROWS - 1, M.Bedrock);
   // el piso: tierra con una losa de hormigón arriba, a distintas alturas
@@ -140,18 +149,350 @@ export function buildStage(rand: () => number): World {
   rect(40, 10, 41, 10, M.Crate); rect(48, 10, 49, 10, M.Crate); burn(40, 10); burn(49, 10); // arriba de las torres ya hay fuego
   rect(41, 9, 41, 9, M.Crate); rect(48, 9, 48, 9, M.Crate);
 
-  // sin láseres (corrección 6): donde iban queda un bloque de metal
-  for (let i = 0; i < n; i++) if (w.mat[i] === M.Laser) { w.mat[i] = M.Metal; w.hp[i] = MATS[M.Metal].hp; w.dir[i] = 0; }
+  cleanStage(w);
   return w;
 }
-// Dónde arrancan las máquinas de cada equipo: columnas de su lado, sobre el primer piso firme desde la fila 20 para abajo.
-const SPAWN_COLS = [1, 5, 8, 24, 28]; // separadas para las máquinas más grandes (corrección 2), lejos de los láseres del piso
+// Sin láseres (corrección 6: donde iban queda un bloque de metal) ni pinches (corrección 8: donde iban, aire).
+function cleanStage(w: World) {
+  for (let i = 0; i < w.mat.length; i++) {
+    if (w.mat[i] === M.Laser) { w.mat[i] = M.Metal; w.hp[i] = MATS[M.Metal].hp; w.dir[i] = 0; }
+    else if (w.mat[i] === M.Spikes || w.mat[i] === M.SpikesDown) { w.mat[i] = M.Empty; w.hp[i] = 0; w.dir[i] = 0; }
+  }
+  w.lasers = [];
+}
+
+// ------------------------------------------------------------- Los 15 escenarios nuevos (corrección 8)
+// Todos del mismo tamaño (COLS × ROWS). En cada uno la mitad izquierda se arma con `both` y se copia espejada; el
+// medio a veces aparte. Las plataformas flotantes tienen su generador antigravedad en el medio (`plat`); hay que
+// respetar lo que aguanta cada material de costado (span) para que nada se caiga solo al empezar (lo controla la prueba).
+interface Kit {
+  put: (cx: number, cy: number, m: M, d?: number) => void;
+  rect: (x0: number, y0: number, x1: number, y1: number, m: M) => void;
+  burn: (cx: number, cy: number) => void;
+  both: (f: (mx: (x: number) => number, side: 0 | 1) => void) => void;
+  ground: (x0: number, x1: number, top: number, cap?: M) => void;
+}
+type Layout = (k: Kit) => void;
+// ayudas para armar: plataforma flotante, pila de cajas y pirámide (todo en coordenadas de la mitad izquierda)
+const P = (k: Kit, mx: (x: number) => number) => {
+  const R = (x0: number, y0: number, x1: number, y1: number, m: M) => k.rect(mx(x0), y0, mx(x1), y1, m);
+  const at = (x: number, y: number, m: M) => k.put(mx(x), y, m);
+  return {
+    R, at,
+    plat: (x0: number, x1: number, y: number, m: M = M.Concrete) => { R(x0, y, x1, y, m); at(Math.round((x0 + x1) / 2), y, M.Anchor); },
+    pyr: (x0: number, x1: number, y: number, m: M = M.Crate) => { while (x0 <= x1) { R(x0, y, x1, y, m); x0++; x1--; y--; } },
+    fire: (x: number, y: number) => k.burn(mx(x), y),
+  };
+};
+const LAYOUTS: Layout[] = [
+  // 1. Sector A-17: bunkers y torres de vigilancia, plataformas en escalera hacia el medio
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr } = P(k, mx);
+      k.ground(mx(0), mx(44), 27);
+      R(3, 23, 12, 26, M.Concrete); R(5, 24, 10, 26, M.Empty); R(2, 22, 13, 22, M.Metal); R(4, 21, 6, 21, M.Crate); at(11, 21, M.Barrel);
+      R(15, 17, 17, 26, M.Metal); R(16, 19, 16, 24, M.Empty); R(14, 16, 18, 16, M.Metal); at(16, 15, M.Barrel);
+      R(19, 25, 19, 26, M.Concrete); at(20, 26, M.Concrete);
+      pyr(24, 27, 26); at(29, 26, M.Barrel); at(30, 26, M.Barrel);
+      plat(3, 8, 12); R(4, 11, 5, 11, M.Crate); at(7, 11, M.Barrel);
+      plat(12, 18, 8); R(14, 6, 15, 7, M.Crate); at(17, 7, M.Barrel);
+      plat(22, 28, 14, M.Metal); at(23, 13, M.Barrel); at(27, 13, M.Barrel); R(25, 12, 25, 13, M.Crate);
+      plat(31, 37, 10); R(32, 8, 33, 9, M.Crate); at(36, 9, M.Barrel);
+      R(37, 26, 39, 26, M.Crate); at(38, 25, M.Crate);
+      R(41, 7, 44, 7, M.Metal); at(44, 7, M.Anchor); R(43, 5, 44, 6, M.Crate); at(41, 6, M.Barrel);
+    });
+  },
+  // 2. Templo de los Condenados: torres altas en las puntas, pilares con antorchas y un altar elevado en el medio
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr, fire } = P(k, mx);
+      k.ground(mx(0), mx(44), 27);
+      R(2, 7, 6, 26, M.Brick); R(3, 10, 5, 12, M.Empty); R(1, 6, 7, 6, M.Concrete); at(4, 5, M.Crate); fire(4, 5); at(2, 5, M.Barrel);
+      R(7, 15, 9, 15, M.Concrete); at(8, 14, M.Crate); R(7, 21, 9, 21, M.Concrete); at(9, 20, M.Barrel);
+      pyr(11, 15, 26);
+      R(18, 19, 20, 26, M.Brick); at(19, 18, M.Crate); fire(19, 18);
+      plat(11, 16, 18); R(12, 16, 13, 17, M.Crate); at(15, 17, M.Barrel);
+      plat(14, 20, 9, M.Metal); R(16, 7, 18, 8, M.Crate);
+      plat(23, 29, 13, M.Metal); at(24, 12, M.Barrel); at(25, 12, M.Barrel); at(28, 12, M.Crate);
+      plat(31, 37, 6); R(33, 4, 35, 5, M.Crate);
+      R(25, 25, 26, 26, M.Concrete); at(27, 26, M.Concrete);
+      k.ground(mx(28), mx(44), 24); R(28, 25, 28, 26, M.Concrete);
+      at(34, 23, M.Barrel); at(35, 23, M.Barrel); R(40, 23, 41, 23, M.Crate);
+      plat(36, 42, 17); at(38, 16, M.Barrel); R(40, 15, 41, 16, M.Crate);
+    });
+  },
+  // 3. Pirámide del Faraón Robot: una gran pirámide escalonada en el medio con una cámara, columnas y un templo chico
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr, fire } = P(k, mx);
+      k.ground(mx(0), mx(44), 27);
+      R(8, 20, 12, 26, M.Brick); R(10, 23, 10, 26, M.Empty); pyr(8, 12, 19); at(10, 16, M.Barrel);
+      R(22, 19, 24, 26, M.Brick); R(22, 17, 23, 18, M.Crate); at(24, 18, M.Barrel);
+      R(26, 26, 27, 26, M.Barrel);
+      for (let i = 0; i < 7; i++) R(29 + i * 2, 26 - i, 44, 26 - i, i % 3 === 2 ? M.Concrete : M.Brick);
+      R(43, 22, 44, 25, M.Empty); R(43, 21, 44, 21, M.Concrete); at(44, 25, M.Barrel);
+      R(42, 18, 44, 19, M.Crate); at(44, 17, M.Crate); fire(44, 17);
+      plat(1, 5, 12); R(2, 10, 3, 11, M.Crate); at(5, 11, M.Barrel);
+      plat(9, 15, 8); R(11, 6, 13, 7, M.Crate);
+      plat(15, 20, 15); at(16, 14, M.Barrel); R(18, 13, 19, 14, M.Crate);
+      plat(26, 32, 5, M.Metal); R(28, 3, 30, 4, M.Crate); at(32, 4, M.Barrel);
+      plat(35, 40, 11); at(36, 10, M.Barrel); R(38, 9, 39, 10, M.Crate);
+    });
+  },
+  // 4. Estación Orbital Kepler: torre central hueca de tres pisos, dos torres laterales y muchas plataformas
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr, fire } = P(k, mx);
+      k.ground(mx(0), mx(44), 27, M.Metal);
+      R(4, 25, 8, 26, M.Metal); R(5, 24, 7, 24, M.Crate); at(4, 24, M.Barrel);
+      pyr(13, 19, 26);
+      R(25, 17, 29, 26, M.Brick); R(26, 19, 28, 22, M.Empty); R(24, 16, 30, 16, M.Metal); at(25, 15, M.Barrel); at(29, 15, M.Barrel); R(27, 14, 27, 15, M.Crate);
+      R(39, 10, 44, 26, M.Metal); R(41, 12, 44, 14, M.Empty); R(41, 17, 44, 19, M.Empty); R(41, 22, 44, 26, M.Empty);
+      R(39, 9, 44, 9, M.Metal); at(40, 8, M.Crate); fire(40, 8); at(43, 26, M.Barrel); at(42, 14, M.Crate);
+      plat(2, 7, 9, M.Metal); R(3, 7, 4, 8, M.Crate); at(6, 8, M.Barrel);
+      plat(9, 15, 14); R(11, 12, 12, 13, M.Crate); at(14, 13, M.Barrel);
+      plat(16, 22, 7); R(18, 5, 19, 6, M.Crate); at(21, 6, M.Crate);
+      plat(30, 36, 11, M.Metal); at(31, 10, M.Barrel); at(35, 10, M.Barrel); R(33, 9, 33, 10, M.Crate);
+      plat(31, 36, 4); R(33, 2, 34, 3, M.Crate);
+      R(33, 26, 34, 26, M.Barrel); at(35, 26, M.Crate);
+    });
+  },
+  // 5. Fundición de la Tormenta: edificio con escalera, un puente alto sobre pilares que cruza todo y una grúa
+  k => {
+    k.both(mx => {
+      const { R, at, plat, fire } = P(k, mx);
+      k.ground(mx(0), mx(44), 27);
+      R(0, 15, 8, 26, M.Concrete); R(2, 18, 6, 22, M.Empty); R(0, 14, 9, 14, M.Metal); R(2, 12, 3, 13, M.Crate); at(7, 13, M.Barrel);
+      for (let i = 0; i < 5; i++) R(9 + i, 22 + i, 9 + i, 26, M.Concrete);
+      R(15, 26, 17, 26, M.Barrel);
+      R(22, 19, 23, 26, M.Metal); R(32, 19, 33, 26, M.Metal); R(42, 12, 44, 26, M.Metal);
+      R(20, 18, 44, 18, M.Metal); R(24, 16, 25, 17, M.Crate); at(30, 17, M.Barrel); at(35, 17, M.Barrel); R(40, 16, 41, 17, M.Crate);
+      R(40, 11, 44, 11, M.Metal); R(42, 9, 43, 10, M.Crate); fire(42, 9);
+      at(6, 4, M.Anchor); R(5, 5, 7, 6, M.Crate);
+      plat(12, 18, 8); R(14, 6, 15, 7, M.Crate); at(17, 7, M.Barrel);
+      plat(25, 31, 11); at(26, 10, M.Barrel); R(28, 9, 30, 10, M.Crate);
+      plat(33, 38, 5, M.Metal); R(35, 3, 36, 4, M.Crate);
+      R(27, 26, 29, 26, M.Crate); at(28, 25, M.Crate); at(37, 26, M.Barrel); at(38, 26, M.Barrel);
+    });
+  },
+  // 6. Colonia del Planeta Rojo: torres con balcones, andamios, un puente en escalera y barriles en fosas
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr } = P(k, mx);
+      k.ground(mx(0), mx(44), 27);
+      R(1, 5, 5, 26, M.Metal); R(2, 8, 4, 12, M.Empty); R(2, 18, 4, 23, M.Empty); R(0, 4, 6, 4, M.Metal); at(2, 3, M.Barrel);
+      R(6, 9, 8, 9, M.Concrete); at(7, 8, M.Crate); R(6, 17, 9, 17, M.Metal); R(7, 15, 8, 16, M.Crate);
+      R(6, 12, 13, 12, M.Metal); at(12, 12, M.Anchor); at(11, 11, M.Barrel);
+      R(10, 20, 10, 26, M.Metal); R(14, 20, 14, 26, M.Metal); R(9, 19, 15, 19, M.Concrete); R(11, 17, 12, 18, M.Crate); at(14, 18, M.Barrel);
+      R(16, 27, 18, 27, M.Empty); R(16, 28, 18, 28, M.Barrel);
+      pyr(19, 24, 26);
+      R(27, 19, 27, 26, M.Metal); R(32, 19, 32, 26, M.Metal); R(26, 18, 33, 18, M.Concrete); at(28, 17, M.Barrel); R(30, 16, 31, 17, M.Crate);
+      plat(17, 23, 9, M.Metal); R(19, 7, 20, 8, M.Crate); at(22, 8, M.Barrel);
+      plat(20, 26, 14); at(21, 13, M.Barrel); R(24, 12, 25, 13, M.Crate);
+      plat(33, 38, 11); R(35, 9, 36, 10, M.Crate); at(38, 10, M.Barrel);
+      plat(37, 43, 21, M.Metal); at(39, 20, M.Barrel); at(40, 20, M.Barrel); R(42, 19, 42, 20, M.Crate);
+      R(40, 27, 42, 27, M.Empty); R(40, 28, 42, 28, M.Barrel);
+    });
+  },
+  // 7. Base Ártica X: suelo con zanjas, arcos de piedra y un puente largo de metal sostenido por generadores
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr } = P(k, mx);
+      k.ground(mx(0), mx(6), 27); k.ground(mx(7), mx(9), 29); k.ground(mx(10), mx(17), 27); k.ground(mx(18), mx(20), 29); k.ground(mx(21), mx(44), 27);
+      R(7, 28, 9, 28, M.Barrel);
+      pyr(10, 13, 26, M.Concrete);
+      R(14, 13, 17, 26, M.Brick); R(15, 22, 16, 25, M.Empty); R(13, 12, 17, 12, M.Metal);
+      R(18, 12, 44, 12, M.Metal); at(22, 12, M.Anchor); at(30, 12, M.Anchor); at(38, 12, M.Anchor); at(44, 12, M.Anchor);
+      R(22, 10, 23, 11, M.Crate); at(28, 11, M.Barrel); at(35, 11, M.Barrel); R(41, 10, 43, 11, M.Crate);
+      R(23, 26, 24, 26, M.Barrel); pyr(30, 35, 26); R(40, 26, 44, 26, M.Concrete); pyr(41, 44, 25);
+      plat(1, 6, 16); at(3, 15, M.Crate); at(5, 15, M.Barrel);
+      plat(2, 7, 7); R(4, 5, 5, 6, M.Crate);
+      plat(9, 14, 3, M.Metal); at(11, 2, M.Crate);
+      plat(22, 28, 19); R(24, 17, 25, 18, M.Crate);
+      plat(33, 39, 4); R(35, 2, 36, 3, M.Crate); at(38, 3, M.Barrel);
+    });
+  },
+  // 8. Neo-Tokio 2099: bases con una terraza alta en las puntas y el medio abierto
+  k => {
+    k.both(mx => {
+      const { R, at, plat } = P(k, mx);
+      k.ground(mx(0), mx(44), 27, M.Metal);
+      R(1, 19, 7, 26, M.Metal); R(2, 21, 6, 24, M.Empty); R(12, 19, 12, 26, M.Metal); R(16, 19, 16, 26, M.Metal);
+      R(0, 18, 17, 18, M.Concrete); R(8, 16, 10, 17, M.Crate); at(4, 17, M.Barrel); at(5, 17, M.Barrel); R(14, 17, 15, 17, M.Crate);
+      R(0, 12, 7, 12, M.Metal); R(1, 13, 1, 17, M.Metal); R(7, 13, 7, 17, M.Metal); R(2, 10, 3, 11, M.Crate); at(6, 11, M.Barrel);
+      R(18, 26, 22, 26, M.Crate); R(19, 25, 21, 25, M.Crate); at(20, 24, M.Crate); at(23, 26, M.Barrel);
+      plat(7, 13, 8); R(9, 6, 11, 7, M.Crate);
+      plat(15, 21, 4, M.Metal); R(17, 2, 18, 3, M.Crate); at(20, 3, M.Barrel);
+      plat(22, 28, 12); at(23, 11, M.Crate); at(27, 11, M.Barrel);
+      plat(34, 40, 8, M.Metal); R(36, 6, 37, 7, M.Crate);
+    });
+  },
+  // 9. Cañón de los Mutantes: torre alta en cada punta, terreno escalonado y un barranco en el medio
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr } = P(k, mx);
+      k.ground(mx(0), mx(13), 26); k.ground(mx(14), mx(26), 27); k.ground(mx(27), mx(39), 26); k.ground(mx(40), mx(44), 30);
+      R(2, 9, 6, 25, M.Brick); R(4, 12, 4, 14, M.Empty); R(4, 19, 4, 21, M.Empty); R(1, 8, 7, 8, M.Concrete); at(2, 7, M.Barrel); at(3, 7, M.Barrel); at(6, 7, M.Crate);
+      R(7, 16, 9, 16, M.Metal); at(8, 15, M.Crate); R(7, 11, 8, 11, M.Metal); at(8, 10, M.Barrel);
+      R(16, 24, 19, 26, M.Concrete); R(17, 25, 18, 26, M.Empty); R(15, 23, 20, 23, M.Metal); pyr(16, 19, 22);
+      R(21, 28, 23, 28, M.Barrel);
+      R(30, 23, 34, 25, M.Concrete); R(29, 22, 35, 22, M.Brick); R(30, 21, 31, 21, M.Crate); at(34, 21, M.Barrel);
+      R(37, 25, 39, 25, M.Crate); at(38, 24, M.Crate);
+      plat(10, 14, 11); at(11, 10, M.Crate); at(13, 10, M.Barrel);
+      plat(16, 22, 7); R(18, 5, 19, 6, M.Crate); at(21, 6, M.Barrel);
+      plat(23, 27, 15); at(24, 14, M.Barrel); at(26, 14, M.Barrel);
+      plat(32, 38, 10, M.Metal); R(34, 8, 36, 9, M.Crate);
+      plat(39, 44, 18, M.Metal); at(41, 17, M.Crate);
+    });
+  },
+  // 10. Ciudadela Tóxica: dos torres unidas por un puente muy alto, andamios y barriles enterrados
+  k => {
+    k.both(mx => {
+      const { R, at, plat } = P(k, mx);
+      k.ground(mx(0), mx(44), 27);
+      R(2, 4, 6, 26, M.Concrete); R(3, 6, 5, 9, M.Empty); R(3, 13, 5, 16, M.Empty); R(3, 20, 5, 25, M.Empty); R(1, 3, 7, 3, M.Metal); at(2, 2, M.Barrel);
+      R(7, 10, 9, 10, M.Metal); at(8, 9, M.Barrel); R(7, 18, 9, 18, M.Metal); R(8, 16, 9, 17, M.Crate);
+      R(7, 6, 44, 6, M.Metal); at(11, 6, M.Anchor); at(19, 6, M.Anchor); at(27, 6, M.Anchor); at(35, 6, M.Anchor); at(43, 6, M.Anchor);
+      R(13, 4, 14, 5, M.Crate); at(17, 5, M.Barrel); at(25, 5, M.Barrel); R(27, 4, 28, 5, M.Crate); at(41, 5, M.Barrel);
+      R(14, 22, 14, 26, M.Metal); R(18, 22, 18, 26, M.Metal); R(13, 21, 19, 21, M.Concrete); R(15, 19, 16, 20, M.Crate); at(18, 20, M.Barrel);
+      R(25, 23, 25, 26, M.Metal); R(30, 23, 30, 26, M.Metal); R(24, 22, 31, 22, M.Concrete); at(26, 21, M.Crate); at(29, 21, M.Barrel);
+      R(32, 25, 32, 26, M.Concrete); at(33, 26, M.Concrete);
+      R(10, 29, 13, 29, M.Barrel); R(36, 29, 39, 29, M.Barrel);
+      plat(9, 15, 14); at(10, 13, M.Barrel); R(12, 12, 13, 13, M.Crate);
+      plat(20, 26, 12, M.Metal); R(22, 10, 24, 11, M.Crate);
+      plat(33, 39, 16); at(34, 15, M.Barrel); at(35, 15, M.Barrel); R(37, 14, 38, 15, M.Crate);
+      R(38, 26, 40, 26, M.Crate); at(39, 25, M.Barrel);
+    });
+  },
+  // 11. Fábrica A-3: edificio de varios pisos, pasarela alta con generadores y un puente sobre un foso en el medio
+  k => {
+    k.both(mx => {
+      const { R, at, plat, fire } = P(k, mx);
+      k.ground(mx(0), mx(39), 27); k.ground(mx(40), mx(44), 30);
+      R(0, 8, 8, 26, M.Concrete); R(1, 9, 7, 12, M.Empty); R(1, 14, 7, 18, M.Empty); R(1, 20, 7, 25, M.Empty);
+      R(0, 8, 8, 8, M.Metal); R(1, 13, 7, 13, M.Metal); R(1, 19, 7, 19, M.Metal); R(2, 11, 3, 12, M.Crate); at(6, 18, M.Barrel); R(4, 24, 5, 25, M.Crate); at(1, 7, M.Barrel);
+      R(12, 24, 14, 26, M.Metal); R(12, 23, 13, 23, M.Crate);
+      R(28, 22, 31, 26, M.Metal); R(29, 24, 30, 26, M.Empty); R(28, 20, 29, 21, M.Crate); at(31, 21, M.Barrel);
+      R(9, 9, 44, 9, M.Metal); at(13, 9, M.Anchor); at(21, 9, M.Anchor); at(29, 9, M.Anchor); at(37, 9, M.Anchor); at(44, 9, M.Anchor);
+      R(13, 7, 14, 8, M.Crate); at(22, 8, M.Barrel); R(36, 7, 37, 8, M.Crate); at(42, 8, M.Crate); fire(42, 8);
+      R(39, 25, 39, 26, M.Metal); R(39, 24, 44, 24, M.Metal); at(44, 24, M.Anchor); R(42, 22, 43, 23, M.Crate);
+      R(18, 26, 19, 26, M.Barrel); R(35, 26, 36, 26, M.Barrel);
+      plat(15, 21, 15); R(17, 13, 18, 14, M.Crate); at(20, 14, M.Barrel);
+      plat(22, 28, 19); at(23, 18, M.Barrel); R(26, 17, 27, 18, M.Crate);
+      plat(33, 38, 14, M.Metal); at(34, 13, M.Barrel); at(37, 13, M.Crate);
+    });
+  },
+  // 12. Fortaleza de Hielo: torres en las puntas, un puente con arcos de lado a lado y fosos con barriles
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr } = P(k, mx);
+      k.ground(mx(0), mx(7), 27); k.ground(mx(8), mx(10), 30); k.ground(mx(11), mx(19), 26); k.ground(mx(20), mx(22), 30); k.ground(mx(23), mx(44), 27);
+      R(8, 29, 10, 29, M.Barrel); R(20, 29, 22, 29, M.Barrel);
+      R(3, 8, 6, 26, M.Brick); R(4, 11, 5, 13, M.Empty); R(2, 7, 7, 7, M.Concrete); at(3, 6, M.Barrel); R(5, 5, 6, 6, M.Crate);
+      R(7, 12, 9, 12, M.Concrete); at(8, 11, M.Crate); R(7, 18, 9, 18, M.Concrete); at(9, 17, M.Barrel);
+      pyr(12, 17, 25, M.Concrete);
+      R(19, 16, 19, 25, M.Brick); R(28, 16, 29, 26, M.Brick); R(36, 16, 37, 26, M.Brick); R(44, 16, 44, 26, M.Brick);
+      R(18, 15, 44, 15, M.Metal); R(30, 13, 31, 14, M.Crate); at(21, 14, M.Barrel); at(40, 14, M.Barrel); R(42, 13, 43, 14, M.Crate);
+      R(34, 26, 35, 26, M.Crate); at(35, 25, M.Crate); at(43, 26, M.Barrel); at(44, 26, M.Barrel);
+      plat(9, 14, 7); R(11, 5, 12, 6, M.Crate);
+      plat(22, 28, 9, M.Metal); R(24, 7, 26, 8, M.Crate);
+      plat(31, 36, 4); at(32, 3, M.Barrel); at(35, 3, M.Barrel);
+      plat(38, 43, 10); R(40, 8, 41, 9, M.Crate);
+    });
+  },
+  // 13. Hangar 9: terrazas en las puntas sobre pilares, escalones, y plataformas sueltas en el medio
+  k => {
+    k.both(mx => {
+      const { R, at, plat } = P(k, mx);
+      k.ground(mx(0), mx(44), 27, M.Metal);
+      R(3, 18, 3, 26, M.Metal); R(9, 18, 9, 26, M.Metal); R(0, 17, 12, 17, M.Metal);
+      R(4, 15, 6, 16, M.Crate); at(1, 16, M.Barrel); at(2, 16, M.Barrel); at(11, 16, M.Crate);
+      R(3, 11, 3, 16, M.Metal); R(1, 10, 6, 10, M.Metal); R(3, 8, 4, 9, M.Crate);
+      R(13, 21, 13, 26, M.Concrete); R(14, 23, 14, 26, M.Concrete); R(15, 25, 15, 26, M.Concrete);
+      R(5, 26, 6, 26, M.Barrel);
+      R(18, 25, 21, 26, M.Crate); R(19, 23, 20, 24, M.Crate); at(22, 26, M.Barrel);
+      plat(17, 23, 14); R(19, 12, 20, 13, M.Crate); at(22, 13, M.Barrel);
+      plat(26, 32, 8); R(28, 6, 29, 7, M.Crate);
+      plat(28, 34, 19, M.Metal); R(35, 19, 38, 19, M.Metal); at(38, 19, M.Anchor); at(29, 18, M.Barrel); R(32, 17, 33, 18, M.Crate);
+      plat(36, 42, 12, M.Metal); at(38, 11, M.Barrel); R(40, 10, 41, 11, M.Crate);
+      R(32, 26, 34, 26, M.Crate); at(33, 25, M.Crate);
+    });
+  },
+  // 14. Puerto Fantasma: muelles separados por canales y un andamio de cuatro pisos en el medio
+  k => {
+    k.both(mx => {
+      const { R, at, plat, fire } = P(k, mx);
+      k.ground(mx(0), mx(8), 27); k.ground(mx(9), mx(10), 31); k.ground(mx(11), mx(44), 27);
+      R(13, 22, 13, 26, M.Metal); R(17, 22, 17, 26, M.Metal); R(12, 21, 18, 21, M.Concrete); at(13, 20, M.Barrel); at(14, 20, M.Barrel); R(16, 19, 17, 20, M.Crate);
+      R(20, 26, 22, 26, M.Crate); at(21, 25, M.Crate); at(23, 26, M.Barrel);
+      R(30, 25, 31, 26, M.Brick); R(37, 25, 38, 26, M.Brick); R(44, 25, 44, 26, M.Brick); R(30, 24, 44, 24, M.Concrete);
+      R(31, 20, 31, 23, M.Metal); R(37, 20, 37, 23, M.Metal); R(44, 20, 44, 23, M.Metal); R(31, 19, 44, 19, M.Metal);
+      R(37, 15, 37, 18, M.Metal); R(44, 15, 44, 18, M.Metal); R(34, 14, 44, 14, M.Metal);
+      R(44, 10, 44, 13, M.Metal); R(40, 9, 44, 9, M.Metal);
+      at(33, 23, M.Barrel); at(34, 23, M.Barrel); at(34, 18, M.Barrel); at(35, 18, M.Barrel); R(38, 12, 39, 13, M.Crate); R(41, 7, 42, 8, M.Crate); at(43, 8, M.Crate); fire(43, 8);
+      at(26, 26, M.Barrel); at(27, 26, M.Barrel);
+      plat(2, 7, 14); R(3, 12, 4, 13, M.Crate); at(6, 13, M.Barrel);
+      plat(9, 15, 10, M.Metal); at(10, 9, M.Barrel); at(11, 9, M.Barrel);
+      plat(19, 25, 6); R(21, 4, 22, 5, M.Crate);
+      plat(22, 27, 15); R(23, 13, 24, 14, M.Crate); at(26, 14, M.Barrel);
+    });
+  },
+  // 15. Altar Maldito: un arco enorme en el medio, un acueducto, ruinas escalonadas y torres en las puntas
+  k => {
+    k.both(mx => {
+      const { R, at, plat, pyr, fire } = P(k, mx);
+      k.ground(mx(0), mx(7), 27); k.ground(mx(8), mx(9), 30); k.ground(mx(10), mx(44), 27);
+      R(8, 29, 9, 29, M.Barrel);
+      R(3, 12, 7, 26, M.Brick); R(4, 15, 6, 17, M.Empty); R(2, 11, 8, 11, M.Concrete); at(3, 10, M.Crate); fire(3, 10); R(6, 9, 7, 10, M.Crate);
+      pyr(10, 16, 26, M.Brick); at(13, 22, M.Barrel);
+      R(18, 21, 18, 26, M.Brick); R(21, 21, 21, 26, M.Brick); R(24, 21, 24, 26, M.Brick); R(27, 21, 27, 26, M.Brick); R(18, 20, 27, 20, M.Concrete);
+      R(22, 18, 24, 19, M.Crate); at(19, 19, M.Barrel); at(26, 19, M.Barrel);
+      R(31, 8, 33, 26, M.Brick); R(31, 7, 44, 7, M.Concrete); at(38, 7, M.Anchor); at(43, 7, M.Anchor);
+      at(32, 6, M.Crate); fire(32, 6); R(41, 5, 44, 6, M.Brick);
+      R(43, 26, 44, 26, M.Crate); at(44, 25, M.Crate); at(37, 26, M.Barrel);
+      plat(7, 13, 9); R(9, 7, 10, 8, M.Crate);
+      plat(15, 21, 14); at(16, 13, M.Barrel); R(18, 12, 19, 13, M.Crate);
+      plat(24, 30, 10); R(26, 8, 28, 9, M.Crate);
+      plat(36, 42, 16, M.Metal); at(37, 15, M.Barrel); at(38, 15, M.Barrel); R(40, 14, 41, 15, M.Crate);
+    });
+  },
+];
+// Dónde arrancan las máquinas de cada equipo: de su punta hacia el medio, en el primer piso firme (desde abajo) que
+// tenga 3 bloques planos y 4 de aire arriba (no adentro de un edificio ni en un pozo), separadas para que entren.
+const SPAWN_COLS = [1, 5, 8, 24, 28]; // (por si en algún escenario no alcanza el lugar)
+const SPAWN_GAP = 4, SPAWN_CLEAR = 4;
 export function spawnPoints(w: World, team: 0 | 1, n: number): [number, number][] {
-  return SPAWN_COLS.slice(0, n).map(c => {
-    const cx = team === 0 ? c : COLS - 1 - c;
-    let cy = 20; while (cy < ROWS - 1 && !MATS[w.mat[idx(cx, cy)]].solid) cy++;
-    return [cx * B + B / 2, cy * B];
-  });
+  const at = (c: number) => team === 0 ? c : COLS - 1 - c;
+  const solidAt2 = (cx: number, cy: number) => inside(cx, cy) && MATS[w.mat[idx(cx, cy)]].solid;
+  const standOn = (cx: number, cy: number) => { const m = w.mat[idx(cx, cy)]; return MATS[m].solid && m !== M.Barrel && m !== M.Crate && m !== M.Rubble && m !== M.Anchor; };
+  const spot = (c: number, top: number): number => {
+    for (let cy = 27; cy >= top; cy--) {
+      let ok = true;
+      for (let d = -1; d <= 1 && ok; d++) {
+        const cx = at(c + d);
+        if (!inside(cx, cy) || !standOn(cx, cy)) ok = false;
+        for (let up = 1; up <= SPAWN_CLEAR && ok; up++) if (solidAt2(cx, cy - up)) ok = false;
+      }
+      if (ok) return cy;
+    }
+    return -1;
+  };
+  // primero en el piso (filas 22 a 27); si no alcanza, también arriba de estructuras
+  const used: [number, number][] = [];
+  const free = (c: number) => used.every(([u]) => Math.abs(u - c) >= SPAWN_GAP);
+  for (const top of [22, 6]) for (let c = 1; c <= 42 && used.length < n; c++) {
+    if (!free(c)) continue;
+    const cy = spot(c, top); if (cy >= 0) used.push([c, cy]);
+  }
+  // si todavía falta, lo primero firme desde arriba (con aire arriba) en una columna libre
+  for (const c of [...SPAWN_COLS, ...Array.from({ length: 42 }, (_, i) => i + 1)]) {
+    if (used.length >= n) break;
+    if (!free(c)) continue;
+    const cx = at(c); let cy = 4; while (cy < ROWS - 1 && !MATS[w.mat[idx(cx, cy)]].solid) cy++;
+    if ([1, 2, 3].every(u => !solidAt2(cx, cy - u))) used.push([c, cy]);
+  }
+  used.sort((a, b) => a[0] - b[0]);
+  return used.map(([c, cy]) => [at(c) * B + B / 2, cy * B]);
 }
 
 // ------------------------------------------------------------- Daño y roturas

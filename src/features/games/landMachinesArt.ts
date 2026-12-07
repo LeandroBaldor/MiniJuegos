@@ -2,6 +2,7 @@
 // costado, un poco desde arriba y desde adelante): la cara de adelante, la de arriba y la de la derecha.
 import { BALLISTIC, MACHINES, STRAIGHT, type MachineDef } from './landMachinesData';
 import { B, CHUNK, CHUNK_COLS, CHUNK_ROWS, COLS, G, M, MATS, ROWS, WORLD_H, WORLD_W, idx, laserBeam, laserState, type Falling, type World } from './landMachinesWorld';
+import { STAGES, type StageTheme, type TopCap } from './landMachinesStages';
 import { activeMachine, auraColor, aimDir, boxOf, landingPoint, originOf, poseOf, secPoint, styleColors, weaponOf, worldPoint, type Game, type Machine, type Proj } from './landMachinesSim';
 
 // ------------------------------------------------------------- Imágenes de las máquinas
@@ -133,8 +134,33 @@ function drawCell(x: CanvasRenderingContext2D, mat: number, px: number, py: numb
     if (rightFree) { x.fillStyle = t.side; x.beginPath(); x.moveTo(px + B, py); x.lineTo(px + B + DX, py - DY); x.lineTo(px + B + DX, py + B - DY); x.lineTo(px + B, py + B); x.closePath(); x.fill(); }
   } else if (mat === M.Barrel && topFree) { x.fillStyle = '#7f1d1d'; x.beginPath(); x.ellipse(px + B / 2 + DX / 2, py + 3 - DY / 2, 14, 5, 0, 0, 7); x.fill(); }
   x.drawImage(t.front[seed % 3], px, py, B, B);
+  if (topFree && full && cap !== 'none' && mat !== M.Anchor) drawCap(x, px, py, seed, mat === M.Crate);
   if (hpFrac < 0.67 && mat !== M.Bedrock) x.drawImage(cracks()[hpFrac < 0.34 ? 1 : 0][seed % 3], px, py, B, B);
   if (burn > 0) { x.fillStyle = `rgba(20,8,0,${Math.min(0.55, 0.15 + (10 - Math.min(10, burn)) * 0.05)})`; x.fillRect(px, py, B, B); }
+}
+
+// Lo de arriba de los bloques según el escenario (corrección 8): nieve, musgo, arena, neón, baba tóxica o mojado.
+let cap: TopCap = 'none';
+function drawCap(x: CanvasRenderingContext2D, px: number, py: number, seed: number, crate: boolean) {
+  const top = (color: string, thick: number) => { x.fillStyle = color; x.beginPath(); x.moveTo(px - 1, py + thick); x.lineTo(px - 1, py); x.lineTo(px + DX, py - DY - 1); x.lineTo(px + B + DX + 1, py - DY - 1); x.lineTo(px + B + 1, py); x.lineTo(px + B + 1, py + thick); x.closePath(); x.fill(); };
+  if (cap === 'snow') {
+    top('#f4f8ff', crate ? 5 : 7);
+    x.fillStyle = '#c9dcf2'; x.fillRect(px - 1, py + (crate ? 4 : 6), B + 2, 2);
+    x.fillStyle = 'rgba(220,236,255,.95)';
+    for (let k = 0; k < 3; k++) { const ix = px + 5 + ((seed * (k + 3)) % (B - 10)), il = 5 + ((seed >> k) % 9); x.beginPath(); x.moveTo(ix - 3, py + 7); x.lineTo(ix + 3, py + 7); x.lineTo(ix, py + 7 + il); x.closePath(); x.fill(); }
+  } else if (cap === 'moss') {
+    top('#3f7a2a', 4);
+    x.fillStyle = '#5ea63a'; for (let k = 0; k < 6; k++) { const ix = px + ((seed * (k + 5)) % B), il = 3 + ((seed >> (k % 5)) % 8); x.fillRect(ix, py + 2, 3, il); }
+  } else if (cap === 'sand') {
+    top('#e3b56a', 4); x.fillStyle = 'rgba(160,110,50,.5)'; x.fillRect(px, py + 3, B, 2);
+  } else if (cap === 'neon') {
+    x.fillStyle = 'rgba(80,220,255,.35)'; x.fillRect(px, py, B, 4); x.fillStyle = 'rgba(160,240,255,.9)'; x.fillRect(px, py, B, 1.5);
+  } else if (cap === 'toxic') {
+    top('#3fbf5a', 3);
+    x.fillStyle = 'rgba(110,255,120,.9)'; for (let k = 0; k < 2; k++) { const ix = px + 6 + ((seed * (k + 7)) % (B - 12)), il = 6 + ((seed >> k) % 12); x.fillRect(ix, py + 2, 3, il); x.beginPath(); x.arc(ix + 1.5, py + 2 + il, 2.5, 0, 7); x.fill(); }
+  } else if (cap === 'wet') {
+    x.fillStyle = 'rgba(170,210,255,.28)'; x.fillRect(px, py, B, 3);
+  }
 }
 
 // ------------------------------------------------------------- La capa del escenario, por pedazos (se rehace el que cambia)
@@ -148,6 +174,7 @@ function chunkCanvas(w: World, ci: number, res: number) {
   const size = CHUNK * B + MARGIN;
   if (!ch || ch.res !== res) { ch = { c: canvas(Math.ceil(size * res), Math.ceil(size * res)), ver: -1, res }; list[ci] = ch; }
   if (ch.ver !== w.chunkVer[ci]) {
+    cap = (STAGES[w.stage] ?? STAGES[0]).top;
     const x = ch.c.getContext('2d')!, cx0 = (ci % CHUNK_COLS) * CHUNK, cy0 = Math.floor(ci / CHUNK_COLS) * CHUNK;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, ch.c.width, ch.c.height);
     x.setTransform(res, 0, 0, res, 0, MARGIN * res);
@@ -171,9 +198,10 @@ function drawScene(x: CanvasRenderingContext2D, w: World, res: number, vx0: numb
 }
 
 // ------------------------------------------------------------- Fondo: la refinería en ruinas al atardecer
-let bg: { c: HTMLCanvasElement; w: number; h: number } | null = null;
-function backdrop(w: number, h: number, horizon: number, k: number) {
-  if (bg && bg.w === w && bg.h === h) return bg.c;
+let bg: { c: HTMLCanvasElement; w: number; h: number; stage: number } | null = null;
+function backdrop(w: number, h: number, horizon: number, k: number, stage: number) {
+  if (bg && bg.w === w && bg.h === h && bg.stage === stage) return bg.c;
+  if (stage > 0) { const c = themedBackdrop(w, h, horizon, k, STAGES[stage] ?? STAGES[0], stage); bg = { c, w, h, stage }; return c; }
   const c = canvas(w, h), x = c.getContext('2d')!, r = rng(77);
   const sky = x.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, '#0d0a1f'); sky.addColorStop(0.35, '#2a1033'); sky.addColorStop(0.62, '#7a1f24'); sky.addColorStop(0.8, '#d4542a'); sky.addColorStop(1, '#3a1608');
@@ -215,8 +243,195 @@ function backdrop(w: number, h: number, horizon: number, k: number) {
   // niebla baja
   const fog = x.createLinearGradient(0, horizon - 40 * k, 0, h);
   fog.addColorStop(0, 'rgba(120,40,30,0)'); fog.addColorStop(1, 'rgba(40,14,10,.85)'); x.fillStyle = fog; x.fillRect(0, 0, w, h);
-  bg = { c, w, h };
+  bg = { c, w, h, stage: 0 };
   return c;
+}
+
+// Los fondos de los escenarios nuevos (corrección 8): cielo, estrellas, aurora, sol/luna/planeta y siluetas según el tema.
+function themedBackdrop(w: number, h: number, horizon: number, k: number, th: StageTheme, stage: number): HTMLCanvasElement {
+  const c = canvas(w, h), x = c.getContext('2d')!, r = rng(100 + stage * 7);
+  const sky = x.createLinearGradient(0, 0, 0, h);
+  th.sky.forEach((col, i) => sky.addColorStop(i / (th.sky.length - 1), col));
+  x.fillStyle = sky; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < th.stars; i++) { const a = 0.25 + r() * 0.6, s = r() < 0.1 ? 2 : 1.2; x.fillStyle = `rgba(255,255,255,${a})`; x.fillRect(r() * w, r() * horizon * 0.95, s, s); }
+  if (th.skyline === 'space') for (let i = 0; i < 4; i++) { const nx = r() * w, ny = r() * horizon * 0.7, nr = (120 + r() * 200) * k, g = x.createRadialGradient(nx, ny, 0, nx, ny, nr); g.addColorStop(0, i % 2 ? 'rgba(170,80,255,.22)' : 'rgba(80,120,255,.18)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
+  if (th.aurora) {
+    x.save(); x.globalCompositeOperation = 'lighter';
+    for (let b = 0; b < 3; b++) {
+      const y0 = horizon * (0.12 + b * 0.09), col = th.aurora[b % 2];
+      for (let j = 0; j < 22; j++) {
+        x.strokeStyle = col.replace(/[\d.]+\)$/, `${0.05 + 0.02 * (j % 3)})`); x.lineWidth = (18 - j * 0.6) * k; x.beginPath();
+        for (let px = -20; px <= w + 20; px += 20) { const py = y0 + Math.sin(px / (160 * k) + b * 1.7) * 40 * k + Math.sin(px / (60 * k) + b) * 10 * k + j * 3 * k; if (px === -20) x.moveTo(px, py); else x.lineTo(px, py); }
+        x.stroke();
+      }
+    }
+    x.restore();
+  }
+  const bd = th.body;
+  if (bd) {
+    const bx = w * bd.x, by = horizon - bd.y * k, br = bd.r * k;
+    if (bd.kind === 'sun') {
+      const g = x.createRadialGradient(bx, by, 4, bx, by, br); g.addColorStop(0, bd.color); g.addColorStop(0.3, bd.color.replace(/[\d.]+\)$/, '.45)')); g.addColorStop(1, bd.glow); x.fillStyle = g; x.fillRect(0, 0, w, h);
+      x.fillStyle = bd.color; x.globalAlpha = 0.9; x.beginPath(); x.arc(bx, by, br * 0.22, 0, 7); x.fill(); x.globalAlpha = 1;
+    } else {
+      const g = x.createRadialGradient(bx, by, br * 0.8, bx, by, br * 2.6); g.addColorStop(0, bd.glow); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+      const d = x.createRadialGradient(bx - br * 0.35, by - br * 0.35, br * 0.1, bx, by, br); d.addColorStop(0, shade(bd.color, 0.25)); d.addColorStop(1, shade(bd.color, -0.45));
+      x.fillStyle = d; x.beginPath(); x.arc(bx, by, br, 0, 7); x.fill();
+      if (bd.kind === 'moon') { x.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(bx + (r() - 0.5) * br * 1.2, by + (r() - 0.5) * br * 1.2, br * (0.08 + r() * 0.14), 0, 7); x.fill(); } }
+      else { x.save(); x.beginPath(); x.arc(bx, by, br, 0, 7); x.clip(); for (let i = 0; i < 9; i++) { x.fillStyle = `rgba(${i % 2 ? '0,0,0' : '255,220,200'},${0.06 + r() * 0.08})`; x.fillRect(bx - br, by - br + i * br * 0.24 + r() * 10, br * 2, br * (0.06 + r() * 0.1)); } x.restore(); }
+      if (bd.kind === 'ringed') { x.strokeStyle = 'rgba(220,200,255,.55)'; x.lineWidth = 6 * k; x.beginPath(); x.ellipse(bx, by, br * 1.9, br * 0.42, -0.25, 0, 7); x.stroke(); x.strokeStyle = 'rgba(160,140,220,.35)'; x.lineWidth = 3 * k; x.beginPath(); x.ellipse(bx, by, br * 2.2, br * 0.5, -0.25, 0, 7); x.stroke(); }
+    }
+  }
+  // siluetas: rectángulos con ventanas (genérico) para las ciudades y fábricas
+  const blocks = (color: string, base: number, hmin: number, hmax: number, wmin: number, wmax: number, seed: number, lights: number, spire = 0) => {
+    const rr = rng(seed); x.fillStyle = color; const win: [number, number, string][] = [];
+    for (let px = -10; px < w + 10;) {
+      const bw = (wmin + rr() * (wmax - wmin)) * k, bh = (hmin + rr() * (hmax - hmin)) * k;
+      x.fillRect(px, base - bh, bw + 1, h - base + bh);
+      if (spire && rr() < spire) { x.beginPath(); x.moveTo(px + bw * 0.3, base - bh); x.lineTo(px + bw * 0.5, base - bh - bh * 0.4); x.lineTo(px + bw * 0.7, base - bh); x.fill(); }
+      if (rr() < 0.3) { x.fillRect(px + bw * 0.45, base - bh - 40 * k, 2 * k, 40 * k); win.push([px + bw * 0.45, base - bh - 42 * k, 'rgba(255,60,60,.9)']); }
+      for (let j = 0; j < lights * (bw / (40 * k)); j++) win.push([px + 4 * k + rr() * (bw - 8 * k), base - bh + 6 * k + rr() * (bh - 10 * k), th.lights[Math.floor(rr() * th.lights.length)]]);
+      px += bw + rr() * 6 * k;
+    }
+    for (const [wx, wy, col] of win) { x.fillStyle = col; x.fillRect(wx, wy, 3 * k, 2.5 * k); }
+    x.fillStyle = color;
+  };
+  const peaks = (color: string, base: number, hmin: number, hmax: number, seed: number, snow?: string, flat = false) => {
+    const rr = rng(seed); x.fillStyle = color; x.beginPath(); x.moveTo(-20, h); x.lineTo(-20, base);
+    const tops: [number, number, number][] = [];
+    for (let px = -20; px < w + 200;) {
+      const bw = (120 + rr() * 220) * k, bh = (hmin + rr() * (hmax - hmin)) * k;
+      if (flat) { x.lineTo(px + bw * 0.15, base - bh); x.lineTo(px + bw * 0.85, base - bh); x.lineTo(px + bw, base); }
+      else { x.lineTo(px + bw / 2, base - bh); x.lineTo(px + bw, base); tops.push([px + bw / 2, base - bh, bw]); }
+      px += bw * (flat ? 1.05 : 0.7);
+    }
+    x.lineTo(w + 20, h); x.closePath(); x.fill();
+    if (snow) for (const [tx, ty, bw] of tops) { x.fillStyle = snow; x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx - bw * 0.14, ty + bw * 0.16); x.lineTo(tx - bw * 0.04, ty + bw * 0.12); x.lineTo(tx + bw * 0.04, ty + bw * 0.17); x.lineTo(tx + bw * 0.14, ty + bw * 0.15); x.closePath(); x.fill(); }
+  };
+  const smoke = (n: number, col: string) => { for (let i = 0; i < n; i++) { const sx = r() * w, sy = horizon - (40 + r() * 80) * k; for (let j = 0; j < 12; j++) { const g = x.createRadialGradient(sx + j * 10 * k, sy - j * 24 * k, 0, sx + j * 10 * k, sy - j * 24 * k, (26 + j * 7) * k); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); } } };
+  const sk = th.skyline;
+  if (sk === 'factory') {
+    blocks(th.far, horizon + 10 * k, 60, 200, 40, 110, 11 + stage, 1.2, 0.2); smoke(4, 'rgba(10,8,12,.35)');
+    blocks(th.near, horizon + 40 * k, 40, 150, 30, 90, 17 + stage, 2);
+    x.strokeStyle = th.near; x.lineWidth = 5 * k; x.beginPath(); x.moveTo(w * 0.8, horizon + 30 * k); x.lineTo(w * 0.8, horizon - 240 * k); x.lineTo(w * 0.62, horizon - 240 * k); x.moveTo(w * 0.8, horizon - 210 * k); x.lineTo(w * 0.9, horizon - 240 * k); x.stroke();
+    x.lineWidth = 1.5 * k; x.beginPath(); x.moveTo(w * 0.66, horizon - 240 * k); x.lineTo(w * 0.66, horizon - 140 * k); x.stroke();
+  } else if (sk === 'city') {
+    blocks(th.far, horizon + 20 * k, 140, 380, 30, 70, 23, 3, 0.35);
+    for (let i = 0; i < 9; i++) { const nx = r() * w, ny = horizon - (60 + r() * 220) * k; x.fillStyle = th.lights[i % th.lights.length]; x.globalAlpha = 0.8; x.fillRect(nx, ny, 5 * k, (30 + r() * 60) * k); x.globalAlpha = 1; }
+    blocks(th.near, horizon + 50 * k, 60, 200, 40, 90, 29, 2);
+    x.strokeStyle = th.lights[1] ?? th.lights[0]; x.lineWidth = 2 * k; x.globalAlpha = 0.7; x.beginPath(); x.moveTo(0, horizon + 30 * k); x.lineTo(w, horizon + 30 * k); x.stroke(); x.globalAlpha = 1;
+  } else if (sk === 'temple') {
+    peaks(th.far, horizon + 10 * k, 80, 200, 31 + stage);
+    // ziggurat y la cabeza de piedra
+    const zx = w * 0.5, zb = horizon + 20 * k; x.fillStyle = shade(th.far, -0.15);
+    for (let i = 0; i < 6; i++) x.fillRect(zx - (170 - i * 26) * k, zb - (i + 1) * 34 * k, (340 - i * 52) * k, 34 * k);
+    x.fillRect(zx - 34 * k, zb - 270 * k, 68 * k, 70 * k); x.fillStyle = th.lights[0]; x.fillRect(zx - 22 * k, zb - 248 * k, 12 * k, 6 * k); x.fillRect(zx + 10 * k, zb - 248 * k, 12 * k, 6 * k);
+    for (const fx of [0.18, 0.34, 0.66, 0.82]) { const g = x.createLinearGradient(0, horizon - 220 * k, 0, horizon); g.addColorStop(0, 'rgba(200,240,255,.25)'); g.addColorStop(1, 'rgba(200,240,255,0)'); x.fillStyle = g; x.fillRect(w * fx, horizon - 220 * k, 14 * k, 220 * k); }
+    // copas de árboles a los costados
+    // copas de árboles colgando en las esquinas de arriba, con lianas
+    for (const side of [0, 1]) {
+      for (let i = 0; i < 70; i++) {
+        const u = r(), tx = side ? w - u * w * 0.3 : u * w * 0.3, ty = (1 - u) * (1 - u) * h * 0.32 + r() * 40 * k, rr2 = (14 + r() * 26) * k;
+        x.fillStyle = `rgb(${10 + Math.floor(r() * 25)},${38 + Math.floor(r() * 50)},${16 + Math.floor(r() * 22)})`; x.beginPath(); x.ellipse(tx, ty, rr2 * 1.3, rr2, r() * 3, 0, 7); x.fill();
+      }
+      x.strokeStyle = '#1f4a1c'; x.lineWidth = 2 * k;
+      for (let i = 0; i < 9; i++) { const vx = side ? w - r() * w * 0.26 : r() * w * 0.26, vl = (60 + r() * 160) * k; x.beginPath(); x.moveTo(vx, 0); x.quadraticCurveTo(vx + 14 * k, vl * 0.5, vx - 4 * k, vl); x.stroke(); }
+    }
+    blocks(th.near, horizon + 60 * k, 20, 70, 50, 120, 37 + stage, 0.3);
+  } else if (sk === 'pyramids') {
+    for (const [px, ph, col] of [[0.85, 340, th.far], [0.62, 220, shade(th.far, -0.1)], [0.2, 180, shade(th.far, -0.05)]] as [number, number, string][]) {
+      const bx = w * px, b = horizon + 10 * k; x.fillStyle = col; x.beginPath(); x.moveTo(bx - ph * 1.2 * k, b); x.lineTo(bx, b - ph * k); x.lineTo(bx + ph * 1.2 * k, b); x.fill();
+      x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.moveTo(bx, b - ph * k); x.lineTo(bx + ph * 1.2 * k, b); x.lineTo(bx + ph * 0.2 * k, b); x.fill();
+      x.strokeStyle = th.lights[0]; x.globalAlpha = 0.6; x.lineWidth = 2 * k; x.beginPath(); x.moveTo(bx, b - ph * k); x.lineTo(bx, b - ph * k - 60 * k); x.stroke(); x.globalAlpha = 1;
+    }
+    peaks(th.near, horizon + 40 * k, 20, 60, 41, undefined, true);
+    x.fillStyle = th.near; for (const px of [0.1, 0.4, 0.55, 0.75, 0.93]) { const bx = w * px, b = horizon + 30 * k; x.fillRect(bx - 2 * k, b - 90 * k, 4 * k, 90 * k); for (let j = 0; j < 6; j++) { x.beginPath(); x.ellipse(bx + Math.cos(j) * 22 * k, b - 90 * k + Math.sin(j) * 6 * k, 26 * k, 7 * k, Math.cos(j) * 0.6, 0, 7); x.fill(); } }
+  } else if (sk === 'space') {
+    // la estación con forma de anillo y domos en el horizonte
+    const sx = w * 0.68, sy = horizon - 300 * k; x.strokeStyle = shade(th.far, 0.4); x.lineWidth = 14 * k; x.beginPath(); x.ellipse(sx, sy, 150 * k, 40 * k, 0.08, 0, 7); x.stroke();
+    x.fillStyle = shade(th.far, 0.3); x.fillRect(sx - 12 * k, sy - 90 * k, 24 * k, 180 * k);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; x.fillStyle = th.lights[i % 2]; x.fillRect(sx + Math.cos(a) * 150 * k, sy + Math.sin(a) * 40 * k, 6 * k, 3 * k); }
+    blocks(th.far, horizon + 20 * k, 40, 140, 50, 120, 43, 1.5, 0.3);
+    for (const px of [0.1, 0.45, 0.85]) { const dx = w * px, b = horizon + 30 * k; x.fillStyle = 'rgba(60,140,255,.35)'; x.beginPath(); x.arc(dx, b, 70 * k, Math.PI, 0); x.fill(); x.strokeStyle = 'rgba(120,200,255,.6)'; x.lineWidth = 1.5 * k; x.stroke(); }
+    blocks(th.near, horizon + 60 * k, 20, 80, 60, 140, 47, 1);
+  } else if (sk === 'colony') {
+    blocks(th.far, horizon + 20 * k, 100, 320, 30, 80, 53, 1.5, 0.4); smoke(3, 'rgba(20,6,12,.35)');
+    x.fillStyle = shade(th.far, -0.2); x.fillRect(w * 0.55 - 30 * k, horizon - 360 * k, 60 * k, 380 * k); x.beginPath(); x.ellipse(w * 0.55, horizon - 330 * k, 110 * k, 26 * k, 0, 0, 7); x.fill();
+    for (const [sx, sy] of [[0.25, 380], [0.75, 340]]) { x.fillStyle = th.near; x.beginPath(); x.moveTo(w * sx - 40 * k, horizon - sy * k); x.lineTo(w * sx + 40 * k, horizon - sy * k - 6 * k); x.lineTo(w * sx + 20 * k, horizon - sy * k + 8 * k); x.closePath(); x.fill(); x.fillStyle = th.lights[0]; x.fillRect(w * sx + 36 * k, horizon - sy * k - 5 * k, 10 * k, 2 * k); }
+    blocks(th.near, horizon + 50 * k, 40, 160, 40, 100, 59, 2);
+  } else if (sk === 'arctic') {
+    peaks(shade(th.far, 0.15), horizon - 10 * k, 160, 320, 61 + stage, '#f4f8ff');
+    peaks(th.far, horizon + 30 * k, 60, 150, 67 + stage, '#e8f0ff');
+    x.fillStyle = 'rgba(200,230,255,.35)'; for (let i = 0; i < 6; i++) { const ix = r() * w; x.fillRect(ix, horizon - (60 + r() * 60) * k, (60 + r() * 120) * k, 140 * k); }
+    const g = x.createLinearGradient(0, horizon + 30 * k, 0, h); g.addColorStop(0, 'rgba(170,210,240,.6)'); g.addColorStop(1, 'rgba(60,100,150,.2)'); x.fillStyle = g; x.fillRect(0, horizon + 30 * k, w, h);
+  } else if (sk === 'canyon') {
+    peaks(shade(th.far, 0.12), horizon - 20 * k, 120, 260, 71, undefined, true);
+    peaks(th.far, horizon + 20 * k, 70, 170, 73, undefined, true);
+    peaks(th.near, horizon + 60 * k, 20, 60, 79, undefined, true);
+  } else if (sk === 'toxic') {
+    blocks(th.far, horizon + 20 * k, 120, 300, 26, 60, 83, 1.5, 0.9);
+    const tx = w * 0.55; x.fillStyle = shade(th.far, -0.2); x.beginPath(); x.moveTo(tx - 50 * k, horizon + 20 * k); x.lineTo(tx - 20 * k, horizon - 380 * k); x.lineTo(tx, horizon - 470 * k); x.lineTo(tx + 20 * k, horizon - 380 * k); x.lineTo(tx + 50 * k, horizon + 20 * k); x.fill();
+    const g = x.createLinearGradient(tx - 6 * k, 0, tx + 6 * k, 0); g.addColorStop(0, 'rgba(80,255,140,0)'); g.addColorStop(0.5, 'rgba(120,255,160,.6)'); g.addColorStop(1, 'rgba(80,255,140,0)'); x.fillStyle = g; x.fillRect(tx - 6 * k, horizon - 470 * k, 12 * k, 470 * k);
+    blocks(th.near, horizon + 50 * k, 50, 180, 24, 60, 89, 1.5, 0.8);
+  } else if (sk === 'hangar') {
+    // adentro del hangar: paredes oscuras, una ventana grande con naves afuera y vigas con luces en el techo
+    x.fillStyle = '#081326'; x.fillRect(0, 0, w, h);
+    const wx0 = w * 0.25, wx1 = w * 0.75, wy0 = horizon - 360 * k, wy1 = horizon - 20 * k;
+    const g = x.createLinearGradient(0, wy0, 0, wy1); g.addColorStop(0, '#0b1d3a'); g.addColorStop(1, '#1d3b66'); x.fillStyle = g; x.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    x.fillStyle = '#0a1426'; x.beginPath(); x.ellipse(w * 0.58, wy0 + 120 * k, 130 * k, 22 * k, 0, 0, 7); x.fill(); x.fillRect(w * 0.52, wy0 + 96 * k, 70 * k, 20 * k);
+    x.fillStyle = 'rgba(255,190,90,.8)'; for (let i = 0; i < 8; i++) x.fillRect(w * 0.5 + i * 14 * k, wy0 + 120 * k, 4 * k, 2 * k);
+    x.fillStyle = '#0d1a30'; x.fillRect(wx0, wy1 - 70 * k, wx1 - wx0, 70 * k); x.fillRect(wx0 + 60 * k, wy1 - 130 * k, 30 * k, 60 * k);
+    x.strokeStyle = '#13233d'; x.lineWidth = 10 * k; x.strokeRect(wx0, wy0, wx1 - wx0, wy1 - wy0); x.lineWidth = 6 * k;
+    for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(wx0 + (wx1 - wx0) * i / 4, wy0); x.lineTo(wx0 + (wx1 - wx0) * i / 4, wy1); x.stroke(); }
+    x.beginPath(); x.moveTo(wx0, (wy0 + wy1) / 2); x.lineTo(wx1, (wy0 + wy1) / 2); x.stroke();
+    x.fillStyle = '#060d1a'; x.fillRect(0, 0, w, 60 * k); for (let i = 0; i < 9; i++) { x.fillStyle = th.lights[i % 2]; x.fillRect(w * (0.05 + i * 0.11), 50 * k, 70 * k, 5 * k); }
+    for (const bx of [0.18, 0.82]) { x.fillStyle = '#5a1a2a'; x.beginPath(); x.moveTo(w * bx - 26 * k, 60 * k); x.lineTo(w * bx + 26 * k, 60 * k); x.lineTo(w * bx + 26 * k, 210 * k); x.lineTo(w * bx, 180 * k); x.lineTo(w * bx - 26 * k, 210 * k); x.fill(); }
+  } else if (sk === 'sea') {
+    const sea = x.createLinearGradient(0, horizon, 0, h); sea.addColorStop(0, '#0c2340'); sea.addColorStop(1, '#030a16'); x.fillStyle = sea; x.fillRect(0, horizon, w, h - horizon);
+    if (bd) { x.fillStyle = 'rgba(200,220,255,.35)'; for (let i = 0; i < 14; i++) x.fillRect(w * bd.x - (20 + i * 3) * k + (r() - 0.5) * 20 * k, horizon + i * 12 * k, (40 + i * 6) * k, 2 * k); }
+    peaks(th.far, horizon + 6 * k, 60, 200, 97);
+    // la calavera de piedra a la derecha y el faro a la izquierda
+    const cx = w * 0.88, cy = horizon - 120 * k; x.fillStyle = th.near; x.beginPath(); x.arc(cx, cy, 90 * k, 0, 7); x.fill(); x.fillRect(cx - 60 * k, cy, 120 * k, 130 * k);
+    x.fillStyle = 'rgba(255,150,40,.85)'; x.beginPath(); x.arc(cx - 32 * k, cy - 4 * k, 16 * k, 0, 7); x.arc(cx + 32 * k, cy - 4 * k, 16 * k, 0, 7); x.fill();
+    x.fillStyle = th.near; x.fillRect(w * 0.08, horizon - 240 * k, 26 * k, 250 * k); x.fillRect(w * 0.08 - 14 * k, horizon - 262 * k, 54 * k, 24 * k); x.fillStyle = th.lights[0]; x.fillRect(w * 0.08 + 4 * k, horizon - 256 * k, 18 * k, 12 * k);
+  }
+  const fog = x.createLinearGradient(0, horizon - 60 * k, 0, h);
+  fog.addColorStop(0, th.fog[0]); fog.addColorStop(1, th.fog[1]); x.fillStyle = fog; x.fillRect(0, 0, w, h);
+  return c;
+}
+// Clima de cada escenario (en la pantalla, delante del fondo): lluvia, nieve, ceniza, esporas, brasas y relámpagos.
+function drawWeather(x: CanvasRenderingContext2D, th: StageTheme, t: number, w: number, h: number, front: boolean) {
+  const kind = th.weather;
+  if (!front && th.lightning) {
+    const per = 7.3, n = Math.floor(t / per), ph = t - n * per;
+    if (ph < 0.35) {
+      const a = (0.35 - ph) * 1.4; x.fillStyle = `rgba(200,220,255,${a * 0.35})`; x.fillRect(0, 0, w, h);
+      const rr = rng(n + 5); let lx = w * (0.15 + rr() * 0.7), ly = 0; x.strokeStyle = `rgba(230,240,255,${Math.min(1, a * 1.6)})`; x.lineWidth = 2.5; x.beginPath(); x.moveTo(lx, ly);
+      while (ly < h * 0.55) { lx += (rr() - 0.5) * 50; ly += 20 + rr() * 30; x.lineTo(lx, ly); }
+      x.stroke();
+    }
+  }
+  x.save();
+  if (kind === 'rain' && front) {
+    x.strokeStyle = 'rgba(180,210,255,.35)'; x.lineWidth = 1.2; x.beginPath();
+    for (let q = 0; q < 140; q++) { const sp = 900 + (q % 7) * 60, px = ((q * 137.7 + t * 120) % (w + 100)) - 50, py = ((q * 71.3 + t * sp) % (h + 40)) - 20; x.moveTo(px, py); x.lineTo(px - 6, py + 18); }
+    x.stroke();
+  } else if (kind === 'snow' && front) {
+    x.fillStyle = 'rgba(255,255,255,.85)';
+    for (let q = 0; q < 120; q++) { const px = ((q * 97.1 + Math.sin(t * 0.8 + q) * 30 + t * 18) % (w + 40)) - 20, py = ((q * 53.7 + t * (40 + (q % 5) * 14)) % (h + 20)) - 10, s = 1.2 + (q % 3); x.fillRect(px, py, s, s); }
+  } else if (kind === 'ash' && !front) {
+    x.fillStyle = 'rgba(230,200,170,.35)';
+    for (let q = 0; q < 60; q++) { const px = ((q * 113.3 + t * (20 + (q % 4) * 8)) % (w + 40)) - 20, py = ((q * 61.9 + t * (12 + (q % 3) * 6)) % (h + 20)) - 10; x.fillRect(px, py, 2, 2); }
+  } else if (kind === 'spores' && !front) {
+    x.globalCompositeOperation = 'lighter';
+    for (let q = 0; q < 40; q++) { const ph = (t * (0.04 + (q % 6) * 0.01) + q * 0.173) % 1, px = ((q * 89.3) % w) + Math.sin(t * 0.7 + q) * 30, py = h - ph * h * 1.1; x.fillStyle = `rgba(140,255,150,${0.55 * (1 - ph)})`; x.beginPath(); x.arc(px, py, 2.2, 0, 7); x.fill(); }
+  } else if (kind === 'embers' && !front) {
+    x.globalCompositeOperation = 'lighter';
+    for (let q = 0; q < 40; q++) { const ph = (t * (0.05 + (q % 7) * 0.012) + q * 0.137) % 1, ex = ((q * 97.3) % w) + Math.sin(t + q) * 20, ey = h - ph * h * 1.1; x.fillStyle = `rgba(255,${120 + (q % 5) * 20},40,${0.5 * (1 - ph)})`; x.fillRect(ex, ey, 2, 2); }
+  } else if (kind === 'stars' && !front) {
+    for (let q = 0; q < 30; q++) { const a = 0.3 + 0.7 * Math.abs(Math.sin(t * (0.5 + (q % 5) * 0.3) + q)); x.fillStyle = `rgba(200,230,255,${a * 0.8})`; x.fillRect((q * 211.7) % w, (q * 97.3) % (h * 0.5), 2, 2); }
+  }
+  x.restore();
 }
 
 // ------------------------------------------------------------- Cámara
@@ -589,10 +804,9 @@ export function drawGame(x: CanvasRenderingContext2D, g: Game, w: number, h: num
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
   // fondo: se mueve un poco con la cámara (paralaje)
   const horizon = h / 2 + (27 * B - cam.y) * k * 0.35;
-  x.drawImage(backdrop(Math.ceil(w), Math.ceil(h * 1.6), h * 0.8, Math.max(0.6, k)), 0, Math.min(0, Math.max(h - h * 1.6, horizon - h * 0.8)), w, h * 1.6);
-  x.save(); x.globalCompositeOperation = 'lighter';
-  for (let q = 0; q < 40; q++) { const ph = (t * (0.05 + (q % 7) * 0.012) + q * 0.137) % 1, ex = ((q * 97.3) % w) + Math.sin(t + q) * 20, ey = h - ph * h * 1.1; x.fillStyle = `rgba(255,${120 + (q % 5) * 20},40,${0.5 * (1 - ph)})`; x.fillRect(ex, ey, 2, 2); }
-  x.restore();
+  const th = STAGES[g.world.stage] ?? STAGES[0];
+  x.drawImage(backdrop(Math.ceil(w), Math.ceil(h * 1.6), h * 0.8, Math.max(0.6, k), g.world.stage), 0, Math.min(0, Math.max(h - h * 1.6, horizon - h * 0.8)), w, h * 1.6);
+  drawWeather(x, th, t, w, h, false);
   const sx = (Math.random() - 0.5) * g.shake, sy = (Math.random() - 0.5) * g.shake;
   x.setTransform(dpr * k, 0, 0, dpr * k, dpr * (w / 2 - cam.x * k + sx), dpr * (h / 2 - cam.y * k + sy));
   const vx0 = cam.x - w / 2 / k, vx1 = cam.x + w / 2 / k, vy0 = cam.y - h / 2 / k, vy1 = cam.y + h / 2 / k;
@@ -611,6 +825,7 @@ export function drawGame(x: CanvasRenderingContext2D, g: Game, w: number, h: num
   drawParts(x, g);
   drawBooms(x, g);
   for (const m of g.ms) drawLabel(x, g, m, t);
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); drawWeather(x, th, t, w, h, true);
   if (g.flash > 0) { x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = `rgba(255,240,210,${g.flash * 0.6})`; x.fillRect(0, 0, w, h); }
 }
 export { WORLD_W, WORLD_H };

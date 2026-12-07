@@ -262,3 +262,13 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 /* Corrección 7: 3 acciones (cada casillero muestra si fue movimiento 🚶 o disparo 💥) */
 .lom-steps .lom-pips i{width:24px;height:15px;font-size:.62rem;line-height:1}
 .lom-steps .lom-step--pick{animation:none}
+
+/* Corrección 8: elegir el escenario, su nombre en la partida y el botón para volver al menú */
+.lom-stage-pick{display:flex;align-items:center;gap:.5rem;margin:.4rem 0;font:700 .7rem var(--lom-font);letter-spacing:.12em;color:var(--lom-gold2,#f3d27a);text-transform:uppercase}
+.lom-stage-pick select{flex:1;min-width:0;background:#0b1830;color:#fff;border:1px solid var(--lom-gold,#c8a24a);border-radius:6px;padding:.35rem .4rem;font:600 .78rem system-ui,sans-serif;letter-spacing:0;text-transform:none}
+.lom-stage-pick select:disabled{opacity:.6}
+.lom-stage-name{display:block;font:700 .6rem var(--lom-font);letter-spacing:.14em;color:#a9c4d8;text-transform:uppercase;white-space:nowrap}
+.lom-home{width:100%;margin-top:.4rem}
+.lom-vs{position:relative}
+.lom-vs-stage{position:absolute;left:0;right:0;bottom:6%;text-align:center;font:700 clamp(.7rem,1.6vw,1rem) var(--lom-font);letter-spacing:.14em;color:#cfe3f5;text-transform:uppercase;text-shadow:0 2px 8px #000}
+.lom-vs-stage b{color:var(--lom-gold2,#f3d27a)}

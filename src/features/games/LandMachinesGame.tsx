@@ -9,6 +9,8 @@ import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } fr
 import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
+import { STAGES } from './landMachinesStages';
+import { STAGE_COUNT } from './landMachinesWorld';
 import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
 import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
 import { cpuHand, rpsWinner, type Hand } from './kombatPenalties';
@@ -101,7 +103,11 @@ export function LandOfMachines() {
   const [difficulty, setDifficulty] = useState<Difficulty>(1);
   const [tower, setTower] = useState<MachineId[][]>([]);
   const [level, setLevel] = useState(0);
-  const [match, setMatch] = useState<{ teams: [MachineId[], MachineId[]]; diff: Difficulty; first: Team } | null>(null);
+  const [match, setMatch] = useState<{ teams: [MachineId[], MachineId[]]; diff: Difficulty; first: Team; stage: number } | null>(null);
+  // el escenario elegido en la selección (o al azar); en el torneo, cada pelea en uno al azar (corrección 8)
+  const [stagePick, setStagePick] = useState<number | 'random'>('random');
+  const stagePickRef = useRef(stagePick);
+  useEffect(() => { stagePickRef.current = stagePick; }, [stagePick]);
   const [rps, setRpsState] = useState<Rps | null>(null);
   const [result, setResult] = useState<{ winner: Team; dmg: [number, number]; standing: [number, number]; shots: [number, number] } | null>(null);
   const [hud, setHud] = useState<Hud | null>(null);
@@ -149,11 +155,12 @@ export function LandOfMachines() {
 
   // ------------------------------------------------------------- Empezar una partida (después del piedra, papel o tijera)
   const startFight = useCallback((t: [MachineId[], MachineId[]], diff: Difficulty, first: Team) => {
-    const g = newGame(t, [true, modeRef.current === 'multi'], diff, first);
+    const sp = stagePickRef.current, stage = sp === 'random' || modeRef.current === 'tower' ? Math.floor(Math.random() * STAGE_COUNT) : sp;
+    const g = newGame(t, [true, modeRef.current === 'multi'], diff, first, Date.now(), stage);
     gameRef.current = g;
     const m = g.ms.find(o => o.team === first)!;
     cam.current = { x: m.x, y: m.y - 120, k: 0.8 }; manual.current = 0; zoom.current = 1;
-    setMatch({ teams: t, diff, first });
+    setMatch({ teams: t, diff, first, stage });
     keys.current.clear(); taps.current.clear(); setResult(null); setBanner(null);
     if (import.meta.env.DEV) { (window as unknown as { __lom?: Game }).__lom = g; (window as unknown as { __lomCam?: typeof cam }).__lomCam = cam; }
     go('vs');
@@ -472,6 +479,12 @@ export function LandOfMachines() {
               {!full(1) && <button type="button" className="lom-ghost lom-small" data-testid="lom-rival-random" onClick={fillRandom}>🎲 Completar al azar</button>}
             </div>}
           </section>)}
+          <label className="lom-stage-pick"><span>Escenario</span>
+            <select data-testid="lom-stage" value={mode === 'tower' ? 'random' : String(stagePick)} disabled={mode === 'tower'} onChange={e => setStagePick(e.target.value === 'random' ? 'random' : Number(e.target.value))}>
+              <option value="random">🎲 {mode === 'tower' ? 'Al azar en cada pelea' : 'Al azar'}</option>
+              {STAGES.map((st, i) => <option key={i} value={i}>{i + 1}. {st.name} · {st.genre}</option>)}
+            </select>
+          </label>
           {mode !== 'multi' && <div className="lom-chips" role="group" aria-label="Dificultad"><span>Dificultad</span>{DIFFICULTY_NAMES.map((n, i) => <button type="button" key={n} aria-pressed={difficulty === i} className={difficulty === i ? 'on' : ''} onClick={() => setDifficulty(i as Difficulty)}>{n}</button>)}</div>}
           <button type="button" className="lom-go" data-testid="lom-confirm" disabled={!full(0) || (mode === 'multi' && picking === 1 && !full(1))} onClick={confirm}>
             {!full(0) ? `Elegí ${counts[0] - teams[0].length} más` : mode === 'multi' && !full(1) ? 'Ahora el jugador 2 ▶' : mode === 'tower' ? 'Al torneo ▶' : !full(1) ? '¡A pelear! (el resto al azar) ▶' : '¡A pelear! ▶'}</button>
@@ -516,6 +529,7 @@ export function LandOfMachines() {
         <div className="lom-vs-art">{match.teams[t].map((id, k) => <MachineArt key={k} id={id} v={1} flip={t === 1} />)}</div>
         <h2 className="lom-logo">{teamName(t)}</h2><small>{match.first === t ? 'EMPIEZA' : 'SEGUNDO'}</small>
       </div>).reduce<ReactNode[]>((a, el, i) => (i ? [...a, <div key="vs" className="lom-vs-mark">VS</div>, el] : [el]), [])}
+      <p className="lom-vs-stage" data-testid="lom-vs-stage">Escenario: <b>{STAGES[match.stage]?.name}</b> · {STAGES[match.stage]?.genre}</p>
     </div>}
 
     {(screen === 'playing' || screen === 'paused' || screen === 'result') && match && <div className="lom-play">
@@ -526,6 +540,7 @@ export function LandOfMachines() {
         </div>)}
         <div className="lom-hud-mid">
           <span>{stageTitle}</span>
+          {match && <small className="lom-stage-name" data-testid="lom-stage-name">{STAGES[match.stage]?.name}</small>}
           {hud && (hud.phase === 'turn' || hud.phase === 'shot') && <strong className={hud.turnLeft < 6 ? 'lom-hurry' : ''} data-testid="lom-timer">{hud.phase === 'turn' ? Math.ceil(hud.turnLeft) : '·'}</strong>}
           {hud && hud.turns > SUDDEN_TURN && <em>MUERTE SÚBITA</em>}
         </div>
@@ -574,6 +589,7 @@ export function LandOfMachines() {
           <button type="button" className="lom-ghost lom-small" onClick={() => { manual.current = 0; zoom.current = 1; }}>Centrar</button>
           <button type="button" className="lom-ghost lom-small" aria-label="Pausa" onClick={() => go(screen === 'paused' ? 'playing' : 'paused')}>II</button>
         </div>
+        <button type="button" className="lom-ghost lom-small lom-home" data-testid="lom-home" onClick={() => { gameRef.current = null; keys.current.clear(); go('title'); }}>⌂ Volver al menú principal</button>
         <div className="lom-panel-tools lom-panel-opts">
           <button type="button" className={`lom-ghost lom-small${prefs.helps ? ' on' : ''}`} aria-pressed={prefs.helps} data-testid="lom-helps" onClick={() => setPrefs({ helps: !prefs.helps })}>💡 Ayudas: {prefs.helps ? 'Sí' : 'No'}</button>
           <button type="button" className={`lom-ghost lom-small${prefs.music ? ' on' : ''}`} aria-pressed={prefs.music} data-testid="lom-music" onClick={() => setPrefs({ music: !prefs.music })}>{prefs.music ? '♫' : '🔇'} Música: {prefs.music ? 'Sí' : 'No'}</button>
