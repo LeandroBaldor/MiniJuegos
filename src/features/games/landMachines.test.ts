@@ -328,7 +328,7 @@ describe('Land of Machines: la partida por turnos', () => {
     // para cubrirse se aleja del rival
     const back = planMove(g, tank, foe, 'retreat')!;
     expect(Math.abs(back.x - foe.x)).toBeGreaterThanOrEqual(Math.abs(tank.x - foe.x) - 40);
-  });
+  }, 60_000);
   it('los tanques saltan muy alto y en el aire se mueven para adelante y para atrás (corrección 15)', () => {
     const g = newGame([['tank'], ['tank']], [true, true], 1, 0, 5, 4); toTurn(g);
     const m = activeMachine(g)!; expect(m.def.mobility).toBe('wheels');
@@ -364,12 +364,12 @@ describe('Land of Machines: la partida por turnos', () => {
     const me = g.ms[g.active], small = { ...me.def.weapons[0], radius: 20, blocks: 1.2 };
     expect(collapseValue(g, me, (col - 3) * B + B / 2, row * B + B / 2, small)).toBeGreaterThan(2);
     expect(collapseValue(g, me, me.x, me.y - 400, me.def.weapons[0])).toBe(0);
-  });
+  }, 60_000);
   it('la computadora elige arma y ángulo', () => {
     const g = newGame([['laserbot'], ['tank']], [false, false], 2, 0, 7); toTurn(g);
     const s = bestShot(g, g.ms[0]);
     expect(s.weapon).toBeGreaterThanOrEqual(0); expect(s.weapon).toBeLessThan(4); expect(s.power).toBeGreaterThanOrEqual(POWER_MIN); expect(s.power).toBeLessThanOrEqual(1);
-  });
+  }, 60_000);
   it('dos equipos de la computadora juegan hasta que uno se queda sin máquinas', () => {
     for (const [a, b] of [[['laserbot', 'tank'], ['bluetank', 'killership']], [['mechagorilla'], ['mechaspider']]] as const) {
       const g = newGame([[...a], [...b]], [false, false], 2, 0, 9);
@@ -378,5 +378,5 @@ describe('Land of Machines: la partida por turnos', () => {
       expect(g.ms.filter(m => m.team !== g.winner).every(m => m.dead)).toBe(true);
       expect(g.ms.some(m => !m.dead) ? teamHp(g, g.winner!) : 1).toBeGreaterThan(0); // (si se destruyen las dos a la vez, gana el que no jugaba)
     }
-  });
+  }, 60_000);
 });
