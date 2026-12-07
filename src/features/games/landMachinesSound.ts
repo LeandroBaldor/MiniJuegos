@@ -7,6 +7,11 @@ import {
   setKfMusic, setThrustSound, unlockSounds,
 } from './sounds';
 import type { GameEvent } from './landMachinesSim';
+import tankUrl from './assets/land-machines/sfx/tanque.mp3';
+import fallUrl from './assets/land-machines/sfx/caida.mp3';
+import machine1Url from './assets/land-machines/sfx/maquina-1.mp3';
+import machine2Url from './assets/land-machines/sfx/maquina-2.mp3';
+import machine3Url from './assets/land-machines/sfx/maquina-3.mp3';
 
 let ac: AudioContext | null = null, master: GainNode | null = null, noiseBuf: AudioBuffer | null = null;
 export let lomVolume = 1;
@@ -22,7 +27,7 @@ function ctx(): AudioContext | null {
   if (ac.state === 'suspended') void ac.resume();
   return ac.state === 'running' ? ac : null;
 }
-export function unlockLom() { unlockSounds(); ctx(); }
+export function unlockLom() { unlockSounds(); ctx(); loadFiles(); }
 function noise(type: BiquadFilterType, f0: number, f1: number, len: number, vol: number, delay = 0, q = 1) {
   const c = ctx(); if (!c || !noiseBuf || !master) return;
   const t = c.currentTime + delay, src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
@@ -38,7 +43,41 @@ function tone(type: OscillatorType, f0: number, f1: number, len: number, vol: nu
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   o.connect(g).connect(master); o.start(t); o.stop(t + len + 0.05);
 }
-export function preloadLomSounds() { preloadKombatSounds(); preloadKombatUi(); preloadPenaltySounds(); preloadGravitySounds(); preloadInvasionSounds(); }
+// Grabaciones propias (corrección 15): el motor de los tanques, el ruido de las máquinas al moverse (3 recortes de la
+// grabación, uno según la máquina) y el golpe de una máquina al caer al piso.
+const FILES: Record<string, string> = { tank: tankUrl, fall: fallUrl, m0: machine1Url, m1: machine2Url, m2: machine3Url };
+const bufs = new Map<string, AudioBuffer>(), loading = new Set<string>();
+function rawCtx(): AudioContext | null { ctx(); return ac; }
+function loadFiles() {
+  const c = rawCtx(); if (!c || typeof fetch === 'undefined') return;
+  for (const [k, url] of Object.entries(FILES)) {
+    if (bufs.has(k) || loading.has(k)) continue;
+    loading.add(k);
+    void fetch(url).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(buf => { bufs.set(k, buf); }).catch(() => { loading.delete(k); });
+  }
+}
+function playBuf(key: string, vol: number, rate = 1) {
+  const c = ctx(), b = bufs.get(key); if (!c || !b || !master) { loadFiles(); return; }
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol;
+  src.connect(g).connect(master); src.start();
+}
+// sonidos en loop que siguen mientras dura algo (el motor del tanque, el ruido de la máquina que camina)
+const loops = new Map<string, { src: AudioBufferSourceNode; g: GainNode }>();
+export function setLomLoop(key: string, on: boolean, vol = 0.5) {
+  const c = ctx(), cur = loops.get(key);
+  if (!on || lomVolume < 0.01) {
+    if (cur && c) { cur.g.gain.setTargetAtTime(0, c.currentTime, 0.06); cur.src.stop(c.currentTime + 0.4); loops.delete(key); }
+    return;
+  }
+  if (cur || !c || !master) return;
+  const b = bufs.get(key); if (!b) { loadFiles(); return; }
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = b; src.loop = true; g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.setTargetAtTime(vol, c.currentTime, 0.05);
+  src.connect(g).connect(master); src.start(); loops.set(key, { src, g });
+}
+export function stopLomLoops() { for (const k of [...loops.keys()]) setLomLoop(k, false); }
+export function preloadLomSounds() { preloadKombatSounds(); preloadKombatUi(); preloadPenaltySounds(); preloadGravitySounds(); preloadInvasionSounds(); loadFiles(); }
 export const playLomButton = () => playKfButton();
 export function setLomMusic(on: boolean) { setKfMusic(on && lomVolume > 0.01, 0.16 * lomVolume); }
 export function lomThrust(on: boolean) { setThrustSound(on && lomVolume > 0.01); }
@@ -47,13 +86,16 @@ const LASER_VOL = 0.5; // el sonido de los láseres, a la mitad (corrección 3)
 const last = new Map<string, number>();
 function once(key: string, gap: number) { const n = performance.now(); if ((last.get(key) ?? 0) > n - gap * 1000) return false; last.set(key, n); return true; }
 // Lanzamiento de un misil: un soplido que sube y un golpe grave.
+// (corrección 15: todos los disparos más fuertes, SHOT_VOL)
+const SHOT_VOL = 1.8, sv = (v: number) => Math.min(1, v * SHOT_VOL);
 function launch(style: string) {
   const heavy = style === 'heavy' || style === 'fire' || style === 'gold';
-  noise('bandpass', 500, 2600, 0.45, heavy ? 0.5 : 0.38, 0, 1.2);
-  tone('sawtooth', heavy ? 110 : 160, 45, 0.25, heavy ? 0.28 : 0.2);
-  noise('lowpass', 1800, 200, 0.3, 0.3);
-  if (style === 'cyan-violet' || style === 'green-volt' || style === 'gold') playKfElectric(0.35);
-  if (style === 'cyan-aura' || style === 'green-aura') playKfEnergy(0.35, 1.2);
+  noise('bandpass', 500, 2600, 0.45, sv(heavy ? 0.5 : 0.38), 0, 1.2);
+  tone('sawtooth', heavy ? 110 : 160, 45, 0.25, sv(heavy ? 0.28 : 0.2));
+  noise('lowpass', 1800, 200, 0.3, sv(0.3));
+  tone('sine', 70, 35, 0.35, sv(0.3)); // el golpe grave del disparo
+  if (style === 'cyan-violet' || style === 'green-volt' || style === 'gold') playKfElectric(sv(0.35));
+  if (style === 'cyan-aura' || style === 'green-aura') playKfEnergy(sv(0.35), 1.2);
 }
 function boom(size: number, fx: string) {
   if (size >= 90) { playPenExplosion(); noise('lowpass', 900, 60, 1.6, 0.9); return; }
@@ -83,15 +125,15 @@ export function playLomEvents(events: GameEvent[]) {
     switch (e.type) {
       case 'launch': launch(e.style); break;
       case 'second':
-        if (e.kind.startsWith('beam')) { if (e.kind.endsWith('volt')) playKfElectric(0.9); else playKfLaser(0.9 * LASER_VOL); tone('sawtooth', 300, 900, 0.5, 0.15 * LASER_VOL); }
-        else if (e.kind.startsWith('fireball')) { playKfFire(0.9); noise('bandpass', 400, 1500, 0.5, 0.4); }
-        else if (e.kind === 'bouncer') playKfEnergy(0.8, 1.4);
-        else if (e.kind === 'homing') { playKfEnergy(0.7, 1.1); for (let k = 0; k < 5; k++) tone('sine', 700, 1300, 0.12, 0.08, k * 0.12); }
-        else if (e.kind.startsWith('spread')) { if (e.kind.endsWith('fire')) playKfFire(0.8); for (let k = 0; k < 6; k++) { noise('bandpass', 2400, 1200, 0.06, 0.22, k * 0.05, 1.6); tone('square', 1200, 500, 0.05, 0.05, k * 0.05); } }
-        else if (e.kind === 'drop') { for (let k = 0; k < 6; k++) tone('sine', 900, 200, 0.5, 0.08, k * 0.18); }
-        else if (e.kind === 'airstrike') { tone('sawtooth', 600, 1400, 0.4, 0.08); for (let k = 0; k < 5; k++) tone('sine', 1500, 300, 0.7, 0.07, 0.6 + k * 0.12); }
-        else if (e.kind === 'grenade') { for (let k = 0; k < 6; k++) { noise('bandpass', 700, 300, 0.12, 0.3, k * 0.09, 1.5); tone('square', 180, 90, 0.06, 0.08, k * 0.09); } }
-        else { for (let k = 0; k < 8; k++) { noise('bandpass', 2000, 900, 0.09, 0.25, k * 0.07, 1.4); tone('square', 900, 300, 0.07, 0.06, k * 0.07); } }
+        if (e.kind.startsWith('beam')) { if (e.kind.endsWith('volt')) playKfElectric(sv(0.9)); else playKfLaser(sv(0.9 * LASER_VOL)); tone('sawtooth', 300, 900, 0.5, sv(0.15 * LASER_VOL)); }
+        else if (e.kind.startsWith('fireball')) { playKfFire(sv(0.9)); noise('bandpass', 400, 1500, 0.5, sv(0.4)); }
+        else if (e.kind === 'bouncer') playKfEnergy(sv(0.8), 1.4);
+        else if (e.kind === 'homing') { playKfEnergy(sv(0.7), 1.1); for (let k = 0; k < 5; k++) tone('sine', 700, 1300, 0.12, sv(0.08), k * 0.12); }
+        else if (e.kind.startsWith('spread')) { if (e.kind.endsWith('fire')) playKfFire(sv(0.8)); for (let k = 0; k < 6; k++) { noise('bandpass', 2400, 1200, 0.06, sv(0.22), k * 0.05, 1.6); tone('square', 1200, 500, 0.05, sv(0.05), k * 0.05); } }
+        else if (e.kind === 'drop') { for (let k = 0; k < 6; k++) tone('sine', 900, 200, 0.5, sv(0.08), k * 0.18); }
+        else if (e.kind === 'airstrike') { tone('sawtooth', 600, 1400, 0.4, sv(0.08)); for (let k = 0; k < 5; k++) tone('sine', 1500, 300, 0.7, sv(0.07), 0.6 + k * 0.12); }
+        else if (e.kind === 'grenade') { for (let k = 0; k < 6; k++) { noise('bandpass', 700, 300, 0.12, sv(0.3), k * 0.09, 1.5); tone('square', 180, 90, 0.06, sv(0.08), k * 0.09); } }
+        else { for (let k = 0; k < 8; k++) { noise('bandpass', 2000, 900, 0.09, sv(0.25), k * 0.07, 1.4); tone('square', 900, 300, 0.07, sv(0.06), k * 0.07); } }
         break;
       case 'boom': boom(e.size, e.fx); break;
       case 'hit': if (once('hit', 0.12)) { playKfHit(Math.min(1, 0.4 + e.dmg / 15)); tone('square', 240, 120, 0.12, 0.12); } break;
@@ -102,7 +144,8 @@ export function playLomEvents(events: GameEvent[]) {
       case 'ko': tone('square', 523, 523, 0.18, 0.14); tone('square', 659, 659, 0.18, 0.14, 0.18); tone('square', 784, 784, 0.4, 0.14, 0.36); break;
       case 'fight': tone('square', 440, 440, 0.12, 0.15); tone('square', 880, 880, 0.3, 0.15, 0.12); break;
       case 'bounce': if (once('bounce', 0.06)) tone('triangle', 300, 140, 0.08, 0.12); break;
-      case 'jump': noise('bandpass', 300, 120, 0.2, 0.3); tone('sine', 120, 60, 0.18, 0.25); break;
+      case 'jump': noise('bandpass', 300, 120, 0.2, 0.3); tone('sine', 120, 60, 0.18, 0.25); playBuf('fall', 0.55, 1.15); break; // (solo saltan los tanques)
+      case 'mland': if (once('mland' + e.i, 0.25)) playBuf('fall', Math.min(1.4, 0.15 + (e.speed - 160) / 600), e.speed > 600 ? 0.9 : 1); break; // más fuerte cuanto más alto cayó
       case 'ignite': if (once('ignite', 1.2)) playKfFire(0.45); break;
       case 'turn': tone('triangle', 660, 660, 0.1, 0.12); tone('triangle', 990, 990, 0.16, 0.12, 0.1); break;
       case 'dead': playPenExplosion(); noise('lowpass', 700, 40, 1.8, 0.9); break;

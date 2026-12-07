@@ -329,6 +329,20 @@ describe('Land of Machines: la partida por turnos', () => {
     const back = planMove(g, tank, foe, 'retreat')!;
     expect(Math.abs(back.x - foe.x)).toBeGreaterThanOrEqual(Math.abs(tank.x - foe.x) - 40);
   });
+  it('los tanques saltan muy alto y en el aire se mueven para adelante y para atrás (corrección 15)', () => {
+    const g = newGame([['tank'], ['tank']], [true, true], 1, 0, 5, 4); toTurn(g);
+    const m = activeMachine(g)!; expect(m.def.mobility).toBe('wheels');
+    // un lugar abierto en el medio del escenario
+    for (let y = 3; y < 27; y++) for (let x = 15; x < 75; x++) { const i = idx(x, y); g.world.mat[i] = M.Empty; g.world.hp[i] = 0; g.world.burn[i] = 0; }
+    g.world.falling = []; g.world.supportDirty = true; m.x = 40 * B; m.y = 27 * B; m.vx = 0; m.vy = 0;
+    for (let k = 0; k < 30; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
+    const y0 = m.y, jump = { ...noInput(), up: true };
+    let top = y0, k = 0;
+    stepGame(g, 1 / 60, [jump, noInput()]);
+    for (; k < 120 && !m.ground; k++) { stepGame(g, 1 / 60, [{ ...noInput(), right: k < 40, left: k >= 40 }, noInput()]); top = Math.min(top, m.y); if (k === 38) expect(m.vx).toBeGreaterThan(80); }
+    expect(y0 - top).toBeGreaterThan(B * 5); // más de 5 bloques de alto
+    expect(m.vx).toBeLessThan(0); // en el aire cambió para atrás
+  });
   it('las 64 armas salen y hacen algo', () => {
     for (const id of MACHINE_IDS) for (let wi = 0; wi < 4; wi++) {
       const g = newGame([[id], ['tank']], [true, true], 1, 0, 6 + wi); toTurn(g);

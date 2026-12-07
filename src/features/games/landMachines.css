@@ -36,12 +36,15 @@
 .lom-title--home{background-position:center 60%;justify-content:center;overflow:hidden}
 .lom-title--home::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,#05070c55 0,#05070caa 45%,#05070cee 100%),linear-gradient(90deg,#1d4ed855,transparent 40%,transparent 60%,#b91c1c55);pointer-events:none}
 .lom-title--home::after{height:35%}
-.lom-army{position:absolute;inset:0;pointer-events:none;z-index:1}
-.lom-army-m{position:absolute;height:auto;object-fit:contain;animation:lomArmy 3s ease-in-out infinite;transform-origin:50% 100%;bottom:calc(var(--y) * 1%);width:calc(var(--w) * 1%)}
-.lom-army-m--0{left:calc(var(--x) * 1%);filter:drop-shadow(0 0 10px #3b82f6aa) drop-shadow(0 10px 8px #000c)}
-.lom-army-m--1{right:calc(var(--x) * 1%);filter:drop-shadow(0 0 10px #ef4444aa) drop-shadow(0 10px 8px #000c);--flip:-1}
-@media (max-aspect-ratio:4/5){.lom-army-m{bottom:calc(var(--py) * 1%);width:calc(var(--pw) * 1%)}.lom-army-m--0{left:calc(var(--px) * 1%)}.lom-army-m--1{right:calc(var(--px) * 1%)}}
-@keyframes lomArmy{0%,100%{transform:scaleX(var(--flip,1)) translateY(0)}50%{transform:scaleX(var(--flip,1)) translateY(-1.2%)}}
+.lom-army{position:absolute;left:0;right:0;top:19%;bottom:1.5%;display:grid;grid-template-columns:1fr minmax(250px,22%) 1fr;pointer-events:none;z-index:1}
+.lom-army-side{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,minmax(0,1fr));gap:.5rem .8rem;padding:0 1rem;min-height:0}
+.lom-army-side--1{grid-column:3}
+.lom-army-cell{position:relative;min-height:0;min-width:0;display:flex;align-items:flex-end;justify-content:center}
+.lom-army-m{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;animation:lomArmy 3s ease-in-out infinite;transform-origin:50% 100%}
+.lom-army-m--0{filter:drop-shadow(0 0 8px #3b82f6aa) drop-shadow(0 8px 6px #000c)}
+.lom-army-m--1{filter:drop-shadow(0 0 8px #ef4444aa) drop-shadow(0 8px 6px #000c);--flip:-1}
+@media (max-aspect-ratio:4/5){.lom-army{top:58%;grid-template-columns:1fr 1fr}.lom-army-side{gap:.3rem .4rem;padding:0 .4rem}.lom-army-side--1{grid-column:2}.lom-title--home .lom-menu{margin:.6rem 0 .2rem}}
+@keyframes lomArmy{0%,100%{transform:scaleX(var(--flip,1)) translateY(0)}50%{transform:scaleX(var(--flip,1)) translateY(-3px)}}
 .lom-title--home{justify-content:flex-start}
 .lom-title--home .lom-title-text{z-index:20;flex:1;justify-content:flex-start;padding:2vh 1rem 1rem;width:100%}
 .lom-title--home .lom-title-text h2{margin:0;filter:drop-shadow(0 6px 14px #000)}
@@ -311,3 +314,5 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-stage-preview figcaption b{font:800 .9rem var(--lom-font);letter-spacing:.08em;text-transform:uppercase;color:var(--lom-gold2,#f3d27a)}
 .lom-stage-preview figcaption small{font:600 .75rem system-ui,sans-serif;color:#a9c4d8}
 @media (max-width:700px){.lom-stage-grid{grid-template-columns:repeat(2,1fr)}}
+/* (corrección 15) celular parado: el menú arriba y las 16 máquinas abajo, todas a la vista */
+@media (max-aspect-ratio:4/5){.lom-title--home .lom-menu{margin:.5rem 0 .2rem;padding:.6rem;gap:.45rem}.lom-title--home .lom-menu .lom-go{padding:.5rem 1rem}.lom-title--home .lom-title-text > .lom-ghost{margin-bottom:0}.lom-title--home .lom-title-text{padding-top:1vh}}

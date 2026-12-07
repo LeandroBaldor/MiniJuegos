@@ -8,7 +8,7 @@ import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
 import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
-import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
+import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, setLomLoop, stopLomLoops, unlockLom } from './landMachinesSound';
 import { STAGES } from './landMachinesStages';
 import { preloadStagePhoto } from './landMachinesArt';
 // las miniaturas de los escenarios (la pantalla para elegir escenario, corrección 9)
@@ -57,7 +57,7 @@ function readPrefs(): { helps: boolean; music: boolean } { try { return { helps:
 // de POWER_NEAR a POWER_FAR del tamaño del escenario en la pantalla, y la fuerza se acomoda suave.
 export const POWER_NEAR = 0.1, POWER_FAR = 0.85;
 export function powerFromDistance(d: number, size = 1000) { const k = Math.max(0, Math.min(1, (d - POWER_NEAR * size) / ((POWER_FAR - POWER_NEAR) * size))); return 1 - k * (1 - POWER_MIN); }
-export const ZOOM_MIN = 0.3, ZOOM_MAX = 2.6;
+export const ZOOM_MIN = 1, ZOOM_MAX = 3.2; // (corrección 15: solo acercar desde la cámara de arranque)
 export const TOWER_SIZE = 8;
 export interface LomRecord { wins: number; losses: number; cups: number }
 export function readLomRecord(): LomRecord {
@@ -81,23 +81,14 @@ function MachineArt({ id, v = 0, flip = false, className = '' }: { id: MachineId
 }
 // El fondo del menú de inicio (corrección 12): las 16 máquinas ocupando toda la pantalla, 8 a la izquierda apuntando a la
 // derecha y 8 a la derecha apuntando a la izquierda (las de atrás más chicas). [x, abajo, ancho] en % de la pantalla.
-// [x, abajo, ancho] en % de la pantalla, horizontal y vertical (celular parado: 4 filas de 2 por lado, más grandes).
-const ARMY_SLOTS: [number, number, number][] = [
-  [0, 50, 14], [13, 53, 13], [26, 49, 13],
-  [1, 26, 16], [15, 29, 15], [28, 25, 14],
-  [-1, 1, 22], [19, 0, 22],
-];
-const ARMY_SLOTS_TALL: [number, number, number][] = [
-  [0, 76, 30], [18, 79, 28], [-2, 52, 32], [17, 55, 30],
-  [0, 27, 34], [17, 30, 32], [-3, 1, 38], [16, 3, 36],
-];
+// (corrección 15) cada máquina en su lugar de una grilla de 2 × 4 por lado: se ven todas completas, sin encimarse
 function Army() {
   return <div className="lom-army" aria-hidden="true">
-    {MACHINE_IDS.map((id, n) => {
-      const side = n < 8 ? 0 : 1, [x, y, w] = ARMY_SLOTS[n % 8], [px, py, pw] = ARMY_SLOTS_TALL[n % 8];
-      return <img key={id} src={MACHINES[id].img[0]} alt="" draggable={false} className={`lom-army-m lom-army-m--${side}`}
-        style={{ ['--x' as string]: x, ['--y' as string]: y, ['--w' as string]: w, ['--px' as string]: px, ['--py' as string]: py, ['--pw' as string]: pw, zIndex: 10 - Math.floor((n % 8) / 3), animationDelay: `${-(n * 0.37) % 3}s` }} />;
-    })}
+    {[0, 1].map(side => <div key={side} className={`lom-army-side lom-army-side--${side}`}>
+      {MACHINE_IDS.slice(side * 8, side * 8 + 8).map((id, n) => <div key={id} className="lom-army-cell">
+        <img src={MACHINES[id].img[0]} alt="" draggable={false} className={`lom-army-m lom-army-m--${side}`} style={{ animationDelay: `${-((n + side * 8) * 0.37) % 3}s` }} />
+      </div>)}
+    </div>)}
   </div>;
 }
 function StatBars({ id }: { id: MachineId }) {
@@ -201,7 +192,7 @@ export function LandOfMachines() {
     window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
     return () => { clearInterval(id); window.removeEventListener('pointerdown', update); window.removeEventListener('keydown', update); document.removeEventListener('visibilitychange', update); };
   }, [screen, prefs.music, match]);
-  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); resetLandRain(); lomThrust(false); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
+  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); resetLandRain(); lomThrust(false); stopLomLoops(); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
 
   const go = useCallback((s: Screen) => { screenRef.current = s; setScreen(s); }, []);
   const showBanner = useCallback((text: string, kind: Banner['kind']) => setBanner({ id: Math.random(), text, kind }), []);
@@ -333,8 +324,12 @@ export function LandOfMachines() {
         if (sec >= 1 && sec <= 5 && sec !== alarmSec && screenRef.current === 'playing') playLomAlarm(sec);
         alarmSec = sec;
         lomThrust(g.ms.some(m => m.thrusting && !m.dead));
+        // el motor del tanque o el ruido de la máquina mientras se mueve (corrección 15)
+        const mover = g.ms.find(m => m.moving && !m.dead), tank = !!mover && mover.def.mobility === 'wheels', clip = mover ? mover.def.num % 3 : -1;
+        setLomLoop('tank', tank, 0.6);
+        for (let c = 0; c < 3; c++) setLomLoop(`m${c}`, !!mover && !tank && clip === c, 0.55);
         if (g.phase === 'done' && screenRef.current === 'playing') finish(g);
-      } else lomThrust(false);
+      } else { lomThrust(false); stopLomLoops(); }
       // cámara: sigue lo que vuela, las explosiones o la máquina de turno (salvo que la persona la haya movido)
       const base = clampK(baseZoom(w, h) * zoom.current, w, h);
       if (performance.now() > manual.current) {

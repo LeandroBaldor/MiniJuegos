@@ -40,7 +40,7 @@ export type GameEvent =
   | { type: 'launch'; style: string; owner: number } | { type: 'second'; kind: string; owner: number }
   | { type: 'boom'; size: number; fx: string; x: number } | { type: 'hit'; i: number; dmg: number }
   | { type: 'break'; mat: number } | { type: 'land'; n: number; speed: number } | { type: 'barrel' }
-  | { type: 'laser' } | { type: 'ko'; i: number } | { type: 'fight' } | { type: 'bounce' } | { type: 'jump'; i: number }
+  | { type: 'laser' } | { type: 'ko'; i: number } | { type: 'fight' } | { type: 'bounce' } | { type: 'jump'; i: number } | { type: 'mland'; i: number; speed: number }
   | { type: 'ignite' } | { type: 'turn'; team: Team; i: number } | { type: 'select'; i: number } | { type: 'dead'; i: number } | { type: 'quake' } | { type: 'sudden' };
 export type Phase = 'intro' | 'turn' | 'shot' | 'settle' | 'ko' | 'done';
 export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'; weapon: number; goal: number; moveDir: -1 | 1; moveT: number; upT: number; tries: number; stuck: number; lastX: number; moveN?: number; power?: number; tx?: number; ty?: number }
@@ -62,6 +62,8 @@ export interface Game {
 
 // ------------------------------------------------------------- Constantes
 export const THRUST = 1500, MAX_UP = 330, FUEL_USE = 0.32, JUMP_V = 315;
+// los tanques (con ruedas) saltan muy alto y en el aire se pueden mover para adelante y para atrás (corrección 15)
+export const TANK_JUMP_V = 600, TANK_AIR_ACCEL = 900;
 export const AIM_MIN = -15, AIM_MAX = 88, AIM_SPEED = 60;
 export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 30, RETREAT_T = 3;
 export const POWER_MIN = 0.35; // la fuerza más chica del disparo (el mouse lejos del cañón)
@@ -509,8 +511,8 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
   if (dir) m.face = dir as 1 | -1;
   const x0Move = m.x;
   const flying = d.mobility !== 'wheels';
-  const accel = m.ground ? 1100 : flying ? 650 : 260;
-  const target = dir * d.speed * (m.ground || flying ? 1 : 0.75);
+  const accel = m.ground ? 1100 : flying ? 650 : TANK_AIR_ACCEL;
+  const target = dir * d.speed;
   if (dir || m.ground) m.vx += Math.max(-accel * dt, Math.min(accel * dt, target - m.vx));
   else m.vx *= Math.pow(0.6, dt);
   if (m.ground && !dir) m.vx *= Math.pow(0.002, dt);
@@ -524,8 +526,8 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
     if (move && inp.up && m.fuel > 0) { m.vy -= THRUST * 0.75 * dt; m.fuel = Math.max(0, m.fuel - FUEL_USE * 0.7 * dt); m.thrusting = true; }
   } else if (flying) {
     if (move && inp.up && m.fuel > 0) { m.vy -= THRUST * dt; m.fuel = Math.max(0, m.fuel - FUEL_USE * dt); m.thrusting = true; }
-  } else if (move && inp.up && m.ground && m.jumpCd <= 0) { m.vy = -JUMP_V; m.jumpCd = 0.45; m.ground = false; g.events.push({ type: 'jump', i: m.i }); smoke(g, m.x, m.y, 4, 12, '#8b7d6b'); if (g.move === 'ready') g.move = 'moving'; }
-  m.vy = Math.max(-MAX_UP, Math.min(900, m.vy + G * gs * dt));
+  } else if (move && inp.up && m.ground && m.jumpCd <= 0) { m.vy = -TANK_JUMP_V; m.jumpCd = 0.45; m.ground = false; g.events.push({ type: 'jump', i: m.i }); smoke(g, m.x, m.y, 4, 12, '#8b7d6b'); if (g.move === 'ready') g.move = 'moving'; }
+  m.vy = Math.max(flying ? -MAX_UP : -TANK_JUMP_V, Math.min(900, m.vy + G * gs * dt));
   // choques con la grilla (primero en x, después en y)
   const bw = m.box.w, bh = m.box.h, cxo = m.face * m.box.cx;
   let nx = m.x + m.vx * dt;
@@ -540,6 +542,7 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
     if (boxSolid(w, x0 + 2, ny - 2, x1 - 2, ny)) {
       const land = Math.floor(ny / B) * B;
       if (!m.ground && m.vy > 420) hurt(g, m, (m.vy - 420) / 60, -1);
+      if (!m.ground && m.vy > 160) g.events.push({ type: 'mland', i: m.i, speed: m.vy }); // (el ruido de la máquina al caer: más fuerte cuanto más alto cayó)
       if (!m.ground && m.vy > 260) { g.events.push({ type: 'land', n: 1, speed: m.vy * 0.4 }); smoke(g, m.x, land, 5, 14, '#8b7d6b'); }
       m.y = Math.min(ny, land); m.vy = 0; m.ground = true;
     } else { m.y = ny; m.ground = false; }
@@ -763,7 +766,7 @@ export const roleOf = (m: Machine): Role => ROLE_OF[m.def.id];
 export function planMove(g: Game, m: Machine, target: Machine, mode: 'attack' | 'retreat'): { x: number; y: number; value: number } | null {
   const prof = ROLE[roleOf(m)], w = g.world, h = Math.ceil(m.box.h / B) + 1;
   const curRow = Math.round(m.y / B), mc = Math.floor(centerOf(m)[0] / B);
-  const flies = m.def.mobility !== 'wheels', climb = m.def.mobility === 'wheels' ? 1 : Math.round(3 + m.fuel * 9);
+  const flies = m.def.mobility !== 'wheels', climb = m.def.mobility === 'wheels' ? 5 : Math.round(3 + m.fuel * 9);
   const foes = enemies(g, m);
   const cands: { cx: number; row: number; pre: number }[] = [];
   for (let cx = Math.max(1, mc - 13); cx <= Math.min(COLS - 2, mc + 13); cx++) {
@@ -771,7 +774,7 @@ export function planMove(g: Game, m: Machine, target: Machine, mode: 'attack' | 
       if (!solidAt(w, cx, row) || solidAt(w, cx, row - 1)) continue;
       let room = true; for (let k = 1; k <= h && room; k++) if (solidAt(w, cx, row - k) || solidAt(w, cx - 1, row - k) || solidAt(w, cx + 1, row - k)) room = false;
       if (!room) continue;
-      if (!flies && row < curRow - 1) continue;
+      if (!flies && row < curRow - 5) continue; // (los tanques saltan alto)
       const [fx, fy] = centerOf(target), x = cx * B + B / 2, y = row * B - m.box.h / 2, d = Math.abs(fx - x);
       let pre = -(d < prof.near ? prof.near - d : d > prof.far ? d - prof.far : 0) / 120 + prof.high * ((fy - y) / B) * 0.6;
       if (mode === 'retreat') pre += d / 200;
@@ -916,7 +919,7 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     if (!there && ai.moveT > 0 && g.move !== 'used' && g.actions === ai.moveN) {
       if (Math.abs(dx) > 14) { inp.left = dx < 0; inp.right = dx > 0; }
       if (m.def.mobility !== 'wheels' && m.fuel > 0.04 && (high || ai.upT > 0)) inp.up = true;
-      if (m.def.mobility === 'wheels' && ai.upT > 0) inp.up = true;
+      if (m.def.mobility === 'wheels' && (ai.upT > 0 || (high && m.ground && Math.abs(dx) < 160))) inp.up = true; // el tanque salta para subir
       if (Math.abs(m.x - ai.lastX) < 0.3 && Math.abs(dx) > 14) ai.stuck += dt; else ai.stuck = 0;
       if (ai.stuck > 0.25) { ai.upT = 0.6; ai.stuck = 0; }
     } else if (g.move !== 'moving' && (m.ground || m.def.mobility === 'hover')) { ai.stage = 'think'; ai.t = 0.3; ai.tx = undefined; ai.ty = undefined; }

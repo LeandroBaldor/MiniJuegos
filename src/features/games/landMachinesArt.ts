@@ -517,8 +517,10 @@ function drawWeather(x: CanvasRenderingContext2D, th: StageTheme, t: number, w: 
 // cam: el punto del mundo en el centro de la pantalla y el zoom (k: píxeles por unidad del mundo).
 export interface Cam { x: number; y: number; k: number }
 export const baseZoom = (w: number, h: number) => Math.max(0.45, Math.min(1.3, Math.min(w / 1300, h / 660)));
-// El zoom posible: desde ver todo el escenario hasta 2,4 píxeles por unidad.
-export const clampK = (k: number, w: number, h: number) => Math.max(Math.min(w / WORLD_W, h / (WORLD_H + 300)), Math.min(2.4, k));
+// El zoom posible (corrección 15): no se puede alejar más que la cámara de arranque (no se ve todo el escenario);
+// desde ahí solo acercar, hasta 3,8 píxeles por unidad (bien cerca de las máquinas).
+export const MAX_K = 3.8;
+export const clampK = (k: number, w: number, h: number) => Math.max(baseZoom(w, h), Math.min(MAX_K, k));
 export function clampCam(c: Cam, w: number, h: number): Cam {
   const k = clampK(c.k, w, h), hw = w / 2 / k, hh = h / 2 / k;
   const x = WORLD_W > hw * 2 ? Math.max(hw, Math.min(WORLD_W - hw, c.x)) : WORLD_W / 2;
