@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { STAGES } from './landMachinesStages';
-import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
+import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, canEscape, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
 import { DAMAGE_SCALE, MAX_TEAM, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
@@ -38,6 +38,13 @@ describe('Land of Machines: las 16 máquinas', () => {
   });
 });
 
+// Deja libre un pedazo de cielo (el relleno de arriba ocupa casi todo) y espera a que se caiga lo que quedó suelto.
+function clearSky(w: ReturnType<typeof buildStage>, cx: number) {
+  for (let y = 0; y <= 10; y++) for (let x = cx - 3; x <= cx + 4; x++) { const i = idx(x, y); w.mat[i] = M.Empty; w.hp[i] = 0; w.burn[i] = 0; }
+  w.supportDirty = true; updateSupport(w);
+  for (let k = 0; k < 900 && w.falling.length; k++) { stepFalling(w, 1 / 60); updateSupport(w); }
+  w.falling = []; w.supportDirty = true; updateSupport(w); w.falling = [];
+}
 describe('Land of Machines: el escenario', () => {
   it('hay 16 escenarios del mismo tamaño, todos arrancan firmes, sin pinches ni láseres', () => {
     expect(COLS).toBeGreaterThanOrEqual(80); expect(STAGE_COUNT).toBe(16); expect(STAGES).toHaveLength(16);
@@ -58,12 +65,16 @@ describe('Land of Machines: el escenario', () => {
         for (const [x, y] of sp) {
           const cx = Math.floor(x / B), cy = y / B;
           expect(MATS[w.mat[idx(cx, cy)]].solid, `${st} ${cx},${cy}`).toBe(true);
-          for (let up = 1; up <= 3; up++) expect(MATS[w.mat[idx(cx, cy - up)]].solid, `${st} ${cx},${cy - up}`).toBe(false);
+          for (let up = 1; up <= 4; up++) expect(MATS[w.mat[idx(cx, cy - up)]].solid, `${st} ${cx},${cy - up}`).toBe(false);
+          expect(canEscape(w, cx, cy), `escenario ${st}: máquina encerrada en ${cx},${cy}`).toBe(true);
           expect(team === 0 ? cx < COLS / 2 : cx >= COLS / 2).toBe(true);
         }
         const xs = sp.map(p => p[0]).sort((a, b) => a - b);
         for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1], `${st}`).toBeGreaterThanOrEqual(4 * B);
       }
+      // lleno de cosas, también arriba (filas 1 a 10): no más de un 78% de aire ahí (antes casi todo era aire)
+      let airTop = 0; for (let y = 1; y <= 10; y++) for (let x = 0; x < COLS; x++) if (w.mat[idx(x, y)] === M.Empty) airTop++;
+      expect(airTop / (COLS * 10), `escenario ${st}: arriba muy vacío`).toBeLessThan(0.78);
       layouts.add(Array.from(w.mat).join(''));
     }
     expect(layouts.size).toBe(STAGE_COUNT); // todos distintos
@@ -79,8 +90,7 @@ describe('Land of Machines: el escenario', () => {
   it('una base media rota sostiene menos: lo de arriba se cae con gravedad', () => {
     const w = buildStage(Math.random); w.supportDirty = true; updateSupport(w);
     // una columna de ladrillo de 3 con un bloque colgando de costado: si se daña la base, se viene abajo
-    let cx = 30; const top = 1;
-    while (![-1, 0, 1, 2].every(d => Array.from({ length: 7 }, (_, k) => w.mat[idx(cx + d, top + k)]).every(m => m === M.Empty))) cx++;
+    const cx = 30, top = 1; clearSky(w, cx);
     for (let cy = top; cy < top + 4; cy++) { w.mat[idx(cx, cy)] = M.Brick; w.hp[idx(cx, cy)] = MATS[M.Brick].hp; }
     w.mat[idx(cx + 1, top)] = M.Brick; w.hp[idx(cx + 1, top)] = MATS[M.Brick].hp;
     w.mat[idx(cx, top + 4)] = M.Anchor; w.supportDirty = true; updateSupport(w);
@@ -104,8 +114,7 @@ describe('Land of Machines: el escenario', () => {
   it('lo que se suelta se vuelca hacia el lado donde se rompió la base', () => {
     const w = buildStage(Math.random);
     // una columna en el aire, lejos de todo
-    let cx = 30; const top = 1;
-    while (![-1, 0, 1].every(d => Array.from({ length: 8 }, (_, k) => w.mat[idx(cx + d, top + k)]).every(m => m === M.Empty))) cx++;
+    const cx = 30, top = 1; clearSky(w, cx);
     for (let cy = top; cy < top + 5; cy++) { w.mat[idx(cx, cy)] = M.Concrete; w.hp[idx(cx, cy)] = MATS[M.Concrete].hp; }
     w.mat[idx(cx, top + 5)] = M.Anchor; w.mat[idx(cx - 1, top + 5)] = M.Empty; w.supportDirty = true; updateSupport(w);
     expect(w.falling).toHaveLength(0);

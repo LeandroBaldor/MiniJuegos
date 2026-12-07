@@ -3,7 +3,15 @@
 export type Skyline = 'refinery' | 'factory' | 'temple' | 'pyramids' | 'space' | 'colony' | 'arctic' | 'city' | 'canyon' | 'toxic' | 'hangar' | 'sea';
 export type Weather = 'embers' | 'rain' | 'snow' | 'ash' | 'spores' | 'stars' | 'none';
 export type TopCap = 'none' | 'snow' | 'moss' | 'sand' | 'neon' | 'toxic' | 'wet';
+// La piel de los bloques (corrección 10): tonos para teñir cada material y variantes del dibujo.
+export interface StageSkin {
+  stone?: string; brick?: string; metal?: string; crate?: string; barrel?: string; dirt?: string;
+  blocks?: boolean; // el ladrillo se ve como bloques grandes de piedra tallada
+  tech?: boolean; // las cajas son de metal con franjas
+  plate?: boolean; // el metal es chapa antideslizante
+}
 export interface StageTheme {
+  skin?: StageSkin;
   name: string;
   genre: 'Acción' | 'Ciencia ficción' | 'Terror' | 'Tecnología';
   sky: string[]; // degradé de arriba a abajo
@@ -18,7 +26,25 @@ export interface StageTheme {
   top: TopCap;
   accent: string; // color de las luces del escenario (generadores, neón)
 }
-export const STAGES: StageTheme[] = [
+const SKINS: (StageSkin | undefined)[] = [
+  undefined, // 0. Refinería en llamas: los colores de siempre
+  { stone: '#7a8494', metal: '#4a6a8a', crate: '#5a6a3a', barrel: '#c2410c', plate: true }, // 1. Sector A-17: militar
+  { stone: '#6a7058', brick: '#5f6e4c', crate: '#5a4030', barrel: '#3f8f3a', dirt: '#4a4a32', blocks: true }, // 2. Templo: piedra con musgo
+  { stone: '#d8b880', brick: '#d0a560', metal: '#c09a30', crate: '#b08a50', dirt: '#c09050', blocks: true }, // 3. Pirámide: arenisca y oro
+  { stone: '#c8ccd8', brick: '#6a5aa8', metal: '#7a6ac0', crate: '#3a9aaa', barrel: '#2a6ae0', tech: true, plate: true }, // 4. Kepler: blanco y violeta
+  { stone: '#6a625a', brick: '#6a3a2a', metal: '#8a5a3a', crate: '#6a4a2a', barrel: '#d97706' }, // 5. Fundición: óxido
+  { stone: '#a8604a', brick: '#9a4a3a', metal: '#7a4a4a', crate: '#c06a2a', dirt: '#9a3a2a', barrel: '#facc15' }, // 6. Planeta rojo
+  { stone: '#c0dcf4', brick: '#7aa0c8', metal: '#8aa4bc', crate: '#7a8aa0', dirt: '#8a9aaa', barrel: '#eab308', blocks: true }, // 7. Ártica: hielo
+  { stone: '#4a4a6a', brick: '#5a2a6a', metal: '#3a2a5a', crate: '#b03a9a', barrel: '#06b6d4', tech: true }, // 8. Neo-Tokio: neón
+  { stone: '#c07a4a', brick: '#a04a2a', crate: '#9a6a3a', dirt: '#b0602a', barrel: '#16a34a' }, // 9. Cañón: tierra naranja
+  { stone: '#5a7a6a', brick: '#4a5a4a', metal: '#4a6a5a', crate: '#4a5a3a', barrel: '#65d02a', dirt: '#2f3a2a' }, // 10. Ciudadela tóxica
+  { stone: '#8a8a80', metal: '#a08a3a', crate: '#8a5a2a', barrel: '#2563eb', plate: true }, // 11. Fábrica A-3: amarillo industrial
+  { stone: '#d0e0f4', brick: '#9ab8e8', metal: '#a0b0d8', crate: '#8090c0', dirt: '#7a88a8', barrel: '#7c3aed', blocks: true }, // 12. Fortaleza de hielo
+  { stone: '#6a7080', metal: '#5a7090', crate: '#6a7a5a', barrel: '#ea7a20', tech: true, plate: true }, // 13. Hangar 9
+  { stone: '#5a6070', brick: '#4a4a5a', metal: '#4a5a6a', crate: '#4a3a2a', barrel: '#2a5a8a', dirt: '#2a2a30' }, // 14. Puerto fantasma: madera mojada
+  { stone: '#8a7a5a', brick: '#b8aa88', crate: '#5a3a2a', barrel: '#8a2aa0', dirt: '#3a3020', blocks: true }, // 15. Altar maldito: hueso
+];
+const BASE: StageTheme[] = [
   { name: 'Refinería en llamas', genre: 'Acción', sky: ['#0d0a1f', '#2a1033', '#7a1f24', '#d4542a', '#3a1608'], body: { kind: 'sun', x: 0.62, y: 60, r: 260, color: 'rgba(255,214,140,.95)', glow: 'rgba(255,90,40,0)' }, stars: 90, skyline: 'refinery', far: '#2c1530', near: '#150b12', lights: ['rgba(255,170,60,.8)', 'rgba(255,90,40,.6)'], fog: ['rgba(120,40,30,0)', 'rgba(40,14,10,.85)'], weather: 'embers', top: 'none', accent: '#38bdf8' },
   { name: 'Sector A-17', genre: 'Tecnología', sky: ['#05070f', '#0d1630', '#1b2a4d', '#24365c', '#0b1222'], body: { kind: 'moon', x: 0.78, y: 260, r: 60, color: '#e8eefc', glow: 'rgba(170,200,255,.35)' }, stars: 40, skyline: 'factory', far: '#16213b', near: '#0a0f1d', lights: ['rgba(80,200,255,.85)', 'rgba(255,140,60,.7)'], fog: ['rgba(40,70,120,0)', 'rgba(8,14,30,.8)'], weather: 'rain', lightning: true, top: 'wet', accent: '#38bdf8' },
   { name: 'Templo de los Condenados', genre: 'Terror', sky: ['#020604', '#0b1f14', '#183a24', '#2d4a2a', '#0b140c'], body: { kind: 'moon', x: 0.5, y: 220, r: 70, color: '#f2e6c9', glow: 'rgba(160,255,170,.22)' }, stars: 30, skyline: 'temple', far: '#13281a', near: '#07120b', lights: ['rgba(255,150,40,.8)', 'rgba(140,255,120,.5)'], fog: ['rgba(40,90,50,0)', 'rgba(6,18,10,.85)'], weather: 'spores', top: 'moss', accent: '#4ade80' },
@@ -36,3 +62,4 @@ export const STAGES: StageTheme[] = [
   { name: 'Puerto Fantasma', genre: 'Terror', sky: ['#01030a', '#06102a', '#0c1d40', '#10284a', '#040a18'], body: { kind: 'moon', x: 0.85, y: 280, r: 70, color: '#dde8ff', glow: 'rgba(170,200,255,.4)' }, stars: 40, skyline: 'sea', far: '#0d1d36', near: '#050c1a', lights: ['rgba(255,190,90,.85)'], fog: ['rgba(60,100,160,0)', 'rgba(4,10,24,.85)'], weather: 'rain', lightning: true, top: 'wet', accent: '#93c5fd' },
   { name: 'Altar Maldito', genre: 'Terror', sky: ['#120818', '#3a1638', '#7a2a3a', '#c45a3a', '#2a0e10'], body: { kind: 'sun', x: 0.68, y: 140, r: 120, color: 'rgba(255,170,90,.9)', glow: 'rgba(255,80,50,0)' }, stars: 10, skyline: 'temple', far: '#2c2a1c', near: '#10140a', lights: ['rgba(255,140,40,.85)', 'rgba(255,60,40,.6)'], fog: ['rgba(120,60,30,0)', 'rgba(16,14,8,.85)'], weather: 'embers', top: 'moss', accent: '#fbbf24' },
 ];
+export const STAGES: StageTheme[] = BASE.map((s, i) => ({ ...s, skin: SKINS[i] }));

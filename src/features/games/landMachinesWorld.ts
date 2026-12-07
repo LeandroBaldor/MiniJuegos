@@ -99,6 +99,7 @@ export function buildStage(rand: () => number, stage = 0): World {
     const ground = (x0: number, x1: number, top: number, cap: M = M.Concrete) => { rect(x0, top, x1, ROWS - 2, M.Dirt); rect(x0, top, x1, top, cap); };
     LAYOUTS[stage - 1]({ put, rect, burn, both, ground });
     cleanStage(w);
+    fillStage(w, stage, put);
     return w;
   }
 
@@ -150,7 +151,123 @@ export function buildStage(rand: () => number, stage = 0): World {
   rect(41, 9, 41, 9, M.Crate); rect(48, 9, 48, 9, M.Crate);
 
   cleanStage(w);
+  fillStage(w, stage, put);
   return w;
+}
+
+// ------------------------------------------------------------- Relleno (corrección 10)
+// Para que no quede mucho espacio vacío (sobre todo arriba): se agregan, espejados, grupos flotantes con su generador
+// antigravedad (plataformas con cosas encima, islas de tierra, torres colgantes, vigas largas, racimos colgados).
+// Cada escenario usa sus propios tipos y materiales, así ninguno se parece a otro. Cada grupo se prueba: tiene que
+// sostenerse solo, dejar aire alrededor (1 bloque) y 2 filas libres abajo, no tapar dónde arrancan las máquinas
+// y no dejarlas encerradas (tienen que poder salir volando hasta arriba).
+type FillKind = 'plat' | 'island' | 'hang' | 'tower' | 'beam' | 'mini';
+interface FillStyle { kinds: FillKind[]; mats: M[]; top: M[]; cap: M }
+const FILL: FillStyle[] = [
+  { kinds: ['plat', 'beam', 'plat'], mats: [M.Concrete, M.Metal], top: [M.Crate, M.Barrel, M.Crate], cap: M.Concrete },
+  { kinds: ['plat', 'beam', 'hang'], mats: [M.Metal, M.Concrete], top: [M.Crate, M.Crate, M.Barrel], cap: M.Concrete },
+  { kinds: ['tower', 'island', 'hang'], mats: [M.Brick, M.Concrete], top: [M.Crate, M.Barrel], cap: M.Brick },
+  { kinds: ['island', 'tower', 'island'], mats: [M.Brick, M.Concrete], top: [M.Crate, M.Brick, M.Barrel], cap: M.Brick },
+  { kinds: ['beam', 'hang', 'beam'], mats: [M.Metal], top: [M.Crate, M.Barrel, M.Crate], cap: M.Metal },
+  { kinds: ['hang', 'beam', 'tower'], mats: [M.Metal, M.Brick], top: [M.Barrel, M.Crate], cap: M.Metal },
+  { kinds: ['island', 'plat', 'hang'], mats: [M.Metal, M.Concrete], top: [M.Crate, M.Barrel], cap: M.Concrete },
+  { kinds: ['island', 'tower', 'plat'], mats: [M.Concrete, M.Brick], top: [M.Crate, M.Concrete, M.Barrel], cap: M.Concrete },
+  { kinds: ['beam', 'plat', 'hang'], mats: [M.Metal, M.Concrete], top: [M.Crate, M.Crate, M.Barrel], cap: M.Metal },
+  { kinds: ['island', 'tower', 'island'], mats: [M.Brick, M.Concrete], top: [M.Crate, M.Barrel, M.Brick], cap: M.Concrete },
+  { kinds: ['hang', 'plat', 'hang'], mats: [M.Concrete, M.Metal], top: [M.Barrel, M.Barrel, M.Crate], cap: M.Concrete },
+  { kinds: ['beam', 'plat', 'tower'], mats: [M.Metal], top: [M.Crate, M.Barrel], cap: M.Metal },
+  { kinds: ['tower', 'island', 'beam'], mats: [M.Brick, M.Concrete], top: [M.Crate, M.Brick, M.Barrel], cap: M.Concrete },
+  { kinds: ['plat', 'beam', 'plat'], mats: [M.Metal, M.Concrete], top: [M.Crate, M.Crate, M.Barrel], cap: M.Metal },
+  { kinds: ['hang', 'plat', 'hang'], mats: [M.Crate, M.Metal], top: [M.Barrel, M.Crate], cap: M.Crate },
+  { kinds: ['tower', 'island', 'tower'], mats: [M.Brick, M.Concrete], top: [M.Crate, M.Barrel, M.Brick], cap: M.Brick },
+];
+type Cell3 = [number, number, M];
+function fillPiece(kind: FillKind, s: FillStyle, r: () => number): Cell3[] {
+  const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  const out: Cell3[] = [], mat = pick(s.mats);
+  const reach = Math.min(3, MATS[mat].span); // hasta dónde llega de costado desde el generador
+  if (kind === 'mini') {
+    // un generador chico con un bloque a cada lado y algo encima (para tapar los huecos que quedan)
+    out.push([0, 1, mat], [1, 1, M.Anchor], [2, 1, mat], [1, 0, pick(s.top)]);
+    if (r() < 0.6) out.push([0, 0, pick(s.top)]);
+    if (r() < 0.4) out.push([2, 0, M.Barrel]);
+    return out;
+  }
+  if (kind === 'plat' || kind === 'beam') {
+    const half = kind === 'beam' ? Math.min(4, MATS[mat].span) : 1 + Math.floor(r() * reach), m = kind === 'beam' ? M.Metal : mat;
+    const wid = half * 2 + 1, h = kind === 'beam' ? 1 : 1 + Math.floor(r() * 3);
+    for (let x = 0; x < wid; x++) out.push([x, h, x === half ? M.Anchor : m]);
+    // lo de arriba: una pila, una fila de barriles, una columna o una pirámide
+    const style = Math.floor(r() * 4);
+    if (style === 0) { for (let y = 1; y <= h; y++) for (let x = y - 1; x < wid - y + 1; x++) out.push([x, h - y, pick(s.top)]); }
+    else if (style === 1) { for (let x = 0; x < wid; x += 2) out.push([x, h - 1, x % 4 ? M.Barrel : pick(s.top)]); }
+    else if (style === 2) { const cx = r() < 0.5 ? 0 : wid - 1; for (let y = 1; y <= h; y++) out.push([cx, h - y, s.cap]); out.push([cx === 0 ? 1 : wid - 2, h - 1, pick(s.top)]); }
+    else { for (let x = 1; x < wid - 1; x++) out.push([x, h - 1, pick(s.top)]); if (h > 1) out.push([half, h - 2, M.Barrel]); }
+    return out.filter(([, y]) => y >= 0);
+  }
+  if (kind === 'island') {
+    // isla de tierra (o del material del escenario) con una capa arriba y la punta para abajo
+    const fill = mat === M.Brick ? M.Brick : M.Dirt, half = 2, top = 1 + Math.floor(r() * 2);
+    for (let x = 0; x <= half * 2; x++) { for (let y = 0; y < top; y++) out.push([x, 1 + y, y === 0 ? s.cap : fill]); }
+    const by = 1 + top;
+    for (let x = 0; x <= half * 2; x++) out.push([x, by, x === half ? M.Anchor : fill]);
+    out.push([half - 1, by + 1, fill], [half, by + 1, fill], [half + 1, by + 1, fill]);
+    for (let x = 0; x <= half * 2; x++) if (r() < 0.55) out.push([x, 0, pick(s.top)]);
+    return out;
+  }
+  if (kind === 'tower') {
+    // torre flotante: base de 3 con el generador al medio, columna y algo arriba
+    const h = 2 + Math.floor(r() * 3), m = mat;
+    out.push([0, h + 1, m], [1, h + 1, M.Anchor], [2, h + 1, m]);
+    for (let y = 1; y <= h; y++) out.push([1, y, m]);
+    out.push([0, 1, r() < 0.5 ? m : pick(s.top)], [2, 1, pick(s.top)], [1, 0, pick(s.top)]);
+    if (r() < 0.5) out.push([0, h, pick(s.top)]);
+    return out;
+  }
+  // hang: racimo colgado de un generador (cadena de metal y cajas o barriles abajo)
+  const len = 1 + Math.floor(r() * 2);
+  out.push([1, 1, M.Anchor], [1, 0, pick(s.top)]);
+  for (let y = 1; y <= len; y++) out.push([1, 1 + y, M.Metal]);
+  const by = 1 + len;
+  out.push([0, by, pick(s.top)], [2, by, pick(s.top)], [1, by + 1, len === 1 ? pick(s.top) : M.Barrel]);
+  return out;
+}
+function fillStage(w: World, stage: number, put: (cx: number, cy: number, m: M) => void) {
+  const style = FILL[stage % FILL.length];
+  let s = (stage * 2654435761 + 97) >>> 0;
+  const r = () => { s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return s / 4294967296; };
+  const empty = (cx: number, cy: number) => !inside(cx, cy) || w.mat[idx(cx, cy)] === M.Empty;
+  // lo que queda libre para que arranquen las máquinas (y su lugar para salir)
+  const reserved = new Uint8Array(COLS * ROWS), spawns: [number, number][] = [];
+  for (const team of [0, 1] as const) for (const [cx, cy] of spawnCells(w, team, 5)) {
+    spawns.push([cx, cy]);
+    for (let y = cy - SPAWN_CLEAR; y < cy; y++) for (let x = cx - 2; x <= cx + 2; x++) if (inside(x, y)) reserved[idx(x, y)] = 1;
+  }
+  const tryPlace = (cells: Cell3[], ox: number, oy: number) => {
+    let x0 = 99, x1 = -1, y1 = -1;
+    for (const [dx, dy] of cells) { x0 = Math.min(x0, ox + dx); x1 = Math.max(x1, ox + dx); y1 = Math.max(y1, oy + dy); }
+    if (x0 < 1 || x1 > 43 || oy < 1 || y1 + 2 >= ROWS - 1) return false;
+    const mirrors = [(x: number) => x, (x: number) => COLS - 1 - x], gap = r() < 0.5 ? 0 : 1; // a veces pegado al de al lado
+    for (const mx of mirrors) {
+      for (const [dx, dy] of cells) for (let ey = -1; ey <= 1; ey++) for (let ex = -gap; ex <= gap; ex++) {
+        const cx = mx(ox + dx + ex), cy = oy + dy + ey;
+        if (!empty(cx, cy) || (inside(cx, cy) && reserved[idx(cx, cy)])) return false;
+      }
+      for (const [dx, dy] of cells) for (let k = 2; k <= 3; k++) { const cx = mx(ox + dx), cy = oy + dy + k; if (!empty(cx, cy) && !cells.some(([ax, ay]) => ax === dx && ay === dy + k)) return false; }
+    }
+    for (const mx of mirrors) for (const [dx, dy, m] of cells) put(mx(ox + dx), oy + dy, m);
+    const cost = supportCost(w);
+    let ok = cells.every(([dx, dy]) => mirrors.every(mx => cost[idx(mx(ox + dx), oy + dy)] !== Infinity));
+    if (ok) ok = spawns.every(([cx, cy]) => canEscape(w, cx, cy));
+    if (!ok) for (const mx of mirrors) for (const [dx, dy] of cells) { const i = idx(mx(ox + dx), oy + dy); w.mat[i] = M.Empty; w.hp[i] = 0; w.dir[i] = 0; }
+    return ok;
+  };
+  // primero la parte de arriba (filas 1 a 9), después el resto del aire
+  for (const [n, yMax, mini] of [[1400, 8, 0], [1000, 20, 0], [900, 20, 1]] as const) for (let k = 0; k < n; k++) {
+    const kind: FillKind = mini ? 'mini' : style.kinds[Math.floor(r() * style.kinds.length)];
+    const cells = fillPiece(kind, style, r);
+    tryPlace(cells, 1 + Math.floor(r() * 42), 1 + Math.floor(r() * yMax));
+  }
 }
 // Sin láseres (corrección 6: donde iban queda un bloque de metal) ni pinches (corrección 8: donde iban, aire).
 function cleanStage(w: World) {
@@ -458,41 +575,65 @@ const LAYOUTS: Layout[] = [
   },
 ];
 // Dónde arrancan las máquinas de cada equipo: de su punta hacia el medio, en el primer piso firme (desde abajo) que
-// tenga 3 bloques planos y 4 de aire arriba (no adentro de un edificio ni en un pozo), separadas para que entren.
+// tenga 3 bloques planos y mucho aire arriba, separadas para que entren. Nunca encerradas (corrección 10): desde ahí
+// tiene que haber lugar abierto alrededor (camino de aire de 2 de alto hasta arriba, o un espacio grande), no una caja.
 const SPAWN_COLS = [1, 5, 8, 24, 28]; // (por si en algún escenario no alcanza el lugar)
-const SPAWN_GAP = 4, SPAWN_CLEAR = 4;
-export function spawnPoints(w: World, team: 0 | 1, n: number): [number, number][] {
+export const SPAWN_GAP = 4, SPAWN_CLEAR = 6;
+// ¿Puede salir de (cx, cy) (la máquina parada arriba del bloque cy) sin atravesar bloques? Sí, si llega hasta las
+// primeras filas o si el lugar abierto donde está es grande (ESCAPE_ROOM celdas de aire de 2 de alto): no es una caja.
+const ESCAPE_ROOM = 260;
+export function canEscape(w: World, cx: number, cy: number): boolean {
+  const air = (x: number, y: number) => y < 0 || (inside(x, y) && !MATS[w.mat[idx(x, y)]].solid);
+  const pass = (x: number, y: number) => x >= 0 && x < COLS && y >= 0 && y < ROWS && air(x, y) && air(x, y - 1);
+  if (!pass(cx, cy - 1)) return false;
+  const seen = new Uint8Array(COLS * ROWS), stack = [idx(cx, cy - 1)]; seen[stack[0]] = 1;
+  let n = 0;
+  while (stack.length) {
+    const i = stack.pop()!, x = i % COLS, y = (i / COLS) | 0;
+    if (y <= 1 || ++n >= ESCAPE_ROOM) return true;
+    for (const [nx, ny] of [[x, y - 1], [x - 1, y], [x + 1, y], [x, y + 1]]) {
+      if (!pass(nx, ny)) continue;
+      const j = idx(nx, ny); if (!seen[j]) { seen[j] = 1; stack.push(j); }
+    }
+  }
+  return false;
+}
+// Las celdas (columna, fila del piso) donde arranca cada máquina.
+export function spawnCells(w: World, team: 0 | 1, n: number): [number, number][] {
   const at = (c: number) => team === 0 ? c : COLS - 1 - c;
   const solidAt2 = (cx: number, cy: number) => inside(cx, cy) && MATS[w.mat[idx(cx, cy)]].solid;
   const standOn = (cx: number, cy: number) => { const m = w.mat[idx(cx, cy)]; return MATS[m].solid && m !== M.Barrel && m !== M.Crate && m !== M.Rubble && m !== M.Anchor; };
-  const spot = (c: number, top: number): number => {
+  const spot = (c: number, top: number, clear: number): number => {
     for (let cy = 27; cy >= top; cy--) {
       let ok = true;
       for (let d = -1; d <= 1 && ok; d++) {
         const cx = at(c + d);
         if (!inside(cx, cy) || !standOn(cx, cy)) ok = false;
-        for (let up = 1; up <= SPAWN_CLEAR && ok; up++) if (solidAt2(cx, cy - up)) ok = false;
+        for (let up = 1; up <= clear && ok; up++) if (solidAt2(cx, cy - up)) ok = false;
       }
-      if (ok) return cy;
+      if (ok && canEscape(w, at(c), cy)) return cy;
     }
     return -1;
   };
-  // primero en el piso (filas 22 a 27); si no alcanza, también arriba de estructuras
+  // primero en el piso (filas 22 a 27) con mucho aire arriba; si no alcanza, también arriba de estructuras y con menos
   const used: [number, number][] = [];
   const free = (c: number) => used.every(([u]) => Math.abs(u - c) >= SPAWN_GAP);
-  for (const top of [22, 6]) for (let c = 1; c <= 42 && used.length < n; c++) {
+  for (const [top, clear] of [[22, SPAWN_CLEAR], [22, 4], [6, SPAWN_CLEAR], [5, 4]]) for (let c = 1; c <= 42 && used.length < n; c++) {
     if (!free(c)) continue;
-    const cy = spot(c, top); if (cy >= 0) used.push([c, cy]);
+    const cy = spot(c, top, clear); if (cy >= 0) used.push([c, cy]);
   }
   // si todavía falta, lo primero firme desde arriba (con aire arriba) en una columna libre
   for (const c of [...SPAWN_COLS, ...Array.from({ length: 42 }, (_, i) => i + 1)]) {
     if (used.length >= n) break;
     if (!free(c)) continue;
     const cx = at(c); let cy = 4; while (cy < ROWS - 1 && !MATS[w.mat[idx(cx, cy)]].solid) cy++;
-    if ([1, 2, 3].every(u => !solidAt2(cx, cy - u))) used.push([c, cy]);
+    if ([1, 2, 3, 4].every(u => !solidAt2(cx, cy - u)) && canEscape(w, cx, cy)) used.push([c, cy]);
   }
   used.sort((a, b) => a[0] - b[0]);
-  return used.map(([c, cy]) => [at(c) * B + B / 2, cy * B]);
+  return used.map(([c, cy]) => [at(c), cy]);
+}
+export function spawnPoints(w: World, team: 0 | 1, n: number): [number, number][] {
+  return spawnCells(w, team, n).map(([cx, cy]) => [cx * B + B / 2, cy * B]);
 }
 
 // ------------------------------------------------------------- Daño y roturas

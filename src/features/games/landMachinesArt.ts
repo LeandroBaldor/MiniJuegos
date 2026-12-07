@@ -2,7 +2,7 @@
 // costado, un poco desde arriba y desde adelante): la cara de adelante, la de arriba y la de la derecha.
 import { BALLISTIC, MACHINES, STRAIGHT, type MachineDef } from './landMachinesData';
 import { B, CHUNK, CHUNK_COLS, CHUNK_ROWS, COLS, G, M, MATS, ROWS, WORLD_H, WORLD_W, idx, laserBeam, laserState, type Falling, type World } from './landMachinesWorld';
-import { STAGES, type StageTheme, type TopCap } from './landMachinesStages';
+import { STAGES, type StageSkin, type StageTheme, type TopCap } from './landMachinesStages';
 import { activeMachine, auraColor, aimDir, boxOf, landingPoint, originOf, poseOf, secPoint, styleColors, weaponOf, worldPoint, type Game, type Machine, type Proj } from './landMachinesSim';
 
 // ------------------------------------------------------------- Imágenes de las máquinas
@@ -30,6 +30,20 @@ const DX = 7, DY = 9; // profundidad: la cara de arriba y la derecha se ven haci
 type Tex = { front: HTMLCanvasElement[]; top: string; side: string };
 const textures = new Map<number, Tex>();
 let crackTex: HTMLCanvasElement[][] | null = null;
+// La piel del escenario (corrección 10): cada uno tiñe la piedra, el ladrillo, el metal, las cajas, los barriles y la
+// tierra con sus colores, y algunos cambian el dibujo (ladrillo en bloques grandes de piedra, cajas de metal, chapa).
+let skin: StageSkin | undefined, skinStage = 0;
+function applySkin(stage: number) { skinStage = stage; skin = (STAGES[stage] ?? STAGES[0]).skin; }
+function skinTint(mat: number): string | undefined {
+  if (!skin) return undefined;
+  if (mat === M.Concrete || mat === M.Rubble) return skin.stone;
+  if (mat === M.Brick) return skin.brick;
+  if (mat === M.Metal) return skin.metal;
+  if (mat === M.Crate) return skin.crate;
+  if (mat === M.Barrel) return skin.barrel;
+  if (mat === M.Dirt) return skin.dirt;
+  return undefined;
+}
 function rng(seed: number) { let s = seed * 9301 + 49297; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
 function shade(hex: string, k: number) {
   const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
@@ -43,7 +57,25 @@ function noise(x: CanvasRenderingContext2D, r: () => number, n: number, colors: 
 function paintFront(mat: number, v: number): HTMLCanvasElement {
   const c = canvas(T, T), x = c.getContext('2d')!, r = rng(mat * 31 + v * 7 + 3), base = MATS[mat].color;
   const grad = (top: string, bottom: string) => { const gr = x.createLinearGradient(0, 0, 0, T); gr.addColorStop(0, top); gr.addColorStop(1, bottom); return gr; };
-  if (mat === M.Brick) {
+  if (mat === M.Brick && skin?.blocks) {
+    // bloques grandes de piedra tallada (templos, pirámides, hielo)
+    x.fillStyle = '#2e2a24'; x.fillRect(0, 0, T, T);
+    for (let row = 0; row < 2; row++) for (let col = -1; col < 2; col++) {
+      const bx = col * 56 + (row % 2 ? 28 : 6) + 2, by = row * 40 + 2;
+      x.fillStyle = shade(base, (r() - 0.5) * 0.25); x.fillRect(bx, by, 52, 36);
+      x.fillStyle = 'rgba(255,240,210,.14)'; x.fillRect(bx, by, 52, 4); x.fillRect(bx, by, 3, 36);
+      x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(bx, by + 32, 52, 4); x.fillRect(bx + 49, by, 3, 36);
+    }
+    noise(x, r, 120, ['rgba(0,0,0,.16)', 'rgba(255,240,200,.08)'], [1, 3]);
+    if (v === 1) { x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2; x.beginPath(); x.arc(40, 22, 9, 0, 7); x.moveTo(31, 22); x.lineTo(49, 22); x.stroke(); } // un símbolo tallado
+  } else if (mat === M.Crate && skin?.tech) {
+    // caja de metal con franjas (escenarios de tecnología y ciencia ficción)
+    x.fillStyle = grad('#9aa3ab', '#4a5258'); x.fillRect(0, 0, T, T);
+    x.fillStyle = '#2a3036'; x.fillRect(0, 0, T, 8); x.fillRect(0, T - 8, T, 8); x.fillRect(0, 0, 8, T); x.fillRect(T - 8, 0, 8, T);
+    for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(14 + k * 14, 12, 6, T - 24); }
+    x.fillStyle = v === 2 ? '#f5c518' : 'rgba(255,255,255,.55)'; x.fillRect(16, 34, T - 32, 12);
+    x.fillStyle = '#c5ced6'; for (const [a, b] of [[4, 4], [T - 4, 4], [4, T - 4], [T - 4, T - 4]]) { x.beginPath(); x.arc(a, b, 2.5, 0, 7); x.fill(); }
+  } else if (mat === M.Brick) {
     x.fillStyle = '#4a2a20'; x.fillRect(0, 0, T, T);
     for (let row = 0; row < 4; row++) for (let col = -1; col < 3; col++) {
       const bx = col * 40 + (row % 2 ? 20 : 0) + 2, by = row * 20 + 2;
@@ -100,14 +132,32 @@ function paintFront(mat: number, v: number): HTMLCanvasElement {
     x.strokeStyle = '#38bdf8'; x.lineWidth = 2; for (const rr of [26, 18]) { x.beginPath(); x.arc(40, 40, rr, 0, 7); x.stroke(); }
     x.fillStyle = '#7dd3fc'; x.beginPath(); x.arc(40, 40, 9, 0, 7); x.fill();
   }
+  if (mat === M.Metal && skin?.plate) {
+    // chapa antideslizante: rombos en relieve
+    x.fillStyle = 'rgba(255,255,255,.16)';
+    for (let yy = 8; yy < T - 6; yy += 12) for (let xx = 8 + ((yy / 12) % 2) * 6; xx < T - 6; xx += 12) { x.save(); x.translate(xx, yy); x.rotate(0.6); x.fillRect(-4, -1.2, 8, 2.4); x.restore(); }
+  }
+  const tint = skinTint(mat);
+  if (tint) {
+    // se tiñe una copia (color + algo de luz o sombra según lo claro del tono) y se recorta con la forma original
+    const t2 = canvas(T, T), y = t2.getContext('2d')!, lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
+    y.drawImage(c, 0, 0);
+    y.globalCompositeOperation = 'color'; y.globalAlpha = 0.85; y.fillStyle = tint; y.fillRect(0, 0, T, T);
+    const d = lum(tint) - lum(mat === M.Metal ? '#5f6b75' : mat === M.Crate ? '#8a5a2a' : base);
+    if (Math.abs(d) > 0.05) { y.globalCompositeOperation = d > 0 ? 'screen' : 'multiply'; y.globalAlpha = Math.min(0.6, Math.abs(d) * 1.4); y.fillStyle = tint; y.fillRect(0, 0, T, T); }
+    y.globalCompositeOperation = 'destination-in'; y.globalAlpha = 1; y.drawImage(c, 0, 0);
+    x.clearRect(0, 0, T, T); x.drawImage(t2, 0, 0);
+  }
   return c;
 }
 function tex(mat: number): Tex {
-  let t = textures.get(mat);
+  const key = skinStage * 64 + mat;
+  let t = textures.get(key);
   if (!t) {
-    const base = mat === M.Metal ? '#6b7884' : mat === M.Crate ? '#a87440' : mat === M.Dirt ? '#5d7a2e' : mat === M.Spikes || mat === M.SpikesDown ? '#4b5563' : MATS[mat].color;
-    t = { front: [0, 1, 2].map(v => paintFront(mat, v)), top: shade(base, mat === M.Dirt ? 0 : 0.28), side: shade(base, -0.38) };
-    textures.set(mat, t);
+    const tint = skinTint(mat);
+    const base = tint ?? (mat === M.Metal ? '#6b7884' : mat === M.Crate ? (skin?.tech ? '#8a949c' : '#a87440') : mat === M.Dirt ? '#5d7a2e' : mat === M.Spikes || mat === M.SpikesDown ? '#4b5563' : MATS[mat].color);
+    t = { front: [0, 1, 2].map(v => paintFront(mat, v)), top: shade(base, mat === M.Dirt && !tint ? 0 : 0.28), side: shade(base, -0.38) };
+    textures.set(key, t);
   }
   return t;
 }
@@ -174,7 +224,7 @@ function chunkCanvas(w: World, ci: number, res: number) {
   const size = CHUNK * B + MARGIN;
   if (!ch || ch.res !== res) { ch = { c: canvas(Math.ceil(size * res), Math.ceil(size * res)), ver: -1, res }; list[ci] = ch; }
   if (ch.ver !== w.chunkVer[ci]) {
-    cap = (STAGES[w.stage] ?? STAGES[0]).top;
+    cap = (STAGES[w.stage] ?? STAGES[0]).top; applySkin(w.stage);
     const x = ch.c.getContext('2d')!, cx0 = (ci % CHUNK_COLS) * CHUNK, cy0 = Math.floor(ci / CHUNK_COLS) * CHUNK;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, ch.c.width, ch.c.height);
     x.setTransform(res, 0, 0, res, 0, MARGIN * res);
@@ -190,6 +240,7 @@ function chunkCanvas(w: World, ci: number, res: number) {
 }
 function drawScene(x: CanvasRenderingContext2D, w: World, res: number, vx0: number, vy0: number, vx1: number, vy1: number) {
   const size = CHUNK * B;
+  applySkin(w.stage); cap = (STAGES[w.stage] ?? STAGES[0]).top; // (lo que se cae se dibuja después con la misma piel)
   for (let r = CHUNK_ROWS - 1; r >= 0; r--) for (let c = 0; c < CHUNK_COLS; c++) {
     const x0 = c * size, y0 = r * size;
     if (x0 > vx1 || x0 + size + MARGIN < vx0 || y0 > vy1 || y0 + size < vy0 - MARGIN) continue;
