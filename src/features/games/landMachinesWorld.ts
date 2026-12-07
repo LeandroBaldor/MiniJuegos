@@ -245,7 +245,7 @@ const LAYOUTS: Layout[] = [
     k.both(mx => {
       const { R, at, bld, steps, torch, plat, pyr } = P(k, mx);
       k.ground(mx(0), mx(44), 27, M.Concrete);
-      const t = bld(1, 5, 20, { wall: M.Brick, fill: M.Brick, win: 'slit', cap: M.Concrete }); torch(1, t - 1); torch(5, t - 1); at(3, t - 1, M.Barrel);
+      const t = bld(1, 5, 20, { wall: M.Brick, fill: M.Brick, win: 'slit', cap: M.Concrete }); at(1, t - 1, M.Crate); at(5, t - 1, M.Crate); at(3, t - 1, M.Barrel);
       R(10, 18, 11, 26, M.Concrete); R(15, 18, 16, 26, M.Concrete); R(9, 17, 17, 17, M.Brick); torch(9, 16); torch(17, 16); R(12, 16, 14, 16, M.Crate);
       pyr(19, 23, 26);
       const top = steps(26, 63, 26, 3, 2, M.Brick);
@@ -260,7 +260,7 @@ const LAYOUTS: Layout[] = [
     k.both(mx => {
       const { R, at, bld, pyr, torch, plat } = P(k, mx);
       k.ground(mx(0), mx(44), 27, M.Concrete);
-      bld(1, 11, 7, { wall: M.Concrete, fill: M.Brick, roof: 'torch' }); R(3, 22, 9, 24, M.Empty); R(4, 22, 4, 24, M.Concrete); R(6, 22, 6, 24, M.Concrete); R(8, 22, 8, 24, M.Concrete); at(5, 24, M.Barrel); at(7, 24, M.Crate);
+      bld(1, 11, 7, { wall: M.Concrete, fill: M.Brick, roof: 'barrels' }); R(3, 22, 9, 24, M.Empty); R(4, 22, 4, 24, M.Concrete); R(6, 22, 6, 24, M.Concrete); R(8, 22, 8, 24, M.Concrete); at(5, 24, M.Barrel); at(7, 24, M.Crate);
       R(15, 10, 16, 26, M.Brick); at(15, 9, M.Concrete); at(16, 9, M.Concrete); torch(15, 8);
       pyr(19, 23, 26); at(24, 26, M.Barrel); at(25, 26, M.Barrel); at(24, 25, M.Barrel); at(6, 19, M.Barrel); at(17, 26, M.Barrel);
       pyr(26, 63, 26, M.Brick);
@@ -348,7 +348,7 @@ const LAYOUTS: Layout[] = [
       k.ground(mx(0), mx(44), 27, M.Dirt);
       R(0, 16, 12, 26, M.Dirt); R(0, 16, 12, 16, M.Concrete); R(13, 20, 20, 26, M.Dirt); R(13, 20, 20, 20, M.Concrete); R(21, 23, 27, 26, M.Dirt); R(21, 23, 27, 23, M.Concrete);
       bld(2, 6, 5, { y: 15, fill: M.Brick, roof: 'barrels' });
-      R(10, 4, 11, 15, M.Concrete); R(9, 4, 12, 4, M.Metal); at(9, 3, M.Crate); at(12, 3, M.Barrel);
+      R(10, 6, 11, 15, M.Concrete); R(9, 6, 12, 6, M.Metal); at(9, 5, M.Crate); at(12, 5, M.Barrel);
       bld(15, 4, 4, { y: 19, fill: M.Concrete, roof: 'crates' }); pyr(23, 26, 22);
       R(34, 26, 44, 26, M.Empty); R(36, 26, 37, 26, M.Barrel); R(42, 26, 44, 26, M.Barrel);
       R(31, 6, 32, 26, M.Concrete); R(30, 6, 33, 6, M.Metal); at(30, 5, M.Crate);
@@ -392,7 +392,7 @@ const LAYOUTS: Layout[] = [
     k.both(mx => {
       const { R, at, bld, roof, torch, pyr, plat } = P(k, mx);
       k.ground(mx(0), mx(44), 27, M.Concrete);
-      const t = bld(1, 6, 21, { wall: M.Brick, fill: M.Brick, band: 6, win: 'slit', cap: M.Concrete }); R(0, t, 7, t, M.Concrete); roof(0, 7, t - 1, 'parapet'); torch(3, t - 1);
+      const t = bld(1, 6, 21, { wall: M.Brick, fill: M.Brick, band: 6, win: 'slit', cap: M.Concrete }); R(0, t, 7, t, M.Concrete); roof(0, 7, t - 1, 'parapet'); at(3, t - 1, M.Barrel);
       R(8, 17, 17, 26, M.Brick); R(11, 22, 13, 26, M.Empty); R(12, 21, 12, 21, M.Empty); R(8, 17, 17, 17, M.Concrete); roof(8, 17, 16, 'parapet');
       pyr(20, 25, 26, M.Concrete); R(18, 25, 19, 26, M.Crate); at(9, 16, M.Crate); at(13, 16, M.Barrel); at(15, 16, M.Crate);
       plat(22, 28, 9); R(23, 7, 24, 8, M.Crate); at(27, 8, M.Barrel); at(31, 12, M.Barrel); at(35, 12, M.Barrel);
@@ -419,9 +419,9 @@ const LAYOUTS: Layout[] = [
   // carga altas y un faro en la punta.
   k => {
     k.both(mx => {
-      const { R, at, bld, torch, plat } = P(k, mx);
+      const { R, at, bld, plat } = P(k, mx);
       k.ground(mx(0), mx(44), 27, M.Concrete);
-      const f = bld(1, 4, 22, { fill: M.Brick, wall: M.Concrete, band: 5, win: 'slit', roof: 'none' }); R(0, f - 1, 5, f - 1, M.Metal); torch(2, f - 2); torch(3, f - 2);
+      const f = bld(1, 4, 22, { fill: M.Brick, wall: M.Concrete, band: 5, win: 'slit', roof: 'none' }); R(0, f - 1, 5, f - 1, M.Metal); at(2, f - 2, M.Crate); at(3, f - 2, M.Barrel);
       R(9, 22, 13, 26, M.Crate); R(10, 20, 12, 21, M.Crate); R(15, 24, 18, 26, M.Crate); at(16, 23, M.Barrel);
       R(22, 27, 24, 27, M.Empty); R(21, 23, 25, 23, M.Crate); R(21, 24, 21, 26, M.Crate); R(25, 24, 25, 26, M.Crate);
       R(29, 7, 29, 26, M.Metal); R(29, 7, 33, 7, M.Metal); at(33, 7, M.Anchor); at(33, 8, M.Metal); R(32, 9, 34, 9, M.Crate); at(33, 10, M.Barrel);
@@ -435,7 +435,7 @@ const LAYOUTS: Layout[] = [
     k.both(mx => {
       const { R, at, bld, steps, torch, plat } = P(k, mx);
       k.ground(mx(0), mx(44), 27, M.Concrete);
-      bld(1, 9, 9, { fill: M.Brick, wall: M.Concrete, roof: 'torch' }); R(4, 23, 6, 26, M.Empty); R(3, 17, 7, 17, M.Crate); at(5, 16, M.Barrel); at(14, 18, M.Crate); at(18, 13, M.Crate); R(21, 21, 22, 21, M.Crate); at(22, 20, M.Barrel);
+      bld(1, 9, 9, { fill: M.Brick, wall: M.Concrete, roof: 'none' }); R(4, 23, 6, 26, M.Empty); R(3, 17, 7, 17, M.Crate); at(5, 16, M.Barrel); at(14, 18, M.Crate); at(18, 13, M.Crate); R(21, 21, 22, 21, M.Crate); at(22, 20, M.Barrel);
       R(13, 19, 14, 26, M.Concrete); R(17, 14, 18, 26, M.Concrete); R(21, 22, 22, 26, M.Concrete); at(13, 18, M.Crate); torch(17, 13);
       steps(25, 34, 26, 2, 2, M.Brick); at(29, 20, M.Barrel); at(30, 20, M.Crate);
       R(38, 8, 41, 26, M.Brick); R(38, 8, 44, 11, M.Concrete); R(42, 12, 44, 13, M.Concrete);
@@ -447,8 +447,7 @@ const LAYOUTS: Layout[] = [
 // Dónde arrancan las máquinas de cada equipo: de su punta hacia el medio, en el primer piso firme (desde abajo) que
 // tenga 3 bloques planos y mucho aire arriba, separadas para que entren. Nunca encerradas (corrección 10): desde ahí
 // tiene que haber lugar abierto alrededor (camino de aire de 2 de alto hasta arriba, o un espacio grande), no una caja.
-const SPAWN_COLS = [1, 5, 8, 24, 28]; // (por si en algún escenario no alcanza el lugar)
-export const SPAWN_GAP = 4, SPAWN_CLEAR = 6;
+export const SPAWN_GAP = 4;
 // ¿Puede salir de (cx, cy) (la máquina parada arriba del bloque cy) sin atravesar bloques? Sí, si llega hasta las
 // primeras filas o si el lugar abierto donde está es grande (ESCAPE_ROOM celdas de aire de 2 de alto): no es una caja.
 const ESCAPE_ROOM = 260;
@@ -472,35 +471,31 @@ export function canEscape(w: World, cx: number, cy: number): boolean {
 export function spawnCells(w: World, team: 0 | 1, n: number): [number, number][] {
   const at = (c: number) => team === 0 ? c : COLS - 1 - c;
   const solidAt2 = (cx: number, cy: number) => inside(cx, cy) && MATS[w.mat[idx(cx, cy)]].solid;
-  const standOn = (cx: number, cy: number) => { const m = w.mat[idx(cx, cy)]; return MATS[m].solid && m !== M.Barrel && m !== M.Crate && m !== M.Rubble && m !== M.Anchor; };
+  // (también arriba de cajas o barriles: lo que importa es que quede en la punta)
+  const standOn = (cx: number, cy: number) => { const m = w.mat[idx(cx, cy)]; return MATS[m].solid && m !== M.Rubble && m !== M.Anchor; };
   const spot = (c: number, top: number, clear: number): number => {
     for (let cy = 27; cy >= top; cy--) {
-      let ok = true;
-      for (let d = -1; d <= 1 && ok; d++) {
-        const cx = at(c + d);
-        if (!inside(cx, cy) || !standOn(cx, cy)) ok = false;
-        for (let up = 1; up <= clear && ok; up++) if (solidAt2(cx, cy - up)) ok = false;
-      }
+      // pie: el bloque del medio y al menos uno de al lado firmes; aire arriba en las 3 columnas
+      let ok = inside(at(c), cy) && standOn(at(c), cy) && ((inside(at(c - 1), cy) && standOn(at(c - 1), cy)) || (inside(at(c + 1), cy) && standOn(at(c + 1), cy)));
+      for (let d = -1; d <= 1 && ok; d++) for (let up = 1; up <= clear && ok; up++) if (solidAt2(at(c + d), cy - up)) ok = false;
       // lejos de las antorchas (que no arranque quemándose)
-      for (let y = cy - 5; y <= cy + 1 && ok; y++) for (let x = at(c) - 3; x <= at(c) + 3 && ok; x++) if (inside(x, y) && w.burn[idx(x, y)] > 0) ok = false;
+      for (let y = cy - 4; y <= cy && ok; y++) for (let x = at(c) - 2; x <= at(c) + 2 && ok; x++) if (inside(x, y) && w.burn[idx(x, y)] > 0) ok = false;
       if (ok && canEscape(w, at(c), cy)) return cy;
     }
     return -1;
   };
-  // primero en el piso (filas 22 a 27) con mucho aire arriba; si no alcanza, también arriba de estructuras y con menos
+  // Siempre pegadas a su límite del escenario (corrección 13): columna por columna desde la punta (cada SPAWN_GAP), en lo
+  // más bajo de esa columna que tenga aire arriba y salida (el piso o el techo de algo); si no hay, arriba de todo lo que
+  // haya en esas columnas (una construcción, una plataforma flotante, una pila de cajas): ahí siempre hay cielo abierto.
   const used: [number, number][] = [];
   const free = (c: number) => used.every(([u]) => Math.abs(u - c) >= SPAWN_GAP);
-  for (const [top, clear] of [[22, SPAWN_CLEAR], [22, 4], [6, SPAWN_CLEAR], [5, 4]]) for (let c = 1; c <= 42 && used.length < n; c++) {
+  const topOf = (cx: number) => { let y = 0; while (y < ROWS - 1 && !solidAt2(cx, y)) y++; return y; };
+  const hot = (cx: number, cy: number) => { for (let y = cy - 4; y <= cy; y++) for (let x = cx - 2; x <= cx + 2; x++) if (inside(x, y) && w.burn[idx(x, y)] > 0) return true; return false; };
+  for (let c = 1; c <= 42 && used.length < n; c++) {
     if (!free(c)) continue;
-    const cy = spot(c, top, clear); if (cy >= 0) used.push([c, cy]);
-  }
-  // si todavía falta, lo primero firme desde arriba (con aire arriba) en una columna libre
-  for (const c of [...SPAWN_COLS, ...Array.from({ length: 42 }, (_, i) => i + 1)]) {
-    if (used.length >= n) break;
-    if (!free(c)) continue;
-    const cx = at(c); let cy = 4; while (cy < ROWS - 1 && !MATS[w.mat[idx(cx, cy)]].solid) cy++;
-    const hot = [-1, 0, 1, 2, 3, 4, 5].some(u => [-3, -2, -1, 0, 1, 2, 3].some(d => inside(cx + d, cy - u) && w.burn[idx(cx + d, cy - u)] > 0));
-    if ([1, 2, 3, 4].every(u => !solidAt2(cx, cy - u)) && !hot && canEscape(w, cx, cy)) used.push([c, cy]);
+    let cy = spot(c, 3, 4);
+    if (cy < 0) { cy = Math.min(topOf(at(c - 1)), topOf(at(c)), topOf(at(c + 1))); if (cy < 4 || hot(at(c), cy)) cy = -1; }
+    if (cy >= 0) used.push([c, cy]);
   }
   used.sort((a, b) => a[0] - b[0]);
   return used.map(([c, cy]) => [at(c), cy]);

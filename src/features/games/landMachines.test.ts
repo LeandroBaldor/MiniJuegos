@@ -64,8 +64,10 @@ describe('Land of Machines: el escenario', () => {
         expect(sp, `${st}`).toHaveLength(MAX_TEAM);
         for (const [x, y] of sp) {
           const cx = Math.floor(x / B), cy = y / B;
-          expect(MATS[w.mat[idx(cx, cy)]].solid, `${st} ${cx},${cy}`).toBe(true);
-          for (let up = 1; up <= 4; up++) expect(MATS[w.mat[idx(cx, cy - up)]].solid, `${st} ${cx},${cy - up}`).toBe(false);
+          expect([-1, 0, 1].some(d => MATS[w.mat[idx(cx + d, cy)]].solid), `${st} ${cx},${cy}`).toBe(true);
+          // pegadas a su límite (corrección 13): las 5 dentro de las primeras 22 columnas de su lado
+          expect(team === 0 ? cx <= 22 : cx >= COLS - 23, `escenario ${st}: máquina lejos de la punta en ${cx}`).toBe(true);
+          for (let up = 1; up <= 3; up++) expect(MATS[w.mat[idx(cx, cy - up)]].solid, `${st} ${cx},${cy - up}`).toBe(false);
           expect(canEscape(w, cx, cy), `escenario ${st}: máquina encerrada en ${cx},${cy}`).toBe(true);
           expect(team === 0 ? cx < COLS / 2 : cx >= COLS / 2).toBe(true);
         }
@@ -258,16 +260,18 @@ describe('Land of Machines: la partida por turnos', () => {
   });
   it('la computadora elige entre varias estrategias y juega su turno con ellas (corrección 12)', () => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 24; seed++) for (const st of [2, 9]) {
+    for (let seed = 1; seed <= 24; seed++) for (const st of [2, 6, 9, 13]) {
       const g = newGame([['tank', 'redbot', 'mechawing'], ['mechagorilla', 'killership', 'tbot']], [false, false], 2, 0, seed, st); toTurn(g);
       if (seed % 3 === 0) g.ms[3 + (seed % 3)].hp = 30;
       if (seed % 4 === 0) g.ms[g.active].hp = 40;
+      g.active = seed % 3; // que pruebe con distintas máquinas (también la que vuela)
       seen.add(chooseStrat(g, activeMachine(g)!).name);
     }
     expect(seen.size).toBeGreaterThanOrEqual(5);
     // una partida entre dos computadoras avanza y alguien pierde vida
-    const g = newGame([['tank', 'redbot'], ['mechagorilla', 'tbot']], [false, false], 2, 0, 11, 8);
-    for (let k = 0; k < 60 * 70 && g.phase !== 'done'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
+    // (arrancan en las puntas: primero se acercan, después pelean)
+    const g = newGame([['tank', 'redbot'], ['mechagorilla', 'tbot']], [false, false], 2, 0, 11, 12);
+    for (let k = 0; k < 60 * 240 && g.phase !== 'done' && teamHp(g, 0) + teamHp(g, 1) >= 200; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
     expect(g.turns).toBeGreaterThan(1);
     expect(teamHp(g, 0) + teamHp(g, 1)).toBeLessThan(200);
   }, 60_000);

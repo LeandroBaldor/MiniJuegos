@@ -475,7 +475,8 @@ export function LandOfMachines() {
   const zoomBy = (f: number) => zoomAt(f);
 
   const mt = match?.teams ?? [[], []];
-  const teamName = (t: Team) => (mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : 'MÁQUINA');
+  // el nombre de cada equipo es el de su primera máquina elegida (corrección 13)
+  const teamName = (t: Team) => { const id = match?.teams[t][0]; return id ? MACHINES[id].name.toUpperCase() : mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : 'MÁQUINA'; };
   const hpOf = (t: Team) => { if (!hud || !match) return undefined; const off = t === 0 ? 0 : match.teams[0].length; return match.teams[t].map((_, k) => hud.hp[off + k]); };
   const activeId = hud && match && hud.active >= 0 ? (hud.active < match.teams[0].length ? match.teams[0][hud.active] : match.teams[1][hud.active - match.teams[0].length]) : null;
   const activeTeam: Team | null = hud && match && hud.active >= 0 ? (hud.active < match.teams[0].length ? 0 : 1) : null;
@@ -604,7 +605,7 @@ export function LandOfMachines() {
     {screen === 'vs' && match && <div className="lom-vs" onClick={() => go('playing')}>
       {([0, 1] as Team[]).map(t => <div key={t} className="lom-vs-side" style={{ ['--lom-team' as string]: TEAM_COLORS[t] }}>
         <div className="lom-vs-art">{match.teams[t].map((id, k) => <MachineArt key={k} id={id} v={1} flip={t === 1} />)}</div>
-        <h2 className="lom-logo">{teamName(t)}</h2><small>{match.first === t ? 'EMPIEZA' : 'SEGUNDO'}</small>
+        <h2 className="lom-logo" data-testid={`lom-vs-name-${t}`}>{teamName(t)}</h2><small>{mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : 'MÁQUINA'} · {match.first === t ? 'EMPIEZA' : 'SEGUNDO'}</small>
       </div>).reduce<ReactNode[]>((a, el, i) => (i ? [...a, <div key="vs" className="lom-vs-mark">VS</div>, el] : [el]), [])}
       <p className="lom-vs-stage" data-testid="lom-vs-stage">Escenario: <b>{STAGES[match.stage]?.name}</b></p>
     </div>}

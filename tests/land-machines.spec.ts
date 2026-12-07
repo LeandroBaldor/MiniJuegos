@@ -61,6 +61,12 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await playRps(page);
   expect(await lom(page, 'g.world.stage')).toBe(4);
   await expect(page.getByTestId('lom-stage-name')).toHaveText('Estación Orbital Kepler');
+  // el nombre de cada equipo es el de su primera máquina (corrección 13)
+  await expect(page.locator('.lom-hud-team--1 b')).toHaveText('MECHATIGER');
+  await expect(page.locator('.lom-hud-team--2 b')).toHaveText('BLUETANK');
+  // arrancan pegadas a su límite del escenario
+  const xs = await lom(page, 'g.ms.map(m => [m.team, m.x])') as [number, number][];
+  for (const [t, x] of xs) expect(t === 0 ? x < 23 * 40 : x > 3600 - 23 * 40).toBe(true);
   // el rival que faltaba se completa al azar: 2 contra 3
   expect(await lom(page, 'g.ms.map(m => m.team).join()')).toBe('0,0,1,1,1');
   expect(await lom(page, 'g.ms.slice(0, 3).map(m => m.id).join()')).toBe('mechatiger,tank,bluetank');
