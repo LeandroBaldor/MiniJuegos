@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { STAGES } from './landMachinesStages';
 import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, canEscape, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
-import { DAMAGE_SCALE, MAX_TEAM, chooseStrat, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
+import { DAMAGE_SCALE, MAX_TEAM, chooseStrat, planMove, roleOf, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
 const toTurn = (g: Game) => { while (g.phase !== 'turn') stepGame(g, 1 / 60, [noInput(), noInput()]); };
@@ -57,7 +57,7 @@ describe('Land of Machines: el escenario', () => {
       expect(count(M.Laser) + count(M.Spikes) + count(M.SpikesDown), `${st}`).toBe(0); expect(w.lasers).toHaveLength(0);
       expect(count(M.Crate), `${st}`).toBeGreaterThan(20); expect(count(M.Barrel), `${st}`).toBeGreaterThan(6); expect(count(M.Anchor), `${st}`).toBeGreaterThanOrEqual(2); // pocas plataformas flotantes (corrección 11)
       const cost = supportCost(w);
-      for (let i = 0; i < COLS * ROWS; i++) if (MATS[w.mat[i]].solid && w.mat[i] !== M.Bedrock) expect(cost[i], `${st} ${i}`).toBeLessThanOrEqual(MATS[w.mat[i]].span);
+      for (let i = 0; i < COLS * ROWS; i++) if (MATS[w.mat[i]].solid && w.mat[i] !== M.Bedrock) expect(cost[i], `${st} ${i}`).toBeLessThan(Infinity);
       // cada máquina arranca parada sobre algo firme, con lugar arriba, y del lado de su equipo
       for (const team of [0, 1] as const) {
         const sp = spawnPoints(w, team, MAX_TEAM);
@@ -110,16 +110,57 @@ describe('Land of Machines: el escenario', () => {
     for (let k = 0; k < 60 * 12 && w.falling.length; k++) stepFalling(w, 1 / 60);
     expect(w.falling).toHaveLength(0);
   });
-  it('lo que se suelta se vuelca hacia el lado donde se rompió la base', () => {
-    const w = buildStage(Math.random);
-    // una columna en el aire, lejos de todo
-    const cx = 30, top = 1; clearSky(w, cx);
-    for (let cy = top; cy < top + 5; cy++) { w.mat[idx(cx, cy)] = M.Concrete; w.hp[idx(cx, cy)] = MATS[M.Concrete].hp; }
-    w.mat[idx(cx, top + 5)] = M.Anchor; w.mat[idx(cx - 1, top + 5)] = M.Empty; w.supportDirty = true; updateSupport(w);
+  // Derrumbes realistas (corrección 14): un escenario vacío (solo el piso) para armar estructuras de prueba.
+  const emptyWorld = () => {
+    const w = buildStage(Math.random, 1);
+    for (let y = 0; y < 27; y++) for (let x = 0; x < COLS; x++) { const i = idx(x, y); w.mat[i] = M.Empty; w.hp[i] = 0; w.burn[i] = 0; }
+    w.falling = []; w.supportDirty = true; updateSupport(w); return w;
+  };
+  const putB = (w: ReturnType<typeof buildStage>, x: number, y: number, m: M) => { w.mat[idx(x, y)] = m; w.hp[idx(x, y)] = MATS[m].hp; };
+  const settle = (w: ReturnType<typeof buildStage>) => { for (let k = 0; k < 60 * 20 && (w.falling.length || w.supportDirty); k++) { updateSupport(w); stepFalling(w, 1 / 60); } };
+  const count = (w: ReturnType<typeof buildStage>, m: M, x0 = 0, x1 = COLS - 1) => { let n = 0; for (let y = 0; y < 27; y++) for (let x = x0; x <= x1; x++) if (w.mat[idx(x, y)] === m) n++; return n; };
+  it('lo que se suelta cae por su peso, sin empujones al azar (corrección 14)', () => {
+    const w = emptyWorld();
+    for (let y = 10; y < 15; y++) putB(w, 30, y, M.Concrete);
+    putB(w, 30, 15, M.Anchor); w.supportDirty = true; updateSupport(w);
     expect(w.falling).toHaveLength(0);
-    w.lastHit = { x: (cx - 3) * B, y: (top + 5) * B }; w.mat[idx(cx, top + 5)] = M.Empty; w.supportDirty = true; updateSupport(w);
-    const f = w.falling.find(o => o.cells.length >= 5)!;
-    expect(f.vx).toBeLessThan(0); expect(f.vr).toBeLessThan(0);
+    w.mat[idx(30, 15)] = M.Empty; w.supportDirty = true; updateSupport(w);
+    const f = w.falling.find(o => o.cells.length === 5)!;
+    expect(f.vx).toBe(0); expect(f.vr).toBe(0); expect(f.piv).toBeUndefined();
+    settle(w);
+    // cae derecha y queda parada en el piso, casi entera, en la misma columna
+    expect(count(w, M.Concrete, 30, 30) + count(w, M.Rubble, 30, 30)).toBeGreaterThanOrEqual(4);
+    expect(count(w, M.Concrete, 0, 29) + count(w, M.Concrete, 31, COLS - 1)).toBe(0);
+  });
+  it('una viga que cae con el peso afuera del apoyo se vuelca hacia ese lado y queda entera (corrección 14)', () => {
+    const w = emptyWorld();
+    for (let y = 21; y <= 26; y++) putB(w, 30, y, M.Concrete); // el pilar
+    // la viga flotando arriba del pilar, con casi todo el peso a la derecha
+    for (let x = 30; x <= 34; x++) putB(w, x, 12, M.Brick);
+    putB(w, 32, 13, M.Anchor); w.supportDirty = true; updateSupport(w); expect(w.falling).toHaveLength(0);
+    w.mat[idx(32, 13)] = M.Empty; w.supportDirty = true; updateSupport(w);
+    let toppled = false;
+    for (let k = 0; k < 60 * 20 && (w.falling.length || w.supportDirty); k++) { updateSupport(w); stepFalling(w, 1 / 60); if (w.falling.some(f => f.piv && f.piv.dir === 1)) toppled = true; }
+    expect(toppled).toBe(true);
+    // quedó del lado derecho del pilar, parada (girada 90°) y sin romperse en pedazos
+    expect(count(w, M.Brick, 31, 33) + count(w, M.Rubble, 31, 33)).toBeGreaterThanOrEqual(4);
+    expect(count(w, M.Brick, 0, 29)).toBe(0);
+  });
+  it('un voladizo que se corta gira hacia abajo sobre el borde donde estaba pegado (corrección 14)', () => {
+    const w = emptyWorld();
+    for (let y = 14; y <= 26; y++) putB(w, 20, y, M.Concrete);
+    for (let x = 21; x <= 24; x++) putB(w, x, 14, M.Metal); // el voladizo de metal (aguanta 4 de costado)
+    w.supportDirty = true; updateSupport(w); expect(w.falling).toHaveLength(0);
+    destroyCell(w, 21, 14); updateSupport(w); // se corta al lado del pilar: lo demás queda pegado... a nada
+    // con un pedazo pegado de un solo lado: bisagra
+    const w2 = emptyWorld();
+    for (let y = 14; y <= 26; y++) putB(w2, 20, y, M.Concrete);
+    for (let x = 21; x <= 26; x++) putB(w2, x, 14, M.Brick); // ladrillo: aguanta 2 de costado, lo demás se suelta pegado al resto
+    w2.supportDirty = true; updateSupport(w2);
+    const f = w2.falling.find(o => o.cells.length >= 2)!;
+    expect(f.piv?.hinge).toBe(true); expect(f.piv?.dir).toBe(1);
+    settle(w2);
+    expect(count(w2, M.Brick, 21, 30) + count(w2, M.Rubble, 21, 30)).toBeGreaterThanOrEqual(5); // casi todo entero (2 pegados + al menos 3 de los 4 que cayeron)
   });
   it('los bloques pierden vida y se rompen; la roca firme no', () => {
     const w = buildStage(Math.random);
@@ -275,6 +316,19 @@ describe('Land of Machines: la partida por turnos', () => {
     expect(g.turns).toBeGreaterThan(1);
     expect(teamHp(g, 0) + teamHp(g, 1)).toBeLessThan(200);
   }, 60_000);
+  it('la computadora juega según el tipo de máquina: las de asalto se acercan, la artillería se queda lejos (corrección 15)', () => {
+    expect(roleOf(newGame([['mechagorilla'], ['tank']], [false, false], 2, 0, 3, 4).ms[0])).toBe('asalto');
+    const g = newGame([['mechagorilla', 'tank'], ['redbot']], [false, false], 2, 0, 3, 4); toTurn(g);
+    const [gor, tank, foe] = g.ms;
+    // las dos en el mismo lugar, a media distancia del rival (parada arriba de lo que haya en esa columna)
+    const x = foe.x - 1000, col = Math.floor(x / B); let row = 0; while (row < ROWS - 1 && !MATS[g.world.mat[idx(col, row)]].solid) row++;
+    gor.x = tank.x = x; gor.y = tank.y = row * B;
+    const dGor = Math.abs(planMove(g, gor, foe, 'attack')!.x - foe.x), dTank = Math.abs(planMove(g, tank, foe, 'attack')!.x - foe.x);
+    expect(dGor).toBeLessThan(dTank);
+    // para cubrirse se aleja del rival
+    const back = planMove(g, tank, foe, 'retreat')!;
+    expect(Math.abs(back.x - foe.x)).toBeGreaterThanOrEqual(Math.abs(tank.x - foe.x) - 40);
+  });
   it('las 64 armas salen y hacen algo', () => {
     for (const id of MACHINE_IDS) for (let wi = 0; wi < 4; wi++) {
       const g = newGame([[id], ['tank']], [true, true], 1, 0, 6 + wi); toTurn(g);

@@ -597,9 +597,10 @@ function drawTraps(x: CanvasRenderingContext2D, w: World, t: number) {
 }
 function drawFalling(x: CanvasRenderingContext2D, f: Falling, w: World) {
   // gira alrededor de su centro (lo que se vuelca o sale volando)
+  // (o sobre el borde donde se vuelca, corrección 14)
   let mx = 0, my = 0; for (const c of f.cells) { mx = Math.max(mx, c.dx + 1); my = Math.max(my, c.dy + 1); }
-  const cx = f.x + (mx * B) / 2, cy = f.y + (my * B) / 2;
-  x.save(); x.translate(cx, cy); x.rotate(f.rot); x.translate(-cx, -cy);
+  const cx = f.piv ? f.piv.px : f.x + (mx * B) / 2, cy = f.piv ? f.piv.py : f.y + (my * B) / 2;
+  x.save(); x.translate(cx, cy); x.rotate(f.piv ? f.piv.ang * f.piv.dir : f.rot); x.translate(-cx, -cy);
   for (const c of f.cells) {
     const has = (dx: number, dy: number) => f.cells.some(o => o.dx === dx && o.dy === dy);
     drawCell(x, c.mat, f.x + c.dx * B, f.y + c.dy * B, (c.dx * 7 + c.dy * 3 + f.id) & 255, c.hp / MATS[c.mat].hp, !has(c.dx, c.dy - 1), !has(c.dx + 1, c.dy), c.burn);

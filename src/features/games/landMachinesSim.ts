@@ -6,7 +6,7 @@
 import { BALLISTIC, MACHINES, STRAIGHT, bodyBox, rel, weaponTotal, type MachineDef, type MachineId, type MissileFx, type MissileStyle, type P, type Weapon } from './landMachinesData';
 import {
   B, G, M, MATS, WORLD_H, WORLD_W, addFirePatch, blastCells, buildStage, cloneWorld, damageCell, matAt, destroyCell, idx, ignite, inside, laserBeam, laserState,
-  solidAt, solidPoint, spawnPoints, stepFalling, stepFire, stepFragments, updateSupport, type World, COLS, ROWS,
+  solidAt, solidPoint, spawnPoints, stepFalling, fallCellCenter, stepFire, stepFragments, updateSupport, type World, COLS, ROWS,
 } from './landMachinesWorld';
 
 export type Difficulty = 0 | 1 | 2;
@@ -43,7 +43,7 @@ export type GameEvent =
   | { type: 'laser' } | { type: 'ko'; i: number } | { type: 'fight' } | { type: 'bounce' } | { type: 'jump'; i: number }
   | { type: 'ignite' } | { type: 'turn'; team: Team; i: number } | { type: 'select'; i: number } | { type: 'dead'; i: number } | { type: 'quake' } | { type: 'sudden' };
 export type Phase = 'intro' | 'turn' | 'shot' | 'settle' | 'ko' | 'done';
-export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'; weapon: number; goal: number; moveDir: -1 | 1; moveT: number; upT: number; tries: number; stuck: number; lastX: number; moveN?: number; power?: number }
+export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'; weapon: number; goal: number; moveDir: -1 | 1; moveT: number; upT: number; tries: number; stuck: number; lastX: number; moveN?: number; power?: number; tx?: number; ty?: number }
 export interface Game {
   world: World; ms: Machine[]; projs: Proj[]; beams: Beam[]; booms: Boom[]; parts: Part[]; pieces: Piece[];
   t: number; phase: Phase; phaseT: number; winner: Team | null; events: GameEvent[]; rand: () => number;
@@ -57,6 +57,7 @@ export interface Game {
   attacker: Team | null;
   // la estrategia que eligió la computadora para este turno (corrección 12)
   strat: Strat | null;
+  planTries: number; // cuántas veces buscó lugar en este turno (para no quedarse pensando)
 }
 
 // ------------------------------------------------------------- Constantes
@@ -89,7 +90,7 @@ export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boo
   for (const team of [0, 1] as Team[]) { const pts = spawnPoints(world, team, teams[team].length); teams[team].forEach((id, k) => ms.push(newMachine(ms.length, team, id, pts[k]))); }
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,
-    shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null, attacker: null, strat: null,
+    shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null, attacker: null, strat: null, planTries: 0,
     move: 'ready', actions: 0, acts: [], moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
   };
 }
@@ -693,12 +694,13 @@ export function collapseValue(g: Game, m: Machine, x: number, y: number, w: Weap
   for (let st = 0; st < 45 && cw.falling.length; st++) {
     stepFalling(cw, 1 / 25);
     for (const f of cw.falling) {
-      if (Math.hypot(f.vx, f.vy) < 150) continue;
+      const sp = f.piv ? f.piv.w * B * 3 : Math.hypot(f.vx, f.vy);
+      if (sp < 150) continue;
       boxes.forEach((b, n) => {
         const key = f.id + ':' + n; if (hits.has(key)) return;
         let v = 0;
-        for (const c of f.cells) { const cx0 = f.x + c.dx * B, cy0 = f.y + c.dy * B; if (cx0 + B > b.x0 && cx0 < b.x1 && cy0 + B > b.y0 && cy0 < b.y1) v += c.mat === M.SpikesDown ? 6 : 2.2; }
-        if (v > 0) { hits.add(key); vals[n] += v + Math.min(4, Math.hypot(f.vx, f.vy) / 300); }
+        for (const c of f.cells) { const [ccx, ccy] = fallCellCenter(f, c), cx0 = ccx - B / 2, cy0 = ccy - B / 2; if (cx0 + B > b.x0 && cx0 < b.x1 && cy0 + B > b.y0 && cy0 < b.y1) v += c.mat === M.SpikesDown ? 6 : 2.2; }
+        if (v > 0) { hits.add(key); vals[n] += v + Math.min(4, sp / 300); }
       });
     }
   }
@@ -732,6 +734,70 @@ export function dangerAt(g: Game, m: Machine, x: number): boolean {
   for (const p of w.patches) if (Math.abs(p.x - x) < half + 14 && Math.abs(p.y - y1) < 24) return true;
   return false;
 }
+// ------------------------------------------------------------- El plan según el tipo de máquina (corrección 15)
+// Cada máquina juega según lo que es: la artillería tira de lejos desde lo alto y se cubre; las de asalto (armas de
+// corto alcance) se meten cerca; los francotiradores (rayos y disparos rectos) buscan dónde tener tiro directo; las
+// voladoras se ponen arriba del rival; las de misiles guiados disparan desde atrás de algo, sin dejarse ver.
+export type Role = 'artilleria' | 'asalto' | 'francotirador' | 'volador' | 'guiado';
+export const ROLE_OF: Record<MachineId, Role> = {
+  tank: 'artilleria', redtank: 'artilleria', redbot: 'artilleria', mechatiger: 'artilleria', bluetank: 'artilleria',
+  mechagorilla: 'asalto', mecharino: 'asalto', mechaspider: 'asalto',
+  laserbot: 'francotirador', explorer: 'francotirador', mechascorpion: 'francotirador',
+  killership: 'volador', mechawing: 'volador',
+  yellowbot: 'guiado', tbot: 'guiado', armored: 'guiado',
+};
+export const ROLE_LABEL: Record<Role, string> = { artilleria: 'Artillería', asalto: 'Asalto', francotirador: 'Francotirador', volador: 'Ataque aéreo', guiado: 'Misiles guiados' };
+// near/far: la distancia al rival que le gusta; high: cuánto le importa estar más alto; cover: cuánto evita quedar a la vista
+interface RoleProfile { near: number; far: number; high: number; cover: number; strat: Partial<Record<StratName, number>> }
+const ROLE: Record<Role, RoleProfile> = {
+  artilleria: { near: 700, far: 1700, high: 0.5, cover: 3, strat: { derrumbe: 2, cubrirse: 1.6, asalto: 1.2, avance: 0.7, altura: 1.2 } },
+  asalto: { near: 100, far: 450, high: 0.1, cover: 0.4, strat: { avance: 2.5, remate: 1.5, asalto: 1.3, cubrirse: 0.3, derrumbe: 0.6, altura: 0.6 } },
+  francotirador: { near: 350, far: 1100, high: 0.6, cover: 1, strat: { altura: 1.8, asalto: 1.4, remate: 1.2, avance: 1 } },
+  volador: { near: 0, far: 550, high: 1.3, cover: 0.5, strat: { altura: 3, avance: 1.5, remate: 1.2, cubrirse: 0.6 } },
+  guiado: { near: 450, far: 1300, high: 0.3, cover: 3, strat: { cubrirse: 2.2, asalto: 1.5, avance: 0.7, derrumbe: 1 } },
+};
+export const roleOf = (m: Machine): Role => ROLE_OF[m.def.id];
+// ¿A dónde moverse? Prueba los lugares donde puede pararse en este movimiento (a los costados, más arriba si vuela) y
+// a cada uno le pone un puntaje según su tipo: el mejor tiro desde ahí, la distancia que le gusta, la altura, si queda a
+// la vista de los rivales y si hay peligro. mode 'retreat': cubrirse y alejarse en lugar de buscar tiro.
+export function planMove(g: Game, m: Machine, target: Machine, mode: 'attack' | 'retreat'): { x: number; y: number; value: number } | null {
+  const prof = ROLE[roleOf(m)], w = g.world, h = Math.ceil(m.box.h / B) + 1;
+  const curRow = Math.round(m.y / B), mc = Math.floor(centerOf(m)[0] / B);
+  const flies = m.def.mobility !== 'wheels', climb = m.def.mobility === 'wheels' ? 1 : Math.round(3 + m.fuel * 9);
+  const foes = enemies(g, m);
+  const cands: { cx: number; row: number; pre: number }[] = [];
+  for (let cx = Math.max(1, mc - 13); cx <= Math.min(COLS - 2, mc + 13); cx++) {
+    for (let row = Math.max(h + 1, curRow - climb); row <= ROWS - 1; row++) {
+      if (!solidAt(w, cx, row) || solidAt(w, cx, row - 1)) continue;
+      let room = true; for (let k = 1; k <= h && room; k++) if (solidAt(w, cx, row - k) || solidAt(w, cx - 1, row - k) || solidAt(w, cx + 1, row - k)) room = false;
+      if (!room) continue;
+      if (!flies && row < curRow - 1) continue;
+      const [fx, fy] = centerOf(target), x = cx * B + B / 2, y = row * B - m.box.h / 2, d = Math.abs(fx - x);
+      let pre = -(d < prof.near ? prof.near - d : d > prof.far ? d - prof.far : 0) / 120 + prof.high * ((fy - y) / B) * 0.6;
+      if (mode === 'retreat') pre += d / 200;
+      pre -= Math.abs(cx - mc) * 0.08;
+      cands.push({ cx, row, pre });
+    }
+  }
+  if (!cands.length) return null;
+  cands.sort((a, b) => b.pre - a.pre);
+  const keep = { x: m.x, y: m.y, face: m.face };
+  let best: { x: number; y: number; value: number } | null = null;
+  for (const c of cands.slice(0, 14)) {
+    m.x = c.cx * B + B / 2 - m.face * m.box.cx; m.y = c.row * B;
+    m.face = centerOf(target)[0] > centerOf(m)[0] ? 1 : -1; m.x = c.cx * B + B / 2 - m.face * m.box.cx;
+    const [mx, my] = centerOf(m);
+    let v = c.pre;
+    if (mode === 'attack') v += bestShot(g, m, { quick: true, target: target.i }).value;
+    const seen = foes.filter(o => { const [ox, oy] = centerOf(o); return lineClear(g, ox, oy, mx, my - 8); }).length;
+    v -= seen * prof.cover * (mode === 'retreat' ? 2.5 : 1);
+    if (dangerAt(g, m, mx)) v -= 15;
+    if (!best || v > best.value) best = { x: m.x, y: m.y, value: v };
+  }
+  m.x = keep.x; m.y = keep.y; m.face = keep.face;
+  return best;
+}
+
 // Estrategias de la computadora (corrección 12). Al empezar su turno elige una según cómo viene la partida (con algo de
 // azar para no ser predecible) y la sigue con sus 3 acciones:
 //  · remate: va por el rival más dañado hasta destruirlo.
@@ -758,7 +824,8 @@ function weightAbove(g: Game, o: Machine) {
 }
 export function chooseStrat(g: Game, m: Machine): Strat {
   const foes = enemies(g, m);
-  const pick = (name: StratName, target: number): Strat => ({ name, target, plan: STRAT_PLAN[name] });
+  // (las de asalto, cuando avanzan, usan dos movimientos para meterse bien cerca)
+  const pick = (name: StratName, target: number): Strat => ({ name, target, plan: name === 'avance' && roleOf(m) === 'asalto' ? ['advance', 'advance', 'shot'] : STRAT_PLAN[name] });
   if (!foes.length) return pick('asalto', -1);
   const weakest = foes.reduce((a, b) => (b.hp < a.hp ? b : a));
   const nearest = nearestEnemy(g, m, ...centerOf(m))!;
@@ -775,10 +842,17 @@ export function chooseStrat(g: Game, m: Machine): Strat {
     ['avance', quick.value <= 9 ? 4 : 0.4, nearest.i],
     ['altura', flies && m.fuel > 0.5 ? (ny < my - 60 || quick.value <= 9 ? 2.5 : 0.7) : 0, nearest.i],
   ];
+  const prof = ROLE[roleOf(m)];
+  for (const o of opts) o[1] *= prof.strat[o[0]] ?? 1; // según el tipo de máquina
+  if (quick.value <= 9) for (const o of opts) if (o[0] === 'derrumbe' || o[0] === 'asalto' || o[0] === 'remate') o[1] *= 0.25; // sin tiro desde acá: primero moverse
   const sum = opts.reduce((a, o) => a + o[1], 0);
   let r = g.rand() * sum;
   for (const [name, wgt, target] of opts) { r -= wgt; if (r <= 0 && wgt > 0) return pick(name, target); }
   return pick('asalto', nearest.i);
+}
+function goTo(g: Game, m: Machine, ai: AiPlan, spot: { x: number; y: number }) {
+  ai.stage = 'move'; ai.moveN = g.actions; ai.tries++; ai.tx = spot.x; ai.ty = spot.y; ai.stuck = 0; ai.upT = 0;
+  ai.moveT = Math.abs(spot.x - m.x) / Math.max(60, m.def.speed) + 2.5;
 }
 export function aiInput(g: Game, m: Machine, dt: number): Input {
   const inp = noInput();
@@ -796,6 +870,16 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     const canMove = g.move === 'ready' && g.turnLeft > 6;
     // pasos de movimiento de la estrategia (la retirada puede ser la última acción; los demás dejan una para disparar)
     if (step !== 'shot' && canMove && (step === 'retreat' || ACTIONS - g.actions > 1)) {
+      // normal y difícil: va a un lugar elegido según su tipo de máquina (corrección 15)
+      if (diff >= 1) {
+        const spot = g.planTries < 4 ? planMove(g, m, foe, step === 'retreat' ? 'retreat' : 'attack') : null;
+        g.planTries++;
+        if (spot && Math.abs(spot.x - m.x) > 24) { goTo(g, m, ai, spot); return inp; }
+        // ya está en el mejor lugar (o no puede ir a otro): en lugar de moverse, dispara
+        strat.plan = strat.plan.map((s2, i) => (i === g.actions ? 'shot' : s2));
+      }
+    }
+    if (diff === 0 && step !== 'shot' && canMove && (step === 'retreat' || ACTIONS - g.actions > 1)) {
       ai.stage = 'move'; ai.moveN = g.actions; ai.tries++;
       if (step === 'retreat') { ai.moveDir = (-want) as 1 | -1; ai.moveT = 1.2 + g.rand() * 0.8; if (m.def.mobility !== 'wheels') ai.upT = 0.3; }
       else if (step === 'climb') { ai.moveDir = want; ai.moveT = 0.5 + g.rand() * 0.5; ai.upT = 1.1 + g.rand() * 0.5; }
@@ -806,6 +890,11 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     const shot = bestShot(g, m, { target: tgt?.i, collapseW: strat.name === 'derrumbe' ? 2.2 : 1 });
     const good = shot.value > 9 && (hitFactor(shot.score, m.def.weapons[shot.weapon].radius) > 0.55 || (diff >= 1 && shot.value > 16));
     // con las acciones que le quedan: si no tiene buen tiro se mueve (siempre deja una para disparar); si tiene, dispara
+    if (!good && diff >= 1 && ACTIONS - g.actions > 1 && g.move === 'ready' && g.turnLeft > 6 && g.planTries < 4) {
+      g.planTries++;
+      const spot = planMove(g, m, foe, 'attack');
+      if (spot && Math.abs(spot.x - m.x) > 24) { goTo(g, m, ai, spot); return inp; }
+    }
     if (!good && ACTIONS - g.actions > 1 && g.move === 'ready' && g.turnLeft > 6) {
       // no hay buen tiro: se acerca (o sube, si puede volar) y vuelve a pensar
       // (normal y difícil: usa todo el movimiento si el rival está lejos)
@@ -819,6 +908,21 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
       ai.weapon = weapon; ai.goal = Math.max(AIM_MIN, Math.min(AIM_MAX, deg + (g.rand() - 0.5) * 2 * AI_ERR[diff])); ai.stage = 'aim'; ai.t = 0.3;
       ai.power = Math.max(POWER_MIN, Math.min(1, power + (g.rand() - 0.5) * 2 * AI_PERR[diff]));
     }
+  }
+  if (ai.stage === 'move' && ai.tx !== undefined) {
+    // va hasta el lugar elegido: de costado hasta la columna y, si vuela, sube hasta la altura
+    const dx = ai.tx - m.x, high = ai.ty !== undefined && m.y > ai.ty + 6;
+    const there = Math.abs(dx) <= 14 && !high;
+    if (!there && ai.moveT > 0 && g.move !== 'used' && g.actions === ai.moveN) {
+      if (Math.abs(dx) > 14) { inp.left = dx < 0; inp.right = dx > 0; }
+      if (m.def.mobility !== 'wheels' && m.fuel > 0.04 && (high || ai.upT > 0)) inp.up = true;
+      if (m.def.mobility === 'wheels' && ai.upT > 0) inp.up = true;
+      if (Math.abs(m.x - ai.lastX) < 0.3 && Math.abs(dx) > 14) ai.stuck += dt; else ai.stuck = 0;
+      if (ai.stuck > 0.25) { ai.upT = 0.6; ai.stuck = 0; }
+    } else if (g.move !== 'moving' && (m.ground || m.def.mobility === 'hover')) { ai.stage = 'think'; ai.t = 0.3; ai.tx = undefined; ai.ty = undefined; }
+    ai.lastX = m.x;
+    if (g.turnLeft < 2) { const s2 = bestShot(g, m, { quick: true, target: tgt?.i }); ai.weapon = s2.weapon; ai.goal = s2.deg; ai.power = s2.power; ai.stage = 'aim'; ai.t = 0; ai.tx = undefined; }
+    else return inp;
   }
   if (ai.stage === 'move') {
     if (ai.moveT > 0 && g.move !== 'used' && g.actions === ai.moveN) {
@@ -847,7 +951,7 @@ function startTurn(g: Game, team: Team) {
   let pick = -1;
   for (let s = 0; s < list.length; s++) { const c = list[(k + s) % list.length]; if (!c.dead) { pick = c.i; g.next[team] = (k + s + 1) % list.length; break; } }
   if (pick < 0) return;
-  g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null; g.attacker = null; g.strat = null;
+  g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null; g.attacker = null; g.strat = null; g.planTries = 0;
   g.move = 'ready'; g.actions = 0; g.acts = []; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
   const m = g.ms[pick]; m.fuel = 1; m.power = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }
@@ -929,17 +1033,19 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
   stepFragments(w, dt);
   // los grupos que caen aplastan a las máquinas (más fuerte si traen pinches)
   for (const f of w.falling) {
-    const fsp = Math.hypot(f.vx, f.vy);
+    // (lo que se vuelca sobre un borde pega con la velocidad de su punta)
+    const fsp = f.piv ? f.piv.w * Math.max(B, ...f.cells.map(c => { const [x, y] = fallCellCenter(f, c); return Math.hypot(x - f.piv!.px, y - f.piv!.py); })) : Math.hypot(f.vx, f.vy);
     if (fsp < 150) continue;
     const spikes = f.cells.some(c => c.mat === M.SpikesDown);
     for (const m of g.ms) {
       if (m.dead || f.hit.has(m.i)) continue;
       const b = boxOf(m);
-      if (f.cells.some(c => { const x0 = f.x + c.dx * B, y0 = f.y + c.dy * B; return b.x1 > x0 && b.x0 < x0 + B && b.y1 > y0 && b.y0 < y0 + B; })) {
+      if (f.cells.some(c => { const [ccx, ccy] = fallCellCenter(f, c), x0 = ccx - B / 2, y0 = ccy - B / 2; return b.x1 > x0 && b.x0 < x0 + B && b.y1 > y0 && b.y0 < y0 + B; })) {
         // aplasta (o le pega lo que vuela): más daño cuanto más rápido y más pesado
         f.hit.add(m.i); hurt(g, m, (spikes ? 10 : 5) + fsp / 90 + Math.min(6, f.cells.length * 0.6), -1);
         m.vy = Math.max(m.vy, f.vy > 0 ? 160 : -180); m.vx += (Math.abs(f.vx) > 120 ? Math.sign(f.vx) : m.x < f.x + B ? -1 : 1) * (160 + Math.abs(f.vx) * 0.5); m.ground = false;
         if (f.flying) { f.vx *= -0.3; f.vy *= 0.4; }
+        if (f.piv) f.piv.w *= 0.6;
       }
     }
   }

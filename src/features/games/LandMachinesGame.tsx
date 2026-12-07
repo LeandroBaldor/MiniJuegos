@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointer
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
-import { STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
 import { STAGES } from './landMachinesStages';
@@ -353,7 +353,7 @@ export function LandOfMachines() {
       hudT -= dt;
       if (hudT <= 0) {
         hudT = 0.08;
-        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, actions: g.actions, acts: g.acts.slice(), moveLeft: g.moveLeft, power: act?.power ?? 1, mine: alive(g, g.turnTeam).length, strat: g.strat && !g.humans[g.turnTeam] && g.difficulty > 0 ? STRAT_LABEL[g.strat.name] : null });
+        setHud({ phase: g.phase, turnLeft: g.turnLeft, active: g.active, turnTeam: g.turnTeam, weapon: act?.weapon ?? 0, hp: g.ms.map(m => m.hp), team: [teamHp(g, 0), teamHp(g, 1)], turns: g.turns, move: g.move, actions: g.actions, acts: g.acts.slice(), moveLeft: g.moveLeft, power: act?.power ?? 1, mine: alive(g, g.turnTeam).length, strat: g.strat && !g.humans[g.turnTeam] && g.difficulty > 0 && act ? `${ROLE_LABEL[roleOf(act)]} · ${STRAT_LABEL[g.strat.name]}` : null });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -621,7 +621,7 @@ export function LandOfMachines() {
           {match && <small className="lom-stage-name" data-testid="lom-stage-name">{STAGES[match.stage]?.name}</small>}
           {hud && (hud.phase === 'turn' || hud.phase === 'shot') && <strong className={hud.turnLeft < 6 ? 'lom-hurry' : ''} data-testid="lom-timer">{hud.phase === 'turn' ? Math.ceil(hud.turnLeft) : '·'}</strong>}
           {hud && hud.turns > SUDDEN_TURN && <em>MUERTE SÚBITA</em>}
-          {hud?.strat && hud.phase !== 'intro' && <small className="lom-strat" data-testid="lom-strat">Estrategia de la máquina: <b>{hud.strat}</b></small>}
+          {hud?.strat && hud.phase !== 'intro' && <small className="lom-strat" data-testid="lom-strat">Plan de la máquina: <b>{hud.strat}</b></small>}
         </div>
       </div>
       <div className={`lom-stage${screen === 'playing' && hud?.phase === 'turn' && hud.turnLeft <= 5 ? ' lom-stage--alarm' : ''}`}>

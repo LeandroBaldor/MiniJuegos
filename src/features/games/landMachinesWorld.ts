@@ -37,7 +37,10 @@ export interface Fragment { x: number; y: number; vx: number; vy: number; r: num
 export interface FallCell { dx: number; dy: number; mat: number; hp: number; burn: number; dir: number }
 // Un grupo de bloques que se cae (o que sale volando por una explosión): se mueve con gravedad, puede ir de costado,
 // gira (solo en el dibujo) y al tocar algo se acomoda en la grilla, rebota o se rompe.
-export interface Falling { id: number; x: number; y: number; vx: number; vy: number; rot: number; vr: number; cells: FallCell[]; hit: Set<number>; flying: boolean; bounces: number }
+// Lo que se cae. Un grupo grande puede estar girando sobre un borde (`piv`, corrección 14): se vuelca alrededor del punto
+// (px, py) hacia `dir` (1 = horario), con ángulo `ang` y velocidad `w`; las celdas están en su posición sin girar.
+export interface Pivot { px: number; py: number; dir: 1 | -1; ang: number; w: number; hinge: boolean }
+export interface Falling { id: number; x: number; y: number; vx: number; vy: number; rot: number; vr: number; cells: FallCell[]; hit: Set<number>; flying: boolean; bounces: number; piv?: Pivot; tips?: number }
 export interface LaserTrap { cell: number; dir: 0 | 1 | 2 | 3; phase: number } // dir: 0 izquierda, 1 derecha, 2 abajo, 3 arriba
 export interface FirePatch { x: number; y: number; t: number; life: number }
 
@@ -561,12 +564,11 @@ export function blastCells(w: World, x: number, y: number, radius: number, power
     if (!inside(cx, cy) || w.falling.length > 80) continue;
     const ccx = cx * B + B / 2, ccy = cy * B + B / 2, d = Math.hypot(ccx - x, ccy - y);
     if (d > rr) continue;
-    const i = idx(cx, cy), m = w.mat[i], left = w.hp[i] / MATS[m].hp, k = 1 - d / rr;
+    const m = w.mat[idx(cx, cy)], k = 1 - d / rr;
+    // (corrección 14: de las construcciones no salen pedazos volando; solo lo liviano: cajas, barriles y escombro)
     const light = m === M.Crate || m === M.Barrel || m === M.Rubble;
-    if (!light && d > r * 0.95) continue;
-    const broken = (m === M.Brick || m === M.Concrete) ? left < 0.5 : m === M.Metal ? left < 0.3 : false;
-    if (!(light || broken) || w.rand() > (light ? 0.95 : 0.6) * (0.35 + k)) continue;
-    const ax = (ccx - x) / (d || 1), ay = (ccy - y) / (d || 1), v = (240 + radius * 4.2) * (0.45 + k * 0.75) * (light ? 1 : 0.7);
+    if (!light || w.rand() > 0.95 * (0.35 + k)) continue;
+    const ax = (ccx - x) / (d || 1), ay = (ccy - y) / (d || 1), v = (240 + radius * 4.2) * (0.45 + k * 0.75);
     launchCell(w, cx, cy, ax * v + (w.rand() - 0.5) * 80, Math.min(ay * v, ay * v * 0.4) - 160 - k * 220);
     launched++;
   }
@@ -619,16 +621,66 @@ export function supportCost(w: World): Float32Array {
       // una base media rota sostiene menos (corrección 5): apoyarse en un bloque muy dañado cuesta, y lo dañado aguanta menos de costado
       const weak = add === 0 ? (cur < 0.35 ? 2 : cur < 0.6 ? 1 : 0) : 0, left = w.hp[j] / MATS[m].hp, span = left < 0.4 ? Math.floor(MATS[m].span * 0.5) : left < 0.7 ? MATS[m].span - 1 : MATS[m].span;
       const nc = c + add + weak;
-      if (nc < cost[j] && nc <= span) { cost[j] = nc; if (add + weak === 0) front.push(j); else dq.push(j); }
+      // apoyado arriba de algo sostenido (y sano) queda sostenido aunque esté lejos del piso: lo aguanta lo de abajo (corrección 14)
+      if (nc < cost[j] && (nc <= span || (add === 0 && weak === 0))) { cost[j] = nc; if (add + weak === 0) front.push(j); else dq.push(j); }
     };
     tryN(cx, cy - 1, 0); // lo de arriba se apoya en este
     tryN(cx - 1, cy, 1); tryN(cx + 1, cy, 1); tryN(cx, cy + 1, 1);
   }
   return cost;
 }
+// El equilibrio (corrección 14): cerca de donde se rompió algo, mira cada construcción que queda arriba de un corte. Si su
+// centro de masa quedó afuera de lo que todavía la sostiene (por ejemplo, una torre sin la mitad de la base), se vuelca
+// sobre el borde del apoyo hacia ese lado, entera.
+function balanceCheck(w: World) {
+  const hit = w.lastHit; if (!hit) return;
+  w.lastHit = null;
+  const hx = Math.floor(hit.x / B), hy = Math.floor(hit.y / B);
+  const struct = (x: number, y: number) => { if (!inside(x, y)) return false; const m = w.mat[idx(x, y)]; return MATS[m].solid && m !== M.Bedrock && m !== M.Dirt; };
+  for (let yc = Math.min(ROWS - 1, hy + 4); yc >= Math.max(2, hy - 2); yc--) {
+    const seen = new Uint8Array(COLS * ROWS);
+    for (let sx = hx - 7; sx <= hx + 7; sx++) {
+      if (!struct(sx, yc - 1) || seen[idx(sx, yc - 1)]) continue;
+      const body: number[] = [], st = [idx(sx, yc - 1)]; seen[st[0]] = 1;
+      let big = false, anchored = false;
+      while (st.length) {
+        const j = st.pop()!; body.push(j);
+        if (w.mat[j] === M.Anchor) anchored = true;
+        if (body.length > 420) { big = true; break; }
+        const x = j % COLS, y = (j / COLS) | 0;
+        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y - 1], [x, y + 1]]) if (ny <= yc - 1 && struct(nx, ny) && !seen[idx(nx, ny)]) { seen[idx(nx, ny)] = 1; st.push(idx(nx, ny)); }
+      }
+      if (big || anchored || body.length < 4) continue;
+      const inBody = new Set(body);
+      let smin = Infinity, smax = -Infinity, sum = 0, pyMin = 0, pyMax = 0;
+      for (const j of body) {
+        const x = j % COLS, y = (j / COLS) | 0; sum += x + 0.5;
+        if (y + 1 < ROWS && MATS[w.mat[idx(x, y + 1)]].solid && !inBody.has(idx(x, y + 1))) {
+          if (x < smin) { smin = x; pyMin = y + 1; } else if (x === smin) pyMin = Math.max(pyMin, y + 1);
+          if (x > smax) { smax = x; pyMax = y + 1; } else if (x === smax) pyMax = Math.max(pyMax, y + 1);
+        }
+      }
+      if (smin === Infinity) continue; // suelto: eso lo resuelve el sostén
+      const com = sum / body.length;
+      let dir: 1 | -1 | 0 = 0;
+      if (com > smax + 1 + 0.35) dir = 1; else if (com < smin - 0.35) dir = -1;
+      if (!dir) continue;
+      let minX = COLS, minY = ROWS; for (const j of body) { minX = Math.min(minX, j % COLS); minY = Math.min(minY, (j / COLS) | 0); }
+      const f: Falling = { id: w.nextId++, x: minX * B, y: minY * B, vx: 0, vy: 0, rot: 0, vr: 0, cells: [], hit: new Set(), flying: false, bounces: 0, tips: 1,
+        piv: dir > 0 ? { px: (smax + 1) * B, py: pyMax * B, dir: 1, ang: 0, w: 0.25, hinge: false } : { px: smin * B, py: pyMin * B, dir: -1, ang: 0, w: 0.25, hinge: false } };
+      for (const j of body) {
+        f.cells.push({ dx: j % COLS - minX, dy: ((j / COLS) | 0) - minY, mat: w.mat[j], hp: w.hp[j], burn: w.burn[j], dir: w.dir[j] });
+        w.mat[j] = M.Empty; w.hp[j] = 0; w.burn[j] = 0; touch(w, j % COLS, (j / COLS) | 0);
+      }
+      w.falling.push(f); w.supportDirty = true;
+      return;
+    }
+  }
+}
 export function updateSupport(w: World) {
   if (!w.supportDirty) return;
   w.supportDirty = false;
+  balanceCheck(w);
   const cost = supportCost(w), n = COLS * ROWS, loose = new Uint8Array(n);
   let any = false;
   for (let i = 0; i < n; i++) if (MATS[w.mat[i]].solid && w.mat[i] !== M.Bedrock && cost[i] === Infinity) { loose[i] = 1; any = true; }
@@ -644,13 +696,21 @@ export function updateSupport(w: World) {
     }
     let minX = COLS, minY = ROWS;
     for (const j of cells) { minX = Math.min(minX, j % COLS); minY = Math.min(minY, (j / COLS) | 0); }
-    // se vuelca hacia el lado donde se rompió lo que la sostenía (más cuanto más alta)
-    let maxX = 0, maxY = 0, sumX = 0;
-    for (const j of cells) { maxX = Math.max(maxX, j % COLS); maxY = Math.max(maxY, (j / COLS) | 0); sumX += j % COLS; }
-    const hgt = maxY - minY + 1, wid = maxX - minX + 1, gx = (sumX / cells.length + 0.5) * B;
-    const side = w.lastHit && Math.abs(w.lastHit.x - gx) > 4 ? Math.sign(w.lastHit.x - gx) : (w.rand() < 0.5 ? -1 : 1);
-    const tip = Math.min(1, (hgt / Math.max(1, wid)) * 0.6 + 0.25);
-    const fall: Falling = { id: w.nextId++, x: minX * B, y: minY * B, vx: side * (40 + hgt * 22) * tip, vy: 0, rot: 0, vr: side * (0.5 + hgt * 0.18) * tip / Math.sqrt(wid), cells: [], hit: new Set(), flying: false, bounces: 0 };
+    // Derrumbe realista (corrección 14): lo suelto cae por su peso, sin empujones al azar. Si sigue pegado de un solo
+    // costado a algo firme (un voladizo que se cortó), gira hacia abajo sobre ese borde, como una bisagra.
+    const inGroup = new Set(cells);
+    let attL = -1, attR = -1;
+    for (const j of cells) {
+      const cx = j % COLS, cy = (j / COLS) | 0;
+      if (inside(cx - 1, cy) && !inGroup.has(idx(cx - 1, cy)) && MATS[w.mat[idx(cx - 1, cy)]].solid && !loose[idx(cx - 1, cy)]) attL = Math.max(attL, cy);
+      if (inside(cx + 1, cy) && !inGroup.has(idx(cx + 1, cy)) && MATS[w.mat[idx(cx + 1, cy)]].solid && !loose[idx(cx + 1, cy)]) attR = Math.max(attR, cy);
+    }
+    const fall: Falling = { id: w.nextId++, x: minX * B, y: minY * B, vx: 0, vy: 0, rot: 0, vr: 0, cells: [], hit: new Set(), flying: false, bounces: 0, tips: 0 };
+    if (cells.length > 1 && (attL >= 0) !== (attR >= 0)) {
+      // la bisagra: el borde de abajo del lado pegado
+      let x0 = COLS, x1 = 0; for (const j of cells) { x0 = Math.min(x0, j % COLS); x1 = Math.max(x1, j % COLS); }
+      fall.piv = attL >= 0 ? { px: x0 * B, py: (attL + 1) * B, dir: 1, ang: 0, w: 0.4, hinge: true } : { px: (x1 + 1) * B, py: (attR + 1) * B, dir: -1, ang: 0, w: 0.4, hinge: true };
+    }
     for (const j of cells) {
       fall.cells.push({ dx: j % COLS - minX, dy: ((j / COLS) | 0) - minY, mat: w.mat[j], hp: w.hp[j], burn: w.burn[j], dir: w.dir[j] });
       if (w.mat[j] === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== j);
@@ -670,9 +730,95 @@ function groupBlocked(w: World, f: Falling, x: number, y: number) {
   return false;
 }
 export const MAX_TILT = 0.45; // lo que puede girar en el dibujo un grupo grande mientras cae
+// El centro (en el mundo) de una celda de un grupo que cae, teniendo en cuenta si está girando sobre un borde.
+export function fallCellCenter(f: Falling, c: FallCell, ang = f.piv?.ang ?? 0): [number, number] {
+  const x = f.x + (c.dx + 0.5) * B, y = f.y + (c.dy + 0.5) * B;
+  if (!f.piv) return [x, y];
+  const a = ang * f.piv.dir, cs = Math.cos(a), sn = Math.sin(a), rx = x - f.piv.px, ry = y - f.piv.py;
+  return [f.piv.px + rx * cs - ry * sn, f.piv.py + rx * sn + ry * cs];
+}
+// ¿Choca el grupo girado `ang`? (se miran el centro y las cuatro esquinas, un poco adentro, de cada celda)
+function pivotBlocked(w: World, f: Falling, ang: number) {
+  const p = f.piv!, a = ang * p.dir, cs = Math.cos(a), sn = Math.sin(a), q = B * 0.36;
+  for (const c of f.cells) {
+    const x = f.x + (c.dx + 0.5) * B, y = f.y + (c.dy + 0.5) * B;
+    for (const [ox, oy] of [[0, 0], [-q, -q], [q, -q], [-q, q], [q, q]]) {
+      const rx = x + ox - p.px, ry = y + oy - p.py, X = p.px + rx * cs - ry * sn, Y = p.py + rx * sn + ry * cs;
+      if (X < 0 || X >= WORLD_W || Y >= WORLD_H) return true;
+      if (solidPoint(w, X, Y)) return true;
+    }
+  }
+  return false;
+}
+// Termina el giro. Si llegó a 90°, queda acostado en la grilla y sigue cayendo desde ahí. Si algo lo frenó antes (otra
+// construcción), queda apoyado así, inclinado, como una ruina (se ajusta a la grilla); después el sostén decide qué
+// pedazo no aguanta y se cae. Devuelve true si el grupo ya quedó en la grilla.
+function settlePivot(w: World, f: Falling): boolean {
+  const p = f.piv!, full = Math.abs(p.ang) >= Math.PI / 2 - 0.03, a = full ? Math.PI / 2 : p.ang;
+  if (!full && p.hinge && a < 0.3) {
+    // una bisagra trabada al empezar: se desarma de a un bloque y cada uno cae derecho
+    f.piv = undefined;
+    for (const c of f.cells.slice(1)) w.falling.push({ id: w.nextId++, x: f.x + c.dx * B, y: f.y + c.dy * B, vx: 0, vy: 0, rot: 0, vr: 0, cells: [{ ...c, dx: 0, dy: 0 }], hit: new Set(), flying: false, bounces: 0, tips: 2 });
+    f.x += f.cells[0].dx * B; f.y += f.cells[0].dy * B; f.cells = [{ ...f.cells[0], dx: 0, dy: 0 }]; f.tips = 2; f.vx = 0; f.vy = 0;
+    return false;
+  }
+  const placed = new Map<number, FallCell>();
+  for (const c of f.cells) {
+    const [x, y] = fallCellCenter(f, c, a), cx = Math.floor(x / B), cy = Math.floor(y / B);
+    if (!inside(cx, cy) || MATS[w.mat[idx(cx, cy)]].solid || placed.has(idx(cx, cy))) continue;
+    placed.set(idx(cx, cy), c);
+  }
+  const speed = p.w * Math.max(B, Math.hypot(f.x + B - p.px, f.y + B - p.py));
+  if (!full || placed.size === 0) {
+    for (const [i, c] of placed) { w.mat[i] = c.mat; w.hp[i] = c.hp * 0.85; w.burn[i] = c.burn; w.dir[i] = c.dir; touch(w, i % COLS, (i / COLS) | 0); }
+    w.events.push({ type: 'land', x: p.px, y: p.py, n: Math.min(6, placed.size), speed: Math.min(500, speed) });
+    w.version++; w.supportDirty = true;
+    return true;
+  }
+  let minX = COLS, minY = ROWS; for (const i of placed.keys()) { minX = Math.min(minX, i % COLS); minY = Math.min(minY, (i / COLS) | 0); }
+  f.cells = [...placed].map(([i, c]) => ({ ...c, dx: i % COLS - minX, dy: ((i / COLS) | 0) - minY }));
+  f.x = minX * B; f.y = minY * B; f.piv = undefined; f.rot = 0; f.vr = 0;
+  // sale con la velocidad que traía el borde que cae (para abajo y un poco hacia el lado al que se volcó)
+  f.vy = Math.min(700, speed * 0.7); f.vx = p.dir * Math.min(220, speed * 0.25);
+  return false;
+}
+// ¿Se apoya parado o se vuelca? Mira dónde lo sostiene lo de abajo y dónde está su centro de masa: si el centro queda
+// afuera de los apoyos, gira sobre el borde del apoyo hacia ese lado (corrección 14).
+function tryTopple(w: World, f: Falling, y: number): boolean {
+  if (f.cells.length < 2 || (f.tips ?? 0) >= 2) return false;
+  const bx = Math.round(f.x / B), by = Math.round(y / B);
+  const own = new Set(f.cells.map(c => (c.dx << 8) | c.dy));
+  let cmin = Infinity, cmax = -Infinity, sx = 0, top = 0;
+  for (const c of f.cells) {
+    sx += c.dx + 0.5;
+    if (own.has((c.dx << 8) | (c.dy + 1))) continue;
+    const cx = bx + c.dx, cy = by + c.dy + 1;
+    if (cy >= ROWS || (inside(cx, cy) && MATS[w.mat[idx(cx, cy)]].solid)) { if (c.dx < cmin) { cmin = c.dx; } if (c.dx > cmax) cmax = c.dx; top = Math.max(top, c.dy + 1); }
+  }
+  if (cmin === Infinity) return false;
+  const com = sx / f.cells.length, margin = 0.15;
+  let dir: 1 | -1 | 0 = 0, edge = 0;
+  if (com > cmax + 1 + margin) { dir = 1; edge = cmax + 1; } else if (com < cmin - margin) { dir = -1; edge = cmin; }
+  if (!dir) return false;
+  f.x = bx * B; f.y = by * B;
+  f.piv = { px: (bx + edge) * B, py: (by + top) * B, dir, ang: 0, w: 0.3 + Math.min(1.2, Math.abs(f.vy) / 600), hinge: false };
+  f.vx = 0; f.vy = 0; f.tips = (f.tips ?? 0) + 1;
+  return true;
+}
 export function stepFalling(w: World, dt: number) {
   for (let k = w.falling.length - 1; k >= 0; k--) {
     const f = w.falling[k];
+    // girando sobre un borde: se acelera con la gravedad (más rápido cuanto más afuera está el peso)
+    if (f.piv) {
+      const p = f.piv;
+      let cxm = 0, cym = 0; for (const c of f.cells) { const [x, y] = fallCellCenter(f, c); cxm += x; cym += y; }
+      cxm /= f.cells.length; cym /= f.cells.length;
+      const L = Math.max(B * 0.7, Math.hypot(cxm - p.px, cym - p.py)), lever = Math.max(0.15, Math.abs(cxm - p.px) / L);
+      p.w += (G * 1.5 / L) * lever * dt;
+      const next = p.ang + p.w * dt;
+      if (next >= Math.PI / 2 || pivotBlocked(w, f, next)) { if (next >= Math.PI / 2) p.ang = Math.PI / 2; if (settlePivot(w, f)) w.falling.splice(k, 1); } else p.ang = next;
+      continue;
+    }
     f.vy = Math.min(1300, f.vy + G * 1.8 * dt); // (corrección 6: caídas más fuertes)
     f.vx *= Math.pow(f.flying ? 0.8 : 0.55, dt);
     f.rot += f.vr * dt;
@@ -682,9 +828,9 @@ export function stepFalling(w: World, dt: number) {
       const nx = f.x + f.vx * dt;
       if (groupBlocked(w, f, nx, f.y)) {
         const sp = Math.abs(f.vx);
-        if (sp > 220) for (const c of f.cells) { const cx = Math.floor((f.x + (c.dx + (f.vx > 0 ? 1.5 : -0.5)) * B) / B), cy = Math.floor((f.y + (c.dy + 0.5) * B) / B); damageCell(w, cx, cy, sp / 700, 160); }
-        if (f.flying && sp > 380 && f.cells[0].mat !== M.Metal) { breakGroup(w, f, sp); w.falling.splice(k, 1); continue; }
-        f.vx = -f.vx * 0.25; f.vr *= -0.5;
+        if (sp > 220) for (const c of f.cells) { const cx = Math.floor((f.x + (c.dx + (f.vx > 0 ? 1.5 : -0.5)) * B) / B), cy = Math.floor((f.y + (c.dy + 0.5) * B) / B); damageCell(w, cx, cy, sp / 900, 160); }
+        if (f.flying && sp > 380 && f.cells.length === 1 && f.cells[0].mat !== M.Metal) { breakGroup(w, f, sp); w.falling.splice(k, 1); continue; }
+        f.vx = -f.vx * 0.2; f.vr *= -0.5;
       } else f.x = nx;
     }
     const ny = f.y + f.vy * dt;
@@ -700,7 +846,11 @@ export function stepFalling(w: World, dt: number) {
       w.events.push({ type: 'land', x: f.x + B / 2, y: ny + B, n: 1, speed: 120 });
       continue;
     }
-    landGroup(w, f, k);
+    // apoyado: ¿queda parado o se vuelca sobre el borde de lo que lo sostiene?
+    let restY = Math.floor(f.y / B) * B;
+    while (!groupBlocked(w, f, Math.round(f.x / B) * B, restY + B) && restY < WORLD_H) restY += B;
+    if (!f.flying && tryTopple(w, f, restY)) { const g0 = f.cells.length; w.events.push({ type: 'land', x: f.x + B, y: restY + B, n: Math.min(3, g0), speed: 60 }); continue; }
+    landGroup(w, f);
   }
 }
 // Se rompe todo el grupo en pedazos (golpe muy fuerte).
@@ -713,7 +863,7 @@ function breakGroup(w: World, f: Falling, speed: number) {
   w.events.push({ type: 'land', x: f.x + B / 2, y: f.y + B, n: f.cells.length, speed });
 }
 // Aterriza: se acomoda en la columna más cercana donde entra; lo que golpea fuerte se rompe (y queda como escombro).
-function landGroup(w: World, f: Falling, k: number) {
+function landGroup(w: World, f: Falling) {
   const tryCols = [Math.round(f.x / B), Math.floor(f.x / B), Math.ceil(f.x / B)];
   let baseX = -999, ny = 0;
   for (const bx of tryCols) {
@@ -722,26 +872,48 @@ function landGroup(w: World, f: Falling, k: number) {
     while (!groupBlocked(w, f, bx * B, y + B) && y < WORLD_H) y += B;
     baseX = bx; ny = y; break;
   }
-  w.falling.splice(k, 1);
-  const speed = Math.hypot(f.vy, f.vx * 0.6), tilted = Math.abs(f.rot) > 0.18;
+  const speed = Math.hypot(f.vy, f.vx * 0.6);
+  if (baseX !== -999 && speed < 80 && Math.abs(ny - f.y) < B * 0.5) {
+    // No llegó a caer: se apoya en algo que no lo aguanta (corrección 14). Si lo de abajo está dañado, el peso lo aplasta
+    // y sigue cayendo; si no, el grupo se desmorona de a un bloque (cada uno cae derecho).
+    const by = Math.round(ny / B), own = new Set(f.cells.map(c => (c.dx << 8) | c.dy));
+    let crushed = 0;
+    for (const c of f.cells) {
+      if (own.has((c.dx << 8) | (c.dy + 1))) continue;
+      const cx = baseX + c.dx, cy = by + c.dy + 1;
+      if (!inside(cx, cy)) continue;
+      const m = w.mat[idx(cx, cy)];
+      if (MATS[m].solid && m !== M.Bedrock && w.hp[idx(cx, cy)] / MATS[m].hp < 0.6) { destroyCell(w, cx, cy, 120, 1); crushed++; }
+    }
+    if (crushed) { f.x = baseX * B; f.y = by * B; f.vy = 40; return; }
+    if (f.cells.length > 1) {
+      for (const c of f.cells.slice(1)) w.falling.push({ id: w.nextId++, x: baseX * B + c.dx * B, y: by * B + c.dy * B, vx: 0, vy: 40, rot: 0, vr: 0, cells: [{ ...c, dx: 0, dy: 0 }], hit: new Set(), flying: false, bounces: 0, tips: 2 });
+      f.x = baseX * B + f.cells[0].dx * B; f.y = by * B + f.cells[0].dy * B; f.cells = [{ ...f.cells[0], dx: 0, dy: 0 }]; f.tips = 2; f.vy = 40;
+      return;
+    }
+  }
+  w.falling.splice(w.falling.indexOf(f), 1);
   if (baseX === -999) { breakGroup(w, f, speed); return; }
   const baseY = Math.round(ny / B);
   let broke = 0;
   for (const c of f.cells) {
     const cx = baseX + c.dx, cy = baseY + c.dy;
     if (!inside(cx, cy) || MATS[w.mat[idx(cx, cy)]].solid) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 5, 200); broke++; continue; }
-    const hit = (speed / 320) * (0.6 + w.rand() * 0.8);
+    // (corrección 14) el golpe lo sienten sobre todo los bloques de abajo; el grupo queda armado y solo se rompe algo si
+    // cae muy fuerte (las cajas y los barriles son más frágiles)
+    const bottom = !f.cells.some(o => o.dx === c.dx && o.dy === c.dy + 1);
+    const hit = speed < 300 ? 0 : (speed / (bottom ? 1200 : 3000)) * (0.7 + w.rand() * 0.6);
     const hp = c.hp - hit;
-    // lo que golpea fuerte se rompe (más si venía volcado); lo demás queda como escombro (ruinas)
-    const smash = (speed > 260 && w.rand() < 0.5) || (tilted && speed > 180 && w.rand() < 0.35) || (c.mat === M.Barrel && speed > 300);
+    const frail = c.mat === M.Crate || c.mat === M.Barrel || c.mat === M.Rubble;
+    const smash = (bottom && speed > (frail ? 600 : 950) && w.rand() < 0.35) || (c.mat === M.Barrel && speed > 600);
     if (hp <= 0 || smash) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 6, 140 + speed * 0.45); broke++; if (c.mat === M.Barrel) w.events.push({ type: 'barrel', x: cx * B + B / 2, y: cy * B + B / 2 }); continue; }
     const i = idx(cx, cy);
-    const keep = c.mat === M.Barrel || c.mat === M.Crate || c.mat === M.Metal || c.mat === M.Spikes || c.mat === M.SpikesDown ? c.mat : speed > 200 ? M.Rubble : c.mat;
+    const keep = c.mat === M.Barrel || c.mat === M.Crate || c.mat === M.Metal || c.mat === M.Spikes || c.mat === M.SpikesDown ? c.mat : bottom && speed > 560 ? M.Rubble : c.mat;
     w.mat[i] = keep; w.hp[i] = keep === M.Rubble ? Math.min(MATS[M.Rubble].hp, hp) : hp; w.burn[i] = c.burn; w.dir[i] = c.dir;
     if (keep === M.Laser) w.lasers.push({ cell: i, dir: c.dir as 0 | 1 | 2 | 3, phase: 0 });
     touch(w, cx, cy);
     // golpea lo que está abajo
-    if (speed > 220 && inside(cx, cy + 1)) damageCell(w, cx, cy + 1, speed / 650, 180);
+    if (bottom && speed > 300 && inside(cx, cy + 1)) damageCell(w, cx, cy + 1, speed / 900, 180);
   }
   w.events.push({ type: 'land', x: (baseX + 0.5) * B, y: (baseY + 1) * B, n: f.cells.length, speed: speed + broke * 10, spikes: f.cells.some(c => c.mat === M.SpikesDown) });
   w.version++; w.supportDirty = true;
