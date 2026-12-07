@@ -49,11 +49,9 @@ export interface Game {
   t: number; phase: Phase; phaseT: number; winner: Team | null; events: GameEvent[]; rand: () => number;
   shake: number; flash: number; difficulty: Difficulty; nextId: number; slow: number;
   humans: [boolean, boolean]; turnTeam: Team; active: number; next: [number, number]; turnLeft: number; retreat: number; turns: number;
-  // MOVES movimientos por turno: 'ready' (puede moverse), 'moving' (se está moviendo), 'used' (ya hizo todos);
-  // moves: cuántos movimientos ya hizo en el turno
-  move: 'ready' | 'moving' | 'used'; moves: number; moveLeft: number; moveIdle: number; moveDist: number;
-  // choosing: al empezar el turno de una persona con varias máquinas, elige con cuál juega (flechas o el panel)
-  choosing: boolean;
+  // ACTIONS acciones por turno, cada una es un movimiento o un disparo (corrección 7): actions = cuántas usó, acts = cuáles.
+  // move: 'ready' (puede moverse), 'moving' (se está moviendo), 'used' (ya usó todas)
+  move: 'ready' | 'moving' | 'used'; actions: number; acts: ('move' | 'shot')[]; moveLeft: number; moveIdle: number; moveDist: number;
   ai: AiPlan | null; lastBoom: { x: number; y: number; t: number } | null;
 }
 
@@ -62,10 +60,10 @@ export const THRUST = 1500, MAX_UP = 330, FUEL_USE = 0.32, JUMP_V = 315;
 export const AIM_MIN = -15, AIM_MAX = 88, AIM_SPEED = 60;
 export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 30, RETREAT_T = 3;
 export const POWER_MIN = 0.35; // la fuerza más chica del disparo (el mouse lejos del cañón)
-// En cada turno, MOVES movimientos (cada uno de hasta MOVE_MAX de distancia) y un disparo (corrección 3: eran 1). Cada
-// movimiento termina al soltar las teclas MOVE_END segundos, al disparar o al gastar la distancia. Los que le quedan puede usarlos en los segundos
-// después de disparar. Ya usado, ← → solo dan vuelta la máquina.
-export const MOVES = 2, MOVE_MAX = 520, MOVE_END = 0.35;
+// En cada turno, ACTIONS acciones (corrección 7): cada una puede ser un movimiento (de hasta MOVE_MAX de distancia) o un
+// disparo, en el orden que quiera (por ejemplo, tres disparos). Un movimiento termina al soltar las teclas MOVE_END
+// segundos, al disparar o al gastar la distancia. Mientras vuela un disparo el tiempo del turno no corre.
+export const ACTIONS = 3, MOVE_MAX = 520, MOVE_END = 0.35;
 export const FIRE_POSE = 0.6; // lo que dura la imagen con el cañón levantado al disparar
 export const DAMAGE_SCALE = 1.8; // todo el daño a las máquinas (por turnos, cada disparo pesa más)
 export const MAX_TEAM = 5;
@@ -88,7 +86,7 @@ export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boo
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,
     shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null,
-    move: 'ready', moves: 0, choosing: false, moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
+    move: 'ready', actions: 0, acts: [], moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
   };
 }
 
@@ -337,7 +335,7 @@ export function fireWeapon(g: Game, m: Machine): boolean {
     }
   }
   if (w.kind !== 'missile' && w.kind !== 'spread' && w.kind !== 'drop' && w.kind !== 'drill' && w.kind !== 'quake') g.events.push({ type: 'second', kind: w.kind + (w.volt ? '-volt' : '') + (w.ignite ? '-fire' : ''), owner: m.i });
-  g.phase = 'shot'; g.phaseT = 0; g.retreat = RETREAT_T;
+  g.phase = 'shot'; g.phaseT = 0; g.retreat = 0; g.actions++; g.acts.push('shot');
   return true;
 }
 
@@ -466,8 +464,9 @@ function stepBeam(g: Game, b: Beam, dt: number) {
 // ------------------------------------------------------------- Movimiento de las máquinas
 // Termina el movimiento que estaba haciendo: si le quedan, puede hacer otro (con la distancia completa).
 function endMove(g: Game, m: Machine) {
-  g.moves++; g.moveIdle = 0; g.moveDist = 0; m.thrusting = false;
-  if (g.moves >= MOVES) g.move = 'used'; else { g.move = 'ready'; g.moveLeft = MOVE_MAX; }
+  g.actions++; g.acts.push('move'); g.moveIdle = 0; g.moveDist = 0; m.thrusting = false;
+  if (g.actions >= ACTIONS) { g.move = 'used'; if (g.phase === 'turn') { g.phase = 'shot'; g.phaseT = 0; } } // era la última: termina el turno
+  else { g.move = 'ready'; g.moveLeft = MOVE_MAX; }
 }
 function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boolean) {
   const d = m.def, w = g.world;
@@ -486,11 +485,14 @@ function stepMachine(g: Game, m: Machine, inp: Input, dt: number, control: boole
   }
   // ráfagas pendientes
   for (let k = m.salvo.length - 1; k >= 0; k--) if (g.t >= m.salvo[k].at) { const s = m.salvo[k]; m.salvo.splice(k, 1); launch(g, m, s.w, s.k); }
-  if (canAim && inp.fire && fireWeapon(g, m) && g.move === 'moving') endMove(g, m);
+  if (canAim && inp.fire && g.actions < ACTIONS) {
+    // disparar mientras se mueve: el movimiento cuenta como una acción y el disparo como otra
+    if (g.move === 'moving') { if (g.actions + 1 < ACTIONS) { endMove(g, m); fireWeapon(g, m); } }
+    else fireWeapon(g, m);
+  }
   // moverse (en su turno, o en los segundos después de disparar si todavía no se movió): un solo movimiento por turno
-  const turnCtl = control && (g.phase === 'turn' || (g.phase === 'shot' && g.retreat > 0));
+  const turnCtl = control && g.phase === 'turn';
   const want = turnCtl ? (inp.right ? 1 : 0) - (inp.left ? 1 : 0) : 0;
-  if (want && g.move === 'used' && g.phase === 'turn') m.face = want as 1 | -1; // ya se movió: solo se da vuelta
   const move = turnCtl && g.move !== 'used';
   const dir = move ? want : 0;
   m.moving = dir !== 0;
@@ -728,22 +730,17 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
   const foe = nearestEnemy(g, m, m.x, m.y);
   if (!foe) return inp;
   const [fx] = centerOf(foe), [cx] = centerOf(m), want: 1 | -1 = fx > cx ? 1 : -1;
-  if (g.phase === 'shot') {
-    // después de disparar: se aleja un poco del lugar
-    if (g.retreat > 1 && ai.stage !== 'retreat') { ai.stage = 'retreat'; ai.moveDir = (-want) as 1 | -1; ai.moveT = 0.8 + g.rand() * 0.8; }
-    if (ai.moveT > 0 && !dangerAt(g, m, cx + ai.moveDir * 40)) { inp.left = ai.moveDir < 0; inp.right = ai.moveDir > 0; }
-    return inp;
-  }
   if (g.phase !== 'turn') return inp;
   if (ai.stage === 'think' && ai.t <= 0) {
     if (m.face !== want) { inp.left = want < 0; inp.right = want > 0; return inp; } // mirar al rival antes de calcular
     const shot = bestShot(g, m);
     const good = shot.value > 9 && (hitFactor(shot.score, m.def.weapons[shot.weapon].radius) > 0.55 || (diff >= 1 && shot.value > 16));
-    if (!good && ai.tries < MOVES && g.move === 'ready' && g.turnLeft > 6) {
+    // con las acciones que le quedan: si no tiene buen tiro se mueve (siempre deja una para disparar); si tiene, dispara
+    if (!good && ACTIONS - g.actions > 1 && g.move === 'ready' && g.turnLeft > 6) {
       // no hay buen tiro: se acerca (o sube, si puede volar) y vuelve a pensar
       // (normal y difícil: usa todo el movimiento si el rival está lejos)
       const far = Math.abs(fx - cx) > 900;
-      ai.stage = 'move'; ai.tries++; ai.moveN = g.moves; ai.moveDir = want; ai.moveT = diff >= 1 ? (far ? 6 : 1.6 + g.rand() * 1.4) : 1.2 + g.rand() * 1.3;
+      ai.stage = 'move'; ai.tries++; ai.moveN = g.actions; ai.moveDir = want; ai.moveT = diff >= 1 ? (far ? 6 : 1.6 + g.rand() * 1.4) : 1.2 + g.rand() * 1.3;
       if (m.def.mobility !== 'wheels' && g.rand() < 0.6) ai.upT = 0.4 + g.rand() * 0.6;
     } else {
       // a veces (sobre todo en fácil) no elige el mejor tiro sino otra arma con su mejor ángulo
@@ -754,7 +751,7 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     }
   }
   if (ai.stage === 'move') {
-    if (ai.moveT > 0 && g.move !== 'used' && g.moves === ai.moveN) {
+    if (ai.moveT > 0 && g.move !== 'used' && g.actions === ai.moveN) {
       if (dangerAt(g, m, cx + ai.moveDir * 40)) { if (m.def.mobility !== 'wheels' && m.fuel > 0.3) ai.upT = 0.4; else ai.moveT = 0; }
       inp.left = ai.moveDir < 0; inp.right = ai.moveDir > 0;
       if (Math.abs(m.x - ai.lastX) < 0.3) ai.stuck += dt; else ai.stuck = 0;
@@ -781,8 +778,7 @@ function startTurn(g: Game, team: Team) {
   for (let s = 0; s < list.length; s++) { const c = list[(k + s) % list.length]; if (!c.dead) { pick = c.i; g.next[team] = (k + s + 1) % list.length; break; } }
   if (pick < 0) return;
   g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null;
-  g.move = 'ready'; g.moves = 0; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
-  g.choosing = g.humans[team] && alive(g, team).length > 1;
+  g.move = 'ready'; g.actions = 0; g.acts = []; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
   const m = g.ms[pick]; m.fuel = 1; m.power = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }
   const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1; // mira al rival más cercano
@@ -802,7 +798,7 @@ function startTurn(g: Game, team: Team) {
 // La persona elige con qué máquina juega el turno (antes de moverse o disparar).
 export function canSelect(g: Game, i: number) {
   const m = g.ms[i];
-  return g.phase === 'turn' && !!m && !m.dead && m.team === g.turnTeam && g.humans[m.team] && g.moves === 0 && g.move === 'ready' && g.moveDist <= 8;
+  return g.phase === 'turn' && !!m && !m.dead && m.team === g.turnTeam && g.humans[m.team] && g.actions === 0 && g.move === 'ready' && g.moveDist <= 8;
 }
 export function selectMachine(g: Game, i: number): boolean {
   if (!canSelect(g, i) || g.active === i) return canSelect(g, i);
@@ -812,12 +808,6 @@ export function selectMachine(g: Game, i: number): boolean {
   const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1;
   g.events.push({ type: 'select', i });
   return true;
-}
-// La máquina viva siguiente (dir 1) o anterior (−1) del equipo del turno.
-export function cycleMachine(g: Game, dir: 1 | -1): boolean {
-  const list = alive(g, g.turnTeam); if (list.length < 2) return false;
-  const k = list.findIndex(o => o.i === g.active);
-  return selectMachine(g, list[(k + dir + list.length) % list.length].i);
 }
 // ¿Queda algo moviéndose (disparos, rayos, ráfagas, bloques cayendo)?
 export function busy(g: Game) {
@@ -848,8 +838,12 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
     const m = activeMachine(g);
     if (!m || m.dead || g.turnLeft <= 0) { g.phase = 'settle'; g.phaseT = 0; }
   } else if (g.phase === 'shot') {
-    g.retreat = Math.max(0, g.retreat - dt);
-    if (!busy(g) && g.phaseT > 0.8) { g.phase = 'settle'; g.phaseT = 0; }
+    // cuando termina lo del disparo: si le quedan acciones (y tiempo), sigue la misma máquina
+    if (!busy(g) && g.phaseT > 0.8) {
+      const m = activeMachine(g), calm = !m || m.dead || (Math.abs(m.vy) < 40 && Math.abs(m.vx) < 60 && (m.ground || m.def.mobility === 'hover'));
+      if (m && !m.dead && g.actions < ACTIONS && g.turnLeft > 0 && alive(g, (1 - m.team) as Team).length) { if (calm || g.phaseT > 3) { g.phase = 'turn'; g.phaseT = 0; g.ai = null; g.move = 'ready'; g.moveLeft = MOVE_MAX; g.moveDist = 0; g.moveIdle = 0; } }
+      else { g.phase = 'settle'; g.phaseT = 0; }
+    }
   } else if (g.phase === 'settle') {
     const calm = g.ms.every(m => m.dead || (Math.abs(m.vy) < 40 && Math.abs(m.vx) < 60));
     if (!busy(g) && g.phaseT > 1 && (calm || g.phaseT > 4)) {
@@ -897,8 +891,7 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
   const act = activeMachine(g);
   for (const m of g.ms) {
     const control = !!act && m.i === act.i && (g.phase === 'turn' || g.phase === 'shot');
-    let inp = control ? (g.humans[m.team] ? inputs[m.team] : aiInput(g, m, dt)) : noInput();
-    if (control && g.humans[m.team] && g.choosing) inp = { ...noInput(), weapon: inp.weapon, aimTo: inp.aimTo, aimPower: inp.aimPower, faceTo: inp.faceTo }; // eligiendo: solo apunta
+    const inp = control ? (g.humans[m.team] ? inputs[m.team] : aiInput(g, m, dt)) : noInput();
     stepMachine(g, m, inp, dt, control);
   }
   // las máquinas no se atraviesan

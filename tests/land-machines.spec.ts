@@ -58,20 +58,17 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByTestId('lom-life-0')).toHaveText('100%');
   await waitTurn(page, 0);
   await expect(page.getByTestId('lom-timer')).toBeVisible();
-  // las ayudas (arriba de la máquina): 2 movimientos + 1 disparo, con 30 segundos
-  await expect(page.getByTestId('lom-steps')).toContainText('2 MOVIMIENTOS');
-  await expect(page.getByTestId('lom-steps')).toContainText('1 DISPARO');
+  // las ayudas (arriba de la máquina): 3 acciones (moverse o disparar), con 30 segundos
+  await expect(page.getByTestId('lom-steps')).toContainText('3 ACCIONES');
   expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(30);
   expect(await lom(page, 'g.turnLeft')).toBeGreaterThan(15);
-  // al empezar elige con qué máquina ataca: con las flechas o tocando su cuadrado del menú de la derecha
+  // para atacar con otra máquina: clic en su cuadrado del menú de la derecha (las flechas no la cambian, la mueven)
   await expect(page.getByTestId('lom-choose')).toBeVisible();
   const first = await lom(page, 'g.active') as number;
-  await page.keyboard.press('ArrowRight');
+  await page.getByTestId(`lom-sq-0-${1 - first}`).click();
   await expect.poll(() => lom(page, 'g.active')).toBe(1 - first);
   await page.getByTestId(`lom-sq-0-${first}`).click();
   await expect.poll(() => lom(page, 'g.active')).toBe(first);
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('lom-choose')).toHaveCount(0);
   // los botones de ayudas y música del menú de la derecha
   await page.getByTestId('lom-helps').click();
   await expect(page.getByTestId('lom-steps')).toHaveCount(0);
@@ -80,11 +77,13 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.getByTestId('lom-music').click();
   await expect(page.getByTestId('lom-music')).toContainText('No');
   await page.getByTestId('lom-music').click();
+  // un movimiento usa una acción (el casillero muestra 🚶) y ya no se puede cambiar de máquina
+  const x0 = await lom(page, 'g.ms[g.active].x') as number;
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
-  await expect(page.getByTestId('lom-move-pip-0')).toHaveText('✔');
-  await expect(page.getByTestId('lom-step-move')).toHaveAttribute('data-state', 'ready');
-  await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(400); await page.keyboard.up('ArrowLeft');
-  await expect(page.getByTestId('lom-step-move')).toHaveAttribute('data-state', 'used');
+  expect(await lom(page, 'g.ms[g.active].x')).not.toBe(x0);
+  await expect(page.getByTestId('lom-act-0')).toHaveAttribute('data-kind', 'move');
+  await expect(page.getByTestId('lom-steps')).toContainText('2 ACCIONES');
+  await expect(page.getByTestId('lom-choose')).toHaveCount(0);
   // la alarma de los últimos 5 segundos
   await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 4.5; });
   await expect(page.locator('.lom-stage--alarm')).toBeVisible();
@@ -108,6 +107,7 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.keyboard.down('KeyW'); await page.waitForTimeout(300); await page.keyboard.up('KeyW');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => (window as unknown as W).__lom.ms.some((m: { shots: number }) => m.shots > 0));
+  await expect(page.getByTestId('lom-act-1')).toHaveAttribute('data-kind', 'shot');
   // el porcentaje de arriba es el promedio del equipo
   await page.evaluate(() => { const g = (window as unknown as W).__lom; g.ms[0].hp = 40; });
   await expect(page.getByTestId('lom-life-0')).toHaveText('70%');
@@ -161,6 +161,11 @@ test('Multijugador: cada jugador arma su equipo y juegan por turnos con las mism
     expect(await lom(page, `g.ms[${i}].x`)).not.toBe(x);
     await page.keyboard.press('Space');
     await page.waitForFunction((k) => (window as unknown as W).__lom.ms[k].shots > 0, i);
-    if (team === 0) await page.waitForFunction(() => { const g = (window as unknown as W).__lom; return g.phase !== 'turn' || g.ms[g.active].team === 1; });
+    if (team === 0) {
+      // le queda una acción: dispara otra vez y pasa el turno
+      await page.waitForFunction((k) => { const g = (window as unknown as W).__lom; return g.phase === 'turn' && g.active === k; }, i, { timeout: 30_000 });
+      await page.keyboard.press('Space');
+      await page.waitForFunction((k) => (window as unknown as W).__lom.ms[k].shots > 1, i);
+    }
   }
 });

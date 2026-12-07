@@ -259,3 +259,6 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-steps .lom-step--pick{animation:lomPickGlow .6s infinite alternate}
 .lom-steps--choose .lom-steps-who{display:none}
 @keyframes lomPickGlow{from{box-shadow:0 0 0 #f5d68a00}to{box-shadow:0 0 10px #f5d68acc}}
+/* Corrección 7: 3 acciones (cada casillero muestra si fue movimiento 🚶 o disparo 💥) */
+.lom-steps .lom-pips i{width:24px;height:15px;font-size:.62rem;line-height:1}
+.lom-steps .lom-step--pick{animation:none}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { B, COLS, M, MATS, ROWS, blastCells, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
-import { DAMAGE_SCALE, MAX_TEAM, collapseValue, POWER_MIN, cycleMachine, selectMachine, MOVES, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
+import { DAMAGE_SCALE, MAX_TEAM, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
 const toTurn = (g: Game) => { while (g.phase !== 'turn') stepGame(g, 1 / 60, [noInput(), noInput()]); };
@@ -131,55 +131,60 @@ describe('Land of Machines: la partida por turnos', () => {
     g.ms[0].hp = 40; expect(teamHp(g, 0)).toBe(70);
     g.ms[1].hp = 0; expect(teamHp(g, 0)).toBe(20);
   });
-  it('solo se mueve la máquina del turno; disparar termina el turno con unos segundos para escapar', () => {
+  it('solo se mueve la máquina del turno; con las 3 acciones usadas pasa el turno', () => {
     const g = newGame([['laserbot'], ['tank']], [true, true], 1, 0, 3); toTurn(g); run(g, 0.5);
     const a = g.ms[0], b = g.ms[1], xa = a.x, xb = b.x;
     run(g, 0.5, [{ ...noInput(), right: true }, { ...noInput(), right: true }]);
     expect(a.x).toBeGreaterThan(xa); expect(Math.abs(b.x - xb)).toBeLessThan(1);
     run(g, 0.2, [{ ...noInput(), weapon: 2 }, noInput()]); expect(a.weapon).toBe(2);
     run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]);
-    expect(g.phase).toBe('shot'); expect(a.shots).toBe(1);
+    expect(g.phase).toBe('shot'); expect(a.shots).toBe(1); expect(g.actions).toBe(2); // (se movió y disparó)
+    for (let k = 0; k < 60 * 20 && g.phase !== 'turn'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
+    expect(activeMachine(g)!.team).toBe(0); // le queda una acción
+    run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]); expect(g.actions).toBe(3); expect(a.shots).toBe(2);
     for (let k = 0; k < 60 * 20 && g.phase !== 'turn'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
     expect(activeMachine(g)!.team).toBe(1);
   });
-  it('en cada turno hay dos movimientos: cada uno termina al soltar las teclas y después ← → solo dan vuelta la máquina', () => {
-    expect(MOVES).toBe(2);
-    const g = newGame([['laserbot'], ['tank']], [true, true], 1, 0, 3); toTurn(g); run(g, 0.5);
-    const a = g.ms[0], R = { ...noInput(), right: true }, L = { ...noInput(), left: true };
-    expect(g.move).toBe('ready');
-    run(g, 1 / 60, [L, noInput()]); run(g, 0.4); expect(g.move).toBe('ready'); expect(g.moves).toBe(0); // un toque para darse vuelta no cuenta
-    run(g, 0.5, [R, noInput()]); expect(g.move).toBe('moving'); expect(g.moveLeft).toBeLessThan(MOVE_MAX);
-    run(g, MOVE_END + 0.1); expect(g.move).toBe('ready'); expect(g.moves).toBe(1); expect(g.moveLeft).toBe(MOVE_MAX);
-    run(g, 0.4, [L, noInput()]); expect(g.move).toBe('moving');
-    run(g, MOVE_END + 0.1); expect(g.move).toBe('used'); expect(g.moves).toBe(2);
-    run(g, 0.3); const x = a.x;
-    run(g, 0.6, [R, noInput()]); expect(Math.abs(a.x - x)).toBeLessThan(1); expect(a.face).toBe(1);
-    run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]); expect(g.phase).toBe('shot');
-    run(g, 0.6); const x2 = a.x; // (el retroceso del disparo la corre un poco)
-    run(g, 0.6, [L, noInput()]); expect(Math.abs(a.x - x2)).toBeLessThan(1); // tampoco después de disparar
-  });
-  it('cada movimiento tiene un largo máximo; si no se movió, puede usarlos después de disparar', () => {
+  it('en cada turno hay 3 acciones: cada una es un movimiento o un disparo (por ejemplo, tres disparos)', () => {
+    expect(ACTIONS).toBe(3);
+    // tres disparos
     const g = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(g); run(g, 0.5);
-    const a = g.ms[0];
-    run(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]); expect(g.phase).toBe('shot'); expect(g.move).toBe('ready'); expect(g.moves).toBe(0);
-    const x = a.x; run(g, 0.5, [{ ...noInput(), left: true }, noInput()]); expect(a.x).toBeLessThan(x - 10);
-    const h = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(h); run(h, 0.5);
-    h.moveLeft = 30; h.move = 'moving'; h.moves = 1; run(h, 2, [{ ...noInput(), right: true }, noInput()]); expect(h.move).toBe('used');
+    const a = g.ms[0], F = { ...noInput(), fire: true };
+    for (let n = 1; n <= 3; n++) {
+      run(g, 1 / 60, [F, noInput()]); expect(g.phase).toBe('shot'); expect(g.actions).toBe(n); expect(a.shots).toBe(n);
+      for (let k = 0; k < 60 * 20 && g.phase === 'shot'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
+      if (n < 3) { expect(g.phase).toBe('turn'); expect(activeMachine(g)).toBe(a); }
+    }
+    expect(g.acts).toEqual(['shot', 'shot', 'shot']); expect(g.phase).not.toBe('turn');
+    // movimientos y disparos mezclados; un toque para darse vuelta no cuenta
+    const h = newGame([['laserbot'], ['tank']], [true, true], 1, 0, 3); toTurn(h); run(h, 0.5);
+    const R = { ...noInput(), right: true }, L = { ...noInput(), left: true };
+    run(h, 1 / 60, [L, noInput()]); run(h, 0.4); expect(h.move).toBe('ready'); expect(h.actions).toBe(0);
+    run(h, 0.5, [R, noInput()]); expect(h.move).toBe('moving'); expect(h.moveLeft).toBeLessThan(MOVE_MAX);
+    run(h, MOVE_END + 0.1); expect(h.move).toBe('ready'); expect(h.actions).toBe(1); expect(h.moveLeft).toBe(MOVE_MAX);
+    run(h, 1 / 60, [F, noInput()]); expect(h.actions).toBe(2);
+    for (let k = 0; k < 60 * 20 && h.phase === 'shot'; k++) stepGame(h, 1 / 60, [noInput(), noInput()]);
+    expect(h.phase).toBe('turn');
+    run(h, 0.4, [L, noInput()]); expect(h.move).toBe('moving');
+    run(h, MOVE_END + 0.1); expect(h.actions).toBe(3); expect(h.acts).toEqual(['move', 'shot', 'move']); expect(h.phase).not.toBe('turn');
+    const x = h.ms[0].x; run(h, 0.5, [R, noInput()]); expect(Math.abs(h.ms[0].x - x)).toBeLessThan(2); // ya no se mueve
   });
-  it('la persona elige con qué máquina ataca (flechas o el panel) antes de moverse; la computadora no elige', () => {
+  it('cada movimiento tiene un largo máximo', () => {
+    const h = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(h); run(h, 0.5);
+    h.moveLeft = 30; h.move = 'moving'; run(h, 0.35, [{ ...noInput(), right: true }, noInput()]); expect(h.actions).toBe(1); expect(h.acts).toEqual(['move']);
+  });
+  it('la persona elige con qué máquina ataca haciendo clic en el panel, antes de la primera acción', () => {
     const g = newGame([['laserbot', 'tank', 'yellowbot'], ['explorer', 'redbot']], [true, false], 1, 0, 11); toTurn(g);
-    expect(g.choosing).toBe(true); expect(g.active).toBe(0);
-    run(g, 0.3, [{ ...noInput(), right: true }, noInput()]); expect(g.moves).toBe(0); expect(g.moveDist).toBe(0); // eligiendo no se mueve
-    expect(cycleMachine(g, 1)).toBe(true); expect(g.active).toBe(1);
-    expect(cycleMachine(g, -1)).toBe(true); expect(cycleMachine(g, -1)).toBe(true); expect(g.active).toBe(2);
+    expect(g.active).toBe(0);
+    expect(selectMachine(g, 1)).toBe(true); expect(g.active).toBe(1);
+    const x = g.ms[1].x; run(g, 0.3, [{ ...noInput(), right: true }, noInput()]); expect(g.ms[1].x).toBeGreaterThan(x); // las flechas mueven enseguida
+    run(g, MOVE_END + 0.1); expect(g.actions).toBe(1); expect(selectMachine(g, 0)).toBe(false); // ya usó una acción
+    g.actions = 0; g.acts = []; g.moveDist = 0;
     expect(selectMachine(g, 3)).toBe(false); // una del rival, no
-    g.ms[1].hp = 0; g.ms[1].dead = true; expect(selectMachine(g, 1)).toBe(false);
-    expect(selectMachine(g, 0)).toBe(true); g.choosing = false;
+    g.ms[2].hp = 0; g.ms[2].dead = true; expect(selectMachine(g, 2)).toBe(false);
+    expect(selectMachine(g, 0)).toBe(true);
     run(g, 0.5, [{ ...noInput(), right: true }, noInput()]); expect(g.move).toBe('moving');
-    expect(selectMachine(g, 2)).toBe(false); // ya se movió
-    // después del turno sigue la rotación desde la elegida; la computadora no tiene que elegir
-    for (let k = 0; k < 60 * 40 && !(g.phase === 'turn' && g.turnTeam === 1); k++) stepGame(g, 1 / 60, [{ ...noInput(), fire: true }, noInput()]);
-    expect(g.choosing).toBe(false);
+    expect(selectMachine(g, 1)).toBe(false); // ya se movió
   });
   it('la fuerza del disparo (el mouse) cambia lo lejos que va el misil', () => {
     const far = (power: number) => { const g = newGame([['tank'], ['laserbot']], [true, true], 1, 0, 4); toTurn(g); const m = g.ms[0]; m.aim = 40; m.weapon = 0;
