@@ -272,3 +272,16 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-vs{position:relative}
 .lom-vs-stage{position:absolute;left:0;right:0;bottom:6%;text-align:center;font:700 clamp(.7rem,1.6vw,1rem) var(--lom-font);letter-spacing:.14em;color:#cfe3f5;text-transform:uppercase;text-shadow:0 2px 8px #000}
 .lom-vs-stage b{color:var(--lom-gold2,#f3d27a)}
+
+/* Corrección 9: la pantalla para elegir el escenario */
+.lom-stages{flex:1;display:flex;flex-direction:column;align-items:center;gap:.8rem;padding:.6rem 1rem 1rem;overflow:auto;min-height:0}
+.lom-stage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.7rem;width:100%;max-width:1400px}
+.lom-stage-card{display:flex;flex-direction:column;gap:.25rem;padding:.4rem;border:2px solid #2a3e62;border-radius:10px;background:linear-gradient(#10203c,#0a1428);color:#fff;cursor:pointer;text-align:left;transition:transform .12s,border-color .12s,box-shadow .12s}
+.lom-stage-card:hover{transform:translateY(-2px);border-color:#5a7cb8}
+.lom-stage-card.on{border-color:var(--lom-gold2,#f3d27a);box-shadow:0 0 0 2px var(--lom-gold,#c8a24a),0 0 18px #f3d27a66}
+.lom-stage-thumb{display:block;width:100%;aspect-ratio:3600/1360;object-fit:cover;border-radius:6px;background:#060c18}
+.lom-stage-thumb--random{display:flex;align-items:center;justify-content:center;font-size:2.4rem;background:radial-gradient(#1c3360,#08101f)}
+.lom-stage-card b{font:800 .72rem var(--lom-font);letter-spacing:.06em;text-transform:uppercase;color:var(--lom-gold2,#f3d27a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lom-stage-card small{font:600 .68rem system-ui,sans-serif;color:#a9c4d8}
+.lom-stages-go{min-width:min(420px,90%);font-size:1.1rem}
+@media (max-width:700px){.lom-stage-grid{grid-template-columns:repeat(2,1fr)}}

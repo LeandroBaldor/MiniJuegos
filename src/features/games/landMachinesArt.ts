@@ -399,6 +399,34 @@ function themedBackdrop(w: number, h: number, horizon: number, k: number, th: St
   fog.addColorStop(0, th.fog[0]); fog.addColorStop(1, th.fog[1]); x.fillStyle = fog; x.fillRect(0, 0, w, h);
   return c;
 }
+// Los fondos pintados de los escenarios nuevos (corrección 9, imágenes del usuario en assets/land-machines/fondos).
+// Mientras no cargan, se ve el fondo dibujado con código.
+const PHOTO_URLS = import.meta.glob('./assets/land-machines/fondos/fondo-*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const photos = new Map<number, HTMLImageElement>();
+export function stagePhotoUrl(stage: number): string | undefined { return PHOTO_URLS[`./assets/land-machines/fondos/fondo-${String(stage).padStart(2, '0')}.webp`]; }
+export function preloadStagePhoto(stage: number) {
+  const url = stagePhotoUrl(stage);
+  if (!url || photos.has(stage) || typeof Image === 'undefined') return;
+  const img = new Image(); img.decoding = 'async'; img.src = url; photos.set(stage, img);
+}
+function stagePhoto(stage: number): HTMLImageElement | null {
+  preloadStagePhoto(stage);
+  const img = photos.get(stage);
+  return img && img.complete && img.naturalWidth > 0 ? img : null;
+}
+// La imagen cubre la pantalla: su piso (a 78% de la altura) va en la línea del horizonte, se corre un poco con la cámara
+// de costado y, si abajo sobra lugar, se pinta oscuro. Un poco oscurecida para que se vean bien los bloques.
+export const PHOTO_FLOOR = 0.78;
+function drawPhoto(x: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number, horizon: number, cam: Cam) {
+  const iw = img.naturalWidth, ih = img.naturalHeight, aspect = iw / ih;
+  const H = Math.max((w / aspect) * 1.08, horizon / PHOTO_FLOOR), W = H * aspect;
+  const X = (w - W) * Math.max(0, Math.min(1, cam.x / WORLD_W)), Y = horizon - H * PHOTO_FLOOR;
+  x.drawImage(img, X, Y, W, H);
+  if (Y + H < h) { x.fillStyle = '#05070c'; x.fillRect(0, Y + H - 1, w, h - (Y + H) + 1); }
+  const dim = x.createLinearGradient(0, 0, 0, h); dim.addColorStop(0, 'rgba(0,0,0,.08)'); dim.addColorStop(1, 'rgba(0,0,0,.32)');
+  x.fillStyle = dim; x.fillRect(0, 0, w, h);
+}
+
 // Clima de cada escenario (en la pantalla, delante del fondo): lluvia, nieve, ceniza, esporas, brasas y relámpagos.
 function drawWeather(x: CanvasRenderingContext2D, th: StageTheme, t: number, w: number, h: number, front: boolean) {
   const kind = th.weather;
@@ -804,8 +832,9 @@ export function drawGame(x: CanvasRenderingContext2D, g: Game, w: number, h: num
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
   // fondo: se mueve un poco con la cámara (paralaje)
   const horizon = h / 2 + (27 * B - cam.y) * k * 0.35;
-  const th = STAGES[g.world.stage] ?? STAGES[0];
-  x.drawImage(backdrop(Math.ceil(w), Math.ceil(h * 1.6), h * 0.8, Math.max(0.6, k), g.world.stage), 0, Math.min(0, Math.max(h - h * 1.6, horizon - h * 0.8)), w, h * 1.6);
+  const th = STAGES[g.world.stage] ?? STAGES[0], photo = stagePhoto(g.world.stage);
+  if (photo) drawPhoto(x, photo, w, h, horizon, cam);
+  else x.drawImage(backdrop(Math.ceil(w), Math.ceil(h * 1.6), h * 0.8, Math.max(0.6, k), g.world.stage), 0, Math.min(0, Math.max(h - h * 1.6, horizon - h * 0.8)), w, h * 1.6);
   drawWeather(x, th, t, w, h, false);
   const sx = (Math.random() - 0.5) * g.shake, sy = (Math.random() - 0.5) * g.shake;
   x.setTransform(dpr * k, 0, 0, dpr * k, dpr * (w / 2 - cam.x * k + sx), dpr * (h / 2 - cam.y * k + sy));

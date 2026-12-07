@@ -10,6 +10,11 @@ import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
 import { STAGES } from './landMachinesStages';
+import { preloadStagePhoto } from './landMachinesArt';
+// las miniaturas de los escenarios (la pantalla para elegir escenario, corrección 9)
+const MINIS = import.meta.glob('./assets/land-machines/fondos/mini-*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const miniOf = (i: number) => MINIS[`./assets/land-machines/fondos/mini-${String(i).padStart(2, '0')}.webp`];
+const STAGE_CHOICES: (number | 'random')[] = [...Array.from({ length: STAGE_COUNT - 1 }, (_, i) => i + 1), 0, 'random'];
 import { STAGE_COUNT } from './landMachinesWorld';
 import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
 import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
@@ -19,7 +24,7 @@ import posterImg from './assets/land-machines/poster.webp';
 import './landMachines.css';
 
 type Mode = 'battle' | 'multi' | 'tower';
-type Screen = 'title' | 'controls' | 'select' | 'ladder' | 'rps' | 'vs' | 'playing' | 'paused' | 'result' | 'champion';
+type Screen = 'title' | 'controls' | 'select' | 'stages' | 'ladder' | 'rps' | 'vs' | 'playing' | 'paused' | 'result' | 'champion';
 const REC_KEY = 'escritorio-personal-juegos:land-machines';
 const MENU_VOL = 0.6 * 1.2 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte (el menú, +20% dos veces)
 // Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
@@ -331,11 +336,20 @@ export function LandOfMachines() {
     if (mode === 'tower') { setTower(Array.from({ length: TOWER_SIZE }, () => randomTeam(counts[1]))); setLevel(0); go('ladder'); return; }
     const rival = full(1) ? teams[1] : [...teams[1], ...randomTeam(counts[1] - teams[1].length)];
     setTeams([teams[0], rival]);
-    beginRps([teams[0], rival], difficulty);
+    go('stages'); // después de elegir las máquinas, el escenario (corrección 9)
   };
+  const toBattle = () => { if (stagePick !== 'random') preloadStagePhoto(stagePick); beginRps([teams[0], teams[1]], difficulty); };
   useEffect(() => {
-    if (screen !== 'select' && screen !== 'ladder' && screen !== 'controls') return;
+    if (screen !== 'select' && screen !== 'stages' && screen !== 'ladder' && screen !== 'controls') return;
     const down = (e: KeyboardEvent) => {
+      if (screen === 'stages') {
+        const mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6 };
+        const k = STAGE_CHOICES.indexOf(stagePick);
+        if (mv[e.code] !== undefined) { e.preventDefault(); const n = k + mv[e.code]; if (n >= 0 && n < STAGE_CHOICES.length) setStagePick(STAGE_CHOICES[n]); return; }
+        if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); toBattle(); }
+        if (e.code === 'Escape') go('select');
+        return;
+      }
       if (screen === 'select') {
         const mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
         if (mv[e.code] !== undefined) { e.preventDefault(); setCursor(c => { const n = c + mv[e.code]; return n < 0 || n > 15 ? c : n; }); return; }
@@ -479,17 +493,30 @@ export function LandOfMachines() {
               {!full(1) && <button type="button" className="lom-ghost lom-small" data-testid="lom-rival-random" onClick={fillRandom}>🎲 Completar al azar</button>}
             </div>}
           </section>)}
-          <label className="lom-stage-pick"><span>Escenario</span>
-            <select data-testid="lom-stage" value={mode === 'tower' ? 'random' : String(stagePick)} disabled={mode === 'tower'} onChange={e => setStagePick(e.target.value === 'random' ? 'random' : Number(e.target.value))}>
-              <option value="random">🎲 {mode === 'tower' ? 'Al azar en cada pelea' : 'Al azar'}</option>
-              {STAGES.map((st, i) => <option key={i} value={i}>{i + 1}. {st.name} · {st.genre}</option>)}
-            </select>
-          </label>
           {mode !== 'multi' && <div className="lom-chips" role="group" aria-label="Dificultad"><span>Dificultad</span>{DIFFICULTY_NAMES.map((n, i) => <button type="button" key={n} aria-pressed={difficulty === i} className={difficulty === i ? 'on' : ''} onClick={() => setDifficulty(i as Difficulty)}>{n}</button>)}</div>}
           <button type="button" className="lom-go" data-testid="lom-confirm" disabled={!full(0) || (mode === 'multi' && picking === 1 && !full(1))} onClick={confirm}>
-            {!full(0) ? `Elegí ${counts[0] - teams[0].length} más` : mode === 'multi' && !full(1) ? 'Ahora el jugador 2 ▶' : mode === 'tower' ? 'Al torneo ▶' : !full(1) ? '¡A pelear! (el resto al azar) ▶' : '¡A pelear! ▶'}</button>
+            {!full(0) ? `Elegí ${counts[0] - teams[0].length} más` : mode === 'multi' && !full(1) ? 'Ahora el jugador 2 ▶' : mode === 'tower' ? 'Al torneo ▶' : !full(1) ? 'Elegir escenario (el resto al azar) ▶' : 'Elegir escenario ▶'}</button>
           <p className="lom-help">Tocá una máquina para sumarla al equipo que está eligiendo · tocá un cuadrado para sacarla · flechas y ENTER</p>
         </aside>
+      </div>
+    </>}
+
+    {screen === 'stages' && <>
+      <Bar title="Elegí el escenario" record={record} onBack={() => go('select')} />
+      <div className="lom-stages">
+        <div className="lom-stage-grid" role="listbox" aria-label="Escenarios">
+          {STAGE_CHOICES.map(c => {
+            const on = stagePick === c, st = c === 'random' ? null : STAGES[c];
+            return <button type="button" key={String(c)} role="option" aria-selected={on} className={`lom-stage-card${on ? ' on' : ''}`} data-testid={`lom-stage-${c}`}
+              onClick={() => { if (on) toBattle(); else setStagePick(c); }}>
+              {c === 'random' ? <span className="lom-stage-thumb lom-stage-thumb--random">🎲</span> : <img className="lom-stage-thumb" src={miniOf(c)} alt="" loading="lazy" />}
+              <b>{c === 'random' ? 'Al azar' : `${c === 0 ? '★' : c}. ${st!.name}`}</b>
+              <small>{c === 'random' ? 'Uno cualquiera' : c === 0 ? `${st!.genre} · el clásico` : st!.genre}</small>
+            </button>;
+          })}
+        </div>
+        <button type="button" className="lom-go lom-stages-go" data-testid="lom-battle-go" onClick={toBattle}>Ir a la batalla ▶</button>
+        <p className="lom-help">Tocá un escenario para elegirlo (tocalo otra vez para ir directo) · flechas y ENTER</p>
       </div>
     </>}
 

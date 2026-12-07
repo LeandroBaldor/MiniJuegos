@@ -47,10 +47,13 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByRole('heading', { name: 'Elegí las máquinas de la computadora' })).toBeVisible();
   await page.getByTestId('lom-cell-bluetank').click();
   await expect(page.getByTestId('lom-slot-1-0')).toBeVisible();
-  // el escenario se elige (16: el de siempre y 15 nuevos, o al azar)
-  await expect(page.getByTestId('lom-stage').locator('option')).toHaveCount(17);
-  await page.getByTestId('lom-stage').selectOption('4');
+    // después de las máquinas, la pantalla de escenarios: 15 nuevos, el clásico y al azar, con su miniatura
   await page.getByTestId('lom-confirm').click();
+  await expect(page.locator('.lom-stage-card')).toHaveCount(17);
+  await expect(page.locator('.lom-stage-card img')).toHaveCount(16);
+  await page.getByTestId('lom-stage-4').click();
+  await expect(page.getByTestId('lom-stage-4')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('lom-battle-go').click();
   await expect(page.getByTestId('kp-rps')).toBeVisible();
   await playRps(page);
   expect(await lom(page, 'g.world.stage')).toBe(4);
@@ -155,6 +158,7 @@ test('Multijugador: cada jugador arma su equipo y juegan por turnos con las mism
   await page.getByTestId('lom-cell-redbot').click();
   await page.getByTestId('lom-cell-killership').click();
   await page.getByTestId('lom-confirm').click();
+  await page.getByTestId('lom-battle-go').click();
   await playRps(page, true);
   expect(await lom(page, 'g.humans.join()')).toBe('true,true');
   expect(await lom(page, 'g.ms.map(m => m.id).join()')).toBe('redbot,killership');
