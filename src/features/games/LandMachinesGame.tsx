@@ -2,12 +2,12 @@
 // máquinas de cada lado (cantidad y cuáles) en una grilla de 4 × 4 con la máquina grande al costado, piedra, papel o
 // tijera de Kombat Penales (el que gana empieza), el cuadro del torneo (se arranca abajo y se sube venciendo a cada
 // equipo rival, como en Mortal Kombat) y la partida por turnos, con el menú de la derecha (armas y equipos).
-import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode, type WheelEvent as RWheelEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
 import { AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, MOVES, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, boxOf, canSelect, cycleMachine, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
-import { baseZoom, clampCam, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
+import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, unlockLom } from './landMachinesSound';
 import { preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
 import { HAND_KEYS, RPS_STEP, RpsBox, type Rps } from './KombatPenaltiesGame';
@@ -23,10 +23,12 @@ const MENU_VOL = 0.6 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warr
 // Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
 const PREF_KEY = 'escritorio-personal-juegos:land-machines-opciones';
 function readPrefs(): { helps: boolean; music: boolean } { try { return { helps: true, music: true, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { helps: true, music: true }; } }
-// La fuerza del disparo según la distancia del mouse (o el dedo) al cañón, en píxeles de la pantalla: cerca del
-// cañón la curva llega más lejos y, a medida que se aleja, más corta (corrección 4).
-export const POWER_NEAR = 70, POWER_FAR = 380;
-export function powerFromDistance(d: number) { const k = Math.max(0, Math.min(1, (d - POWER_NEAR) / (POWER_FAR - POWER_NEAR))); return 1 - k * (1 - POWER_MIN); }
+// La fuerza del disparo según la distancia del mouse (o el dedo) al cañón: cerca del cañón la curva llega más lejos y,
+// a medida que se aleja, más corta (corrección 4). Para que no sea tan sensible (corrección 5) el recorrido es largo:
+// de POWER_NEAR a POWER_FAR del tamaño del escenario en la pantalla, y la fuerza se acomoda suave.
+export const POWER_NEAR = 0.1, POWER_FAR = 0.85;
+export function powerFromDistance(d: number, size = 1000) { const k = Math.max(0, Math.min(1, (d - POWER_NEAR * size) / ((POWER_FAR - POWER_NEAR) * size))); return 1 - k * (1 - POWER_MIN); }
+export const ZOOM_MIN = 0.3, ZOOM_MAX = 2.6;
 export const TOWER_SIZE = 8;
 export interface LomRecord { wins: number; losses: number; cups: number }
 export function readLomRecord(): LomRecord {
@@ -153,7 +155,7 @@ export function LandOfMachines() {
     cam.current = { x: m.x, y: m.y - 120, k: 0.8 }; manual.current = 0; zoom.current = 1;
     setMatch({ teams: t, diff, first });
     keys.current.clear(); taps.current.clear(); setResult(null); setBanner(null);
-    if (import.meta.env.DEV) (window as unknown as { __lom?: Game }).__lom = g;
+    if (import.meta.env.DEV) { (window as unknown as { __lom?: Game }).__lom = g; (window as unknown as { __lomCam?: typeof cam }).__lomCam = cam; }
     go('vs');
   }, [go]);
 
@@ -232,7 +234,7 @@ export function LandOfMachines() {
     if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') return;
     const cv = canvasRef.current; if (!cv) return;
     const ctx = cv.getContext('2d'); if (!ctx) return;
-    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0;
+    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0, smoothPower = -1;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const g = gameRef.current; if (!g) return;
@@ -249,9 +251,12 @@ export function LandOfMachines() {
         if (act && g.humans[act.team] && pointer.current.on && (touch ? aiming.current : !drag.current?.moved)) {
           const [wx, wy] = screenToWorld(cam.current, w, h, pointer.current.x, pointer.current.y), [mx, my] = muzzleOf(act);
           const c = cam.current, sx = (mx - c.x) * c.k + w / 2, sy = (my - c.y) * c.k + h / 2;
-          if (!inp.aimUp && !inp.aimDown && Math.abs(wx - mx) + Math.abs(wy - my) > 12) {
+          const dist = Math.hypot(pointer.current.x - sx, pointer.current.y - sy);
+          if (!inp.aimUp && !inp.aimDown && dist > 28) { // (muy cerca del cañón el ángulo salta: no se mueve)
             inp.aimTo = Math.max(AIM_MIN, Math.min(AIM_MAX, Math.atan2(my - wy, Math.abs(wx - mx)) * 180 / Math.PI));
-            inp.aimPower = powerFromDistance(Math.hypot(pointer.current.x - sx, pointer.current.y - sy));
+            const target = powerFromDistance(dist, Math.max(w, h));
+            smoothPower = smoothPower < 0 ? act.power : smoothPower + (target - smoothPower) * Math.min(1, dt * 9);
+            inp.aimPower = smoothPower;
             if (Math.abs(wx - mx) > 24) inp.faceTo = wx > mx ? 1 : -1;
           }
         }
@@ -278,7 +283,7 @@ export function LandOfMachines() {
         if (g.phase === 'done' && screenRef.current === 'playing') finish(g);
       } else lomThrust(false);
       // cámara: sigue lo que vuela, las explosiones o la máquina de turno (salvo que la persona la haya movido)
-      const base = baseZoom(w, h) * zoom.current;
+      const base = clampK(baseZoom(w, h) * zoom.current, w, h);
       if (performance.now() > manual.current) {
         const [fx, fy] = focusOf(g), c = cam.current, k = Math.min(1, dt * 3.2);
         cam.current = clampCam({ x: c.x + (fx - c.x) * k, y: c.y + (fy - 60 - c.y) * k, k: c.k + (base - c.k) * Math.min(1, dt * 4) }, w, h);
@@ -385,8 +390,30 @@ export function LandOfMachines() {
       if (g && g.choosing && g.humans[g.turnTeam]) g.choosing = false; else taps.current.add('Space');
     }
   };
-  const onWheel = (e: RWheelEvent) => { zoom.current = Math.max(0.55, Math.min(1.8, zoom.current * (e.deltaY > 0 ? 0.9 : 1.1))); };
-  const zoomBy = (f: number) => { zoom.current = Math.max(0.55, Math.min(1.8, zoom.current * f)); };
+  // El zoom (corrección 5): la rueda acerca y aleja hacia donde está el mouse, suave (también el panel táctil), desde
+  // ver todo el escenario hasta muy cerca; la cámara queda donde la dejó unos segundos.
+  const zoomAt = useCallback((f: number, sx?: number, sy?: number) => {
+    const cv = canvasRef.current; if (!cv) return;
+    const w = cv.clientWidth, h = cv.clientHeight, base = baseZoom(w, h), c = cam.current;
+    zoom.current = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom.current * f));
+    const k = clampK(base * zoom.current, w, h);
+    zoom.current = k / base;
+    const px = sx ?? w / 2, py = sy ?? h / 2, [wx, wy] = screenToWorld(c, w, h, px, py);
+    cam.current = clampCam({ x: wx - (px - w / 2) / k, y: wy - (py - h / 2) / k, k }, w, h);
+    if (sx !== undefined) manual.current = performance.now() + 3500;
+  }, []);
+  useEffect(() => {
+    const cv = canvasRef.current; if (!cv) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect(), k = r.width / cv.clientWidth || 1;
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      zoomAt(Math.exp(-Math.max(-120, Math.min(120, dy)) * 0.0022), (e.clientX - r.left) / k, (e.clientY - r.top) / k);
+    };
+    cv.addEventListener('wheel', wheel, { passive: false });
+    return () => cv.removeEventListener('wheel', wheel);
+  }, [screen, zoomAt]);
+  const zoomBy = (f: number) => zoomAt(f);
 
   const mt = match?.teams ?? [[], []];
   const teamName = (t: Team) => (mode === 'multi' ? `JUGADOR ${t + 1}` : t === 0 ? 'TU EQUIPO' : `COMPUTADORA · ${DIFFICULTY_NAMES[match?.diff ?? difficulty].toUpperCase()}`);
@@ -516,7 +543,7 @@ export function LandOfMachines() {
       </div>
       <div className={`lom-stage${screen === 'playing' && hud?.phase === 'turn' && hud.turnLeft <= 5 ? ' lom-stage--alarm' : ''}`}>
         <canvas ref={canvasRef} className="lom-canvas" aria-label="Partida de Land of Machines" role="img" data-testid="lom-canvas"
-          onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasUp} onPointerLeave={e => { if (e.pointerType !== 'touch') pointer.current.on = false; }} onWheel={onWheel} />
+          onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasUp} onPointerLeave={e => { if (e.pointerType !== 'touch') pointer.current.on = false; }} />
         {prefs.helps && hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div ref={signRef} className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}${humanTurn && hud.choosing && hud.phase === 'turn' ? ' lom-steps--choose' : ''}`} data-testid="lom-steps" aria-label={`En cada turno: ${MOVES} movimientos y 1 disparo`}>
           <div className="lom-steps-top">
             <span className="lom-steps-who">{humanTurn ? (mode === 'multi' ? `JUGADOR ${activeTeam + 1}` : 'TU TURNO') : 'COMPUTADORA'}</span>

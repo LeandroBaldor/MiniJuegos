@@ -223,8 +223,10 @@ function backdrop(w: number, h: number, horizon: number, k: number) {
 // cam: el punto del mundo en el centro de la pantalla y el zoom (k: píxeles por unidad del mundo).
 export interface Cam { x: number; y: number; k: number }
 export const baseZoom = (w: number, h: number) => Math.max(0.45, Math.min(1.3, Math.min(w / 1300, h / 660)));
+// El zoom posible: desde ver todo el escenario hasta 2,4 píxeles por unidad.
+export const clampK = (k: number, w: number, h: number) => Math.max(Math.min(w / WORLD_W, h / (WORLD_H + 300)), Math.min(2.4, k));
 export function clampCam(c: Cam, w: number, h: number): Cam {
-  const k = Math.max(Math.min(w / WORLD_W, h / (WORLD_H + 300)), Math.min(2, c.k)), hw = w / 2 / k, hh = h / 2 / k;
+  const k = clampK(c.k, w, h), hw = w / 2 / k, hh = h / 2 / k;
   const x = WORLD_W > hw * 2 ? Math.max(hw, Math.min(WORLD_W - hw, c.x)) : WORLD_W / 2;
   const top = -280, y = WORLD_H - top > hh * 2 ? Math.max(top + hh, Math.min(WORLD_H - hh + 20, c.y)) : (WORLD_H + top) / 2;
   return { x, y, k };
@@ -300,10 +302,15 @@ function drawTraps(x: CanvasRenderingContext2D, w: World, t: number) {
   x.restore();
 }
 function drawFalling(x: CanvasRenderingContext2D, f: Falling, w: World) {
+  // gira alrededor de su centro (lo que se vuelca o sale volando)
+  let mx = 0, my = 0; for (const c of f.cells) { mx = Math.max(mx, c.dx + 1); my = Math.max(my, c.dy + 1); }
+  const cx = f.x + (mx * B) / 2, cy = f.y + (my * B) / 2;
+  x.save(); x.translate(cx, cy); x.rotate(f.rot); x.translate(-cx, -cy);
   for (const c of f.cells) {
     const has = (dx: number, dy: number) => f.cells.some(o => o.dx === dx && o.dy === dy);
     drawCell(x, c.mat, f.x + c.dx * B, f.y + c.dy * B, (c.dx * 7 + c.dy * 3 + f.id) & 255, c.hp / MATS[c.mat].hp, !has(c.dx, c.dy - 1), !has(c.dx + 1, c.dy), c.burn);
   }
+  x.restore();
   void w;
 }
 function drawFragments(x: CanvasRenderingContext2D, w: World) {

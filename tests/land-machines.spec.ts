@@ -89,6 +89,15 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 4.5; });
   await expect(page.locator('.lom-stage--alarm')).toBeVisible();
   await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 25; });
+  // la rueda del mouse aleja (hasta ver todo el escenario) y acerca
+  const cv = (await page.getByTestId('lom-canvas').boundingBox())!;
+  await page.mouse.move(cv.x + cv.width / 2, cv.y + cv.height / 2);
+  const k0 = await page.evaluate(() => (window as unknown as { __lomCam: { current: { k: number } } }).__lomCam.current.k);
+  for (let k = 0; k < 6; k++) await page.mouse.wheel(0, 240);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __lomCam: { current: { k: number } } }).__lomCam.current.k)).toBeLessThan(k0 * 0.7);
+  for (let k = 0; k < 6; k++) await page.mouse.wheel(0, -240);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __lomCam: { current: { k: number } } }).__lomCam.current.k)).toBeGreaterThan(k0 * 0.8);
+  await page.mouse.move(cv.x + 2, cv.y + 2);
   // armas: 4 con su explicación; se cambia con los números o tocándolas
   await expect(page.locator('[data-testid^="lom-weapon-"]')).toHaveCount(4);
   await page.getByTestId('lom-weapon-2').click();

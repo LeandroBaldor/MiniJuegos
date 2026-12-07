@@ -5,7 +5,7 @@
 // (3 dificultades). Pura lógica: el dibujo está en landMachinesArt.ts y los sonidos salen de los eventos.
 import { BALLISTIC, MACHINES, STRAIGHT, bodyBox, rel, weaponTotal, type MachineDef, type MachineId, type MissileFx, type MissileStyle, type P, type Weapon } from './landMachinesData';
 import {
-  B, G, M, MATS, WORLD_H, WORLD_W, addFirePatch, blastCells, buildStage, damageCell, destroyCell, idx, ignite, inside, laserBeam, laserState,
+  B, G, M, MATS, WORLD_H, WORLD_W, addFirePatch, blastCells, buildStage, cloneWorld, damageCell, matAt, destroyCell, idx, ignite, inside, laserBeam, laserState,
   solidAt, solidPoint, spawnPoints, stepFalling, stepFire, stepFragments, updateSupport, type World, COLS, ROWS,
 } from './landMachinesWorld';
 
@@ -43,7 +43,7 @@ export type GameEvent =
   | { type: 'laser' } | { type: 'ko'; i: number } | { type: 'fight' } | { type: 'bounce' } | { type: 'jump'; i: number }
   | { type: 'ignite' } | { type: 'turn'; team: Team; i: number } | { type: 'select'; i: number } | { type: 'dead'; i: number } | { type: 'quake' } | { type: 'sudden' };
 export type Phase = 'intro' | 'turn' | 'shot' | 'settle' | 'ko' | 'done';
-export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'; weapon: number; goal: number; moveDir: -1 | 1; moveT: number; upT: number; tries: number; stuck: number; lastX: number; moveN?: number }
+export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'; weapon: number; goal: number; moveDir: -1 | 1; moveT: number; upT: number; tries: number; stuck: number; lastX: number; moveN?: number; power?: number }
 export interface Game {
   world: World; ms: Machine[]; projs: Proj[]; beams: Beam[]; booms: Boom[]; parts: Part[]; pieces: Piece[];
   t: number; phase: Phase; phaseT: number; winner: Team | null; events: GameEvent[]; rand: () => number;
@@ -186,7 +186,7 @@ export function explode(g: Game, x: number, y: number, radius: number, dmg: numb
     if (dmg > 0) hurt(g, m, dmg * k * (m.i === owner ? 0.5 : 1), owner);
     const [cx] = centerOf(m), dir = Math.sign(cx - x) || 1;
     const push = Math.min(radius / 50, 1.6); // (las explosiones grandes no tiran más lejos que antes)
-    m.vx += dir * 300 * k * push; m.vy -= 230 * k * push; m.ground = false;
+    m.vx += dir * 380 * k * push; m.vy -= 300 * k * push; m.ground = false; // (corrección 5: salen volando más)
   }
   const c = color ?? (fx === 'volt-yellow' ? '#fde047' : fx === 'volt-green' || fx === 'shock-green' ? '#4ade80' : fx === 'shock-violet' ? '#a855f7' : fx === 'cluster' ? '#c084fc' : fx === 'energy' ? '#f87171' : '#ff9a2e');
   g.booms.push({ x, y, r: radius * 1.15, t: 0, life: big ? 1.1 : 0.7, color: c, kind: big ? 'big' : fx === 'volt-yellow' ? 'volt-yellow' : fx === 'volt-green' ? 'volt-green' : fx === 'shock-green' || fx === 'shock-violet' ? 'shock' : fx === 'energy' ? 'energy' : fx === 'small' ? 'small' : 'fire' });
@@ -552,24 +552,26 @@ export function auraColor(a: string) {
 }
 
 // ------------------------------------------------------------- La máquina que juega sola (por turnos)
-const AI_ERR = [6, 2.8, 1.1], AI_PICK = [0.45, 0.75, 0.95];
+const AI_ERR = [6, 2.8, 1.1], AI_PICK = [0.45, 0.75, 0.95], AI_PERR = [0.08, 0.035, 0.012];
+let impact: P | null = null; // dónde termina el último disparo calculado por shotScore
 // Qué tan cerca de un rival termina un disparo con este arma y este ángulo (0 = le pega).
-export function shotScore(g: Game, m: Machine, wi: number, deg: number): number {
+export function shotScore(g: Game, m: Machine, wi: number, deg: number, power = 1): number {
+  impact = null;
   const w = m.def.weapons[wi], foes = enemies(g, m);
   if (!foes.length) return Infinity;
   const near = (x: number, y: number) => Math.min(...foes.map(o => boxDist(o, x, y)));
   const [ox, oy] = originOf(m, w), [dx, dy] = aimDir(m, deg);
   const selfRisk = (x: number, y: number) => (g.ms.some(o => !o.dead && o.team === m.team && boxDist(o, x, y) < w.radius * 0.9) ? 400 : 0);
   if (BALLISTIC.includes(w.kind)) {
-    let x = ox, y = oy, vy = dy * w.speed, best = Infinity;
-    const vx = dx * w.speed, gs = w.kind === 'bouncer' ? 2 : 1, dt = 1 / 30;
+    let x = ox, y = oy, vy = dy * w.speed * power, best = Infinity;
+    const vx = dx * w.speed * power, gs = w.kind === 'bouncer' ? 2 : 1, dt = 1 / 30;
     for (let s = 0; s < 200; s++) {
       vy += G * gs * dt; x += vx * dt; y += vy * dt;
       const d = near(x, y);
       if (d < best) best = d;
-      if (d <= 0) return s < 4 ? 50 : 0;
+      if (d <= 0) { impact = [x, y]; return s < 4 ? 50 : 0; }
       if (x < -50 || x > WORLD_W + 50 || y > WORLD_H) break;
-      if (solidPoint(g.world, x, y)) { best = Math.min(best, Math.max(0, d - w.radius * 0.8) + 1) + selfRisk(x, y); break; }
+      if (solidPoint(g.world, x, y)) { impact = [x, y]; best = Math.min(best, Math.max(0, d - w.radius * 0.8) + 1) + selfRisk(x, y); break; }
     }
     if (w.kind === 'grenade' || w.kind === 'bouncer') best *= 0.8;
     return best;
@@ -581,8 +583,8 @@ export function shotScore(g: Game, m: Machine, wi: number, deg: number): number 
     for (let s = 0; s < range / 8; s++) {
       x += dx * 8; y += dy * 8;
       if (x < 0 || x > WORLD_W || y < -100 || y > WORLD_H) break;
-      if (near(x, y) <= 0) return w.kind === 'spread' ? 10 : 0;
-      if (solidPoint(g.world, x, y)) { solids++; if (solids > pierce * 5) return near(x, y) + selfRisk(x, y); }
+      if (near(x, y) <= 0) { impact = [x, y]; return w.kind === 'spread' ? 10 : 0; }
+      if (solidPoint(g.world, x, y)) { solids++; if (solids > pierce * 5) { impact = [x, y]; return near(x, y) + selfRisk(x, y); } }
     }
     return near(x, y);
   }
@@ -593,18 +595,70 @@ export function shotScore(g: Game, m: Machine, wi: number, deg: number): number 
   return 999;
 }
 function hitFactor(score: number, radius: number) { const r = Math.max(24, radius); return score <= r * 0.5 ? 1 : Math.max(0, 1 - (score - r * 0.5) / (r * 1.6)); }
-export function bestShot(g: Game, m: Machine): { weapon: number; deg: number; value: number; score: number } {
-  let best = { weapon: 0, deg: m.aim, value: -1, score: Infinity };
+export interface Shot { weapon: number; deg: number; value: number; score: number; power: number }
+// La computadora (corrección 5, más estratégica): además del ángulo prueba distintas fuerzas (tiros por arriba de las
+// paredes), prefiere al rival más dañado (y rematar al que puede destruir), y busca derrumbes: probar la explosión en una
+// copia del escenario y ver si le cae algo encima a un rival, si le saca el piso (mejor si abajo hay pinches) o si se
+// lastima a sí misma. En fácil juega como antes.
+export function bestShot(g: Game, m: Machine, opts: { quick?: boolean } = {}): Shot {
+  const diff = g.difficulty, smart = diff >= 1, foes = enemies(g, m);
+  const cands: (Shot & { ix: number; iy: number })[] = [];
   m.def.weapons.forEach((w, wi) => {
     const aimed = BALLISTIC.includes(w.kind) || STRAIGHT.includes(w.kind) || w.kind === 'airstrike' || w.kind === 'mini';
-    const angles = aimed ? Array.from({ length: Math.round((AIM_MAX - AIM_MIN) / 2.5) + 1 }, (_, k) => AIM_MIN + k * 2.5) : [m.aim];
-    for (const a of angles) {
-      const s = shotScore(g, m, wi, a);
-      const value = weaponTotal(w) * (0.6 + w.radius / 110) * hitFactor(s, w.radius) * (w.n > 1 && w.kind !== 'beam' ? 0.75 : 1);
-      if (value > best.value) best = { weapon: wi, deg: a, value, score: s };
+    const step = opts.quick ? 5 : 2.5;
+    const angles = aimed ? Array.from({ length: Math.round((AIM_MAX - AIM_MIN) / step) + 1 }, (_, k) => AIM_MIN + k * step) : [m.aim];
+    const powers = smart && BALLISTIC.includes(w.kind) ? (opts.quick ? [1, 0.7, 0.45] : diff === 2 ? [1, 0.88, 0.76, 0.64, 0.52, 0.4] : [1, 0.8, 0.6, 0.42]) : [1];
+    const total = weaponTotal(w);
+    for (const a of angles) for (const pw of powers) {
+      const s = shotScore(g, m, wi, a, pw), hit = hitFactor(s, w.radius);
+      let value = total * (0.6 + w.radius / 110) * hit * (w.n > 1 && w.kind !== 'beam' ? 0.75 : 1);
+      const at = impact;
+      if (smart && at && hit > 0 && foes.length) {
+        let foe = foes[0], fd = Infinity; for (const o of foes) { const d = boxDist(o, at[0], at[1]); if (d < fd) { fd = d; foe = o; } }
+        value *= 1 + (100 - foe.hp) / 160; // al más dañado
+        if (foe.hp <= total * DAMAGE_SCALE * foe.def.armor * hit) value *= 1.5; // lo puede destruir
+      }
+      cands.push({ weapon: wi, deg: a, power: pw, value, score: s, ix: at ? at[0] : NaN, iy: at ? at[1] : NaN });
     }
   });
+  if (smart && !opts.quick && foes.length) {
+    // derrumbes: se prueban los lugares donde pegan los disparos (cerca de algún rival), una vez por lugar y arma
+    const cache = new Map<string, number>();
+    const near = cands.filter(c => !isNaN(c.ix) && c.score < 400 && foes.some(o => Math.abs(centerOf(o)[0] - c.ix) < 420));
+    near.sort((a, b) => Math.min(...foes.map(o => Math.abs(centerOf(o)[0] - a.ix))) - Math.min(...foes.map(o => Math.abs(centerOf(o)[0] - b.ix))));
+    for (const c of near) {
+      const key = `${Math.floor(c.ix / B)},${Math.floor(c.iy / B)},${c.weapon}`;
+      if (!cache.has(key)) { if (cache.size >= 28) continue; cache.set(key, collapseValue(g, m, c.ix, c.iy, m.def.weapons[c.weapon])); }
+      c.value += cache.get(key)!;
+    }
+  }
+  let best: Shot = { weapon: 0, deg: m.aim, value: -1, score: Infinity, power: 1 };
+  for (const c of cands) if (c.value > best.value) best = { weapon: c.weapon, deg: c.deg, value: c.value, score: c.score, power: c.power };
   return best;
+}
+// Qué tan bueno es el derrumbe que provoca una explosión en (x, y): lo que les cae encima a los rivales, si les saca el
+// piso (y qué hay abajo); lo mismo con los del propio equipo resta.
+export function collapseValue(g: Game, m: Machine, x: number, y: number, w: Weapon): number {
+  const cw = cloneWorld(g.world, mulberry(7));
+  blastCells(cw, x, y, w.radius * 1.05, w.blocks * 1.3);
+  updateSupport(cw);
+  let total = 0;
+  for (const o of g.ms) {
+    if (o.dead) continue;
+    const b = boxOf(o), sign = o.team === m.team ? -1.5 : 1;
+    let v = 0;
+    for (const f of cw.falling) { if (f.flying) continue; for (const c of f.cells) { const cx0 = f.x + c.dx * B, cy0 = f.y + c.dy * B; if (cx0 + B > b.x0 && cx0 < b.x1 && cy0 + B <= b.y1 + 2) v += c.mat === M.SpikesDown ? 6 : 2.2; } }
+    const row = Math.floor((b.y1 + 2) / B), c0 = Math.floor(b.x0 / B), c1 = Math.floor(b.x1 / B);
+    let before = 0, after = 0;
+    for (let cx = c0; cx <= c1; cx++) { if (solidAt(g.world, cx, row)) before++; if (solidAt(cw, cx, row)) after++; }
+    if (before > 0 && after === 0) {
+      v += 8;
+      const mid = Math.floor((b.x0 + b.x1) / 2 / B);
+      for (let yy = row + 1; yy < row + 10; yy++) { const mm = matAt(g.world, mid, yy); if (mm === M.Spikes) { v += 12; break; } if (MATS[mm].solid) { v += (yy - row) * 1.2; break; } }
+    }
+    total += sign * Math.min(30, v);
+  }
+  return total;
 }
 function bestShotFor(g: Game, m: Machine, wi: number) {
   let best = { deg: m.aim, score: Infinity };
@@ -650,16 +704,19 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
   if (ai.stage === 'think' && ai.t <= 0) {
     if (m.face !== want) { inp.left = want < 0; inp.right = want > 0; return inp; } // mirar al rival antes de calcular
     const shot = bestShot(g, m);
-    const good = shot.value > 9 && hitFactor(shot.score, m.def.weapons[shot.weapon].radius) > 0.55;
+    const good = shot.value > 9 && (hitFactor(shot.score, m.def.weapons[shot.weapon].radius) > 0.55 || (diff >= 1 && shot.value > 16));
     if (!good && ai.tries < MOVES && g.move === 'ready' && g.turnLeft > 6) {
       // no hay buen tiro: se acerca (o sube, si puede volar) y vuelve a pensar
-      ai.stage = 'move'; ai.tries++; ai.moveN = g.moves; ai.moveDir = want; ai.moveT = 1.2 + g.rand() * 1.3;
+      // (normal y difícil: usa todo el movimiento si el rival está lejos)
+      const far = Math.abs(fx - cx) > 900;
+      ai.stage = 'move'; ai.tries++; ai.moveN = g.moves; ai.moveDir = want; ai.moveT = diff >= 1 ? (far ? 6 : 1.6 + g.rand() * 1.4) : 1.2 + g.rand() * 1.3;
       if (m.def.mobility !== 'wheels' && g.rand() < 0.6) ai.upT = 0.4 + g.rand() * 0.6;
     } else {
       // a veces (sobre todo en fácil) no elige el mejor tiro sino otra arma con su mejor ángulo
-      let weapon = shot.weapon, deg = shot.deg;
-      if (g.rand() > AI_PICK[diff]) { weapon = Math.floor(g.rand() * 4); deg = bestShotFor(g, m, weapon).deg; }
+      let weapon = shot.weapon, deg = shot.deg, power = shot.power;
+      if (g.rand() > AI_PICK[diff]) { weapon = Math.floor(g.rand() * 4); deg = bestShotFor(g, m, weapon).deg; power = 1; }
       ai.weapon = weapon; ai.goal = Math.max(AIM_MIN, Math.min(AIM_MAX, deg + (g.rand() - 0.5) * 2 * AI_ERR[diff])); ai.stage = 'aim'; ai.t = 0.3;
+      ai.power = Math.max(POWER_MIN, Math.min(1, power + (g.rand() - 0.5) * 2 * AI_PERR[diff]));
     }
   }
   if (ai.stage === 'move') {
@@ -672,9 +729,9 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
     if (ai.upT > 0) inp.up = true;
   }
   ai.lastX = m.x;
-  if (g.turnLeft < 2 && ai.stage !== 'aim') { const s = bestShot(g, m); ai.weapon = s.weapon; ai.goal = s.deg; ai.stage = 'aim'; ai.t = 0; }
+  if (g.turnLeft < 2 && ai.stage !== 'aim') { const s = bestShot(g, m); ai.weapon = s.weapon; ai.goal = s.deg; ai.power = s.power; ai.stage = 'aim'; ai.t = 0; }
   if (ai.stage === 'aim') {
-    inp.weapon = ai.weapon;
+    inp.weapon = ai.weapon; inp.aimPower = ai.power ?? 1;
     if (m.face !== want && m.def.weapons[ai.weapon].kind !== 'drop') { inp.left = want < 0; inp.right = want > 0; }
     else if (Math.abs(ai.goal - m.aim) > 1) { inp.aimUp = ai.goal > m.aim; inp.aimDown = ai.goal < m.aim; }
     else if (ai.t <= 0 && m.weapon === ai.weapon) inp.fire = true;
@@ -695,6 +752,17 @@ function startTurn(g: Game, team: Team) {
   const m = g.ms[pick]; m.fuel = 1; m.power = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }
   const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1; // mira al rival más cercano
+  // la computadora (normal y difícil) elige la máquina con el mejor disparo
+  if (!g.humans[team] && g.difficulty >= 1 && alive(g, team).length > 1) {
+    let bestV = -Infinity, bi = pick;
+    for (const c of alive(g, team)) {
+      const keep = c.face, f = nearestEnemy(g, c, c.x, c.y); if (f) c.face = centerOf(f)[0] > centerOf(c)[0] ? 1 : -1;
+      const v = bestShot(g, c, { quick: true }).value - (dangerAt(g, c, centerOf(c)[0]) ? 4 : 0) + (c.i === pick ? 0.5 : 0);
+      if (v > bestV) { bestV = v; bi = c.i; } else c.face = keep;
+      if (c.i !== bi) c.face = keep;
+    }
+    if (bi !== pick) { const list = teamOf(g, team), k2 = list.findIndex(o => o.i === bi); g.active = pick = bi; g.next[team] = (k2 + 1) % list.length; const mm = g.ms[bi]; mm.fuel = 1; mm.power = 1; }
+  }
   g.events.push({ type: 'turn', team, i: pick });
 }
 // La persona elige con qué máquina juega el turno (antes de moverse o disparar).
@@ -763,13 +831,17 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
   stepFragments(w, dt);
   // los grupos que caen aplastan a las máquinas (más fuerte si traen pinches)
   for (const f of w.falling) {
-    if (f.vy < 140) continue;
+    const fsp = Math.hypot(f.vx, f.vy);
+    if (fsp < 150) continue;
     const spikes = f.cells.some(c => c.mat === M.SpikesDown);
     for (const m of g.ms) {
       if (m.dead || f.hit.has(m.i)) continue;
       const b = boxOf(m);
       if (f.cells.some(c => { const x0 = f.x + c.dx * B, y0 = f.y + c.dy * B; return b.x1 > x0 && b.x0 < x0 + B && b.y1 > y0 && b.y0 < y0 + B; })) {
-        f.hit.add(m.i); hurt(g, m, (spikes ? 10 : 5) + f.vy / 90, -1); m.vy = Math.max(m.vy, 120); m.vx += (m.x < f.x + B ? -1 : 1) * 140;
+        // aplasta (o le pega lo que vuela): más daño cuanto más rápido y más pesado
+        f.hit.add(m.i); hurt(g, m, (spikes ? 10 : 5) + fsp / 90 + Math.min(6, f.cells.length * 0.6), -1);
+        m.vy = Math.max(m.vy, f.vy > 0 ? 160 : -180); m.vx += (Math.abs(f.vx) > 120 ? Math.sign(f.vx) : m.x < f.x + B ? -1 : 1) * (160 + Math.abs(f.vx) * 0.5); m.ground = false;
+        if (f.flying) { f.vx *= -0.3; f.vy *= 0.4; }
       }
     }
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
-import { COLS, M, MATS, ROWS, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
-import { DAMAGE_SCALE, MAX_TEAM, POWER_MIN, cycleMachine, selectMachine, MOVES, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
+import { B, COLS, M, MATS, ROWS, blastCells, buildStage, damageCell, destroyCell, idx, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
+import { DAMAGE_SCALE, MAX_TEAM, collapseValue, POWER_MIN, cycleMachine, selectMachine, MOVES, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
 const run = (g: Game, sec: number, inp: [ReturnType<typeof noInput>, ReturnType<typeof noInput>] = [noInput(), noInput()]) => { for (let k = 0; k < sec * 60; k++) stepGame(g, 1 / 60, inp); };
 const toTurn = (g: Game) => { while (g.phase !== 'turn') stepGame(g, 1 / 60, [noInput(), noInput()]); };
@@ -55,6 +55,43 @@ describe('Land of Machines: el escenario', () => {
     expect(w.falling.length).toBeGreaterThan(0);
     for (let k = 0; k < 600 && w.falling.length; k++) stepFalling(w, 1 / 60);
     expect(w.falling).toHaveLength(0);
+  });
+  it('una base media rota sostiene menos: lo de arriba se cae con gravedad', () => {
+    const w = buildStage(Math.random); w.supportDirty = true; updateSupport(w);
+    // una columna de ladrillo de 3 con un bloque colgando de costado: si se daña la base, se viene abajo
+    let cx = 30; const top = 1;
+    while (![-1, 0, 1, 2].every(d => Array.from({ length: 7 }, (_, k) => w.mat[idx(cx + d, top + k)]).every(m => m === M.Empty))) cx++;
+    for (let cy = top; cy < top + 4; cy++) { w.mat[idx(cx, cy)] = M.Brick; w.hp[idx(cx, cy)] = MATS[M.Brick].hp; }
+    w.mat[idx(cx + 1, top)] = M.Brick; w.hp[idx(cx + 1, top)] = MATS[M.Brick].hp;
+    w.mat[idx(cx, top + 4)] = M.Anchor; w.supportDirty = true; updateSupport(w);
+    expect(w.falling).toHaveLength(0);
+    damageCell(w, cx, top + 2, MATS[M.Brick].hp * 0.75); updateSupport(w);
+    expect(w.falling.length).toBeGreaterThan(0);
+    for (let k = 0; k < 600 && w.falling.length; k++) stepFalling(w, 1 / 60);
+    expect(w.falling).toHaveLength(0);
+  });
+  it('las explosiones tiran volando las cajas, los barriles y los bloques rotos (y giran)', () => {
+    let seed = 5; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const w = buildStage(rand); w.supportDirty = true; updateSupport(w);
+    const c = Array.from(w.mat).findIndex(m => m === M.Crate), cx = c % COLS, cy = Math.floor(c / COLS);
+    blastCells(w, cx * B + B / 2 - 25, cy * B + B / 2, 90, 0.2);
+    const fly = w.falling.filter(f => f.flying);
+    expect(fly.length).toBeGreaterThan(0);
+    expect(fly.some(f => Math.abs(f.vx) > 50 && f.vy < 0 && f.vr !== 0)).toBe(true);
+    for (let k = 0; k < 60 * 12 && w.falling.length; k++) stepFalling(w, 1 / 60);
+    expect(w.falling).toHaveLength(0);
+  });
+  it('lo que se suelta se vuelca hacia el lado donde se rompió la base', () => {
+    const w = buildStage(Math.random);
+    // una columna en el aire, lejos de todo
+    let cx = 30; const top = 1;
+    while (![-1, 0, 1].every(d => Array.from({ length: 8 }, (_, k) => w.mat[idx(cx + d, top + k)]).every(m => m === M.Empty))) cx++;
+    for (let cy = top; cy < top + 5; cy++) { w.mat[idx(cx, cy)] = M.Concrete; w.hp[idx(cx, cy)] = MATS[M.Concrete].hp; }
+    w.mat[idx(cx, top + 5)] = M.Anchor; w.mat[idx(cx - 1, top + 5)] = M.Empty; w.supportDirty = true; updateSupport(w);
+    expect(w.falling).toHaveLength(0);
+    w.lastHit = { x: (cx - 3) * B, y: (top + 5) * B }; w.mat[idx(cx, top + 5)] = M.Empty; w.supportDirty = true; updateSupport(w);
+    const f = w.falling.find(o => o.cells.length >= 5)!;
+    expect(f.vx).toBeLessThan(0); expect(f.vr).toBeLessThan(0);
   });
   it('los bloques pierden vida y se rompen; la roca firme no', () => {
     const w = buildStage(Math.random);
@@ -181,10 +218,22 @@ describe('Land of Machines: la partida por turnos', () => {
       expect(seen, `${id} arma ${wi + 1}`).toBe(true);
     }
   });
+  it('la computadora busca derrumbes: le conviene voltear lo que tiene el rival encima', () => {
+    const g = newGame([['tank'], ['laserbot']], [false, false], 2, 0, 7); toTurn(g);
+    const foe = g.ms.find(m => m.team !== g.ms[g.active].team)!, b = boxOf(foe), w = g.world;
+    const col = Math.floor((b.x0 + b.x1) / 2 / B), row = Math.floor(b.y0 / B) - 4;
+    // un techo de cajas colgando sobre el rival, sostenido de un solo bloque
+    for (let k = -1; k <= 1; k++) { w.mat[idx(col + k, row)] = M.Crate; w.hp[idx(col + k, row)] = MATS[M.Crate].hp; }
+    w.mat[idx(col - 2, row)] = M.Anchor;
+    w.supportDirty = true; updateSupport(w); expect(w.falling).toHaveLength(0);
+    const me = g.ms[g.active];
+    expect(collapseValue(g, me, (col - 2) * B + B / 2, row * B + B / 2, me.def.weapons[0])).toBeGreaterThan(2);
+    expect(collapseValue(g, me, me.x, me.y - 400, me.def.weapons[0])).toBe(0);
+  });
   it('la computadora elige arma y ángulo', () => {
     const g = newGame([['laserbot'], ['tank']], [false, false], 2, 0, 7); toTurn(g);
     const s = bestShot(g, g.ms[0]);
-    expect(s.weapon).toBeGreaterThanOrEqual(0); expect(s.weapon).toBeLessThan(4);
+    expect(s.weapon).toBeGreaterThanOrEqual(0); expect(s.weapon).toBeLessThan(4); expect(s.power).toBeGreaterThanOrEqual(POWER_MIN); expect(s.power).toBeLessThanOrEqual(1);
   });
   it('dos equipos de la computadora juegan hasta que uno se queda sin máquinas', () => {
     for (const [a, b] of [[['laserbot', 'tank'], ['bluetank', 'killership']], [['mechagorilla'], ['mechaspider']]] as const) {
@@ -192,7 +241,7 @@ describe('Land of Machines: la partida por turnos', () => {
       for (let k = 0; k < 60 * 60 * 40 && g.phase !== 'done'; k++) stepGame(g, 1 / 60, [noInput(), noInput()]);
       expect(g.phase).toBe('done'); expect(g.winner).not.toBeNull();
       expect(g.ms.filter(m => m.team !== g.winner).every(m => m.dead)).toBe(true);
-      expect(teamHp(g, g.winner!)).toBeGreaterThan(0);
+      expect(g.ms.some(m => !m.dead) ? teamHp(g, g.winner!) : 1).toBeGreaterThan(0); // (si se destruyen las dos a la vez, gana el que no jugaba)
     }
   });
 });

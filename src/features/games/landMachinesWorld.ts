@@ -35,7 +35,9 @@ export const MATS: Record<number, Material> = {
 
 export interface Fragment { x: number; y: number; vx: number; vy: number; r: number; vr: number; s: number; mat: number; life: number; pts: number[]; hot: number }
 export interface FallCell { dx: number; dy: number; mat: number; hp: number; burn: number; dir: number }
-export interface Falling { id: number; x: number; y: number; vy: number; cells: FallCell[]; hit: Set<number> }
+// Un grupo de bloques que se cae (o que sale volando por una explosión): se mueve con gravedad, puede ir de costado,
+// gira (solo en el dibujo) y al tocar algo se acomoda en la grilla, rebota o se rompe.
+export interface Falling { id: number; x: number; y: number; vx: number; vy: number; rot: number; vr: number; cells: FallCell[]; hit: Set<number>; flying: boolean; bounces: number }
 export interface LaserTrap { cell: number; dir: 0 | 1 | 2 | 3; phase: number } // dir: 0 izquierda, 1 derecha, 2 abajo, 3 arriba
 export interface FirePatch { x: number; y: number; t: number; life: number }
 
@@ -47,6 +49,7 @@ export interface World {
   falling: Falling[]; fragments: Fragment[]; patches: FirePatch[];
   lasers: LaserTrap[];
   nextId: number;
+  lastHit: { x: number; y: number } | null; // dónde fue lo último que rompió algo (para saber hacia dónde se vuelca lo que se cae)
   events: WorldEvent[];
   rand: () => number;
 }
@@ -82,7 +85,7 @@ export function buildStage(rand: () => number): World {
   const n = COLS * ROWS;
   const w: World = {
     mat: new Uint8Array(n), hp: new Float32Array(n), burn: new Float32Array(n), dir: new Uint8Array(n), seed: new Uint8Array(n),
-    version: 0, chunkVer: new Uint32Array(CHUNK_COLS * CHUNK_ROWS), supportDirty: false, falling: [], fragments: [], patches: [], lasers: [], nextId: 1, events: [], rand,
+    version: 0, chunkVer: new Uint32Array(CHUNK_COLS * CHUNK_ROWS), supportDirty: false, falling: [], fragments: [], patches: [], lasers: [], nextId: 1, lastHit: null, events: [], rand,
   };
   for (let i = 0; i < n; i++) w.seed[i] = Math.floor(rand() * 256);
   const put = (cx: number, cy: number, m: M, d = 0) => { if (!inside(cx, cy)) return; const i = idx(cx, cy); w.mat[i] = m; w.hp[i] = MATS[m].hp; w.dir[i] = d; };
@@ -152,7 +155,8 @@ export function spawnPoints(w: World, team: 0 | 1, n: number): [number, number][
 
 // ------------------------------------------------------------- Daño y roturas
 function shatter(w: World, x: number, y: number, mat: number, n: number, power: number, hot = 0) {
-  if (w.fragments.length > 650) w.fragments.splice(0, w.fragments.length - 650);
+  if (w.fragments.length > 900) w.fragments.splice(0, w.fragments.length - 900);
+  n = Math.round(n * 1.4); power *= 1.3; // (corrección 5: más pedazos y que vuelen más)
   for (let k = 0; k < n; k++) {
     const s = 4 + w.rand() * 9, pts: number[] = [], sides = 3 + Math.floor(w.rand() * 3);
     for (let j = 0; j < sides; j++) { const a = (j / sides) * Math.PI * 2 + w.rand() * 0.8, rr = s * (0.55 + w.rand() * 0.6); pts.push(Math.cos(a) * rr, Math.sin(a) * rr); }
@@ -170,7 +174,7 @@ export function destroyCell(w: World, cx: number, cy: number, power = 300, hot =
   shatter(w, x, y, m, m === M.Crate ? 9 : 7, power, hot);
   w.events.push({ type: m === M.Barrel ? 'barrel' : 'break', x, y, mat: m });
   if (m === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== i);
-  touch(w, cx, cy); w.supportDirty = true;
+  touch(w, cx, cy); w.supportDirty = true; w.lastHit = { x, y };
 }
 export function damageCell(w: World, cx: number, cy: number, amount: number, power = 300, hot = 0) {
   if (!inside(cx, cy)) return;
@@ -179,6 +183,7 @@ export function damageCell(w: World, cx: number, cy: number, amount: number, pow
   const before = w.hp[i];
   w.hp[i] -= amount;
   if (w.hp[i] <= 0) destroyCell(w, cx, cy, power, hot);
+  else if (w.hp[i] < MATS[m].hp * 0.7) { w.supportDirty = true; w.lastHit = { x: cx * B + B / 2, y: cy * B + B / 2 }; } // la base rota sostiene menos
   else if (Math.floor(before / MATS[m].hp * 3) !== Math.floor(w.hp[i] / MATS[m].hp * 3)) touch(w, cx, cy); // cambia el dibujo de las grietas
 }
 export function ignite(w: World, cx: number, cy: number) {
@@ -197,6 +202,39 @@ export function blastCells(w: World, x: number, y: number, radius: number, power
     if (fire || w.rand() < 0.3) ignite(w, cx, cy);
     damageCell(w, cx, cy, power * k, 260 + radius * 4, fire ? 1 : 0.4);
   }
+  // lo que quedó y es liviano (o está muy roto) sale volando; lo que ya se estaba cayendo, se empuja
+  let launched = 0;
+  const rr = r * 0.95;
+  for (let cy = r0; cy <= r1 && launched < 12; cy++) for (let cx = c0; cx <= c1 && launched < 12; cx++) {
+    if (!inside(cx, cy) || w.falling.length > 70) continue;
+    const ccx = cx * B + B / 2, ccy = cy * B + B / 2, d = Math.hypot(ccx - x, ccy - y);
+    if (d > rr) continue;
+    const i = idx(cx, cy), m = w.mat[i], left = w.hp[i] / MATS[m].hp, k = 1 - d / rr;
+    const light = m === M.Crate || m === M.Barrel || m === M.Rubble;
+    const broken = (m === M.Brick || m === M.Concrete) ? left < 0.5 : m === M.Metal ? left < 0.3 : false;
+    if (!(light || broken) || w.rand() > (light ? 0.95 : 0.6) * (0.35 + k)) continue;
+    const ax = (ccx - x) / (d || 1), ay = (ccy - y) / (d || 1), v = (240 + radius * 4.2) * (0.45 + k * 0.75) * (light ? 1 : 0.7);
+    launchCell(w, cx, cy, ax * v + (w.rand() - 0.5) * 80, Math.min(ay * v, ay * v * 0.4) - 160 - k * 220);
+    launched++;
+  }
+  for (const f of w.falling) {
+    const fx = f.x + B, fy = f.y + B, d = Math.hypot(fx - x, fy - y);
+    if (d > r * 1.6) continue;
+    const k = 1 - d / (r * 1.6), push = (200 + radius * 3) * k / Math.sqrt(f.cells.length);
+    f.vx += Math.sign(fx - x || 1) * push; f.vy -= push * 0.8; f.vr += Math.sign(fx - x || 1) * k * 3 / Math.sqrt(f.cells.length);
+  }
+}
+// Una copia del escenario para probar qué pasaría (la computadora la usa para buscar derrumbes).
+export function cloneWorld(w: World, rand: () => number): World {
+  return { ...w, mat: w.mat.slice(), hp: w.hp.slice(), burn: w.burn.slice(), dir: w.dir.slice(), chunkVer: w.chunkVer.slice(), falling: [], fragments: [], patches: [], lasers: w.lasers.slice(), events: [], lastHit: null, rand };
+}
+// Saca un bloque de la grilla y lo tira volando (las explosiones).
+export function launchCell(w: World, cx: number, cy: number, vx: number, vy: number) {
+  const i = idx(cx, cy), m = w.mat[i];
+  if (!MATS[m].solid || m === M.Bedrock) return;
+  w.falling.push({ id: w.nextId++, x: cx * B, y: cy * B, vx, vy, rot: 0, vr: (w.rand() - 0.5) * 14 + vx / 60, cells: [{ dx: 0, dy: 0, mat: m, hp: w.hp[i], burn: w.burn[i], dir: w.dir[i] }], hit: new Set(), flying: true, bounces: 0 });
+  if (m === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== i);
+  w.mat[i] = M.Empty; w.hp[i] = 0; w.burn[i] = 0; w.dir[i] = 0; touch(w, cx, cy); w.supportDirty = true;
 }
 // Fuego en el suelo (lo dejan los misiles de fuego y los barriles): busca la superficie más cercana abajo.
 export function addFirePatch(w: World, x: number, y: number, life: number) {
@@ -220,13 +258,15 @@ export function supportCost(w: World): Float32Array {
   const front: number[] = [];
   const pop = () => (front.length ? front.pop()! : head < dq.length ? dq[head++] : -1);
   for (let i = pop(); i >= 0; i = pop()) {
-    const cx = i % COLS, cy = (i / COLS) | 0, c = cost[i];
+    const cx = i % COLS, cy = (i / COLS) | 0, c = cost[i], mi = w.mat[i], cur = mi === M.Bedrock || mi === M.Anchor ? 1 : w.hp[i] / MATS[mi].hp;
     const tryN = (nx: number, ny: number, add: number) => {
       if (!inside(nx, ny)) return;
       const j = idx(nx, ny), m = w.mat[j];
       if (!MATS[m].solid || m === M.Bedrock) return;
-      const nc = c + add;
-      if (nc < cost[j] && nc <= MATS[m].span) { cost[j] = nc; if (add === 0) front.push(j); else dq.push(j); }
+      // una base media rota sostiene menos (corrección 5): apoyarse en un bloque muy dañado cuesta, y lo dañado aguanta menos de costado
+      const weak = add === 0 ? (cur < 0.35 ? 2 : cur < 0.6 ? 1 : 0) : 0, left = w.hp[j] / MATS[m].hp, span = left < 0.4 ? Math.floor(MATS[m].span * 0.5) : left < 0.7 ? MATS[m].span - 1 : MATS[m].span;
+      const nc = c + add + weak;
+      if (nc < cost[j] && nc <= span) { cost[j] = nc; if (add + weak === 0) front.push(j); else dq.push(j); }
     };
     tryN(cx, cy - 1, 0); // lo de arriba se apoya en este
     tryN(cx - 1, cy, 1); tryN(cx + 1, cy, 1); tryN(cx, cy + 1, 1);
@@ -251,7 +291,13 @@ export function updateSupport(w: World) {
     }
     let minX = COLS, minY = ROWS;
     for (const j of cells) { minX = Math.min(minX, j % COLS); minY = Math.min(minY, (j / COLS) | 0); }
-    const fall: Falling = { id: w.nextId++, x: minX * B, y: minY * B, vy: 0, cells: [], hit: new Set() };
+    // se vuelca hacia el lado donde se rompió lo que la sostenía (más cuanto más alta)
+    let maxX = 0, maxY = 0, sumX = 0;
+    for (const j of cells) { maxX = Math.max(maxX, j % COLS); maxY = Math.max(maxY, (j / COLS) | 0); sumX += j % COLS; }
+    const hgt = maxY - minY + 1, wid = maxX - minX + 1, gx = (sumX / cells.length + 0.5) * B;
+    const side = w.lastHit && Math.abs(w.lastHit.x - gx) > 4 ? Math.sign(w.lastHit.x - gx) : (w.rand() < 0.5 ? -1 : 1);
+    const tip = Math.min(1, (hgt / Math.max(1, wid)) * 0.6 + 0.25);
+    const fall: Falling = { id: w.nextId++, x: minX * B, y: minY * B, vx: side * (40 + hgt * 22) * tip, vy: 0, rot: 0, vr: side * (0.5 + hgt * 0.18) * tip / Math.sqrt(wid), cells: [], hit: new Set(), flying: false, bounces: 0 };
     for (const j of cells) {
       fall.cells.push({ dx: j % COLS - minX, dy: ((j / COLS) | 0) - minY, mat: w.mat[j], hp: w.hp[j], burn: w.burn[j], dir: w.dir[j] });
       if (w.mat[j] === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== j);
@@ -260,47 +306,92 @@ export function updateSupport(w: World) {
     w.falling.push(fall);
   }
 }
-// ¿El grupo que cae choca con algo si baja a esta altura?
-function fallBlocked(w: World, f: Falling, y: number) {
-  const baseX = Math.round(f.x / B);
+// ¿El grupo choca con algo si está en (x, y)?
+function groupBlocked(w: World, f: Falling, x: number, y: number) {
   for (const c of f.cells) {
-    const bottom = y + (c.dy + 1) * B;
-    const cy = Math.floor((bottom - 0.01) / B), cx = baseX + c.dx;
-    if (bottom > WORLD_H) return true;
-    if (inside(cx, cy) && MATS[w.mat[idx(cx, cy)]].solid) return true;
+    const x0 = x + c.dx * B + 3, x1 = x + (c.dx + 1) * B - 3, y0 = y + c.dy * B + 1, y1 = y + (c.dy + 1) * B - 0.01;
+    if (y1 > WORLD_H || x0 < 0 || x1 > WORLD_W) return true;
+    for (let cy = Math.floor(y0 / B); cy <= Math.floor(y1 / B); cy++) for (let cx = Math.floor(x0 / B); cx <= Math.floor(x1 / B); cx++)
+      if (inside(cx, cy) && MATS[w.mat[idx(cx, cy)]].solid) return true;
   }
   return false;
 }
+export const MAX_TILT = 0.45; // lo que puede girar en el dibujo un grupo grande mientras cae
 export function stepFalling(w: World, dt: number) {
   for (let k = w.falling.length - 1; k >= 0; k--) {
     const f = w.falling[k];
     f.vy = Math.min(1100, f.vy + G * 1.4 * dt);
-    let ny = f.y + f.vy * dt;
-    if (!fallBlocked(w, f, ny)) { f.y = ny; continue; }
-    // aterriza: baja de a poco hasta tocar y se acomoda en la fila
-    ny = Math.floor(f.y / B) * B;
-    while (!fallBlocked(w, f, ny + B) && ny < WORLD_H) ny += B;
-    const speed = f.vy, baseX = Math.round(f.x / B), baseY = Math.round(ny / B);
-    w.falling.splice(k, 1);
-    let broke = 0;
-    for (const c of f.cells) {
-      const cx = baseX + c.dx, cy = baseY + c.dy;
-      if (!inside(cx, cy) || MATS[w.mat[idx(cx, cy)]].solid) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 5, 200); broke++; continue; }
-      const hit = (speed / 420) * (0.6 + w.rand() * 0.8);
-      const hp = c.hp - hit;
-      // lo que golpea fuerte se rompe; lo demás queda como escombro (ruinas)
-      if (hp <= 0 || (speed > 320 && w.rand() < 0.35)) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 6, 120 + speed * 0.35); broke++; if (c.mat === M.Barrel) w.events.push({ type: 'barrel', x: cx * B + B / 2, y: cy * B + B / 2 }); continue; }
-      const i = idx(cx, cy);
-      const keep = c.mat === M.Barrel || c.mat === M.Crate || c.mat === M.Metal || c.mat === M.Spikes || c.mat === M.SpikesDown ? c.mat : speed > 200 ? M.Rubble : c.mat;
-      w.mat[i] = keep; w.hp[i] = keep === M.Rubble ? Math.min(MATS[M.Rubble].hp, hp) : hp; w.burn[i] = c.burn; w.dir[i] = c.dir;
-      if (keep === M.Laser) w.lasers.push({ cell: i, dir: c.dir as 0 | 1 | 2 | 3, phase: 0 });
-      touch(w, cx, cy);
-      // golpea lo que está abajo
-      if (speed > 250 && inside(cx, cy + 1)) damageCell(w, cx, cy + 1, speed / 900, 160);
+    f.vx *= Math.pow(f.flying ? 0.8 : 0.55, dt);
+    f.rot += f.vr * dt;
+    if (f.cells.length > 1) { f.rot = Math.max(-MAX_TILT, Math.min(MAX_TILT, f.rot)); }
+    // de costado: si choca contra una pared, la golpea y rebota un poco
+    if (Math.abs(f.vx) > 1) {
+      const nx = f.x + f.vx * dt;
+      if (groupBlocked(w, f, nx, f.y)) {
+        const sp = Math.abs(f.vx);
+        if (sp > 220) for (const c of f.cells) { const cx = Math.floor((f.x + (c.dx + (f.vx > 0 ? 1.5 : -0.5)) * B) / B), cy = Math.floor((f.y + (c.dy + 0.5) * B) / B); damageCell(w, cx, cy, sp / 700, 160); }
+        if (f.flying && sp > 380 && f.cells[0].mat !== M.Metal) { breakGroup(w, f, sp); w.falling.splice(k, 1); continue; }
+        f.vx = -f.vx * 0.25; f.vr *= -0.5;
+      } else f.x = nx;
     }
-    w.events.push({ type: 'land', x: (baseX + 0.5) * B, y: (baseY + 1) * B, n: f.cells.length, speed: speed + broke * 10, spikes: f.cells.some(c => c.mat === M.SpikesDown) });
-    w.version++; w.supportDirty = true;
+    const ny = f.y + f.vy * dt;
+    if (!groupBlocked(w, f, f.x, ny)) { f.y = ny; continue; }
+    if (f.vy < 0) { f.vy = 0; continue; } // pegó contra un techo
+    // lo que sale volando rebota (y a veces se rompe) antes de quedarse
+    if (f.flying && f.cells.length <= 2 && f.vy > 240 && f.bounces < 2) {
+      const speed = Math.hypot(f.vx, f.vy);
+      if (speed > 520 && f.cells[0].mat !== M.Metal && w.rand() < 0.55) { breakGroup(w, f, speed); w.falling.splice(k, 1); continue; }
+      const under = Math.floor((ny + B * f.cells.length + 2) / B), col = Math.floor((f.x + B / 2) / B);
+      damageCell(w, col, under, f.vy / 1400, 140);
+      f.vy = -f.vy * 0.38; f.vx *= 0.65; f.vr = -f.vr * 0.6 + f.vx / 50; f.bounces++;
+      w.events.push({ type: 'land', x: f.x + B / 2, y: ny + B, n: 1, speed: 120 });
+      continue;
+    }
+    landGroup(w, f, k);
   }
+}
+// Se rompe todo el grupo en pedazos (golpe muy fuerte).
+function breakGroup(w: World, f: Falling, speed: number) {
+  for (const c of f.cells) {
+    const x = f.x + (c.dx + 0.5) * B, y = f.y + (c.dy + 0.5) * B;
+    shatter(w, x, y, c.mat, 6, 140 + speed * 0.4);
+    if (c.mat === M.Barrel) w.events.push({ type: 'barrel', x, y });
+  }
+  w.events.push({ type: 'land', x: f.x + B / 2, y: f.y + B, n: f.cells.length, speed });
+}
+// Aterriza: se acomoda en la columna más cercana donde entra; lo que golpea fuerte se rompe (y queda como escombro).
+function landGroup(w: World, f: Falling, k: number) {
+  const tryCols = [Math.round(f.x / B), Math.floor(f.x / B), Math.ceil(f.x / B)];
+  let baseX = -999, ny = 0;
+  for (const bx of tryCols) {
+    let y = Math.floor(f.y / B) * B;
+    if (groupBlocked(w, f, bx * B, y)) { if (groupBlocked(w, f, bx * B, y - B)) continue; y -= B; }
+    while (!groupBlocked(w, f, bx * B, y + B) && y < WORLD_H) y += B;
+    baseX = bx; ny = y; break;
+  }
+  w.falling.splice(k, 1);
+  const speed = Math.hypot(f.vy, f.vx * 0.6), tilted = Math.abs(f.rot) > 0.18;
+  if (baseX === -999) { breakGroup(w, f, speed); return; }
+  const baseY = Math.round(ny / B);
+  let broke = 0;
+  for (const c of f.cells) {
+    const cx = baseX + c.dx, cy = baseY + c.dy;
+    if (!inside(cx, cy) || MATS[w.mat[idx(cx, cy)]].solid) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 5, 200); broke++; continue; }
+    const hit = (speed / 320) * (0.6 + w.rand() * 0.8);
+    const hp = c.hp - hit;
+    // lo que golpea fuerte se rompe (más si venía volcado); lo demás queda como escombro (ruinas)
+    const smash = (speed > 260 && w.rand() < 0.5) || (tilted && speed > 180 && w.rand() < 0.35) || (c.mat === M.Barrel && speed > 300);
+    if (hp <= 0 || smash) { shatter(w, cx * B + B / 2, cy * B + B / 2, c.mat, 6, 140 + speed * 0.45); broke++; if (c.mat === M.Barrel) w.events.push({ type: 'barrel', x: cx * B + B / 2, y: cy * B + B / 2 }); continue; }
+    const i = idx(cx, cy);
+    const keep = c.mat === M.Barrel || c.mat === M.Crate || c.mat === M.Metal || c.mat === M.Spikes || c.mat === M.SpikesDown ? c.mat : speed > 200 ? M.Rubble : c.mat;
+    w.mat[i] = keep; w.hp[i] = keep === M.Rubble ? Math.min(MATS[M.Rubble].hp, hp) : hp; w.burn[i] = c.burn; w.dir[i] = c.dir;
+    if (keep === M.Laser) w.lasers.push({ cell: i, dir: c.dir as 0 | 1 | 2 | 3, phase: 0 });
+    touch(w, cx, cy);
+    // golpea lo que está abajo
+    if (speed > 220 && inside(cx, cy + 1)) damageCell(w, cx, cy + 1, speed / 650, 180);
+  }
+  w.events.push({ type: 'land', x: (baseX + 0.5) * B, y: (baseY + 1) * B, n: f.cells.length, speed: speed + broke * 10, spikes: f.cells.some(c => c.mat === M.SpikesDown) });
+  w.version++; w.supportDirty = true;
 }
 
 // ------------------------------------------------------------- Fuego
