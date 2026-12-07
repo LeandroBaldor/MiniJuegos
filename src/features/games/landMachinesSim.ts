@@ -33,7 +33,7 @@ export interface Proj {
   fuse: number; hops: number; ignite: boolean; split: boolean; size: number; trail: number[]; gs: number; pierce: number;
 }
 export interface Beam { owner: number; t: number; dur: number; dps: number; blocks: number; pierce: boolean; color: string; glow: string; volt: boolean; from: 'muzzle' | 'sec' | 'body'; x0: number; y0: number; x1: number; y1: number }
-export interface Boom { x: number; y: number; r: number; t: number; life: number; color: string; kind: 'fire' | 'volt-yellow' | 'volt-green' | 'shock' | 'energy' | 'small' | 'big' | 'quake' | 'marker' }
+export interface Boom { x: number; y: number; r: number; t: number; life: number; color: string; kind: 'fire' | 'volt-yellow' | 'volt-green' | 'shock' | 'energy' | 'small' | 'big' | 'quake' | 'marker' | 'wave' }
 export interface Part { x: number; y: number; vx: number; vy: number; t: number; life: number; size: number; color: string; kind: 'smoke' | 'spark' | 'flame' | 'ember' | 'bolt' | 'glow' | 'dust'; drag: number; x2?: number; y2?: number }
 export interface Piece { x: number; y: number; vx: number; vy: number; rot: number; vr: number; poly: P[]; machine: number; t: number }
 export type GameEvent =
@@ -189,9 +189,31 @@ export function explode(g: Game, x: number, y: number, radius: number, dmg: numb
     m.vx += dir * 380 * k * push; m.vy -= 300 * k * push; m.ground = false; // (corrección 5: salen volando más)
   }
   const c = color ?? (fx === 'volt-yellow' ? '#fde047' : fx === 'volt-green' || fx === 'shock-green' ? '#4ade80' : fx === 'shock-violet' ? '#a855f7' : fx === 'cluster' ? '#c084fc' : fx === 'energy' ? '#f87171' : '#ff9a2e');
-  g.booms.push({ x, y, r: radius * 1.15, t: 0, life: big ? 1.1 : 0.7, color: c, kind: big ? 'big' : fx === 'volt-yellow' ? 'volt-yellow' : fx === 'volt-green' ? 'volt-green' : fx === 'shock-green' || fx === 'shock-violet' ? 'shock' : fx === 'energy' ? 'energy' : fx === 'small' ? 'small' : 'fire' });
+  g.booms.push({ x, y, r: radius * 1.35, t: 0, life: big ? 1.2 : 0.85, color: c, kind: big ? 'big' : fx === 'volt-yellow' ? 'volt-yellow' : fx === 'volt-green' ? 'volt-green' : fx === 'shock-green' || fx === 'shock-violet' ? 'shock' : fx === 'energy' ? 'energy' : fx === 'small' ? 'small' : 'fire' });
   g.lastBoom = { x, y, t: g.t };
-  smoke(g, x, y, Math.round(4 + radius / 10), radius * 0.45);
+  smoke(g, x, y, Math.round(6 + radius / 7), radius * 0.55);
+  // la onda expansiva (corrección 6): un anillo que se abre, empuja máquinas, escombros y humo, y levanta polvo del piso
+  if (radius >= 18) {
+    const wr = radius * 2.8;
+    g.booms.push({ x, y, r: wr, t: 0, life: 0.6, color: 'rgba(255,236,210,.9)', kind: 'wave' });
+    for (const m of g.ms) {
+      if (m.dead) continue;
+      const d = boxDist(m, x, y);
+      if (d <= radius || d >= wr) continue;
+      const k = 1 - (d - radius) / (wr - radius), [cx] = centerOf(m), dir = Math.sign(cx - x) || 1;
+      m.vx += dir * 260 * k * Math.min(radius / 50, 1.6); m.vy -= 150 * k; m.ground = false;
+    }
+    for (const fr of g.world.fragments) { const dx = fr.x - x, dy = fr.y - y, d = Math.hypot(dx, dy); if (d < wr && d > 1) { const k = (1 - d / wr) * (300 + radius * 4); fr.vx += (dx / d) * k; fr.vy += (dy / d) * k - 80; } }
+    for (const p of g.parts) { if (p.kind !== 'smoke' && p.kind !== 'dust') continue; const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy); if (d < wr && d > 1) { const k = (1 - d / wr) * 260; p.vx += (dx / d) * k; p.vy += (dy / d) * k; } }
+    // polvo que levanta en el piso
+    let fy = y; for (let s = 0; s < 6 && !solidPoint(g.world, x, fy + 4); s++) fy += B / 2;
+    if (solidPoint(g.world, x, fy + 4)) for (let k = 0; k < 10 + radius / 6; k++) { const s = k % 2 ? 1 : -1; part(g, { x: x + s * g.rand() * radius * 0.5, y: fy, vx: s * (160 + g.rand() * 260 + radius * 3), vy: -20 - g.rand() * 60, life: 0.9 + g.rand() * 0.8, size: 10 + g.rand() * 12, color: '#8b7d6b', kind: 'dust', drag: 1.6 }); }
+  }
+  // queda incendiado: brasas y fuego en el piso
+  if (radius >= 30) {
+    for (let k = 0; k < (fire ? 6 : 2); k++) addFirePatch(g.world, x + (g.rand() - 0.5) * radius * 2, y - 10, (fire ? 12 : 7) + g.rand() * 6);
+    for (let k = 0; k < 10 + radius / 5; k++) { const a = -Math.PI / 2 + (g.rand() - 0.5) * 2.8, v = 150 + g.rand() * (200 + radius * 4); part(g, { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1 + g.rand() * 1.4, size: 2 + g.rand() * 2.5, color: g.rand() < 0.5 ? '#ffb347' : '#ff6a1a', kind: 'ember', drag: 0.7 }); }
+  }
   sparks(g, x, y, Math.round(6 + radius / 6), '#ffd27a', 250 + radius * 4);
   if (fx === 'volt-yellow' || fx === 'volt-green') {
     bolts(g, x, y, radius * 1.4, fx === 'volt-yellow' ? '#fff48a' : '#a3ff8f', 9);
@@ -201,8 +223,8 @@ export function explode(g: Game, x: number, y: number, radius: number, dmg: numb
     blastCells(g.world, x, y, radius * 1.9, blocks * 0.35);
     for (const m of g.ms) if (!m.dead) { const d = boxDist(m, x, y); if (d < radius * 2.2) { const k = 1 - d / (radius * 2.2), [cx] = centerOf(m); m.vx += Math.sign(cx - x || 1) * 380 * k; m.vy -= 200 * k; hurt(g, m, dmg * 0.2 * k * (m.i === owner ? 0.5 : 1), owner); } }
   }
-  if (fire) for (let k = 0; k < (fx === 'napalm' ? 9 : 4); k++) addFirePatch(g.world, x + (g.rand() - 0.5) * radius * (fx === 'napalm' ? 2.6 : 1.6), y - 10, (fx === 'napalm' ? 8 : 5) + g.rand() * 4);
-  g.shake = Math.min(18, g.shake + radius / 7 + (big ? 10 : 0));
+  if (fire) for (let k = 0; k < (fx === 'napalm' ? 12 : 6); k++) addFirePatch(g.world, x + (g.rand() - 0.5) * radius * (fx === 'napalm' ? 2.8 : 1.8), y - 10, (fx === 'napalm' ? 14 : 9) + g.rand() * 5);
+  g.shake = Math.min(26, g.shake + radius / 5 + (big ? 12 : 0));
   if (big) g.flash = 0.6;
   g.events.push({ type: 'boom', size: radius, fx, x });
 }
@@ -628,7 +650,7 @@ export function bestShot(g: Game, m: Machine, opts: { quick?: boolean } = {}): S
     near.sort((a, b) => Math.min(...foes.map(o => Math.abs(centerOf(o)[0] - a.ix))) - Math.min(...foes.map(o => Math.abs(centerOf(o)[0] - b.ix))));
     for (const c of near) {
       const key = `${Math.floor(c.ix / B)},${Math.floor(c.iy / B)},${c.weapon}`;
-      if (!cache.has(key)) { if (cache.size >= 28) continue; cache.set(key, collapseValue(g, m, c.ix, c.iy, m.def.weapons[c.weapon])); }
+      if (!cache.has(key)) { if (cache.size >= 20) continue; cache.set(key, collapseValue(g, m, c.ix, c.iy, m.def.weapons[c.weapon])); }
       c.value += cache.get(key)!;
     }
   }
@@ -642,22 +664,34 @@ export function collapseValue(g: Game, m: Machine, x: number, y: number, w: Weap
   const cw = cloneWorld(g.world, mulberry(7));
   blastCells(cw, x, y, w.radius * 1.05, w.blocks * 1.3);
   updateSupport(cw);
-  let total = 0;
-  for (const o of g.ms) {
-    if (o.dead) continue;
-    const b = boxOf(o), sign = o.team === m.team ? -1.5 : 1;
-    let v = 0;
-    for (const f of cw.falling) { if (f.flying) continue; for (const c of f.cells) { const cx0 = f.x + c.dx * B, cy0 = f.y + c.dy * B; if (cx0 + B > b.x0 && cx0 < b.x1 && cy0 + B <= b.y1 + 2) v += c.mat === M.SpikesDown ? 6 : 2.2; } }
-    const row = Math.floor((b.y1 + 2) / B), c0 = Math.floor(b.x0 / B), c1 = Math.floor(b.x1 / B);
+  const live = g.ms.filter(o => !o.dead), boxes = live.map(o => boxOf(o)), vals = live.map(() => 0);
+  // el piso: ¿le saca el piso? (y qué hay abajo)
+  live.forEach((o, n) => {
+    const b = boxes[n], row = Math.floor((b.y1 + 2) / B), c0 = Math.floor(b.x0 / B), c1 = Math.floor(b.x1 / B);
     let before = 0, after = 0;
     for (let cx = c0; cx <= c1; cx++) { if (solidAt(g.world, cx, row)) before++; if (solidAt(cw, cx, row)) after++; }
     if (before > 0 && after === 0) {
-      v += 8;
+      vals[n] += 8;
       const mid = Math.floor((b.x0 + b.x1) / 2 / B);
-      for (let yy = row + 1; yy < row + 10; yy++) { const mm = matAt(g.world, mid, yy); if (mm === M.Spikes) { v += 12; break; } if (MATS[mm].solid) { v += (yy - row) * 1.2; break; } }
+      for (let yy = row + 1; yy < row + 10; yy++) { const mm = matAt(g.world, mid, yy); if (mm === M.Spikes) { vals[n] += 12; break; } if (MATS[mm].solid) { vals[n] += (yy - row) * 1.2; break; } }
     }
-    total += sign * Math.min(30, v);
+  });
+  // lo que se cae o sale volando: se sigue un poco y se cuenta lo que pasa por encima de cada máquina
+  const hits = new Set<string>();
+  for (let st = 0; st < 45 && cw.falling.length; st++) {
+    stepFalling(cw, 1 / 25);
+    for (const f of cw.falling) {
+      if (Math.hypot(f.vx, f.vy) < 150) continue;
+      boxes.forEach((b, n) => {
+        const key = f.id + ':' + n; if (hits.has(key)) return;
+        let v = 0;
+        for (const c of f.cells) { const cx0 = f.x + c.dx * B, cy0 = f.y + c.dy * B; if (cx0 + B > b.x0 && cx0 < b.x1 && cy0 + B > b.y0 && cy0 < b.y1) v += c.mat === M.SpikesDown ? 6 : 2.2; }
+        if (v > 0) { hits.add(key); vals[n] += v + Math.min(4, Math.hypot(f.vx, f.vy) / 300); }
+      });
+    }
   }
+  let total = 0;
+  live.forEach((o, n) => { total += (o.team === m.team ? -1.5 : 1) * Math.min(30, vals[n]); });
   return total;
 }
 function bestShotFor(g: Game, m: Machine, wi: number) {
@@ -848,10 +882,17 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
   for (const e of w.events) {
     if (e.type === 'barrel') { explode(g, e.x, e.y, 70, 11, 1.7, -1, 'fire'); g.events.push({ type: 'barrel' }); }
     else if (e.type === 'break') g.events.push({ type: 'break', mat: e.mat });
-    else if (e.type === 'land') { g.events.push({ type: 'land', n: e.n, speed: e.speed }); g.shake = Math.min(14, g.shake + Math.min(10, e.n * 0.6 + e.speed / 120)); smoke(g, e.x, e.y, Math.min(14, 3 + e.n), 22, '#7a6f62'); }
+    else if (e.type === 'land') {
+      // caídas exageradas: sacudón, nube de polvo y polvo que sale a los costados
+      g.events.push({ type: 'land', n: e.n, speed: e.speed }); g.shake = Math.min(22, g.shake + Math.min(16, e.n * 0.9 + e.speed / 90));
+      smoke(g, e.x, e.y, Math.min(22, 4 + e.n * 1.5), 26 + Math.min(30, e.n * 2), '#7a6f62');
+      if (e.n >= 3 || e.speed > 400) for (let k = 0; k < 6 + Math.min(14, e.n); k++) { const s = k % 2 ? 1 : -1; part(g, { x: e.x + s * g.rand() * 30, y: e.y - 4, vx: s * (120 + g.rand() * 200 + e.n * 8), vy: -30 - g.rand() * 70, life: 0.8 + g.rand() * 0.7, size: 12 + g.rand() * 12, color: '#8b7d6b', kind: 'dust', drag: 1.5 }); }
+    }
     else if (e.type === 'ignite') g.events.push({ type: 'ignite' });
   }
   for (const l of w.lasers) { const a = laserState(l, g.t - dt), b = laserState(l, g.t); if (a !== 2 && b === 2) g.events.push({ type: 'laser' }); }
+  // lo que se quema tira brasas y chispas
+  for (let i = 0; i < w.burn.length; i++) if (w.burn[i] > 0 && g.rand() < dt * 4) part(g, { x: (i % COLS) * B + g.rand() * B, y: Math.floor(i / COLS) * B + g.rand() * 10, vx: (g.rand() - 0.5) * 60, vy: -60 - g.rand() * 90, life: 0.8 + g.rand() * 0.8, size: 1.5 + g.rand() * 2, color: g.rand() < 0.5 ? '#ffb347' : '#ff6a1a', kind: 'ember', drag: 0.6 });
   // las máquinas: solo la de turno recibe las teclas (o la máquina que juega sola)
   const act = activeMachine(g);
   for (const m of g.ms) {

@@ -252,14 +252,14 @@ function drawFires(x: CanvasRenderingContext2D, w: World, t: number) {
   for (let i = 0; i < w.burn.length; i++) {
     if (w.burn[i] <= 0) continue;
     const cx = (i % COLS) * B + B / 2, cy = ((i / COLS) | 0) * B;
-    const glow = x.createRadialGradient(cx, cy + B / 2, 4, cx, cy + B / 2, B * 1.4); glow.addColorStop(0, 'rgba(255,120,30,.35)'); glow.addColorStop(1, 'rgba(255,60,0,0)');
-    x.fillStyle = glow; x.fillRect(cx - B * 1.5, cy - B, B * 3, B * 3);
-    flame(x, cx, cy + B * 0.85, B * 0.95, B * 1.25, t, w.seed[i]);
+    const glow = x.createRadialGradient(cx, cy + B / 2, 4, cx, cy + B / 2, B * 2); glow.addColorStop(0, 'rgba(255,120,30,.45)'); glow.addColorStop(1, 'rgba(255,60,0,0)');
+    x.fillStyle = glow; x.fillRect(cx - B * 2, cy - B * 1.5, B * 4, B * 4);
+    flame(x, cx, cy + B * 0.85, B * 1.15, B * 1.8, t, w.seed[i]); // (corrección 6: llamas más grandes)
   }
   for (const p of w.patches) {
     const a = Math.min(1, (p.life - p.t) / 1.2, p.t * 4);
     x.globalAlpha = a;
-    for (let k = -1; k <= 1; k++) flame(x, p.x + k * 13, p.y + 2, 20, 26 + 8 * Math.sin(t * 5 + k + p.x), t, p.x + k);
+    for (let k = -2; k <= 2; k++) flame(x, p.x + k * 12, p.y + 2, 22, 34 + 12 * Math.sin(t * 5 + k + p.x) - Math.abs(k) * 6, t, p.x + k);
     x.globalAlpha = 1;
   }
   x.restore();
@@ -536,6 +536,12 @@ function drawBooms(x: CanvasRenderingContext2D, g: Game) {
     const f = b.t / b.life, r = b.r * (0.35 + f * 0.9), a = 1 - f;
     if (b.kind === 'marker') { x.globalAlpha = Math.min(1, (b.life - b.t) * 2) * (0.5 + 0.5 * Math.sin(b.t * 30)); const gr2 = x.createLinearGradient(b.x - 10, 0, b.x + 10, 0); gr2.addColorStop(0, 'rgba(0,0,0,0)'); gr2.addColorStop(0.5, b.color); gr2.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr2; x.fillRect(b.x - 10, -300, 20, WORLD_H + 300); continue; }
     if (b.kind === 'quake') { x.globalAlpha = a; for (let k = 0; k < 3; k++) { x.strokeStyle = b.color; x.lineWidth = 6 * a; x.beginPath(); x.ellipse(b.x, b.y, b.r * (0.2 + f * 1.1) * (1 - k * 0.2), b.r * 0.18 * (1 - k * 0.2), 0, Math.PI, 0); x.stroke(); } continue; }
+    if (b.kind === 'wave') { // la onda expansiva: anillo que se abre rápido y se desvanece
+      const e = 1 - (1 - f) * (1 - f), rr = b.r * (0.15 + e * 0.85);
+      x.globalAlpha = (1 - f) * 0.85; x.strokeStyle = 'rgba(255,240,215,1)'; x.lineWidth = 3 + 14 * (1 - f); x.beginPath(); x.arc(b.x, b.y, rr, 0, 7); x.stroke();
+      x.globalAlpha = (1 - f) * 0.35; x.lineWidth = 26 * (1 - f) + 4; x.strokeStyle = 'rgba(255,170,90,1)'; x.beginPath(); x.arc(b.x, b.y, rr * 0.92, 0, 7); x.stroke();
+      x.globalAlpha = 1; continue;
+    }
     if (b.kind === 'shock') { x.strokeStyle = b.color; x.globalAlpha = a; x.lineWidth = 8 * a + 2; x.beginPath(); x.arc(b.x, b.y, b.r * (0.3 + f * 1.9), 0, 7); x.stroke(); x.globalAlpha = 1; }
     const core = b.kind === 'volt-yellow' ? 'rgba(255,250,200,' : b.kind === 'volt-green' || b.kind === 'shock' ? 'rgba(220,255,210,' : b.kind === 'energy' ? 'rgba(255,210,210,' : 'rgba(255,240,190,';
     const gr = x.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);

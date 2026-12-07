@@ -140,7 +140,8 @@ export function buildStage(rand: () => number): World {
   rect(40, 10, 41, 10, M.Crate); rect(48, 10, 49, 10, M.Crate); burn(40, 10); burn(49, 10); // arriba de las torres ya hay fuego
   rect(41, 9, 41, 9, M.Crate); rect(48, 9, 48, 9, M.Crate);
 
-  for (let i = 0; i < n; i++) if (w.mat[i] === M.Laser) w.lasers.push({ cell: i, dir: w.dir[i] as 0 | 1 | 2 | 3, phase: rand() * 2 });
+  // sin láseres (corrección 6): donde iban queda un bloque de metal
+  for (let i = 0; i < n; i++) if (w.mat[i] === M.Laser) { w.mat[i] = M.Metal; w.hp[i] = MATS[M.Metal].hp; w.dir[i] = 0; }
   return w;
 }
 // Dónde arrancan las máquinas de cada equipo: columnas de su lado, sobre el primer piso firme desde la fila 20 para abajo.
@@ -189,7 +190,7 @@ export function damageCell(w: World, cx: number, cy: number, amount: number, pow
 export function ignite(w: World, cx: number, cy: number) {
   if (!inside(cx, cy)) return;
   const i = idx(cx, cy);
-  if (MATS[w.mat[i]].flammable && w.burn[i] <= 0) { w.burn[i] = w.mat[i] === M.Barrel ? 2.2 : 9 + w.rand() * 5; w.events.push({ type: 'ignite', x: cx * B + B / 2, y: cy * B + B / 2 }); touch(w, cx, cy); }
+  if (MATS[w.mat[i]].flammable && w.burn[i] <= 0) { w.burn[i] = w.mat[i] === M.Barrel ? 2.2 : 14 + w.rand() * 8; w.events.push({ type: 'ignite', x: cx * B + B / 2, y: cy * B + B / 2 }); touch(w, cx, cy); }
 }
 // Una explosión: daña los bloques del radio (menos cuanto más lejos).
 export function blastCells(w: World, x: number, y: number, radius: number, power: number, fire = false) {
@@ -199,18 +200,20 @@ export function blastCells(w: World, x: number, y: number, radius: number, power
     const d = Math.hypot(cx * B + B / 2 - x, cy * B + B / 2 - y);
     if (d > r) continue;
     const k = 1 - (d / r) * 0.65;
-    if (fire || w.rand() < 0.3) ignite(w, cx, cy);
+    if (fire || w.rand() < 0.6) ignite(w, cx, cy); // (corrección 6: queda más incendiado)
     damageCell(w, cx, cy, power * k, 260 + radius * 4, fire ? 1 : 0.4);
   }
   // lo que quedó y es liviano (o está muy roto) sale volando; lo que ya se estaba cayendo, se empuja
+  // (la onda expansiva llega más lejos: lo liviano sale volando hasta 1,6 veces el radio)
   let launched = 0;
-  const rr = r * 0.95;
-  for (let cy = r0; cy <= r1 && launched < 12; cy++) for (let cx = c0; cx <= c1 && launched < 12; cx++) {
-    if (!inside(cx, cy) || w.falling.length > 70) continue;
+  const rr = r * 1.6, l0 = Math.floor((x - rr) / B), l1 = Math.floor((x + rr) / B), t0 = Math.floor((y - rr) / B), t1 = Math.floor((y + rr) / B);
+  for (let cy = t0; cy <= t1 && launched < 16; cy++) for (let cx = l0; cx <= l1 && launched < 16; cx++) {
+    if (!inside(cx, cy) || w.falling.length > 80) continue;
     const ccx = cx * B + B / 2, ccy = cy * B + B / 2, d = Math.hypot(ccx - x, ccy - y);
     if (d > rr) continue;
     const i = idx(cx, cy), m = w.mat[i], left = w.hp[i] / MATS[m].hp, k = 1 - d / rr;
     const light = m === M.Crate || m === M.Barrel || m === M.Rubble;
+    if (!light && d > r * 0.95) continue;
     const broken = (m === M.Brick || m === M.Concrete) ? left < 0.5 : m === M.Metal ? left < 0.3 : false;
     if (!(light || broken) || w.rand() > (light ? 0.95 : 0.6) * (0.35 + k)) continue;
     const ax = (ccx - x) / (d || 1), ay = (ccy - y) / (d || 1), v = (240 + radius * 4.2) * (0.45 + k * 0.75) * (light ? 1 : 0.7);
@@ -220,7 +223,7 @@ export function blastCells(w: World, x: number, y: number, radius: number, power
   for (const f of w.falling) {
     const fx = f.x + B, fy = f.y + B, d = Math.hypot(fx - x, fy - y);
     if (d > r * 1.6) continue;
-    const k = 1 - d / (r * 1.6), push = (200 + radius * 3) * k / Math.sqrt(f.cells.length);
+    const k = 1 - d / (r * 1.6), push = (260 + radius * 4) * k / Math.sqrt(f.cells.length);
     f.vx += Math.sign(fx - x || 1) * push; f.vy -= push * 0.8; f.vr += Math.sign(fx - x || 1) * k * 3 / Math.sqrt(f.cells.length);
   }
 }
@@ -242,7 +245,7 @@ export function addFirePatch(w: World, x: number, y: number, life: number) {
   for (let k = 0; k < 8 && !solidPoint(w, x, yy + 2); k++) yy += B / 2;
   if (!solidPoint(w, x, yy + 2)) return;
   const surface = Math.floor((yy + 2) / B) * B;
-  if (w.patches.length > 40) w.patches.shift();
+  if (w.patches.length > 70) w.patches.shift();
   w.patches.push({ x, y: surface, t: 0, life });
 }
 
@@ -320,7 +323,7 @@ export const MAX_TILT = 0.45; // lo que puede girar en el dibujo un grupo grande
 export function stepFalling(w: World, dt: number) {
   for (let k = w.falling.length - 1; k >= 0; k--) {
     const f = w.falling[k];
-    f.vy = Math.min(1100, f.vy + G * 1.4 * dt);
+    f.vy = Math.min(1300, f.vy + G * 1.8 * dt); // (corrección 6: caídas más fuertes)
     f.vx *= Math.pow(f.flying ? 0.8 : 0.55, dt);
     f.rot += f.vr * dt;
     if (f.cells.length > 1) { f.rot = Math.max(-MAX_TILT, Math.min(MAX_TILT, f.rot)); }
@@ -404,9 +407,9 @@ export function stepFire(w: World, dt: number) {
     w.burn[i] -= dt;
     const cx = i % COLS, cy = (i / COLS) | 0;
     if (m === M.Barrel) { if (w.burn[i] <= 0) destroyCell(w, cx, cy, 500, 1); continue; }
-    w.hp[i] -= dt * 0.09;
+    w.hp[i] -= dt * 0.07;
     // contagia a los vecinos que se queman
-    if (w.rand() < dt * 0.45) {
+    if (w.rand() < dt * 0.8) {
       const [nx, ny] = [[cx + 1, cy], [cx - 1, cy], [cx, cy - 1], [cx, cy + 1]][Math.floor(w.rand() * 4)];
       ignite(w, nx, ny);
     }

@@ -19,7 +19,7 @@ import './landMachines.css';
 type Mode = 'battle' | 'multi' | 'tower';
 type Screen = 'title' | 'controls' | 'select' | 'ladder' | 'rps' | 'vs' | 'playing' | 'paused' | 'result' | 'champion';
 const REC_KEY = 'escritorio-personal-juegos:land-machines';
-const MENU_VOL = 0.6 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte
+const MENU_VOL = 0.6 * 1.2 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte (el menú, +20% dos veces)
 // Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
 const PREF_KEY = 'escritorio-personal-juegos:land-machines-opciones';
 function readPrefs(): { helps: boolean; music: boolean } { try { return { helps: true, music: true, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { helps: true, music: true }; } }

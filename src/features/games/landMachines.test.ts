@@ -42,7 +42,7 @@ describe('Land of Machines: el escenario', () => {
     expect(COLS).toBeGreaterThanOrEqual(80);
     const w = buildStage(Math.random); w.supportDirty = true; updateSupport(w);
     expect(w.falling).toHaveLength(0);
-    expect(w.lasers.length).toBeGreaterThanOrEqual(6);
+    expect(w.lasers).toHaveLength(0); expect(Array.from(w.mat).filter(x => x === M.Laser)).toHaveLength(0); // sin láseres (corrección 6)
     const count = (m: number) => Array.from(w.mat).filter(x => x === m).length;
     expect(count(M.Crate)).toBeGreaterThan(40); expect(count(M.SpikesDown)).toBeGreaterThan(5); expect(count(M.Anchor)).toBeGreaterThanOrEqual(6);
     const cost = supportCost(w);
@@ -223,11 +223,11 @@ describe('Land of Machines: la partida por turnos', () => {
     const foe = g.ms.find(m => m.team !== g.ms[g.active].team)!, b = boxOf(foe), w = g.world;
     const col = Math.floor((b.x0 + b.x1) / 2 / B), row = Math.floor(b.y0 / B) - 4;
     // un techo de cajas colgando sobre el rival, sostenido de un solo bloque
-    for (let k = -1; k <= 1; k++) { w.mat[idx(col + k, row)] = M.Crate; w.hp[idx(col + k, row)] = MATS[M.Crate].hp; }
-    w.mat[idx(col - 2, row)] = M.Anchor;
+    for (let k = -1; k <= 0; k++) { w.mat[idx(col + k, row)] = M.Crate; w.hp[idx(col + k, row)] = MATS[M.Crate].hp; }
+    w.mat[idx(col - 2, row)] = M.Metal; w.hp[idx(col - 2, row)] = MATS[M.Metal].hp; w.mat[idx(col - 3, row)] = M.Anchor;
     w.supportDirty = true; updateSupport(w); expect(w.falling).toHaveLength(0);
-    const me = g.ms[g.active];
-    expect(collapseValue(g, me, (col - 2) * B + B / 2, row * B + B / 2, me.def.weapons[0])).toBeGreaterThan(2);
+    const me = g.ms[g.active], small = { ...me.def.weapons[0], radius: 20, blocks: 1.2 };
+    expect(collapseValue(g, me, (col - 3) * B + B / 2, row * B + B / 2, small)).toBeGreaterThan(2);
     expect(collapseValue(g, me, me.x, me.y - 400, me.def.weapons[0])).toBe(0);
   });
   it('la computadora elige arma y ángulo', () => {
