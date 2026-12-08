@@ -570,3 +570,19 @@ body:has(.tiro2050) .mobile-nav { display: none; }
   30% { transform: translate(calc(230% + var(--tiro-casing-drift) * 25%), -170%) rotate(170deg) scale(1); animation-timing-function: cubic-bezier(.4, 0, .9, .6); }
   100% { transform: translate(calc(330% + var(--tiro-casing-drift) * 30%), 1100%) rotate(760deg) scale(1); }
 }
+/* ───── Correcciones 22: nombre del jugador y entrenamientos ───── */
+.tiro-player-name { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
+.tiro-player-name input { flex: 1; min-width: 0; max-width: 22rem; padding: .45rem .7rem; border: 1px solid #38536c; border-radius: 8px; background: #08111f; color: #fff; font: inherit; font-size: 1.05rem; }
+.tiro-player-name input:focus { outline: 2px solid #39ff14; outline-offset: 1px; }
+.tiro2050 .tiro-action.tiro-trainings-button { border-color: #b8ff9a; color: #39ff14; letter-spacing: .08em; }
+.tiro-trainings { display: flex; flex-direction: column; gap: clamp(.6rem, 1.6vh, 1.2rem); width: min(100%, 1100px); margin: 0 auto; padding: clamp(.8rem, 2vh, 1.6rem) clamp(.8rem, 2vw, 1.6rem); min-height: 0; flex: 1; }
+.tiro-trainings-note { margin: 0; opacity: .8; }
+.tiro-trainings-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid #2c4258; border-radius: 10px; background: #0b1a33cc; }
+.tiro-trainings-table { width: 100%; border-collapse: collapse; font-size: clamp(1rem, 1.3vw, 1.25rem); }
+.tiro-trainings-table th, .tiro-trainings-table td { padding: .6rem .9rem; text-align: left; border-bottom: 1px solid #ffffff14; }
+.tiro-trainings-table thead th { position: sticky; top: 0; background: #0b1a33; color: #9fb4c8; font-size: .85em; text-transform: uppercase; }
+.tiro-trainings-table td:first-child, .tiro-trainings-table th:first-child { width: 5.5rem; text-align: center; }
+.tiro-trainings-table td small { display: block; opacity: .65; font-size: .8em; }
+.tiro-trainings-table td strong { color: var(--tiro-accent); font-size: 1.15em; }
+.tiro-trainings-table tbody tr:nth-child(-n + 3) td:first-child { color: #ffd34d; font-weight: 900; }
+.tiro-trainings-current td { background: #39ff1422; }

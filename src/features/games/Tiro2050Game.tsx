@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { campaignRating, getCameraView, getPlates, getPrecisionPosition, getWave, precisionLane, launchedPlates, levelNames, levelOrdinals, plateLauncher, plateWall, PRECISION_DISTANCES, PRECISION_STEP_MS, primaries, PRECISION_TOTAL_MS, ROUND_MS, scoreImpact, scorePrecision, secondaries, TARGET_RISE_MS, TARGET_VISIBLE_MS, WAVE_MS } from './tiro2050';
+import { addTraining, campaignRating, getCameraView, rankTrainings, readPlayerNames, readTrainings, savePlayerNames, type TrainingEntry, getPlates, getPrecisionPosition, getWave, precisionLane, launchedPlates, levelNames, levelOrdinals, plateLauncher, plateWall, PRECISION_DISTANCES, PRECISION_STEP_MS, primaries, PRECISION_TOTAL_MS, ROUND_MS, scoreImpact, scorePrecision, secondaries, TARGET_RISE_MS, TARGET_VISIBLE_MS, WAVE_MS } from './tiro2050';
 import type { Level } from './tiro2050';
 import { PrecisionBoard, TargetBlast } from './Tiro2050Targets';
 import { playBolt } from './sounds';
@@ -84,7 +84,7 @@ const rifleScopes: Partial<Record<number, { name: string; color: string; frame: 
 };
 const initialCamera = { x: 50, y: 50 };
 const clampCamera = (position: number) => Math.min(100, Math.max(0, position));
-const initialLoadout = { operator: 0, primary: 3, variant: 0, secondary: 0 };
+const initialLoadout = { operator: 0, primary: 3, variant: 0, secondary: 0, name: '' };
 type Loadout = typeof initialLoadout;
 type Result = { score: number; shots: number; hits: number; headshots: number; errors: number };
 type LevelResult = Result & { level: Level; rounds?: Result[] };
@@ -118,11 +118,17 @@ function WeaponPreview({ design }: { design: number }) {
 export function Tiro2050Game() {
   const [scenePicks, setScenePicks] = useState<number[]>([0, 0, 0]);
   const [players, setPlayers] = useState(1);
-  const [loadouts, setLoadouts] = useState<Loadout[]>(() => operators.map((_, operator) => ({ ...initialLoadout, operator })));
+  const [loadouts, setLoadouts] = useState<Loadout[]>(() => {
+    const names = readPlayerNames();
+    return operators.map((_, operator) => ({ ...initialLoadout, operator, name: names[operator] ?? '' }));
+  });
+  // Entrenamientos guardados (ranking de partidas anteriores) y el último agregado, para resaltarlo.
+  const [trainings, setTrainings] = useState<TrainingEntry[]>(readTrainings);
+  const [lastTraining, setLastTraining] = useState('');
   const [turn, setTurn] = useState(0);
   const [level, setLevel] = useState<Level>(1);
   const scene = scenePicks[level - 1];
-  const [phase, setPhase] = useState<'setup' | 'briefing' | 'stage' | 'round' | 'precision-break' | 'level-report' | 'final' | 'results'>('setup');
+  const [phase, setPhase] = useState<'setup' | 'briefing' | 'stage' | 'round' | 'precision-break' | 'level-report' | 'final' | 'trainings' | 'results'>('setup');
   const [plateColor, setPlateColor] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<Result>(emptyResult);
@@ -305,6 +311,13 @@ export function Tiro2050Game() {
   function showFinal() {
     playMenu();
     setResults(previous => [...previous, { ...sumResults(levelResults), levels: levelResults }]);
+    const rating = campaignRating(levelResults);
+    const entry: TrainingEntry = {
+      id: `${Date.now()}-${turn}`, at: new Date().toISOString(), name: playerName(turn), operator: operators[loadout.operator],
+      score: sumResults(levelResults).score, rating: rating.label, percent: rating.percent,
+    };
+    setTrainings(addTraining(entry));
+    setLastTraining(entry.id);
     setPhase('final');
   }
   function nextPlayer() {
@@ -322,6 +335,13 @@ export function Tiro2050Game() {
     setPhase('setup');
   }
 
+  // Nombre del jugador: el que escribió en "Elegí tu soldado y sus armas" o, si lo dejó vacío, "Jugador N".
+  function playerName(player: number) { return loadouts[player]?.name.trim() || `Jugador ${player + 1}`; }
+  function rename(player: number, name: string) {
+    const next = loadouts.map((value, index) => index === player ? { ...value, name: name.slice(0, 18) } : value);
+    setLoadouts(next);
+    savePlayerNames(next.map(value => value.name));
+  }
   function configure(player: number, changes: Partial<Loadout>) {
     playMenu();
     setLoadouts(previous => previous.map((value, index) => index === player ? { ...value, ...changes } : value));
@@ -623,7 +643,11 @@ export function Tiro2050Game() {
       </div>
       <div className="tiro-loadouts">
         {loadouts.slice(0, players).map((selection, index) => <fieldset className="tiro-loadout" key={index}>
-          <legend>Jugador {index + 1}</legend>
+          <legend>{playerName(index)}</legend>
+          <label className="tiro-player-name">Tu nombre
+            <input type="text" value={selection.name} maxLength={18} placeholder={`Jugador ${index + 1}`} autoComplete="off" spellCheck={false}
+              onChange={event => rename(index, event.target.value)} />
+          </label>
           <div className="tiro-operators" role="group" aria-label="Soldados">
             {operators.map((name, i) => <button key={name} type="button" aria-pressed={selection.operator === i} onClick={() => configure(index, { operator: i })}
               style={{ '--tiro-suit-color': colors[i] } as CSSProperties}>
@@ -672,7 +696,7 @@ export function Tiro2050Game() {
 
     {phase === 'stage' && <div className="tiro-setup tiro-setup--stage">
       <div className="tiro-headline">
-        <h2 className="tiro-menu-title">{levelOrdinals[level - 1]}: {levelNames[level - 1]}{players > 1 && <small> · Jugador {turn + 1}</small>}</h2>
+        <h2 className="tiro-menu-title">{levelOrdinals[level - 1]}: {levelNames[level - 1]}{players > 1 && <small> · {playerName(turn)}</small>}</h2>
         <button className="tiro-action tiro-go" type="button" onClick={() => { playMenu(); start(turn, level); }}>Iniciar</button>
       </div>
       <div className="tiro-stage-menu">
@@ -797,7 +821,7 @@ export function Tiro2050Game() {
       </div>
       <div className="tiro-command">
       <div className="tiro-hud">
-        <span className="tiro-hud-player"><img src={art(`operador-${loadout.operator}.jpg`)} alt="" /><span><small>Jugador {turn + 1}</small><b>{operators[loadout.operator]}</b></span></span>
+        <span className="tiro-hud-player"><img src={art(`operador-${loadout.operator}.jpg`)} alt="" /><span><small>{playerName(turn)}</small><b>{operators[loadout.operator]}</b></span></span>
         <span className="tiro-hud-score"><small>Prueba {level} de 3 · {levelNames[level - 1]}</small><strong><b>{result.score + (level === 3 ? precisionTotal.score : 0)}</b> pts</strong></span>
         {level === 3 && <span className="tiro-hud-score tiro-distance"><small>Pasada {precisionRound}</small><strong aria-label="Distancia del blanco">{precisionStep + 1}/{PRECISION_DISTANCES}</strong></span>}
         <time aria-label="Tiempo restante">{Math.floor(clock / 60)}:{String(clock % 60).padStart(2, '0')}</time>
@@ -830,7 +854,7 @@ export function Tiro2050Game() {
       <div className="tiro-report-profile">
         <figure className="tiro-report-soldier">
           <img src={art(`operador-${loadout.operator}.jpg`)} alt={`Retrato de ${operators[loadout.operator]}`} />
-          <figcaption>{operators[loadout.operator]} <small>Jugador {turn + 1}</small></figcaption>
+          <figcaption>{operators[loadout.operator]} <small>{playerName(turn)}</small></figcaption>
         </figure>
         <div className="tiro-campaign-total"><span>Total acumulado</span><strong>{accumulatedScore} pts</strong></div>
       </div>
@@ -878,7 +902,7 @@ export function Tiro2050Game() {
         <div className="tiro-report-profile">
           <figure className="tiro-report-soldier">
             <img src={art(`operador-${loadout.operator}.jpg`)} alt={`Retrato de ${operators[loadout.operator]}`} />
-            <figcaption>{operators[loadout.operator]} <small>Jugador {turn + 1}</small></figcaption>
+            <figcaption>{operators[loadout.operator]} <small>{playerName(turn)}</small></figcaption>
           </figure>
         </div>
         <div className="tiro-report-details">
@@ -897,18 +921,42 @@ export function Tiro2050Game() {
           <p className="tiro-rating-note">El rendimiento es el promedio de las tres pruebas: en Aliens los aciertos sobre los disparos (cada rehén o civil herido resta dos aciertos), en Platos los platos rotos sobre los lanzados y en Target los puntos sobre el máximo posible. Muy malo: menos de 20% · Malo: 20 a 39% · Regular: 40 a 59% · Bueno: 60 a 79% · Excelente: 80% o más.</p>
         </div>
         <div className="tiro-report-actions">
-          {turn + 1 < players ? <button className="tiro-action" type="button" onClick={nextPlayer}>Turno del jugador {turn + 2}</button>
+          <button className="tiro-action tiro-trainings-button" type="button" onClick={() => goTo('trainings')}>ENTRENAMIENTOS</button>
+          {turn + 1 < players ? <button className="tiro-action" type="button" onClick={nextPlayer}>Turno de {playerName(turn + 1)}</button>
             : players > 1 ? <button className="tiro-action" type="button" onClick={() => goTo('results')}>Ver ganador</button>
               : <button className="tiro-action" type="button" onClick={newGame}>Nueva partida</button>}
         </div>
       </article>;
     })()}
 
+    {phase === 'trainings' && <article className="tiro-trainings" aria-labelledby="tiro-trainings-title">
+      <div className="tiro-headline">
+        <h2 id="tiro-trainings-title" className="tiro-menu-title">Entrenamientos</h2>
+        <button className="tiro-action tiro-go" type="button" onClick={() => goTo('final')}>Volver</button>
+      </div>
+      <p className="tiro-trainings-note">Ranking de todas las partidas terminadas en esta compu, de mayor a menor puntaje.</p>
+      <div className="tiro-trainings-scroll">
+        <table className="tiro-trainings-table">
+          <thead><tr><th scope="col">Puesto</th><th scope="col">Fecha y hora</th><th scope="col">Jugador</th><th scope="col">Puntaje</th><th scope="col">Calificación</th></tr></thead>
+          <tbody>
+            {rankTrainings(trainings).map((entry, index) => <tr key={entry.id} className={entry.id === lastTraining ? 'tiro-trainings-current' : undefined}
+              aria-current={entry.id === lastTraining ? 'true' : undefined}>
+              <td>{index + 1}</td>
+              <td>{new Date(entry.at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+              <td>{entry.name} <small>{entry.operator}</small></td>
+              <td><strong>{entry.score}</strong> pts</td>
+              <td>{entry.rating}</td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+    </article>}
+
     {phase === 'results' && <div className="tiro-results">
       <h2>Resultados</h2>
-      {players > 1 && ranking.length > 1 && <p>{ranking[0].score === ranking[1].score ? 'Empate en el primer puesto' : `Ganó el jugador ${ranking[0].index + 1}`}</p>}
+      {players > 1 && ranking.length > 1 && <p>{ranking[0].score === ranking[1].score ? 'Empate en el primer puesto' : `Ganó ${playerName(ranking[0].index)}`}</p>}
       <ol>{ranking.map(entry => <li key={entry.index}>
-        <strong>Jugador {entry.index + 1} · {operators[loadouts[entry.index].operator]}</strong>
+        <strong>{playerName(entry.index)} · {operators[loadouts[entry.index].operator]}</strong>
         <b>{entry.score} pts</b>
         <span>{campaignRating(entry.levels).label} · {entry.hits} aciertos · {entry.errors} rehenes o civiles heridos · {entry.shots} disparos</span>
         <span>{entry.levels.map(item => `${levelNames[item.level - 1]} ${item.score} pts`).join(' · ')}</span>

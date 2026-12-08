@@ -148,3 +148,32 @@ export function campaignRating(levels: (Stats & { level: Level })[]) {
   }, 0) / 3 * 100);
   return { percent, label: ratings[Math.min(4, Math.floor(percent / 20))] };
 }
+
+// Correcciones 22: historial de entrenamientos (cada partida terminada, por jugador) y nombres de los jugadores.
+export type TrainingEntry = { id: string; at: string; name: string; operator: string; score: number; rating: string; percent: number };
+export const TRAININGS_KEY = 'escritorio-personal-juegos:tiro2050-entrenamientos';
+export const PLAYER_NAMES_KEY = 'escritorio-personal-juegos:tiro2050-nombres';
+const MAX_TRAININGS = 200;
+export const rankTrainings = (list: TrainingEntry[]) => [...list].sort((a, b) => b.score - a.score || a.at.localeCompare(b.at));
+export function readTrainings(): TrainingEntry[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(TRAININGS_KEY) ?? '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is TrainingEntry => !!item && typeof item.id === 'string' && typeof item.at === 'string'
+      && typeof item.name === 'string' && typeof item.score === 'number');
+  } catch { return []; }
+}
+export function addTraining(entry: TrainingEntry): TrainingEntry[] {
+  const list = rankTrainings([...readTrainings(), entry]).slice(0, MAX_TRAININGS);
+  try { localStorage.setItem(TRAININGS_KEY, JSON.stringify(list)); } catch { /* sin almacenamiento */ }
+  return list;
+}
+export function readPlayerNames(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PLAYER_NAMES_KEY) ?? '[]');
+    return Array.isArray(value) ? value.map(item => typeof item === 'string' ? item.slice(0, 18) : '') : [];
+  } catch { return []; }
+}
+export function savePlayerNames(names: string[]) {
+  try { localStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(names)); } catch { /* sin almacenamiento */ }
+}

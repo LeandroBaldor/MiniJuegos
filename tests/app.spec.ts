@@ -482,6 +482,8 @@ test('Tiro al Blanco 2050: soldado y armas, instructivo, las tres pruebas con su
   await expect(page.getByRole('heading', { name: 'Elegí tu soldado y sus armas' })).toBeVisible();
   await page.getByRole('button', { name: /Nova/ }).click();
   await page.getByLabel('Arma principal').selectOption({ label: 'Escopeta' });
+  await page.getByLabel('Tu nombre').fill('Leandro');
+  await expect(page.getByText('Leandro', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByRole('heading', { name: 'La competencia' })).toBeVisible();
   await expect(page.getByText('Primera prueba')).toBeVisible();
@@ -523,6 +525,12 @@ test('Tiro al Blanco 2050: soldado y armas, instructivo, las tres pruebas con su
   await page.getByRole('button', { name: 'Resultado Final' }).click();
   await expect(page.getByRole('heading', { name: 'Resultado Final' })).toBeVisible();
   await expect(page.getByTestId('tiro2050-rating')).toContainText('Muy malo');
+  // Entrenamientos: ranking con la fecha y hora y el puntaje de cada partida terminada.
+  await page.getByRole('button', { name: 'ENTRENAMIENTOS' }).click();
+  await expect(page.getByRole('heading', { name: 'Entrenamientos' })).toBeVisible();
+  await expect(page.locator('.tiro-trainings-current')).toContainText('Leandro');
+  await page.getByRole('button', { name: 'Volver' }).click();
+  await expect(page.getByRole('heading', { name: 'Resultado Final' })).toBeVisible();
   await page.getByRole('button', { name: 'Nueva partida' }).click();
   await expect(page.getByRole('heading', { name: 'Elegí tu soldado y sus armas' })).toBeVisible();
 });
