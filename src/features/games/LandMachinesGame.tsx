@@ -406,7 +406,7 @@ export function LandOfMachines() {
         setLomLoop('tank', tank, 0.6);
         for (let c = 0; c < 3; c++) setLomLoop(`m${c}`, !!mover && !tank && clip === c, 0.55);
         if (g.phase === 'done' && screenRef.current === 'playing') finish(g);
-      } else { lomThrust(false); stopLomLoops(); }
+      } else { lomThrust(false); stopLomLoops(); g.shake = 0; } // (corrección 21) en pausa la partida no avanza: sin esto el sacudón quedaba congelado y el escenario temblaba sin parar
       // cámara: sigue lo que vuela, las explosiones o la máquina de turno (salvo que la persona la haya movido)
       const base = clampK(baseZoom(w, h) * zoom.current, w, h);
       if (performance.now() > manual.current) {

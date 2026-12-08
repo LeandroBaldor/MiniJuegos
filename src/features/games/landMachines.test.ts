@@ -457,3 +457,20 @@ describe('Land of Machines: las voces (corrección 18)', () => {
     for (const k of VOICE_KEYS) expect(files[`./assets/land-machines/voz/${k}.mp3`], k).toBeTruthy();
   });
 });
+
+describe('Land of Machines: el escenario no tiembla sin parar (corrección 21)', () => {
+  it('si algo sacude el escenario sin parar, a los 3 segundos el sacudón se apaga', () => {
+    const g = newGame([['tank'], ['tank']], [false, false], 1, 0, 11);
+    for (let k = 0; k < 120 * 4; k++) { g.shake = Math.max(g.shake, 14); stepGame(g, 1 / 120, [noInput(), noInput()]); }
+    expect(g.shake).toBeLessThanOrEqual(1.5);
+    for (let k = 0; k < 60; k++) stepGame(g, 1 / 120, [noInput(), noInput()]);
+    expect(g.shake).toBe(0);
+  });
+  it('lo que queda cayendo sin terminar se deshace y la partida sigue', () => {
+    const g = newGame([['tank'], ['tank']], [false, false], 1, 0, 12);
+    g.phase = 'settle'; g.phaseT = 10.5;
+    g.world.falling.push({ id: 999, x: 400, y: 100, vx: 0, vy: 0, rot: 0, vr: 0, cells: [{ dx: 0, dy: 0, mat: 2, hp: 50, burn: 0, dir: 0 }], hit: new Set(), flying: false, bounces: 0, tips: 0 });
+    stepGame(g, 1 / 120, [noInput(), noInput()]);
+    expect(g.world.falling.length).toBe(0);
+  });
+});

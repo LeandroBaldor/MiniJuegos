@@ -53,6 +53,7 @@ export interface World {
   lasers: LaserTrap[];
   nextId: number;
   stage: number; // cuál de los escenarios es (STAGES en landMachinesStages.ts)
+  stuck?: Set<number>; // (corrección 21) celdas de construcciones que quisieron volcarse y quedaron trabadas: no se vuelven a volcar
   lastHit: { x: number; y: number } | null; // dónde fue lo último que rompió algo (para saber hacia dónde se vuelca lo que se cae)
   events: WorldEvent[];
   rand: () => number;
@@ -581,7 +582,7 @@ export function blastCells(w: World, x: number, y: number, radius: number, power
 }
 // Una copia del escenario para probar qué pasaría (la computadora la usa para buscar derrumbes).
 export function cloneWorld(w: World, rand: () => number): World {
-  return { ...w, mat: w.mat.slice(), hp: w.hp.slice(), burn: w.burn.slice(), dir: w.dir.slice(), chunkVer: w.chunkVer.slice(), falling: [], fragments: [], patches: [], lasers: w.lasers.slice(), events: [], lastHit: null, rand };
+  return { ...w, mat: w.mat.slice(), hp: w.hp.slice(), burn: w.burn.slice(), dir: w.dir.slice(), chunkVer: w.chunkVer.slice(), falling: [], fragments: [], patches: [], lasers: w.lasers.slice(), events: [], lastHit: null, rand, stuck: w.stuck ? new Set(w.stuck) : undefined };
 }
 // Saca un bloque de la grilla y lo tira volando (las explosiones).
 export function launchCell(w: World, cx: number, cy: number, vx: number, vy: number) {
@@ -651,6 +652,7 @@ function balanceCheck(w: World) {
         for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y - 1], [x, y + 1]]) if (ny <= yc - 1 && struct(nx, ny) && !seen[idx(nx, ny)]) { seen[idx(nx, ny)] = 1; st.push(idx(nx, ny)); }
       }
       if (big || anchored || body.length < 4) continue;
+      if (w.stuck && body.some(j => w.stuck!.has(j))) continue; // ya probó volcarse y quedó trabada (corrección 21)
       const inBody = new Set(body);
       let smin = Infinity, smax = -Infinity, sum = 0, pyMin = 0, pyMax = 0;
       for (const j of body) {
@@ -770,8 +772,13 @@ function settlePivot(w: World, f: Falling): boolean {
   }
   const speed = p.w * Math.max(B, Math.hypot(f.x + B - p.px, f.y + B - p.py));
   if (!full || placed.size === 0) {
-    for (const [i, c] of placed) { w.mat[i] = c.mat; w.hp[i] = c.hp * 0.85; w.burn[i] = c.burn; w.dir[i] = c.dir; touch(w, i % COLS, (i / COLS) | 0); }
-    w.events.push({ type: 'land', x: p.px, y: p.py, n: Math.min(6, placed.size), speed: Math.min(500, speed) });
+    // (corrección 21) si casi no llegó a girar (quedó trabada enseguida), vuelve a su lugar sin golpe ni sacudón y queda
+    // marcada para no volver a volcarse (lo mismo una ruina que quedó apoyada inclinada; si algo no aguanta, igual se
+    // cae derecho por el sostén): antes se volcaba, se trababa y volvía a volcarse sin parar, y el escenario
+    // temblaba todo el tiempo
+    const barely = a < 0.15;
+    for (const [i, c] of placed) { w.mat[i] = c.mat; w.hp[i] = barely ? c.hp : c.hp * 0.85; w.burn[i] = c.burn; w.dir[i] = c.dir; touch(w, i % COLS, (i / COLS) | 0); (w.stuck ??= new Set()).add(i); }
+    if (!barely) w.events.push({ type: 'land', x: p.px, y: p.py, n: Math.min(6, placed.size), speed: Math.min(500, speed) });
     w.version++; w.supportDirty = true;
     return true;
   }
@@ -852,6 +859,12 @@ export function stepFalling(w: World, dt: number) {
     if (!f.flying && tryTopple(w, f, restY)) { const g0 = f.cells.length; w.events.push({ type: 'land', x: f.x + B, y: restY + B, n: Math.min(3, g0), speed: 60 }); continue; }
     landGroup(w, f);
   }
+}
+// (corrección 21) Seguro: lo que siga cayendo después de mucho tiempo (algo que se trabó y no termina de apoyarse) se
+// deshace en escombros sin sacudón, para que la partida siga.
+export function forceSettle(w: World) {
+  for (const f of w.falling) for (const c of f.cells) { const [x, y] = fallCellCenter(f, c); shatter(w, x, y, c.mat, 3, 60); }
+  w.falling = []; w.supportDirty = true;
 }
 // Se rompe todo el grupo en pedazos (golpe muy fuerte).
 function breakGroup(w: World, f: Falling, speed: number) {

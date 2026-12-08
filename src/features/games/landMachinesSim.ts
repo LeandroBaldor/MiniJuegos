@@ -6,7 +6,7 @@
 import { BALLISTIC, MACHINES, STRAIGHT, bodyBox, rel, weaponTotal, type MachineDef, type MachineId, type MissileFx, type MissileStyle, type P, type Weapon } from './landMachinesData';
 import {
   B, G, M, MATS, WORLD_H, WORLD_W, addFirePatch, blastCells, buildStage, cloneWorld, damageCell, matAt, destroyCell, idx, ignite, inside, laserBeam, laserState,
-  solidAt, solidPoint, spawnPoints, stepFalling, fallCellCenter, stepFire, stepFragments, updateSupport, type World, COLS, ROWS,
+  solidAt, solidPoint, spawnPoints, stepFalling, fallCellCenter, forceSettle, stepFire, stepFragments, updateSupport, type World, COLS, ROWS,
 } from './landMachinesWorld';
 
 export type Difficulty = 0 | 1 | 2;
@@ -47,7 +47,7 @@ export interface AiPlan { t: number; stage: 'think' | 'move' | 'aim' | 'retreat'
 export interface Game {
   world: World; ms: Machine[]; projs: Proj[]; beams: Beam[]; booms: Boom[]; parts: Part[]; pieces: Piece[];
   t: number; phase: Phase; phaseT: number; winner: Team | null; events: GameEvent[]; rand: () => number;
-  shake: number; flash: number; difficulty: Difficulty; nextId: number; slow: number;
+  shake: number; shakeT?: number; flash: number; difficulty: Difficulty; nextId: number; slow: number;
   humans: [boolean, boolean]; turnTeam: Team; active: number; next: [number, number]; turnLeft: number; retreat: number; turns: number;
   // ACTIONS acciones por turno, cada una es un movimiento o un disparo (corrección 7): actions = cuántas usó, acts = cuáles.
   // move: 'ready' (puede moverse), 'moving' (se está moviendo), 'used' (ya usó todas)
@@ -1014,7 +1014,10 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
     g.turnLeft -= dt;
     const m = activeMachine(g);
     if (!m || m.dead || g.turnLeft <= 0) { g.phase = 'settle'; g.phaseT = 0; }
-  } else if (g.phase === 'shot') {
+  } else if ((g.phase === 'shot' || g.phase === 'settle') && g.phaseT > 10 && w.falling.length) {
+    forceSettle(w); // (corrección 21) algo quedó cayendo sin terminar: se deshace y sigue la partida
+  }
+  if (g.phase === 'shot') {
     // cuando termina lo del disparo: si le quedan acciones (y tiempo), sigue la misma máquina
     if (!busy(g) && g.phaseT > 0.8) {
       const m = activeMachine(g), calm = !m || m.dead || (Math.abs(m.vy) < 40 && Math.abs(m.vx) < 60 && (m.ground || m.def.mobility === 'hover'));
@@ -1057,7 +1060,7 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
     else if (e.type === 'break') g.events.push({ type: 'break', mat: e.mat });
     else if (e.type === 'land') {
       // caídas exageradas: sacudón, nube de polvo y polvo que sale a los costados
-      g.events.push({ type: 'land', n: e.n, speed: e.speed }); g.shake = Math.min(22, g.shake + Math.min(16, e.n * 0.9 + e.speed / 90));
+      g.events.push({ type: 'land', n: e.n, speed: e.speed }); g.shake = Math.min(22, g.shake + Math.min(16, e.n * 0.9 * Math.min(1, e.speed / 150) + e.speed / 90)); // (corrección 21: lo que apenas se acomoda casi no sacude)
       smoke(g, e.x, e.y, Math.min(22, 4 + e.n * 1.5), 26 + Math.min(30, e.n * 2), '#7a6f62');
       if (e.n >= 3 || e.speed > 400) for (let k = 0; k < 6 + Math.min(14, e.n); k++) { const s = k % 2 ? 1 : -1; part(g, { x: e.x + s * g.rand() * 30, y: e.y - 4, vx: s * (120 + g.rand() * 200 + e.n * 8), vy: -30 - g.rand() * 70, life: 0.8 + g.rand() * 0.7, size: 12 + g.rand() * 12, color: '#8b7d6b', kind: 'dust', drag: 1.5 }); }
     }
@@ -1105,6 +1108,10 @@ export function stepGame(g: Game, dt: number, inputs: [Input, Input]) {
     if (pc.t < 3 && g.rand() < dt * 5) part(g, { x: pc.x, y: pc.y, vx: 0, vy: -40, life: 0.4, size: 6, color: '#ff7a1a', kind: 'flame', drag: 1 });
   }
   g.shake = Math.max(0, g.shake - real * 22); g.flash = Math.max(0, g.flash - real * 2.2);
+  // (corrección 21) seguro: si el escenario lleva más de 3 segundos sacudiéndose sin parar, el sacudón se apaga
+  if (!Number.isFinite(g.shake)) g.shake = 0;
+  g.shakeT = g.shake > 2 ? (g.shakeT ?? 0) + real : 0;
+  if (g.shakeT > 3) g.shake = Math.min(g.shake, 1.5);
 }
 export function solidCount(w: World) { let n = 0; for (let i = 0; i < w.mat.length; i++) if (w.mat[i] !== M.Empty) n++; return n; }
 export { solidAt };

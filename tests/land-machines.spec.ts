@@ -137,6 +137,9 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByRole('dialog', { name: 'Pausa' })).toBeVisible();
   const t = await lom(page, 'g.t'); await page.waitForTimeout(300);
   expect(await lom(page, 'g.t')).toBe(t);
+  // en pausa el escenario no queda temblando (corrección 21)
+  await page.evaluate(() => { (window as unknown as W).__lom.shake = 20; });
+  await expect.poll(() => lom(page, 'g.shake')).toBe(0);
   await page.getByRole('button', { name: /Seguir/ }).click();
   // K.O.: el rival se queda sin máquinas
   await page.evaluate(() => { const g = (window as unknown as W).__lom; for (const m of g.ms) if (m.team === 1) { m.hp = 0; m.dead = true; } });
