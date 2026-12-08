@@ -75,12 +75,11 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByTestId('lom-life-0')).toHaveText('100%');
   await waitTurn(page, 0);
   await expect(page.getByTestId('lom-timer')).toBeVisible();
-  // las ayudas (arriba de la máquina): 3 acciones (moverse o disparar), con 30 segundos
-  await expect(page.getByTestId('lom-steps')).toContainText('3 ACCIONES');
+  // la ayuda de arriba de la máquina (corrección 17): solo "1/3" unos 3 segundos y se va; el turno dura 30 segundos
+  await expect(page.getByTestId('lom-steps')).toHaveText('1/3');
   expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(30);
   expect(await lom(page, 'g.turnLeft')).toBeGreaterThan(15);
   // para atacar con otra máquina: clic en su cuadrado del menú de la derecha (las flechas no la cambian, la mueven)
-  await expect(page.getByTestId('lom-choose')).toBeVisible();
   const first = await lom(page, 'g.active') as number;
   await page.getByTestId(`lom-sq-0-${1 - first}`).click();
   await expect.poll(() => lom(page, 'g.active')).toBe(1 - first);
@@ -90,7 +89,6 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.getByTestId('lom-helps').click();
   await expect(page.getByTestId('lom-steps')).toHaveCount(0);
   await page.getByTestId('lom-helps').click();
-  await expect(page.getByTestId('lom-steps')).toBeVisible();
   await page.getByTestId('lom-music').click();
   await expect(page.getByTestId('lom-music')).toContainText('No');
   await page.getByTestId('lom-music').click();
@@ -98,9 +96,10 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   const x0 = await lom(page, 'g.ms[g.active].x') as number;
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
   expect(await lom(page, 'g.ms[g.active].x')).not.toBe(x0);
-  await expect(page.getByTestId('lom-act-0')).toHaveAttribute('data-kind', 'move');
-  await expect(page.getByTestId('lom-steps')).toContainText('2 ACCIONES');
-  await expect(page.getByTestId('lom-choose')).toHaveCount(0);
+  await expect.poll(() => lom(page, 'g.acts[0]')).toBe('move');
+  await expect(page.getByTestId('lom-steps')).toHaveText('2/3');
+  await page.waitForTimeout(3300);
+  await expect(page.getByTestId('lom-steps')).toHaveCount(0);
   // la alarma de los últimos 5 segundos
   await page.evaluate(() => { (window as unknown as W).__lom.turnLeft = 4.5; });
   await expect(page.locator('.lom-stage--alarm')).toBeVisible();
@@ -129,7 +128,7 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.keyboard.down('KeyW'); await page.waitForTimeout(300); await page.keyboard.up('KeyW');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => (window as unknown as W).__lom.ms.some((m: { shots: number }) => m.shots > 0));
-  await expect(page.getByTestId('lom-act-1')).toHaveAttribute('data-kind', 'shot');
+  await expect.poll(() => lom(page, 'g.acts[1]')).toBe('shot');
   // el porcentaje de arriba es el promedio del equipo
   await page.evaluate(() => { const g = (window as unknown as W).__lom; g.ms[0].hp = 40; });
   await expect(page.getByTestId('lom-life-0')).toHaveText('70%');

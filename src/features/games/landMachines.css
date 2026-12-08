@@ -351,3 +351,11 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-cup-info b{color:var(--lom-gold2,#f3d27a)}
 .lom-cup-win{margin:0;font:900 clamp(1rem,2.4vw,1.6rem) var(--lom-font);color:var(--lom-gold2,#f3d27a);text-shadow:0 0 18px #f5c51888}
 @media (max-width:900px){.lom-cup-slot b,.lom-cup-slot small{display:none}.lom-cup-slot{justify-content:center;padding:.15rem}.lom-cup-slot img{width:34px;height:22px}.lom-cup-title{font-size:.5rem;letter-spacing:.04em}.lom-cup-center{min-width:70px}.lom-cup-center .lom-cup-slot{min-width:70px}}
+
+/* corrección 17: la ayuda de arriba es solo "1/3", "2/3", "3/3", chiquita, y se va sola a los 3 segundos */
+.lom-steps{display:block;padding:.12rem .45rem;gap:0;border-width:1px;border-radius:999px;border-color:#f3d27a88;background:#08111fb3;box-shadow:0 2px 8px #0007;font:800 clamp(.62rem,1vw,.78rem) var(--lom-font);letter-spacing:.06em;color:var(--lom-gold2,#f3d27a);animation:lomStepFade 3s ease forwards}
+.lom-steps::after{bottom:-5px;margin-left:-4px;border-width:4px;border-top-color:#f3d27a88}
+.lom-steps--cpu{color:#cbd5e1;border-color:#94a3b888}
+.lom-steps--cpu::after{border-top-color:#94a3b888}
+@keyframes lomStepFade{0%{opacity:0}10%{opacity:1}80%{opacity:1}100%{opacity:0}}
+@media (max-width:700px){.lom-steps{font-size:.6rem}}

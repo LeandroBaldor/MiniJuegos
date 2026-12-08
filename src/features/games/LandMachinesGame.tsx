@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
 import { CUP_ROUNDS, CUP_TEAM, MAX_CUP_PLAYERS, advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, playerNo, setWinner as setCupWinner, type LomCup } from './landMachinesCup';
-import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, MOVE_MAX, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, setLomLoop, stopLomLoops, unlockLom } from './landMachinesSound';
 import { STAGES } from './landMachinesStages';
@@ -191,6 +191,15 @@ export function LandOfMachines() {
   const [prefs, setPrefsState] = useState(readPrefs);
   const setPrefs = (p: Partial<typeof prefs>) => setPrefsState(o => { const n = { ...o, ...p }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin almacenamiento */ } return n; });
   const signRef = useRef<HTMLDivElement | null>(null);
+  // corrección 17: la ayuda de arriba es solo un "1/3", "2/3", "3/3" que se ve unos 3 segundos y se va
+  const [stepKey, setStepKey] = useState<string | null>(null);
+  const stepNow = hud && hud.phase === 'turn' && hud.actions < ACTIONS ? `${hud.turns}-${hud.turnTeam}-${hud.actions}` : null;
+  useEffect(() => {
+    setStepKey(stepNow);
+    if (!stepNow) return;
+    const t = window.setTimeout(() => setStepKey(k => (k === stepNow ? null : k)), 3000);
+    return () => window.clearTimeout(t);
+  }, [stepNow]);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const aiming = useRef(false); // con el dedo: está apuntando (no moviendo la cámara)
   const gameRef = useRef<Game | null>(null);
@@ -693,21 +702,7 @@ export function LandOfMachines() {
       <div className={`lom-stage${screen === 'playing' && hud?.phase === 'turn' && hud.turnLeft <= 5 ? ' lom-stage--alarm' : ''}`}>
         <canvas ref={canvasRef} className="lom-canvas" aria-label="Partida de Land of Machines" role="img" data-testid="lom-canvas"
           onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasUp} onPointerLeave={e => { if (e.pointerType !== 'touch') pointer.current.on = false; }} />
-        {prefs.helps && hud && activeTeam !== null && (hud.phase === 'turn' || hud.phase === 'shot') && <div ref={signRef} className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}`} data-testid="lom-steps" aria-label={`En cada turno: ${ACTIONS} acciones (moverse o disparar)`}>
-          <div className="lom-steps-top">
-            <span className="lom-steps-who">{humanTurn ? (pvp ? roles[activeTeam] : 'TU TURNO') : 'COMPUTADORA'}</span>
-            {humanTurn && hud.phase === 'turn' && hud.actions === 0 && hud.move === 'ready' && hud.mine > 1 && <span className="lom-step lom-step--pick" data-testid="lom-choose"><b>{touch ? 'OTRA MÁQUINA: TOCÁ SU CUADRADO' : 'OTRA MÁQUINA: CLIC EN SU CUADRADO'}</b></span>}
-            {hud.phase === 'turn' && <span className={`lom-steps-time${hud.turnLeft < 6 ? ' lom-hurry' : ''}`}>{Math.ceil(hud.turnLeft)} s</span>}
-          </div>
-          <div className="lom-steps-row">
-          <span className={`lom-step lom-step--${hud.move}`} data-testid="lom-step-move" data-state={hud.move} data-actions={hud.actions}>
-            <b>⚡ {ACTIONS - hud.actions} <span className="lom-long">{ACTIONS - hud.actions === 1 ? 'ACCIÓN' : 'ACCIONES'} · 🚶 o 💥</span></b>
-            <span className="lom-pips">{Array.from({ length: ACTIONS }, (_, k) => { const used = hud.acts[k], now = !used && k === hud.actions && hud.move === 'moving';
-              return <i key={k} className={used ? 'done' : now ? 'now' : ''} data-testid={`lom-act-${k}`} data-kind={used ?? ''} title={used === 'shot' ? 'Disparo' : used === 'move' ? 'Movimiento' : 'Libre'}>{used === 'shot' ? '💥' : used === 'move' ? '🚶' : now ? <u style={{ width: `${(hud.moveLeft / MOVE_MAX) * 100}%` }} /> : null}</i>; })}</span>
-          </span>
-          {humanTurn && hud.phase === 'turn' && <span className="lom-step lom-step--power" title="Fuerza: el mouse cerca del cañón tira más lejos"><b>⤴ {Math.round(hud.power * 100)}%</b></span>}
-          </div>
-        </div>}
+        {prefs.helps && hud && activeTeam !== null && stepKey && <div ref={signRef} key={stepKey} className={`lom-steps${humanTurn ? '' : ' lom-steps--cpu'}`} data-testid="lom-steps" aria-label={`Acción ${Number(stepKey.split('-')[2]) + 1} de ${ACTIONS}`}>{Number(stepKey.split('-')[2]) + 1}/{ACTIONS}</div>}
         {banner && <div key={banner.id} className={`lom-banner lom-banner--${banner.kind}`} role="status">{banner.text}</div>}
         {touch && screen === 'playing' && humanTurn && <div className="lom-touch">
           <div className="lom-touch-l"><button type="button" aria-label="Izquierda" {...hold('ArrowLeft')}>◀</button><button type="button" aria-label="Propulsor" {...hold('ArrowUp')}>▲</button><button type="button" aria-label="Derecha" {...hold('ArrowRight')}>▶</button></div>
