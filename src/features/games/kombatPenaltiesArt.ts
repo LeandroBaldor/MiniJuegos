@@ -255,7 +255,7 @@ export function keeperBody(m: PenMatch, char: CharId) {
 }
 // La pelota: en el punto, volando, en la red o rebotando. inside = ya pasó la línea (va detrás del marco).
 const GOAL_DIR: P2 = (() => { const a = G(0, 0), b = G(1, 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(); // a lo ancho del arco
-const CURVE = 400; // cuánto se abre la comba (px del dibujo del arco, en el punto más abierto)
+const CURVE = 260; // cuánto se abre la comba (px del dibujo del arco, en el punto más abierto)
 type BallPos = { x: number; y: number; r: number; spin: number; inside: boolean; shadow: P2; alpha: number };
 const ballState = (m: PenMatch): BallPos => ballAt(m.kick, m.kick?.t ?? 0);
 function ballAt(k: PenKick | null, kt: number): BallPos {
@@ -269,7 +269,9 @@ function ballAt(k: PenKick | null, kt: number): BallPos {
     // tiro con efecto de verdad (más abierta al principio y se cierra más al final); al medio va derecha.
     const side = col === 0 ? -1 : col === 2 ? 1 : 0, bend = side * CURVE * 4 * f * (1 - f) * (1 - 0.35 * f);
     const ox = GOAL_DIR[0] * bend, oy = GOAL_DIR[1] * bend, sh = lerp2(SPOT, G(u, k.outcome === 'goal' ? 0 : 0.3), f);
-    const x = lerp(SPOT[0], end[0], f) + ox, y = lerp(SPOT[1] - BALL_R, end[1], f) + oy - Math.sin(Math.PI * f) * (rowOf(k.shot) === 0 ? 70 : 30);
+    // a los costados la comba también se nota en el alto: arriba sube más y cae al ángulo; abajo levanta un poco y baja al palo
+    const lift = rowOf(k.shot) === 0 ? (side ? 150 : 70) : (side ? 75 : 30);
+    const x = lerp(SPOT[0], end[0], f) + ox, y = lerp(SPOT[1] - BALL_R, end[1], f) + oy - Math.sin(Math.PI * f) * lift;
     return { x, y, r: BALL_R * lerp(1, 0.86, f), spin: kt * 24, inside: false, shadow: [sh[0] + ox, sh[1] + oy], alpha: 1 };
   }
   const a = kt - arriveAt();
