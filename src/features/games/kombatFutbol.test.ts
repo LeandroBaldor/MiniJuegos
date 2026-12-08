@@ -13,7 +13,7 @@ describe('Kombat Futbol', () => {
     const m = newFutbol('industrial', ['cometa', 'inferno'], [null, 0.6]);
     expect(m.ball.x).toBe(FIELD / 2); expect(m.ball.y).toBe(DROP_Y);
     expect(m.players[0].x).toBeLessThan(FIELD / 2); expect(m.players[1].x).toBeGreaterThan(FIELD / 2);
-    expect(m.clock).toBe(HALF_T); expect(m.half).toBe(1);
+    expect(m.clock).toBe(HALF_T); expect(HALF_T).toBe(90); expect(m.half).toBe(1);
   });
   it('la pelota del medio cae muy rápido y en el primer pique sale para un lado al azar (después flota y pica mucho)', () => {
     const lados = new Set<number>();
@@ -64,7 +64,7 @@ describe('Kombat Futbol', () => {
     expect(ev.some(e => e.type === 'post')).toBe(true);
     expect(m.score).toEqual([0, 0]);
   });
-  it('dos tiempos de 3 minutos; si empatan, gol de oro', () => {
+  it('dos tiempos de 1 minuto y medio; si empatan, gol de oro', () => {
     const m = newFutbol('industrial', ['cometa', 'inferno'], [null, null]);
     play(m); m.clock = 0.01; m.ball.x = FIELD / 2; m.ball.y = 9;
     const ev1 = run(m, 0.1); expect(ev1.length).toBeGreaterThan(0); expect(m.phase).toBe('half'); expect(m.half).toBe(2); expect(m.clock).toBe(HALF_T);

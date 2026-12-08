@@ -1,6 +1,6 @@
 // Kombat Futbol: fútbol uno contra uno en 2D, de costado (como Head Ball 2), con los luchadores de Kombat Penales.
 // Un arco a cada lado: el de la izquierda (lado 0) defiende el arco izquierdo y ataca el derecho. Dos tiempos de
-// 3 minutos; si terminan empatados, gol de oro (el primero que mete gana). La pelota cae del medio en cada saque y
+// 1 minuto y medio (3 minutos en total); si terminan empatados, gol de oro (el primero que mete gana). La pelota cae del medio en cada saque y
 // flota como en el espacio: poca gravedad y pica mucho. Los saltos de los luchadores también son de astronauta.
 // Medidas en metros: x a lo largo de la cancha (0 a FIELD), y para arriba.
 import { CHARS, SIZE, STATS, heightOf, type CharId, type Fighter, type StageId } from './kombat';
@@ -14,7 +14,7 @@ export const BAR_T = 0.13; // grosor del travesaño
 export const CEIL = 10.4; // techo invisible
 export const BR = 0.42; // radio de la pelota
 export const P_SCALE = 0.9; // los luchadores, un poco más chicos que el arco
-export const HALF_T = 180; // cada tiempo: 3 minutos
+export const HALF_T = 90; // cada tiempo: 1 minuto y medio (pedido del usuario; el partido dura 3 minutos)
 export const BALL_G = 5.2; // gravedad de la pelota (flota)
 export const BOUNCE = 0.86; // cuánto pica en el piso (mucho)
 export const PGRAV = 8.5; // gravedad de los luchadores (salto de astronauta)

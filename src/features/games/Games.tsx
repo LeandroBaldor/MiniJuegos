@@ -211,7 +211,7 @@ export function Games() {
           <span className="game-card-text">
             <strong>Kombat Futbol</strong>
             <span>⚽ Fútbol uno contra uno en 2D con los luchadores de Kombat: un arco a cada lado, la pelota que flota como en el espacio y saltos de astronauta para cabecear. Contra la máquina, entre dos o en el mundial.</span>
-            <span className="game-card-win"><b>Cómo se gana:</b> Meté más goles que el rival en dos tiempos de 3 minutos (si empatan, gol de oro) y salí campeón del mundial.</span>
+            <span className="game-card-win"><b>Cómo se gana:</b> Meté más goles que el rival en dos tiempos de 1 minuto y medio (si empatan, gol de oro) y salí campeón del mundial.</span>
           </span>
           <span className="game-card-foot">
             {futbol.wins + futbol.losses > 0 && <small><b>Récord</b>{futbol.cups ? `🏆 ${futbol.cups} · ` : ''}{futbol.wins}G {futbol.losses}P</small>}

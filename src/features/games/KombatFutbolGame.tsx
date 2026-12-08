@@ -26,7 +26,7 @@ import { Fireworks } from './Fireworks';
 import './kombatFutbol.css';
 
 // Kombat Futbol: fútbol uno contra uno en 2D (como Head Ball 2) con los luchadores de Kombat Penales y los fondos
-// de Kombat Voley. Dos tiempos de 3 minutos y, si empatan, gol de oro. Contra la máquina (amistoso o mundial) o entre
+// de Kombat Voley. Dos tiempos de 1 minuto y medio y, si empatan, gol de oro. Contra la máquina (amistoso o mundial) o entre
 // dos personas en la misma compu. El menú, la selección, el estadio y la dificultad son los de Kombat Penales.
 
 // ---------------------------------------------------------------- Récords (en el navegador)
@@ -323,7 +323,7 @@ export function KombatFutbol() {
           case 'whistle': playRefWhistle(e.kind); break;
           case 'voice':
             if (e.half === 3) playKfGoldenRound(); else playKfKickoffVoice(e.half, 0.25);
-            shout(e.half === 3 ? '¡GOL DE ORO!' : e.half === 1 ? '¡A JUGAR!' : 'SEGUNDO TIEMPO', 'extra', e.half === 3 ? 'El primero que mete gana' : e.half === 2 ? '¡Cambian de lado!' : `${HALF_T / 60} minutos`, 1700);
+            shout(e.half === 3 ? '¡GOL DE ORO!' : e.half === 1 ? '¡A JUGAR!' : 'SEGUNDO TIEMPO', 'extra', e.half === 3 ? 'El primero que mete gana' : e.half === 2 ? '¡Cambian de lado!' : '1 minuto y medio', 1700);
             break;
           case 'kick': playPenKick(); break;
           case 'spin': playKfJump(); break;
@@ -555,7 +555,7 @@ export function KombatFutbol() {
           {screen === 'menu' && <>
             <h2 id="kf-title" className="kf-logo">KOMBAT<br /><span>FUTBOL</span></h2>
             <img className="kp-menu-ball" src={menuBall} alt="" aria-hidden="true" width={86} height={86} />
-            <p>Fútbol uno contra uno con los luchadores de Kombat Penales: un arco a cada lado, dos tiempos de 3 minutos y, si empatan, gol de oro. La pelota cae del medio y flota como en el espacio… y los saltos también.</p>
+            <p>Fútbol uno contra uno con los luchadores de Kombat Penales: un arco a cada lado, dos tiempos de 1 minuto y medio y, si empatan, gol de oro. La pelota cae del medio y flota como en el espacio… y los saltos también.</p>
             <div className="kf-modes">
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('cpu'); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }} autoFocus>Amistoso</button>
               <button type="button" onClick={() => { playKfSelectVoice(); setMode('world'); setRound(0); setReveal(0); setPick(0); setCursor(CHAR_IDS.indexOf(p1)); setScreen('select'); }}>Mundial</button>
@@ -579,7 +579,7 @@ export function KombatFutbol() {
             <h2 id="kf-title" className="kf-title-mk">CONTROLES</h2>
             <p className="kf-note">{CHARS[chars[0]].name} vs {CHARS[chars[1]].name} · {STAGES.find(s => s.id === curStage)!.name}</p>
             <div className="kf-howto">{howto()}</div>
-            <p className="kf-note">Dos tiempos de 3 minutos. Gana el que mete más goles; si terminan empatados, gol de oro: el primero que mete gana.</p>
+            <p className="kf-note">Dos tiempos de 1 minuto y medio (3 minutos en total). Gana el que mete más goles; si terminan empatados, gol de oro: el primero que mete gana.</p>
             <div className="kf-actions">
               <button type="button" className="kf-secondary" onClick={() => setScreen(world ? 'ladder' : 'stage')}>‹ Volver</button>
               <button type="button" onClick={() => begin(world ? round : 0)} autoFocus>¡A jugar!</button>

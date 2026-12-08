@@ -34,7 +34,7 @@ test('Kombat Futbol: amistoso contra la máquina, con gol y revancha', async ({ 
   await toHowto(page, 'Amistoso');
   await expect(page.getByRole('group', { name: 'Dificultad' })).toHaveCount(0); // (la dificultad está en el estadio)
   await page.getByRole('button', { name: '¡A jugar!' }).click();
-  await expect(page.getByTestId('kfu-clock')).toHaveText(/1T · 3:00/);
+  await expect(page.getByTestId('kfu-clock')).toHaveText(/1T · 1:30/);
   await inPlay(page);
   // la pelota cayó del medio; el de la izquierda se mueve con las flechas y salta flotando
   const x0 = await match(page, 'm.players[0].x') as number;
