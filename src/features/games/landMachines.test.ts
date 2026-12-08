@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { STAGES } from './landMachinesStages';
+import { TURN_TIMES } from './landMachinesSim';
 import { VOICE_KEYS, newVoiceState, voiceCues } from './landMachinesVoice';
 import { advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, setWinner } from './landMachinesCup';
 import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, canEscape, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
@@ -472,5 +473,22 @@ describe('Land of Machines: el escenario no tiembla sin parar (corrección 21)',
     g.world.falling.push({ id: 999, x: 400, y: 100, vx: 0, vy: 0, rot: 0, vr: 0, cells: [{ dx: 0, dy: 0, mat: 2, hp: 50, burn: 0, dir: 0 }], hit: new Set(), flying: false, bounces: 0, tips: 0 });
     stepGame(g, 1 / 120, [noInput(), noInput()]);
     expect(g.world.falling.length).toBe(0);
+  });
+});
+
+describe('Land of Machines: tiempo de turno (corrección 23)', () => {
+  it('se elige 60, 30, 15 o 0 (sin límite) segundos por turno', () => {
+    expect([...TURN_TIMES]).toEqual([60, 30, 15, 0]);
+    for (const t of [60, 15]) {
+      const g = newGame([['tank'], ['tank']], [true, false], 1, 0, 5);
+      g.turnT = t; toTurn(g);
+      expect(g.turnLeft).toBe(t);
+    }
+    const g = newGame([['tank'], ['tank']], [true, false], 1, 0, 6);
+    g.turnT = 0; toTurn(g);
+    expect(g.turnLeft).toBe(Infinity);
+    for (let k = 0; k < 120 * 70; k++) stepGame(g, 1 / 120, [noInput(), noInput()]);
+    expect(g.phase).toBe('turn'); // sin límite: el turno no se termina solo
+    expect(g.turnTeam).toBe(0);
   });
 });

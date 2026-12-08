@@ -48,7 +48,9 @@ export interface Game {
   world: World; ms: Machine[]; projs: Proj[]; beams: Beam[]; booms: Boom[]; parts: Part[]; pieces: Piece[];
   t: number; phase: Phase; phaseT: number; winner: Team | null; events: GameEvent[]; rand: () => number;
   shake: number; shakeT?: number; flash: number; difficulty: Difficulty; nextId: number; slow: number;
-  humans: [boolean, boolean]; turnTeam: Team; active: number; next: [number, number]; turnLeft: number; retreat: number; turns: number;
+  humans: [boolean, boolean]; turnTeam: Team; active: number; next: [number, number]; turnLeft: number;
+  turnT: number; // segundos por turno (0 = sin límite; corrección 23)
+  retreat: number; turns: number;
   // ACTIONS acciones por turno, cada una es un movimiento o un disparo (corrección 7): actions = cuántas usó, acts = cuáles.
   // move: 'ready' (puede moverse), 'moving' (se está moviendo), 'used' (ya usó todas)
   move: 'ready' | 'moving' | 'used'; actions: number; acts: ('move' | 'shot')[]; moveLeft: number; moveIdle: number; moveDist: number;
@@ -66,6 +68,8 @@ export const THRUST = 1500, MAX_UP = 330, FUEL_USE = 0.32, JUMP_V = 315;
 export const TANK_JUMP_V = 600, TANK_AIR_ACCEL = 900;
 export const AIM_MIN = -15, AIM_MAX = 88, AIM_SPEED = 60;
 export const INTRO_T = 2.2, KO_T = 3.2, TURN_T = 30, RETREAT_T = 3;
+// (corrección 23) tiempos de turno que se pueden elegir; 0 = sin límite de tiempo
+export const TURN_TIMES = [60, 30, 15, 0] as const;
 export const POWER_MIN = 0.35; // la fuerza más chica del disparo (el mouse lejos del cañón)
 // En cada turno, ACTIONS acciones (corrección 7): cada una puede ser un movimiento (de hasta MOVE_MAX de distancia) o un
 // disparo, en el orden que quiera (por ejemplo, tres disparos). Un movimiento termina al soltar las teclas MOVE_END
@@ -92,7 +96,7 @@ export function newGame(teams: [MachineId[], MachineId[]], humans: [boolean, boo
   for (const team of [0, 1] as Team[]) { const pts = spawnPoints(world, team, teams[team].length); teams[team].forEach((id, k) => ms.push(newMachine(ms.length, team, id, pts[k]))); }
   return {
     world, ms, projs: [], beams: [], booms: [], parts: [], pieces: [], t: 0, phase: 'intro', phaseT: 0, winner: null, events: [], rand,
-    shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null, attacker: null, strat: null, planTries: 0,
+    shake: 0, flash: 0, difficulty, nextId: 1, slow: 1, humans, turnTeam: first, active: -1, next: [0, 0], turnLeft: TURN_T, turnT: TURN_T, retreat: 0, turns: 0, ai: null, lastBoom: null, attacker: null, strat: null, planTries: 0,
     move: 'ready', actions: 0, acts: [], moveLeft: MOVE_MAX, moveIdle: 0, moveDist: 0,
   };
 }
@@ -954,7 +958,7 @@ function startTurn(g: Game, team: Team) {
   let pick = -1;
   for (let s = 0; s < list.length; s++) { const c = list[(k + s) % list.length]; if (!c.dead) { pick = c.i; g.next[team] = (k + s + 1) % list.length; break; } }
   if (pick < 0) return;
-  g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = TURN_T; g.retreat = 0; g.turns++; g.ai = null; g.attacker = null; g.strat = null; g.planTries = 0;
+  g.turnTeam = team; g.active = pick; g.phase = 'turn'; g.phaseT = 0; g.turnLeft = g.turnT > 0 ? g.turnT : Infinity; g.retreat = 0; g.turns++; g.ai = null; g.attacker = null; g.strat = null; g.planTries = 0;
   g.move = 'ready'; g.actions = 0; g.acts = []; g.moveLeft = MOVE_MAX; g.moveIdle = 0; g.moveDist = 0;
   const m = g.ms[pick]; m.fuel = 1; m.power = 1;
   if (g.turns > SUDDEN_TURN) { for (const o of g.ms) if (!o.dead) { o.hp = Math.max(o.hp - SUDDEN_DMG, 0); o.hitT = 0.6; if (o.hp <= 0) kill(g, o); } g.events.push({ type: 'sudden' }); if (m.dead) { g.phase = 'settle'; g.phaseT = 0; return; } }

@@ -47,6 +47,11 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByRole('heading', { name: 'Elegí las máquinas de la computadora' })).toBeVisible();
   await page.getByTestId('lom-cell-bluetank').click();
   await expect(page.getByTestId('lom-slot-1-0')).toBeVisible();
+  // tiempo de turno: 60, 30, 15 o 0 (sin límite) segundos (corrección 23); se elige 15
+  await expect(page.getByTestId('lom-turn-time-30')).toHaveAttribute('aria-pressed', 'true');
+  for (const t of [60, 30, 15, 0]) await expect(page.getByTestId(`lom-turn-time-${t}`)).toBeVisible();
+  await page.getByTestId('lom-turn-time-15').click();
+  await expect(page.getByTestId('lom-turn-time-15')).toHaveAttribute('aria-pressed', 'true');
     // después de las máquinas, la pantalla de escenarios: 15 nuevos, el clásico y al azar, con su miniatura
   await page.getByTestId('lom-confirm').click();
   await expect(page.locator('.lom-stage-card')).toHaveCount(16); // los 15 y al azar (corrección 12: sin la Refinería en llamas)
@@ -75,10 +80,11 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await expect(page.getByTestId('lom-life-0')).toHaveText('100%');
   await waitTurn(page, 0);
   await expect(page.getByTestId('lom-timer')).toBeVisible();
-  // la ayuda de arriba de la máquina (corrección 17): solo "1/3" unos 3 segundos y se va; el turno dura 30 segundos
+  // la ayuda de arriba de la máquina (corrección 17): solo "1/3" unos 3 segundos y se va; el turno dura lo elegido (15 s)
   await expect(page.getByTestId('lom-steps')).toHaveText('1/3');
-  expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(30);
-  expect(await lom(page, 'g.turnLeft')).toBeGreaterThan(15);
+  expect(await lom(page, 'g.turnT')).toBe(15);
+  expect(await lom(page, 'g.turnLeft')).toBeLessThanOrEqual(15);
+  await page.evaluate(() => { const g = (window as unknown as W).__lom; g.turnT = 30; g.turnLeft = 30; }); // (más tiempo para el resto de la prueba)
   // para atacar con otra máquina: clic en su cuadrado del menú de la derecha (las flechas no la cambian, la mueven)
   const first = await lom(page, 'g.active') as number;
   await page.getByTestId(`lom-sq-0-${1 - first}`).click();

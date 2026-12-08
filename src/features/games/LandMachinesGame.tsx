@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
 import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } from './landMachinesData';
 import { CUP_ROUNDS, CUP_TEAM, MAX_CUP_PLAYERS, advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, playerNo, setWinner as setCupWinner, type LomCup } from './landMachinesCup';
-import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
+import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, POWER_MIN, SUDDEN_TURN, TURN_TIMES, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
 import { lomThrust, playLomAlarm, playLomButton, playLomEvents, playLomVoice, playLomVoiceNow, preloadLomSounds, setLomFlight, setLomLoop, stopLomLoops, stopLomVoice, unlockLom } from './landMachinesSound';
 import { newVoiceState, voiceCues } from './landMachinesVoice';
@@ -53,7 +53,13 @@ const MENU_VOL = 0.6 * 1.2 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land o
 const RAIN_VOL = 0.55; // lluvia y truenos de fondo (corrección 11)
 // Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
 const PREF_KEY = 'escritorio-personal-juegos:land-machines-opciones';
-function readPrefs(): { helps: boolean; music: boolean } { try { return { helps: true, music: true, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { helps: true, music: true }; } }
+// (corrección 23) también el tiempo de turno elegido (60, 30, 15 o 0 = sin límite)
+interface Prefs { helps: boolean; music: boolean; turnT: number }
+const PREF_DEFAULT: Prefs = { helps: true, music: true, turnT: 30 };
+function readPrefs(): Prefs {
+  try { const p = { ...PREF_DEFAULT, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; return (TURN_TIMES as readonly number[]).includes(p.turnT) ? p : { ...p, turnT: 30 }; } catch { return PREF_DEFAULT; }
+}
+const turnTimeLabel = (t: number) => (t > 0 ? `${t} segundos` : 'sin límite de tiempo');
 // La fuerza del disparo según la distancia del mouse (o el dedo) al cañón: cerca del cañón la curva llega más lejos y,
 // a medida que se aleja, más corta (corrección 4). Para que no sea tan sensible (corrección 5) el recorrido es largo:
 // de POWER_NEAR a POWER_FAR del tamaño del escenario en la pantalla, y la fuerza se acomoda suave.
@@ -252,6 +258,7 @@ export function LandOfMachines() {
   const startFight = useCallback((t: [MachineId[], MachineId[]], diff: Difficulty, first: Team, forced?: number) => {
     const sp = stagePickRef.current, stage = forced ?? (sp === 'random' ? 1 + Math.floor(Math.random() * (STAGE_COUNT - 1)) : sp);
     const g = newGame(t, [true, pvpRef.current], diff, first, Date.now(), stage);
+    g.turnT = prefs.turnT; // el tiempo de turno elegido (corrección 23)
     gameRef.current = g;
     const m = g.ms.find(o => o.team === first)!;
     cam.current = { x: m.x, y: m.y - 120, k: 0.8 }; manual.current = 0; zoom.current = 1;
@@ -259,7 +266,7 @@ export function LandOfMachines() {
     keys.current.clear(); taps.current.clear(); setResult(null); setBanner(null);
     if (import.meta.env.DEV) { (window as unknown as { __lom?: Game }).__lom = g; (window as unknown as { __lomCam?: typeof cam }).__lomCam = cam; }
     go('vs');
-  }, [go]);
+  }, [go, prefs.turnT]);
 
   // ------------------------------------------------------------- Piedra, papel o tijera (como en Kombat Penales; el que gana empieza)
   const setRps = useCallback((r: Rps | null) => { rpsRef.current = r; setRpsState(r); }, []);
@@ -578,7 +585,7 @@ export function LandOfMachines() {
           <button type="button" className="lom-ghost" onClick={() => go('controls')}>Controles</button>
         </div> : <div className="lom-card lom-controls" role="dialog" aria-label="Controles">
           <h2>Controles</h2>
-          <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {TURN_T} segundos y <b>{ACTIONS} acciones</b>: cada acción es <b>un movimiento o un disparo</b>, como quieras (por ejemplo, tres disparos, o moverte dos veces y disparar). Cada movimiento termina cuando soltás las teclas. Mientras vuela el disparo el tiempo no corre. En los últimos 5 segundos suena una alarma.</p>
+          <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {prefs.turnT > 0 ? `${prefs.turnT} segundos` : 'todo el tiempo que quieras'} (se elige en la pantalla de las máquinas) y <b>{ACTIONS} acciones</b>: cada acción es <b>un movimiento o un disparo</b>, como quieras (por ejemplo, tres disparos, o moverte dos veces y disparar). Cada movimiento termina cuando soltás las teclas. Mientras vuela el disparo el tiempo no corre. En los últimos 5 segundos suena una alarma.</p>
           <ul>
             <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas) · sin movimientos, <kbd>←</kbd><kbd>→</kbd> solo la dan vuelta</li>
             <li>Para atacar con otra máquina, hacé clic en su cuadrado en el menú de la derecha (antes de usar la primera acción)</li>
@@ -632,6 +639,7 @@ export function LandOfMachines() {
             </div>}
           </section>)}
           {mode !== 'multi' && <div className="lom-chips" role="group" aria-label="Dificultad"><span>Dificultad</span>{DIFFICULTY_NAMES.map((n, i) => <button type="button" key={n} aria-pressed={difficulty === i} className={difficulty === i ? 'on' : ''} onClick={() => setDifficulty(i as Difficulty)}>{n}</button>)}</div>}
+          <div className="lom-chips lom-chips--time" role="group" aria-label="Tiempo de turno"><span>Tiempo de turno</span>{TURN_TIMES.map(t => <button type="button" key={t} aria-pressed={prefs.turnT === t} className={prefs.turnT === t ? 'on' : ''} data-testid={`lom-turn-time-${t}`} title={turnTimeLabel(t)} aria-label={turnTimeLabel(t)} onClick={() => setPrefs({ turnT: t })}>{t}</button>)}<em>{prefs.turnT > 0 ? `${prefs.turnT} segundos por turno` : '0 = sin límite de tiempo'}</em></div>
           <button type="button" className="lom-go" data-testid="lom-confirm" disabled={mode === 'tower' ? !cupPlayers.length : !full(0) || (mode === 'multi' && picking === 1 && !full(1))} onClick={confirm}>
             {mode === 'tower' ? (cupPlayers.length ? 'Al Mundial ▶' : 'Elegí tu máquina') : !full(0) ? `Elegí ${counts[0] - teams[0].length} más` : mode === 'multi' && !full(1) ? 'Ahora el jugador 2 ▶' : !full(1) ? 'Elegir escenario (el resto al azar) ▶' : 'Elegir escenario ▶'}</button>
           <p className="lom-help">{mode === 'tower' ? 'Tocá una máquina para elegirla (otra vez para sacarla) · flechas y ENTER' : 'Tocá una máquina para sumarla al equipo que está eligiendo · tocá un cuadrado para sacarla · flechas y ENTER'}</p>
@@ -708,7 +716,7 @@ export function LandOfMachines() {
         <div className="lom-hud-mid">
           <span>{stageTitle}</span>
           {match && <small className="lom-stage-name" data-testid="lom-stage-name">{STAGES[match.stage]?.name}</small>}
-          {hud && (hud.phase === 'turn' || hud.phase === 'shot') && <strong className={hud.turnLeft < 6 ? 'lom-hurry' : ''} data-testid="lom-timer">{hud.phase === 'turn' ? Math.ceil(hud.turnLeft) : '·'}</strong>}
+          {hud && (hud.phase === 'turn' || hud.phase === 'shot') && <strong className={hud.turnLeft < 6 ? 'lom-hurry' : ''} data-testid="lom-timer">{hud.phase === 'turn' ? (Number.isFinite(hud.turnLeft) ? Math.ceil(hud.turnLeft) : '∞') : '·'}</strong>}
           {hud && hud.turns > SUDDEN_TURN && <em>MUERTE SÚBITA</em>}
           {hud?.strat && hud.phase !== 'intro' && <small className="lom-strat" data-testid="lom-strat">Plan de la máquina: <b>{hud.strat}</b></small>}
         </div>

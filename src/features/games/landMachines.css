@@ -359,3 +359,4 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 .lom-steps--cpu::after{border-top-color:#94a3b888}
 @keyframes lomStepFade{0%{opacity:0}10%{opacity:1}80%{opacity:1}100%{opacity:0}}
 @media (max-width:700px){.lom-steps{font-size:.6rem}}
+.lom-chips--time em{flex-basis:100%;font:600 .68rem var(--lom-font);color:#a9c4d8;font-style:normal}
