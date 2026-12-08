@@ -110,6 +110,8 @@ export function playLomVoice(keys: VoiceKey[]) {
   while (voiceQueue.length > 3) voiceQueue.pop();
   if (!voiceOn) nextVoice();
 }
+/** La voz del final (hemos ganado / perdido la batalla): corta lo que se esté diciendo y suena enseguida. */
+export function playLomVoiceNow(key: VoiceKey) { stopLomVoice(); playLomVoice([key]); }
 export function stopLomVoice() { voiceQueue.length = 0; const v = voiceOn; voiceOn = null; try { v?.stop(); } catch { /* ya terminó */ } }
 export function stopLomLoops() { for (const k of [...loops.keys()]) setLomLoop(k, false); }
 export function preloadLomSounds() { preloadKombatSounds(); preloadKombatUi(); preloadPenaltySounds(); preloadGravitySounds(); preloadInvasionSounds(); loadFiles(); }

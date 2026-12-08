@@ -9,7 +9,7 @@ import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } fr
 import { CUP_ROUNDS, CUP_TEAM, MAX_CUP_PLAYERS, advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, playerNo, setWinner as setCupWinner, type LomCup } from './landMachinesCup';
 import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
-import { lomThrust, playLomAlarm, playLomButton, playLomEvents, playLomVoice, preloadLomSounds, setLomLoop, stopLomLoops, stopLomVoice, unlockLom } from './landMachinesSound';
+import { lomThrust, playLomAlarm, playLomButton, playLomEvents, playLomVoice, playLomVoiceNow, preloadLomSounds, setLomLoop, stopLomLoops, stopLomVoice, unlockLom } from './landMachinesSound';
 import { newVoiceState, voiceCues } from './landMachinesVoice';
 import { STAGES } from './landMachinesStages';
 import { preloadStagePhoto } from './landMachinesArt';
@@ -59,6 +59,9 @@ function readPrefs(): { helps: boolean; music: boolean } { try { return { helps:
 // de POWER_NEAR a POWER_FAR del tamaño del escenario en la pantalla, y la fuerza se acomoda suave.
 export const POWER_NEAR = 0.1, POWER_FAR = 0.85;
 export function powerFromDistance(d: number, size = 1000) { const k = Math.max(0, Math.min(1, (d - POWER_NEAR * size) / ((POWER_FAR - POWER_NEAR) * size))); return 1 - k * (1 - POWER_MIN); }
+// la mira con el mouse (corrección 19): qué tan rápido sigue al mouse (más chico = menos sensible), tope en grados por
+// segundo y el radio alrededor del cañón donde no se mueve
+export const AIM_FOLLOW = 3, AIM_FOLLOW_MAX = 45, POWER_FOLLOW = 3, AIM_DEAD = 60;
 export const ZOOM_MIN = 1, ZOOM_MAX = 3.2; // (corrección 15: solo acercar desde la cámara de arranque)
 export interface LomRecord { wins: number; losses: number; cups: number }
 export function readLomRecord(): LomRecord {
@@ -339,13 +342,14 @@ export function LandOfMachines() {
     setResult({ winner, dmg: [0, 1].map(t => Math.round(by(t as Team).reduce((s, m) => s + m.dmgDone, 0))) as [number, number], standing: [0, 1].map(t => by(t as Team).filter(m => !m.dead).length) as [number, number], shots: [0, 1].map(t => by(t as Team).reduce((s, m) => s + m.shots, 0)) as [number, number] });
     if (!pvpRef.current) saveRecord(r => ({ ...r, wins: r.wins + (winner === 0 ? 1 : 0), losses: r.losses + (winner === 0 ? 0 : 1) }));
     go('result');
+    playLomVoiceNow(winner === 0 || pvpRef.current ? 'ganamos' : 'perdimos-batalla'); // corrección 19 (entre dos personas siempre ganó alguien)
   };
   useEffect(() => { if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') stopLomVoice(); }, [screen]); // al salir de la partida se callan las voces
   useEffect(() => {
     if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') return;
     const cv = canvasRef.current; if (!cv) return;
     const ctx = cv.getContext('2d'); if (!ctx) return;
-    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0, smoothPower = -1;
+    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0, smoothPower = -1, smoothAim: number | null = null, aimOwner = -1;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const g = gameRef.current; if (!g) return;
@@ -363,10 +367,15 @@ export function LandOfMachines() {
           const [wx, wy] = screenToWorld(cam.current, w, h, pointer.current.x, pointer.current.y), [mx, my] = muzzleOf(act);
           const c = cam.current, sx = (mx - c.x) * c.k + w / 2, sy = (my - c.y) * c.k + h / 2;
           const dist = Math.hypot(pointer.current.x - sx, pointer.current.y - sy);
-          if (!inp.aimUp && !inp.aimDown && dist > 28) { // (muy cerca del cañón el ángulo salta: no se mueve)
-            inp.aimTo = Math.max(AIM_MIN, Math.min(AIM_MAX, Math.atan2(my - wy, Math.abs(wx - mx)) * 180 / Math.PI));
+          if (aimOwner !== act.i || inp.aimUp || inp.aimDown) { aimOwner = act.i; smoothAim = null; } // (con W / S se apunta con el teclado)
+          if (!inp.aimUp && !inp.aimDown && dist > AIM_DEAD) { // (cerca del cañón el ángulo salta: no se mueve)
+            // corrección 19: la mira sigue al mouse más despacio y suave (antes saltaba apenas se movía el mouse)
+            const want = Math.max(AIM_MIN, Math.min(AIM_MAX, Math.atan2(my - wy, Math.abs(wx - mx)) * 180 / Math.PI));
+            if (smoothAim === null) smoothAim = act.aim;
+            smoothAim += Math.max(-AIM_FOLLOW_MAX * dt, Math.min(AIM_FOLLOW_MAX * dt, (want - smoothAim) * Math.min(1, dt * AIM_FOLLOW)));
+            inp.aimTo = smoothAim;
             const target = powerFromDistance(dist, Math.max(w, h));
-            smoothPower = smoothPower < 0 ? act.power : smoothPower + (target - smoothPower) * Math.min(1, dt * 9);
+            smoothPower = smoothPower < 0 ? act.power : smoothPower + (target - smoothPower) * Math.min(1, dt * POWER_FOLLOW);
             inp.aimPower = smoothPower;
             if (Math.abs(wx - mx) > 24) inp.faceTo = wx > mx ? 1 : -1;
           }

@@ -3,10 +3,12 @@
 // o al rival, si su equipo baja del 50% y cada acción de su turno (primer, segundo y último movimiento).
 import { ACTIONS, alive, teamHp, type Game, type GameEvent, type Team } from './landMachinesSim';
 
-export type VoiceKey = 'perdimos-una' | 'dano' | 'queda-una' | 'mov-1' | 'mov-2' | 'mov-3' | 'enemigo-destruido' | 'bajo-50' | 'ultimo-enemigo';
-export const VOICE_KEYS: VoiceKey[] = ['perdimos-una', 'dano', 'queda-una', 'mov-1', 'mov-2', 'mov-3', 'enemigo-destruido', 'bajo-50', 'ultimo-enemigo'];
+export type VoiceKey = 'perdimos-una' | 'dano' | 'queda-una' | 'mov-1' | 'mov-2' | 'mov-3' | 'enemigo-destruido' | 'bajo-50' | 'ultimo-enemigo' | 'ganamos' | 'perdimos-batalla';
+export const VOICE_KEYS: VoiceKey[] = ['perdimos-una', 'dano', 'queda-una', 'mov-1', 'mov-2', 'mov-3', 'enemigo-destruido', 'bajo-50', 'ultimo-enemigo', 'ganamos', 'perdimos-batalla'];
+// (corrección 19: también "hemos ganado / perdido la batalla" con el cartel del final)
 // lo más importante pisa a lo menos importante si se juntan muchas voces
 export const VOICE_PRIORITY: Record<VoiceKey, number> = {
+  ganamos: 4, 'perdimos-batalla': 4, // (corrección 19: cuando aparece el cartel del resultado)
   'queda-una': 3, 'ultimo-enemigo': 3, 'perdimos-una': 2, 'enemigo-destruido': 2, 'bajo-50': 2, dano: 1, 'mov-1': 0, 'mov-2': 0, 'mov-3': 0,
 };
 
