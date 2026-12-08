@@ -72,9 +72,9 @@ export const POWER_MIN = 0.35; // la fuerza más chica del disparo (el mouse lej
 // segundos, al disparar o al gastar la distancia. Mientras vuela un disparo el tiempo del turno no corre.
 export const ACTIONS = 3, MOVE_MAX = 520, MOVE_END = 0.35;
 export const FIRE_POSE = 0.6; // lo que dura la imagen con el cañón levantado al disparar
-export const DAMAGE_SCALE = 1.8; // todo el daño a las máquinas (por turnos, cada disparo pesa más)
+export const DAMAGE_SCALE = 1.2; // todo el daño a las máquinas (corrección 20: antes 1,8; las máquinas aguantan 50% más y las partidas duran más)
 export const MAX_TEAM = 5;
-export const SUDDEN_TURN = 30, SUDDEN_DMG = 6; // muerte súbita: desde el turno 30, cada turno todas pierden 6%
+export const SUDDEN_TURN = 40, SUDDEN_DMG = 6; // muerte súbita: desde el turno 40 (corrección 20: antes 30), cada turno todas pierden 6%
 
 export function mulberry(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
