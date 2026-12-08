@@ -12,6 +12,7 @@ import fallUrl from './assets/land-machines/sfx/caida.mp3';
 import machine1Url from './assets/land-machines/sfx/maquina-1.mp3';
 import machine2Url from './assets/land-machines/sfx/maquina-2.mp3';
 import machine3Url from './assets/land-machines/sfx/maquina-3.mp3';
+import missileUrl from './assets/land-machines/sfx/misiles.mp3';
 import { VOICE_KEYS, VOICE_PRIORITY, type VoiceKey } from './landMachinesVoice';
 
 // las voces de la partida (corrección 18): assets/land-machines/voz/<clave>.mp3
@@ -50,7 +51,7 @@ function tone(type: OscillatorType, f0: number, f1: number, len: number, vol: nu
 }
 // Grabaciones propias (corrección 15): el motor de los tanques, el ruido de las máquinas al moverse (3 recortes de la
 // grabación, uno según la máquina) y el golpe de una máquina al caer al piso.
-const FILES: Record<string, string> = { tank: tankUrl, fall: fallUrl, m0: machine1Url, m1: machine2Url, m2: machine3Url };
+const FILES: Record<string, string> = { tank: tankUrl, fall: fallUrl, m0: machine1Url, m1: machine2Url, m2: machine3Url, flight: missileUrl };
 for (const k of VOICE_KEYS) { const u = voiceUrl(k); if (u) FILES['v:' + k] = u; }
 const bufs = new Map<string, AudioBuffer>(), loading = new Set<string>();
 function rawCtx(): AudioContext | null { ctx(); return ac; }
@@ -70,7 +71,7 @@ function playBuf(key: string, vol: number, rate = 1) {
 }
 // sonidos en loop que siguen mientras dura algo (el motor del tanque, el ruido de la máquina que camina)
 const loops = new Map<string, { src: AudioBufferSourceNode; g: GainNode }>();
-export function setLomLoop(key: string, on: boolean, vol = 0.5) {
+export function setLomLoop(key: string, on: boolean, vol = 0.5, loopAt?: [number, number]) {
   const c = ctx(), cur = loops.get(key);
   if (!on || lomVolume < 0.01) {
     if (cur && c) { cur.g.gain.setTargetAtTime(0, c.currentTime, 0.06); cur.src.stop(c.currentTime + 0.4); loops.delete(key); }
@@ -79,7 +80,8 @@ export function setLomLoop(key: string, on: boolean, vol = 0.5) {
   if (cur || !c || !master) return;
   const b = bufs.get(key); if (!b) { loadFiles(); return; }
   const src = c.createBufferSource(), g = c.createGain();
-  src.buffer = b; src.loop = true; g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.setTargetAtTime(vol, c.currentTime, 0.05);
+  src.buffer = b; src.loop = true; if (loopAt) { src.loopStart = loopAt[0]; src.loopEnd = Math.min(b.duration, loopAt[1]); }
+  g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.setTargetAtTime(vol, c.currentTime, 0.05);
   src.connect(g).connect(master); src.start(); loops.set(key, { src, g });
 }
 // Voces: de a una por vez (no se pisan). Si se juntan, las importantes pasan primero y las de los movimientos o el daño
@@ -113,6 +115,9 @@ export function playLomVoice(keys: VoiceKey[]) {
 /** La voz del final (hemos ganado / perdido la batalla): corta lo que se esté diciendo y suena enseguida. */
 export function playLomVoiceNow(key: VoiceKey) { stopLomVoice(); playLomVoice([key]); }
 export function stopLomVoice() { voiceQueue.length = 0; const v = voiceOn; voiceOn = null; try { v?.stop(); } catch { /* ya terminó */ } }
+// (corrección 22) misiles.mp3 mientras haya misiles o disparos en camino hacia el enemigo (no tenían sonido en el aire):
+// arranca desde el principio y, si el vuelo es largo, repite la parte pareja del medio (0,3–1,8 s); al llegar se apaga
+export function setLomFlight(on: boolean) { setLomLoop('flight', on, 0.8, [0.3, 1.8]); }
 export function stopLomLoops() { for (const k of [...loops.keys()]) setLomLoop(k, false); }
 export function preloadLomSounds() { preloadKombatSounds(); preloadKombatUi(); preloadPenaltySounds(); preloadGravitySounds(); preloadInvasionSounds(); loadFiles(); }
 export const playLomButton = () => playKfButton();

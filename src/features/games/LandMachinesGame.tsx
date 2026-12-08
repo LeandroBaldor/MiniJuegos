@@ -9,7 +9,7 @@ import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } fr
 import { CUP_ROUNDS, CUP_TEAM, MAX_CUP_PLAYERS, advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, playerNo, setWinner as setCupWinner, type LomCup } from './landMachinesCup';
 import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
-import { lomThrust, playLomAlarm, playLomButton, playLomEvents, playLomVoice, playLomVoiceNow, preloadLomSounds, setLomLoop, stopLomLoops, stopLomVoice, unlockLom } from './landMachinesSound';
+import { lomThrust, playLomAlarm, playLomButton, playLomEvents, playLomVoice, playLomVoiceNow, preloadLomSounds, setLomFlight, setLomLoop, stopLomLoops, stopLomVoice, unlockLom } from './landMachinesSound';
 import { newVoiceState, voiceCues } from './landMachinesVoice';
 import { STAGES } from './landMachinesStages';
 import { preloadStagePhoto } from './landMachinesArt';
@@ -405,6 +405,7 @@ export function LandOfMachines() {
         const mover = g.ms.find(m => m.moving && !m.dead), tank = !!mover && mover.def.mobility === 'wheels', clip = mover ? mover.def.num % 3 : -1;
         setLomLoop('tank', tank, 0.6);
         for (let c = 0; c < 3; c++) setLomLoop(`m${c}`, !!mover && !tank && clip === c, 0.55);
+        setLomFlight(g.projs.some(p => p.t >= 0 && Math.hypot(p.vx, p.vy) > 80)); // misiles y disparos en camino (corrección 22; no las granadas quietas)
         if (g.phase === 'done' && screenRef.current === 'playing') finish(g);
       } else { lomThrust(false); stopLomLoops(); g.shake = 0; } // (corrección 21) en pausa la partida no avanza: sin esto el sacudón quedaba congelado y el escenario temblaba sin parar
       // cámara: sigue lo que vuela, las explosiones o la máquina de turno (salvo que la persona la haya movido)
