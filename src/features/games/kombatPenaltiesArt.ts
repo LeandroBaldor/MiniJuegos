@@ -5,7 +5,7 @@
 // desde la izquierda y el arquero espera en la línea, mirándolo. La red se deforma cuando entra la pelota (el marco
 // queda quieto encima) y si el arquero ataja, el que pateó explota en pedazos de esqueleto y sangre.
 import { type CharId, type StageId } from './kombat';
-import { T, arriveAt, colOf, fxOfTurn, keeperBlewIt, rowOf, type BallFx, type PenKick, type PenMatch, type Zone } from './kombatPenalties';
+import { T, arriveAt, colOf, keeperBlewIt, rowOf, type PenKick, type PenMatch, type Zone } from './kombatPenalties';
 import { THEMES } from './kombatArt';
 import { PITCH } from './kombatSoccerArt';
 import { BODY_SCALE, LOOKS, drawFighterLit, drawFighterShape, idleFighter, setLowFx } from './kombatFighters';
@@ -254,6 +254,8 @@ export function keeperBody(m: PenMatch, char: CharId) {
   return { x: hx, y: ground, h: Math.max(st.hipY * 1.4, (ground - hy) * 2) };
 }
 // La pelota: en el punto, volando, en la red o rebotando. inside = ya pasó la línea (va detrás del marco).
+const GOAL_DIR: P2 = (() => { const a = G(0, 0), b = G(1, 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(); // a lo ancho del arco
+const CURVE = 220; // cuánto se abre la comba (px del dibujo del arco, en el punto más abierto)
 type BallPos = { x: number; y: number; r: number; spin: number; inside: boolean; shadow: P2; alpha: number };
 const ballState = (m: PenMatch): BallPos => ballAt(m.kick, m.kick?.t ?? 0);
 function ballAt(k: PenKick | null, kt: number): BallPos {
@@ -263,8 +265,12 @@ function ballAt(k: PenKick | null, kt: number): BallPos {
   const end: P2 = k.outcome === 'goal' ? target : [target[0] - DM[0] * 0.3, target[1] - DM[1] * 0.3];
   const f = (kt - T.contact) / T.flight;
   if (f < 1) {
-    const x = lerp(SPOT[0], end[0], f), y = lerp(SPOT[1] - BALL_R, end[1], f) - Math.sin(Math.PI * f) * (rowOf(k.shot) === 0 ? 70 : 30);
-    return { x, y, r: BALL_R * lerp(1, 0.86, f), spin: kt * 24, inside: false, shadow: lerp2(SPOT, G(u, k.outcome === 'goal' ? 0 : 0.3), f), alpha: 1 };
+    // comba (pedido del usuario): a un costado, la pelota sale abierta para ese lado y se cierra hacia el arco, como un
+    // tiro con efecto de verdad (más abierta al principio y se cierra más al final); al medio va derecha.
+    const side = col === 0 ? -1 : col === 2 ? 1 : 0, bend = side * CURVE * 4 * f * (1 - f) * (1 - 0.35 * f);
+    const ox = GOAL_DIR[0] * bend, oy = GOAL_DIR[1] * bend, sh = lerp2(SPOT, G(u, k.outcome === 'goal' ? 0 : 0.3), f);
+    const x = lerp(SPOT[0], end[0], f) + ox, y = lerp(SPOT[1] - BALL_R, end[1], f) + oy - Math.sin(Math.PI * f) * (rowOf(k.shot) === 0 ? 70 : 30);
+    return { x, y, r: BALL_R * lerp(1, 0.86, f), spin: kt * 24, inside: false, shadow: [sh[0] + ox, sh[1] + oy], alpha: 1 };
   }
   const a = kt - arriveAt();
   if (k.outcome === 'goal') {
@@ -283,52 +289,6 @@ function ballAt(k: PenKick | null, kt: number): BallPos {
   let z = h0, vz = rowOf(k.shot) === 0 ? 120 : 380;
   for (let tt = 0; tt < a; tt += 1 / 120) { vz -= 2400 / 120; z += vz / 120; if (z <= 0) { z = 0; vz = Math.abs(vz) * 0.5; if (vz < 60) vz = 0; } }
   return { x: gx, y: gy - z - BALL_R * 0.86, r: BALL_R * 0.86, spin: kt * 24 * Math.exp(-a * 1.2), inside: false, shadow: [gx, gy], alpha: 1 };
-}
-// El efecto de la pelota (va detrás): una estela de puntos tomados de dónde estuvo la pelota hace un ratito.
-const jit = (n: number, t: number) => Math.sin(n * 12.9898 + Math.floor(t * 30) * 78.233) * 0.5 + Math.sin(n * 3.1 + t * 47) * 0.5;
-function drawBallFx(ctx: CanvasRenderingContext2D, m: PenMatch, b: BallPos) {
-  const k = m.kick, fx: BallFx = k?.fx ?? fxOfTurn(m.turn), t = m.time, r = b.r;
-  const flying = !!k && k.t >= T.contact && k.t < arriveAt() + 0.6;
-  const pts: P2[] = [[b.x, b.y]];
-  if (flying && k) for (let j = 1; j <= 16; j++) { const q = ballAt(k, Math.max(T.contact, k.t - j * 0.016)); pts.push([q.x, q.y]); }
-  const n = pts.length, fade = flying ? 1 : 0.55;
-  ctx.save(); ctx.globalAlpha = b.alpha; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const line = (w: number, c: string, off?: (i: number) => P2) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => { const o = off ? off(i) : [0, 0]; if (i) ctx.lineTo(p[0] + o[0], p[1] + o[1]); else ctx.moveTo(p[0] + o[0], p[1] + o[1]); }); ctx.stroke(); };
-  switch (fx) {
-    case 'fuego': {
-      for (let i = n - 1; i >= 0; i--) { const q = 1 - i / n, [x, y] = pts[i], rr = r * (0.5 + q * 1.3) * (1 + jit(i, t) * 0.12); const g = ctx.createRadialGradient(x, y, 0, x, y, rr * 1.4); g.addColorStop(0, `rgba(255,250,210,${0.75 * q})`); g.addColorStop(0.35, `rgba(253,186,60,${0.55 * q})`); g.addColorStop(0.7, `rgba(239,68,30,${0.35 * q})`); g.addColorStop(1, 'rgba(120,20,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr * 1.4, 0, TAU); ctx.fill(); }
-      for (let e = 0; e < 7; e++) { const ph = (t * 1.7 + e / 7) % 1, a = e * 2.4 + t, x = b.x + Math.cos(a) * r * (0.8 + ph), y = b.y - ph * r * 3 * fade - Math.sin(a) * r * 0.5; ctx.fillStyle = `rgba(253,224,71,${(1 - ph) * 0.85})`; ctx.fillRect(x - 3, y - 3, 6, 6); }
-      bloom(ctx, b.x, b.y, r * 3, '#f97316', 0.45 * fade); break;
-    }
-    case 'electricidad': {
-      if (n > 1) for (let s2 = 0; s2 < 3; s2++) { const off = (i: number): P2 => i === 0 ? [0, 0] : [jit(i + s2 * 7, t) * r * 0.9, jit(i * 2 + s2 * 3, t + 1) * r * 0.9]; line(r * 0.5, 'rgba(56,189,248,0.35)', off); line(r * 0.16, s2 ? 'rgba(254,240,138,0.95)' : 'rgba(255,255,255,0.95)', off); }
-      for (let a2 = 0; a2 < 4; a2++) { let ang = t * 23 + a2 * 1.57, x = b.x + Math.cos(ang) * r, y = b.y + Math.sin(ang) * r; ctx.strokeStyle = 'rgba(224,242,254,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); for (let j = 0; j < 3; j++) { ang += jit(a2 * 5 + j, t) * 1.4; x += Math.cos(ang) * r * 0.55; y += Math.sin(ang) * r * 0.55; ctx.lineTo(x, y); } ctx.stroke(); }
-      bloom(ctx, b.x, b.y, r * 3.2, '#38bdf8', 0.5 * fade); bloom(ctx, b.x, b.y, r * 1.6, '#fef08a', 0.35 * fade); break;
-    }
-    case 'viento': {
-      ctx.globalCompositeOperation = 'source-over';
-      if (n > 1) { line(r * 1.8, 'rgba(203,213,225,0.16)'); for (let h = 0; h < 4; h++) { line(7 - h, 'rgba(71,85,105,0.35)', i => { const a = i * 0.8 + t * 14 + h * 1.57, rr = r * (0.5 + i / n * 1.6); return [Math.cos(a) * rr * 0.45 + 2, Math.sin(a) * rr + 2]; }); line(6 - h, `rgba(248,250,252,${0.9 - h * 0.15})`, i => { const a = i * 0.8 + t * 14 + h * 1.57, rr = r * (0.5 + i / n * 1.6); return [Math.cos(a) * rr * 0.45, Math.sin(a) * rr]; }); } }
-      for (let w2 = 0; w2 < 4; w2++) { const a = t * 11 + w2 * 1.6; ctx.strokeStyle = `rgba(241,245,249,${0.85 * fade})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, r * (1.3 + w2 * 0.3), a, a + 1.8); ctx.stroke(); }
-      break;
-    }
-    case 'radiacion': {
-      if (n > 1) { line(r * 2.2, 'rgba(74,222,128,0.18)'); line(r * 1.1, 'rgba(132,204,22,0.35)'); line(r * 0.35, 'rgba(236,252,203,0.7)'); }
-      for (let p2 = 0; p2 < 12; p2++) { const i = p2 % n, [x, y] = pts[i], a = p2 * 2.39 + t * 3, d = r * (0.9 + (p2 % 3) * 0.5); ctx.fillStyle = `rgba(190,242,100,${0.8 * (1 - i / (n + 1))})`; ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 4, 0, TAU); ctx.fill(); }
-      const pulse = 0.5 + 0.5 * Math.sin(t * 9); ctx.strokeStyle = `rgba(163,230,53,${0.5 + pulse * 0.4})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y, r * (1.3 + pulse * 0.25), 0, TAU); ctx.stroke();
-      // el trébol de la radiación girando alrededor
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(t * 2); ctx.fillStyle = 'rgba(217,249,157,0.35)';
-      for (let q = 0; q < 3; q++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r * 1.9, q * TAU / 3, q * TAU / 3 + 1.05); ctx.closePath(); ctx.fill(); }
-      ctx.restore();
-      bloom(ctx, b.x, b.y, r * 3.4, '#4ade80', 0.55 * fade); break;
-    }
-    case 'laser': {
-      const tail = pts[n - 1];
-      for (const [w, c] of [[r * 2.4, 'rgba(220,38,38,0.22)'], [r * 1.2, 'rgba(239,68,68,0.55)'], [r * 0.5, 'rgba(254,202,202,0.9)'], [r * 0.18, 'rgba(255,255,255,1)']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(tail[0], tail[1]); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-      ctx.strokeStyle = `rgba(248,113,113,${0.6 + 0.3 * Math.sin(t * 30)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y, r * 1.2, 0, TAU); ctx.stroke();
-      bloom(ctx, b.x, b.y, r * 3, '#ef4444', 0.6 * fade); break;
-    }
-  }
-  ctx.restore();
 }
 // ---------------------------------------------------------------- Dibujo
 export function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, spin: number, a = 1) {
@@ -539,7 +499,7 @@ export function drawPenalties(ctx: CanvasRenderingContext2D, m: PenMatch, w: num
   let hit: P2 | null = null, ht = 0;
   if (k && k.outcome === 'goal' && k.t >= arriveAt() + 0.1) { const tg = zonePoint(k.shot); hit = [tg[0] + DEPTH[0] * BACK_K, tg[1] + DEPTH[1] * BACK_K]; ht = k.t - arriveAt() - 0.1; }
   if (net) drawNet(ctx, net, hit, ht);
-  if (b.inside) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(b.shadow[0], b.shadow[1], b.r * 1.1, b.r * 0.35, 0.3, 0, TAU); ctx.fill(); drawBallFx(ctx, m, b); drawBall(ctx, b.x, b.y, b.r, b.spin); }
+  if (b.inside) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(b.shadow[0], b.shadow[1], b.r * 1.1, b.r * 0.35, 0.3, 0, TAU); ctx.fill(); drawBall(ctx, b.x, b.y, b.r, b.spin); }
   if (frame) ctx.drawImage(frame, 0, 0);
   // el arquero, el que patea y la pelota (si todavía no entró)
   if (opts.referee !== false) drawReferee(ctx, m);
@@ -547,7 +507,7 @@ export function drawPenalties(ctx: CanvasRenderingContext2D, m: PenMatch, w: num
   else { drawKeeper(ctx, m, m.chars[keeperSide], rim); drawKicker(ctx, m, shooter, m.chars[shooter], rim); }
   if (!b.inside) {
     ctx.fillStyle = `rgba(0,0,0,${0.35 * b.alpha})`; ctx.beginPath(); ctx.ellipse(b.shadow[0], b.shadow[1], b.r * 1.1, b.r * 0.35, 0.3, 0, TAU); ctx.fill();
-    drawBallFx(ctx, m, b); drawBall(ctx, b.x, b.y, b.r, b.spin, b.alpha);
+    drawBall(ctx, b.x, b.y, b.r, b.spin, b.alpha);
   }
   // el destello de la explosión
   if (!m.finale && m.death?.type === 'explosion' && k?.boom && k.t < arriveAt() + T.boom + 0.5) {
