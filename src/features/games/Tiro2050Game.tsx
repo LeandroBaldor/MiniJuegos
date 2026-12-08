@@ -920,11 +920,11 @@ export function Tiro2050Game() {
           </div>
           <p className="tiro-rating-note">El rendimiento es el promedio de las tres pruebas: en Aliens los aciertos sobre los disparos (cada rehén o civil herido resta dos aciertos), en Platos los platos rotos sobre los lanzados y en Target los puntos sobre el máximo posible. Muy malo: menos de 20% · Malo: 20 a 39% · Regular: 40 a 59% · Bueno: 60 a 79% · Excelente: 80% o más.</p>
         </div>
-        <div className="tiro-report-actions">
-          <button className="tiro-action tiro-trainings-button" type="button" onClick={() => goTo('trainings')}>ENTRENAMIENTOS</button>
-          {turn + 1 < players ? <button className="tiro-action" type="button" onClick={nextPlayer}>Turno de {playerName(turn + 1)}</button>
-            : players > 1 ? <button className="tiro-action" type="button" onClick={() => goTo('results')}>Ver ganador</button>
-              : <button className="tiro-action" type="button" onClick={newGame}>Nueva partida</button>}
+        <div className="tiro-report-actions tiro-result-actions">
+          <button className="tiro-action tiro-result-button" type="button" onClick={() => goTo('trainings')}>ENTRENAMIENTOS</button>
+          {turn + 1 < players ? <button className="tiro-action tiro-result-button" type="button" onClick={nextPlayer}>Turno de {playerName(turn + 1)}</button>
+            : players > 1 ? <button className="tiro-action tiro-result-button" type="button" onClick={() => goTo('results')}>Ver ganador</button>
+              : <button className="tiro-action tiro-result-button" type="button" onClick={newGame}>Nueva partida</button>}
         </div>
       </article>;
     })()}
@@ -961,7 +961,7 @@ export function Tiro2050Game() {
         <span>{campaignRating(entry.levels).label} · {entry.hits} aciertos · {entry.errors} rehenes o civiles heridos · {entry.shots} disparos</span>
         <span>{entry.levels.map(item => `${levelNames[item.level - 1]} ${item.score} pts`).join(' · ')}</span>
       </li>)}</ol>
-      <div className="tiro-menu-actions"><button type="button" className="tiro-action" onClick={newGame}>Nueva partida</button></div>
+      <div className="tiro-menu-actions tiro-result-actions"><button type="button" className="tiro-action tiro-result-button" onClick={newGame}>Nueva partida</button></div>
     </div>}
   </section>;
 }

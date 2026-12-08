@@ -574,7 +574,6 @@ body:has(.tiro2050) .mobile-nav { display: none; }
 .tiro-player-name { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
 .tiro-player-name input { flex: 1; min-width: 0; max-width: 22rem; padding: .45rem .7rem; border: 1px solid #38536c; border-radius: 8px; background: #08111f; color: #fff; font: inherit; font-size: 1.05rem; }
 .tiro-player-name input:focus { outline: 2px solid #39ff14; outline-offset: 1px; }
-.tiro2050 .tiro-action.tiro-trainings-button { border-color: #b8ff9a; color: #39ff14; letter-spacing: .08em; }
 .tiro-trainings { display: flex; flex-direction: column; gap: clamp(.6rem, 1.6vh, 1.2rem); width: min(100%, 1100px); margin: 0 auto; padding: clamp(.8rem, 2vh, 1.6rem) clamp(.8rem, 2vw, 1.6rem); min-height: 0; flex: 1; }
 .tiro-trainings-note { margin: 0; opacity: .8; }
 .tiro-trainings-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid #2c4258; border-radius: 10px; background: #0b1a33cc; }
@@ -586,3 +585,22 @@ body:has(.tiro2050) .mobile-nav { display: none; }
 .tiro-trainings-table td strong { color: var(--tiro-accent); font-size: 1.15em; }
 .tiro-trainings-table tbody tr:nth-child(-n + 3) td:first-child { color: #ffd34d; font-weight: 900; }
 .tiro-trainings-current td { background: #39ff1422; }
+/* Botones de la pantalla de resultados (ENTRENAMIENTOS, Nueva partida, Turno de…, Ver ganador): rectángulo azul oscuro,
+   letras blancas, misma tipografía metálica del menú. */
+.tiro-result-actions { display: flex; flex-wrap: wrap; gap: clamp(.6rem, 1.2vw, 1rem); }
+.tiro2050 .tiro-action.tiro-result-button {
+  padding: .9rem 2rem; border: 1px solid #38536c; border-radius: 8px; background: #0b1a33; color: #fff;
+  font-family: 'Tiro Russo', 'Tiro Rajdhani', system-ui, sans-serif; font-size: clamp(1.1rem, 1.3vw, 1.4rem); letter-spacing: .05em;
+  box-shadow: 0 4px 14px #0008;
+}
+.tiro2050 .tiro-action.tiro-result-button:hover { color: #fff; background: #12284d; border-color: #5f86ad; filter: none; }
+/* En el resultado final los botones van debajo de los datos (columna derecha) y el retrato ocupa todo el alto. */
+.tiro-final .tiro-report-profile { grid-row: 1 / span 2; }
+.tiro-final .tiro-result-actions { grid-column: 2; align-self: end; }
+@container (max-width: 760px) { .tiro-final .tiro-report-profile { grid-row: auto; } .tiro-final .tiro-result-actions { grid-column: 1 / -1; } }
+/* Resultado final más compacto para que los botones entren en la pantalla. */
+.tiro-final .tiro-final-table th, .tiro-final .tiro-final-table td { padding: .5rem .7rem; }
+.tiro-final .tiro-rating { padding: .7rem 1rem; }
+.tiro-final .tiro-rating strong { font-size: clamp(2rem, 3.4vw, 3.2rem); line-height: 1.05; }
+.tiro-final .tiro-rating-note { font-size: .78em; line-height: 1.35; }
+.tiro-final .tiro-report-details { align-self: start; }
