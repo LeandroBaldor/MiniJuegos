@@ -40,8 +40,11 @@ const lerp2 = (a: P2, b: P2, k: number): P2 => [lerp(a[0], b[0], k), lerp(a[1], 
 export const G = (u: number, d: number): P2 => [FL[0] + (FR[0] - FL[0]) * u - DM[0] * d, FL[1] + (FR[1] - FL[1]) * u - DM[1] * d];
 // Un punto de la boca del arco: v = altura (0 = piso, 1 = travesaño).
 export const mouth = (u: number, v: number): P2 => lerp2(G(u, 0), lerp2(TL, TR, u), v);
-const ZONE_U = [0.17, 0.5, 0.83], ZONE_V = [0.74, 0.2];
-export const zonePoint = (z: Zone): P2 => mouth(ZONE_U[colOf(z)], ZONE_V[rowOf(z)]);
+// Dónde entra la pelota en cada lugar. A los costados va bien al ángulo (arriba) o bien esquinada contra el palo (abajo).
+const ZONE_U = [0.06, 0.5, 0.94], ZONE_V = [0.74, 0.2], CORNER_V = [0.87, 0.11];
+const zoneV = (z: Zone) => (colOf(z) === 1 ? ZONE_V : CORNER_V)[rowOf(z)];
+export const zonePoint = (z: Zone): P2 => mouth(ZONE_U[colOf(z)], zoneV(z));
+const sideOf = (z: Zone) => colOf(z) === 0 ? -1 : colOf(z) === 2 ? 1 : 0;
 export const SPOT = G(0.5, 6);
 const KEEPER = G(0.5, 0.32);
 const KICK_AT: P2 = [SPOT[0] - 86, SPOT[1] - 6];
@@ -153,18 +156,20 @@ function anchorK(x: number, y: number) {
   }
   return k;
 }
-function netDisp(x: number, y: number, hit: P2, t: number): P2 {
-  const dx = x - hit[0], dy = y - hit[1], f = Math.exp(-(dx * dx + dy * dy) / (2 * 300 * 300));
-  const a = (300 * Math.exp(-2.2 * t) * Math.cos(10 * t) + 70 * Math.exp(-1.1 * t)) * f; // empuje fuerte que rebota + lo que queda colgando
-  const ripple = 34 * Math.exp(-2 * t) * Math.sin(Math.hypot(dx, dy) / 45 - t * 16) * Math.exp(-(dx * dx + dy * dy) / (2 * 420 * 420));
+const GOAL_DIR: P2 = (() => { const a = G(0, 0), b = G(1, 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(); // a lo ancho del arco
+// (side: -1 / 1 si la pelota entró por un costado: la red se mueve mucho más de ese lado y se estira para afuera)
+function netDisp(x: number, y: number, hit: P2, t: number, side = 0): P2 {
+  const sg = side ? 250 : 300, dx = x - hit[0], dy = y - hit[1], f = Math.exp(-(dx * dx + dy * dy) / (2 * sg * sg));
+  const a = ((side ? 430 : 300) * Math.exp(-2.2 * t) * Math.cos(10 * t) + (side ? 110 : 70) * Math.exp(-1.1 * t)) * f; // empuje fuerte que rebota + lo que queda colgando
+  const ripple = (side ? 46 : 34) * Math.exp(-2 * t) * Math.sin(Math.hypot(dx, dy) / 45 - t * 16) * Math.exp(-(dx * dx + dy * dy) / (2 * 420 * 420));
   const n = Math.hypot(DEPTH[0], DEPTH[1]), ux = DEPTH[0] / n, uy = DEPTH[1] / n;
-  const k = anchorK(x, y);
-  return [k * ux * (a + ripple), k * (uy * (a + ripple) + Math.abs(a) * 0.35 + ripple * 0.4)];
+  const k = anchorK(x, y), out = side * Math.abs(a) * 0.3; // de costado, además se estira hacia afuera (a lo ancho del arco)
+  return [k * (ux * (a + ripple) + GOAL_DIR[0] * out), k * (uy * (a + ripple) + Math.abs(a) * 0.35 + ripple * 0.4 + GOAL_DIR[1] * out)];
 }
-function drawNet(ctx: CanvasRenderingContext2D, im: HTMLImageElement, hit: P2 | null, t: number) {
+function drawNet(ctx: CanvasRenderingContext2D, im: HTMLImageElement, hit: P2 | null, t: number, side = 0) {
   if (!hit || t > 3) { ctx.drawImage(im, 0, 0); return; }
   const cw = SW / NX, ch = SH / NY, pts: P2[][] = [];
-  for (let j = 0; j <= NY; j++) { const row: P2[] = []; for (let i = 0; i <= NX; i++) { const x = SX0 + i * cw, y = SY0 + j * ch, d = netDisp(x, y, hit, t); row.push([x + d[0], y + d[1]]); } pts.push(row); }
+  for (let j = 0; j <= NY; j++) { const row: P2[] = []; for (let i = 0; i <= NX; i++) { const x = SX0 + i * cw, y = SY0 + j * ch, d = netDisp(x, y, hit, t, side); row.push([x + d[0], y + d[1]]); } pts.push(row); }
   // afuera de la grilla, la imagen tal cual
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, im.width, im.height); ctx.rect(SX0, SY0, SW, SH); ctx.clip('evenodd'); ctx.drawImage(im, 0, 0); ctx.restore();
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
@@ -254,8 +259,6 @@ export function keeperBody(m: PenMatch, char: CharId) {
   return { x: hx, y: ground, h: Math.max(st.hipY * 1.4, (ground - hy) * 2) };
 }
 // La pelota: en el punto, volando, en la red o rebotando. inside = ya pasó la línea (va detrás del marco).
-const GOAL_DIR: P2 = (() => { const a = G(0, 0), b = G(1, 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(); // a lo ancho del arco
-const CURVE = 260; // cuánto se abre la comba (px del dibujo del arco, en el punto más abierto)
 type BallPos = { x: number; y: number; r: number; spin: number; inside: boolean; shadow: P2; alpha: number };
 const ballState = (m: PenMatch): BallPos => ballAt(m.kick, m.kick?.t ?? 0);
 function ballAt(k: PenKick | null, kt: number): BallPos {
@@ -265,21 +268,15 @@ function ballAt(k: PenKick | null, kt: number): BallPos {
   const end: P2 = k.outcome === 'goal' ? target : [target[0] - DM[0] * 0.3, target[1] - DM[1] * 0.3];
   const f = (kt - T.contact) / T.flight;
   if (f < 1) {
-    // comba (pedido del usuario): a un costado, la pelota sale abierta para ese lado y se cierra hacia el arco, como un
-    // tiro con efecto de verdad (más abierta al principio y se cierra más al final); al medio va derecha.
-    const side = col === 0 ? -1 : col === 2 ? 1 : 0, bend = side * CURVE * 4 * f * (1 - f) * (1 - 0.35 * f);
-    const ox = GOAL_DIR[0] * bend, oy = GOAL_DIR[1] * bend, sh = lerp2(SPOT, G(u, k.outcome === 'goal' ? 0 : 0.3), f);
-    // a los costados la comba también se nota en el alto: arriba sube más y cae al ángulo; abajo levanta un poco y baja al palo
-    const lift = rowOf(k.shot) === 0 ? (side ? 150 : 70) : (side ? 75 : 30);
-    const x = lerp(SPOT[0], end[0], f) + ox, y = lerp(SPOT[1] - BALL_R, end[1], f) + oy - Math.sin(Math.PI * f) * lift;
-    return { x, y, r: BALL_R * lerp(1, 0.86, f), spin: kt * 24, inside: false, shadow: [sh[0] + ox, sh[1] + oy], alpha: 1 };
+    const x = lerp(SPOT[0], end[0], f), y = lerp(SPOT[1] - BALL_R, end[1], f) - Math.sin(Math.PI * f) * (rowOf(k.shot) === 0 ? 70 : 30);
+    return { x, y, r: BALL_R * lerp(1, 0.86, f), spin: kt * 24, inside: false, shadow: lerp2(SPOT, G(u, k.outcome === 'goal' ? 0 : 0.3), f), alpha: 1 };
   }
   const a = kt - arriveAt();
   if (k.outcome === 'goal') {
     const back: P2 = [target[0] + DEPTH[0] * BACK_K, target[1] + DEPTH[1] * BACK_K];
     if (a < 0.12) { const e = a / 0.12; return { x: lerp(target[0], back[0], e), y: lerp(target[1], back[1], e), r: BALL_R * 0.86, spin: kt * 24, inside: true, shadow: lerp2(G(u, 0), G(u, -0.75), e), alpha: 1 }; }
     // empuja la red y cae adentro del arco
-    const d = netDisp(back[0], back[1], back, a - 0.12), floor = G(u, -0.75)[1] - BALL_R * 0.86, tt = a - 0.12;
+    const d = netDisp(back[0], back[1], back, a - 0.12, sideOf(k.shot)), floor = G(u, -0.75)[1] - BALL_R * 0.86, tt = a - 0.12;
     const fallY = Math.min(floor, back[1] + d[1] * 0.4 + 0.5 * 1800 * tt * tt);
     return { x: back[0] + d[0] * 0.3, y: fallY, r: BALL_R * 0.86, spin: kt * 24 * Math.exp(-tt * 3), inside: true, shadow: G(u, -0.75), alpha: 1 };
   }
@@ -500,7 +497,7 @@ export function drawPenalties(ctx: CanvasRenderingContext2D, m: PenMatch, w: num
   // la red (deformada si acaba de entrar la pelota), la pelota si está adentro, y el marco encima
   let hit: P2 | null = null, ht = 0;
   if (k && k.outcome === 'goal' && k.t >= arriveAt() + 0.1) { const tg = zonePoint(k.shot); hit = [tg[0] + DEPTH[0] * BACK_K, tg[1] + DEPTH[1] * BACK_K]; ht = k.t - arriveAt() - 0.1; }
-  if (net) drawNet(ctx, net, hit, ht);
+  if (net) drawNet(ctx, net, hit, ht, k ? sideOf(k.shot) : 0);
   if (b.inside) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(b.shadow[0], b.shadow[1], b.r * 1.1, b.r * 0.35, 0.3, 0, TAU); ctx.fill(); drawBall(ctx, b.x, b.y, b.r, b.spin); }
   if (frame) ctx.drawImage(frame, 0, 0);
   // el arquero, el que patea y la pelota (si todavía no entró)
