@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { CHARS, CHAR_IDS, STAGES, STATS, type CharId, type StageId } from './kombat';
 import {
-  REGULATION, beginShootout, cpuHand, cpuZone, rpsWinner, type Hand, newPenalties, scoreOf, shooterOf, startKick, stepPenalties, suddenDeath, takePenEvents,
+  BALL_FX_NAMES, REGULATION, beginShootout, cpuHand, cpuZone, rpsWinner, type Hand, fxOfTurn, newPenalties, scoreOf, shooterOf, startKick, stepPenalties, suddenDeath, takePenEvents,
   penaltyScore, type PenMatch, type Zone,
 } from './kombatPenalties';
 import { drawPenBackdrop, drawPenThumb, drawPenalties, drawPenaltyRefereeLayer, keeperBody, kickerBody, onPenaltyArtLoad, penView, preloadPenaltyArt, zoneAt } from './kombatPenaltiesArt';
@@ -646,7 +646,7 @@ export function KombatPenalties() {
         </div>
         <div className="kp-board-dots">
           <KickDots kicks={shownKicks(0)} total={REGULATION} testId="kp-dots-0" />
-          {hud.sudden && <span className="kp-fx" data-testid="kp-fx">MUERTE SÚBITA</span>}
+          <span className={`kp-fx kp-fx--${fxOfTurn(hud.turn)}`} data-testid="kp-fx">{hud.sudden ? 'MUERTE SÚBITA · ' : ''}{BALL_FX_NAMES[fxOfTurn(hud.turn)]}</span>
           <KickDots kicks={shownKicks(1)} total={REGULATION} testId="kp-dots-1" />
         </div>
       </div>}

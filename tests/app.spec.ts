@@ -310,7 +310,7 @@ test('Kombat Penales: amistoso (rival elegido, piedra papel o tijera), 2 jugador
   await expect(page.getByTestId('kp-rps')).toHaveCount(0, { timeout: 15000 });
   await expect(page.getByTestId('kp-aim')).toHaveCount(0); // sin el cartel de elegir
   await expect(page.getByTestId('kp-aim-title')).toContainText('ya eligió', { timeout: 8000 });
-  await expect(page.getByTestId('kp-fx')).toHaveCount(0); // la pelota ya no tiene efectos (solo aparece "MUERTE SÚBITA")
+  await expect(page.getByTestId('kp-fx')).toContainText('Fuego');
   await page.keyboard.press('ArrowUp'); // ↑ = arriba al medio
   await expect(page.locator('.kp-dots[aria-label$="en 1 penales"]')).toHaveCount(1, { timeout: 10000 });
   await page.keyboard.press('Escape');

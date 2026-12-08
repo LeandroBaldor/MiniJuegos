@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { pixelRatio } from './fitScreen';
 import { CHARS, type CharId, type StageId } from './kombat';
 import {
-  REGULATION, beginShootout, cpuHand, cpuZone, newPenalties, rpsWinner, scoreOf, shooterOf, startKick, stepPenalties, suddenDeath, takePenEvents,
+  BALL_FX_NAMES, REGULATION, beginShootout, cpuHand, cpuZone, fxOfTurn, newPenalties, rpsWinner, scoreOf, shooterOf, startKick, stepPenalties, suddenDeath, takePenEvents,
   type Hand, type PenMatch, type Zone,
 } from './kombatPenalties';
 import { drawPenBackdrop, drawPenalties, drawPenaltyRefereeLayer, keeperBody, kickerBody, onPenaltyArtLoad, penView, preloadPenaltyArt, zoneAt } from './kombatPenaltiesArt';
@@ -266,7 +266,7 @@ export function KombatShootout({ stage, chars, two, reach, labels, paused, onEnd
       </div>
       <div className="kp-board-dots">
         <KickDots kicks={shownKicks(0)} total={REGULATION} testId="kf-pen-dots-0" />
-        <span className="kp-fx">{hud.sudden ? 'MUERTE SÚBITA' : 'PENALES'}</span>
+        <span className={`kp-fx kp-fx--${fxOfTurn(hud.turn)}`}>{hud.sudden ? 'MUERTE SÚBITA · ' : 'PENALES · '}{BALL_FX_NAMES[fxOfTurn(hud.turn)]}</span>
         <KickDots kicks={shownKicks(1)} total={REGULATION} testId="kf-pen-dots-1" />
       </div>
     </div>

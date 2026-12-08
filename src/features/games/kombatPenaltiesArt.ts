@@ -255,7 +255,7 @@ export function keeperBody(m: PenMatch, char: CharId) {
 }
 // La pelota: en el punto, volando, en la red o rebotando. inside = ya pasó la línea (va detrás del marco).
 const GOAL_DIR: P2 = (() => { const a = G(0, 0), b = G(1, 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(); // a lo ancho del arco
-const CURVE = 220; // cuánto se abre la comba (px del dibujo del arco, en el punto más abierto)
+const CURVE = 400; // cuánto se abre la comba (px del dibujo del arco, en el punto más abierto)
 type BallPos = { x: number; y: number; r: number; spin: number; inside: boolean; shadow: P2; alpha: number };
 const ballState = (m: PenMatch): BallPos => ballAt(m.kick, m.kick?.t ?? 0);
 function ballAt(k: PenKick | null, kt: number): BallPos {
