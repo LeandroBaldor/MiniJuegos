@@ -147,21 +147,31 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   expect(await lom(page, 'g.ms.map(m => m.hp).join()')).toBe('100,100,100,100,100');
 });
 
-test('Torneo: 8 equipos rivales, se arranca abajo y al ganar se sube al siguiente', async ({ page }) => {
+test('Mundial: se elige una máquina (equipo de 3 iguales), cuadro de octavos a la final, escenario al azar; al ganar pasa de fase', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(BASE + '#/juegos/maquinas');
   await page.getByTestId('lom-tower').click();
-  await page.getByTestId('lom-count-0-1').click(); await page.getByTestId('lom-count-1-1').click();
   await page.getByTestId('lom-cell-tank').click();
+  await expect(page.getByTestId('lom-cup-player-1')).toContainText('Tank');
+  await expect(page.getByTestId('lom-cup-player-1').locator('img')).toHaveCount(3);
   await page.getByTestId('lom-confirm').click();
-  await expect(page.locator('.lom-rung')).toHaveCount(8);
-  await expect(page.getByTestId('lom-rung-0')).toHaveClass(/lom-rung--now/);
-  await page.getByTestId('lom-ladder-go').click();
+  // el cuadro: 16 equipos en octavos, la copa en el medio
+  await expect(page.getByTestId('lom-cup-bracket')).toBeVisible();
+  await expect(page.locator('[data-testid^="lom-cup-slot-0-"]')).toHaveCount(16);
+  await expect(page.getByTestId('lom-cup-slot-0-tank')).toHaveClass(/lom-cup-slot--you/);
+  await expect(page.getByTestId('lom-cup-info')).toContainText('Octavos');
+  await page.getByTestId('lom-cup-go').click();
   await playRps(page);
+  // pelean 3 contra 3: tres tanques contra tres máquinas iguales del rival
+  const ids = await lom(page, 'g.ms.map(m => [m.team, m.def.id])') as [number, string][];
+  expect(ids.filter(([t]) => t === 0).map(([, id]) => id)).toEqual(['tank', 'tank', 'tank']);
+  expect(new Set(ids.filter(([t]) => t === 1).map(([, id]) => id)).size).toBe(1);
+  expect(ids.filter(([t]) => t === 1)).toHaveLength(3);
   await page.evaluate(() => { const g = (window as unknown as W).__lom; for (const m of g.ms) if (m.team === 1) { m.hp = 0; m.dead = true; } g.turnLeft = 0.05; });
   await page.getByTestId('lom-next').click({ timeout: 60_000 });
-  await expect(page.getByTestId('lom-rung-1')).toHaveClass(/lom-rung--now/);
-  await expect(page.getByTestId('lom-rung-0')).toHaveClass(/lom-rung--done/);
+  // ganó: pasa a cuartos
+  await expect(page.getByTestId('lom-cup-slot-1-tank')).toBeVisible();
+  await expect(page.getByTestId('lom-cup-info')).toContainText('Cuartos');
 });
 
 test('Multijugador: cada jugador arma su equipo y juegan por turnos con las mismas teclas', async ({ page }) => {

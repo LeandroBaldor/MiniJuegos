@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { STAGES } from './landMachinesStages';
+import { advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, setWinner } from './landMachinesCup';
 import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, canEscape, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
 import { DAMAGE_SCALE, MAX_TEAM, chooseStrat, planMove, roleOf, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
 
@@ -379,4 +380,34 @@ describe('Land of Machines: la partida por turnos', () => {
       expect(g.ms.some(m => !m.dead) ? teamHp(g, g.winner!) : 1).toBeGreaterThan(0); // (si se destruyen las dos a la vez, gana el que no jugaba)
     }
   }, 60_000);
+});
+
+describe('Land of Machines: el Mundial (corrección 16)', () => {
+  it('16 equipos (las 16 máquinas), las personas no se cruzan en octavos, 4 escenarios al azar distintos', () => {
+    const cup = newLomCup(['tank', 'mechagorilla', 'laserbot', 'killership'], Math.random);
+    const all = cup.rounds[0].flatMap(m => [m.a, m.b]);
+    expect(new Set(all).size).toBe(16);
+    expect(cup.rounds[0].every(m => !(isHuman(cup, m.a) && isHuman(cup, m.b)))).toBe(true);
+    expect(new Set(cup.stages).size).toBe(4);
+    expect(cup.stages.every(s => s >= 1 && s <= 15)).toBe(true);
+  });
+  it('se juega de octavos a la final; el que pierde queda afuera y se ve quién sale campeón', () => {
+    let cup = newLomCup(['tank']), round = 0;
+    for (; round < 4; ) {
+      const hm = humanMatch(cup, round)!;
+      cup = setWinner(cup, round, hm.index, 'tank');
+      const a = advanceCup(cup, round); cup = a.cup;
+      if (a.done) { expect(a.done).toBe('champion'); expect(cup.champion).toBe('tank'); break; }
+      round = a.round;
+    }
+    expect(cup.rounds.map(r => r.length)).toEqual([8, 4, 2, 1]);
+    // perder en octavos: queda afuera y se juega todo igual hasta el campeón
+    const c2 = newLomCup(['tank']), hm = humanMatch(c2, 0)!, rival = hm.match.a === 'tank' ? hm.match.b : hm.match.a;
+    const out = advanceCup(setWinner(c2, 0, hm.index, rival), 0);
+    expect(out.done).toBe('out'); expect(out.cup.champion).not.toBe('tank'); expect(out.cup.rounds).toHaveLength(4);
+  });
+  it('la dificultad sube en cada fase: difícil en semis y final', () => {
+    expect([0, 1, 2, 3].map(r => cupDifficulty(0, r))).toEqual([0, 1, 2, 2]);
+    expect([0, 1, 2, 3].map(r => cupDifficulty(1, r))).toEqual([1, 2, 2, 2]);
+  });
 });

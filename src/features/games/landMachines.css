@@ -316,3 +316,38 @@ button.lom-sq:hover{border-color:var(--lom-gold2)}
 @media (max-width:700px){.lom-stage-grid{grid-template-columns:repeat(2,1fr)}}
 /* (corrección 15) celular parado: el menú arriba y las 16 máquinas abajo, todas a la vista */
 @media (max-aspect-ratio:4/5){.lom-title--home .lom-menu{margin:.5rem 0 .2rem;padding:.6rem;gap:.45rem}.lom-title--home .lom-menu .lom-go{padding:.5rem 1rem}.lom-title--home .lom-title-text > .lom-ghost{margin-bottom:0}.lom-title--home .lom-title-text{padding-top:1vh}}
+/* El Mundial (corrección 16): elegir la máquina y el cuadro */
+.lom-cup-players .lom-note--big{font:800 .9rem var(--lom-font);color:var(--lom-gold2,#f3d27a);text-align:center;margin:1rem 0}
+.lom-cup-player{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:.5rem;padding:.3rem .5rem;margin:.3rem 0;border:1px solid #f3d27a66;border-radius:8px;background:#0b1830}
+.lom-cup-player em{font:900 .75rem var(--lom-font);font-style:normal;color:#05070c;background:var(--lom-gold2,#f3d27a);border-radius:4px;padding:.1rem .35rem}
+.lom-cup-trio{display:flex;gap:2px}.lom-cup-trio img{width:46px;height:30px;object-fit:contain}
+.lom-cup-player b{font:800 .72rem var(--lom-font);color:#e8eefc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lom-cup{flex:1;min-height:0;display:flex;flex-direction:column;gap:.6rem;padding:.6rem 1rem 1rem}
+.lom-cup-bracket{flex:1;min-height:0;display:grid;grid-template-columns:1fr auto 1fr;gap:.6rem;align-items:stretch}
+.lom-cup-side{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem;min-height:0}
+.lom-cup-col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.lom-cup-title{text-align:center;font:800 .62rem var(--lom-font);letter-spacing:.14em;color:#8fb1d4;padding:.2rem 0;border-bottom:1px solid #2a3e62;margin-bottom:.3rem}
+.lom-cup-col--now .lom-cup-title{color:var(--lom-gold2,#f3d27a);border-color:var(--lom-gold2,#f3d27a)}
+.lom-cup-slots{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:.25rem;min-height:0}
+.lom-cup-slot{display:flex;align-items:center;gap:.35rem;min-height:0;padding:.2rem .3rem;border:1px solid color-mix(in srgb,var(--lom-c,#456),#91b4ce 35%);border-left:4px solid var(--lom-c,#456);border-radius:3px 10px 3px 3px;background:linear-gradient(110deg,color-mix(in srgb,var(--lom-c,#345) 22%,#050c16),#0b1b2b 60%,#050b13)}
+.lom-cup-slot img{width:46px;height:30px;object-fit:contain;flex:none}
+.lom-cup-slot span{display:flex;flex-direction:column;min-width:0}
+.lom-cup-slot b{font:800 .6rem var(--lom-font);color:#e8eefc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lom-cup-slot small{font:700 .55rem var(--lom-font);color:#9fb3c8}
+.lom-cup-slot--empty{border-style:dashed;border-color:#2a3e62;background:#08111f;justify-content:center;min-height:36px}
+.lom-cup-q{font:800 .62rem var(--lom-font);color:#4e6584;letter-spacing:.12em}
+.lom-cup-slot--you{border-color:var(--lom-gold2,#f3d27a);box-shadow:0 0 10px #f3d27a55}
+.lom-cup-slot--you small{color:var(--lom-gold2,#f3d27a)}
+.lom-cup-slot--now.lom-cup-slot--you{box-shadow:0 0 0 2px var(--lom-gold,#c8a24a),0 0 18px #f3d27a88}
+.lom-cup-slot--lost{opacity:.35;filter:grayscale(.7)}
+.lom-cup-side--right .lom-cup-slot{flex-direction:row-reverse;text-align:right;border-left-width:1px;border-right:4px solid var(--lom-c,#456);border-radius:10px 3px 3px 3px}
+.lom-cup-side--right .lom-cup-slot img{transform:scaleX(-1)}
+.lom-cup-side--right .lom-cup-slot span{align-items:flex-end}
+.lom-cup-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;min-width:130px}
+.lom-cup-trophy{font-size:clamp(3rem,7vw,5.5rem);filter:drop-shadow(0 0 18px #f5c51888)}
+.lom-cup-center .lom-cup-slot{min-width:130px}
+.lom-cup-info{display:flex;flex-direction:column;align-items:center;gap:.5rem;text-align:center}
+.lom-cup-info p{margin:0;font:600 .9rem system-ui,sans-serif;color:#dbe7f5}
+.lom-cup-info b{color:var(--lom-gold2,#f3d27a)}
+.lom-cup-win{margin:0;font:900 clamp(1rem,2.4vw,1.6rem) var(--lom-font);color:var(--lom-gold2,#f3d27a);text-shadow:0 0 18px #f5c51888}
+@media (max-width:900px){.lom-cup-slot b,.lom-cup-slot small{display:none}.lom-cup-slot{justify-content:center;padding:.15rem}.lom-cup-slot img{width:34px;height:22px}.lom-cup-title{font-size:.5rem;letter-spacing:.04em}.lom-cup-center{min-width:70px}.lom-cup-center .lom-cup-slot{min-width:70px}}
