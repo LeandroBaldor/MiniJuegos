@@ -9,7 +9,8 @@ import { MACHINES, MACHINE_IDS, MOBILITY_TEXT, machineStats, type MachineId } fr
 import { CUP_ROUNDS, CUP_TEAM, MAX_CUP_PLAYERS, advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, playerNo, setWinner as setCupWinner, type LomCup } from './landMachinesCup';
 import { ROLE_LABEL, roleOf, STRAT_LABEL, AIM_MAX, AIM_MIN, DIFFICULTY_NAMES, MAX_TEAM, ACTIONS, POWER_MIN, SUDDEN_TURN, TURN_T, activeMachine, alive, boxOf, canSelect, selectMachine, muzzleOf, newGame, stepGame, teamHp, focusOf, type Difficulty, type Game, type Input, type Team } from './landMachinesSim';
 import { baseZoom, clampCam, clampK, drawGame, preloadMachineImages, screenToWorld, TEAM_COLORS, type Cam } from './landMachinesArt';
-import { lomThrust, playLomAlarm, playLomButton, playLomEvents, preloadLomSounds, setLomLoop, stopLomLoops, unlockLom } from './landMachinesSound';
+import { lomThrust, playLomAlarm, playLomButton, playLomEvents, playLomVoice, preloadLomSounds, setLomLoop, stopLomLoops, stopLomVoice, unlockLom } from './landMachinesSound';
+import { newVoiceState, voiceCues } from './landMachinesVoice';
 import { STAGES } from './landMachinesStages';
 import { preloadStagePhoto } from './landMachinesArt';
 // las miniaturas de los escenarios (la pantalla para elegir escenario, corrección 9)
@@ -191,6 +192,7 @@ export function LandOfMachines() {
   const [prefs, setPrefsState] = useState(readPrefs);
   const setPrefs = (p: Partial<typeof prefs>) => setPrefsState(o => { const n = { ...o, ...p }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin almacenamiento */ } return n; });
   const signRef = useRef<HTMLDivElement | null>(null);
+  const voiceRef = useRef(newVoiceState());
   // corrección 17: la ayuda de arriba es solo un "1/3", "2/3", "3/3" que se ve unos 3 segundos y se va
   const [stepKey, setStepKey] = useState<string | null>(null);
   const stepNow = hud && hud.phase === 'turn' && hud.actions < ACTIONS ? `${hud.turns}-${hud.turnTeam}-${hud.actions}` : null;
@@ -237,7 +239,7 @@ export function LandOfMachines() {
     window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
     return () => { clearInterval(id); window.removeEventListener('pointerdown', update); window.removeEventListener('keydown', update); document.removeEventListener('visibilitychange', update); };
   }, [screen, prefs.music, match]);
-  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); resetLandRain(); lomThrust(false); stopLomLoops(); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
+  useEffect(() => () => { setLandMenuMusic(false); resetLandGameMusic(); resetLandRain(); lomThrust(false); stopLomLoops(); stopLomVoice(); rpsTimers.current.forEach(t => clearTimeout(t)); }, []);
 
   const go = useCallback((s: Screen) => { screenRef.current = s; setScreen(s); }, []);
   const showBanner = useCallback((text: string, kind: Banner['kind']) => setBanner({ id: Math.random(), text, kind }), []);
@@ -338,6 +340,7 @@ export function LandOfMachines() {
     if (!pvpRef.current) saveRecord(r => ({ ...r, wins: r.wins + (winner === 0 ? 1 : 0), losses: r.losses + (winner === 0 ? 0 : 1) }));
     go('result');
   };
+  useEffect(() => { if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') stopLomVoice(); }, [screen]); // al salir de la partida se callan las voces
   useEffect(() => {
     if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') return;
     const cv = canvasRef.current; if (!cv) return;
@@ -373,6 +376,7 @@ export function LandOfMachines() {
           stepGame(g, 1 / 120, [inp, inp]); acc -= 1 / 120;
           inp.fire = false; inp.weapon = null;
           playLomEvents(g.events);
+          playLomVoice(voiceCues(g, voiceRef.current, g.events)); // las voces (corrección 18)
           for (const e of g.events) {
             if (e.type === 'select') manual.current = 0;
             else if (e.type === 'turn') { manual.current = 0; const m = g.ms[e.i], who = pvpRef.current ? `TURNO DE ${roleRef.current[e.team]}` : e.team === 0 ? 'TU TURNO' : 'TURNO DE LA COMPUTADORA'; showBanner(`${who} · ${m.def.name}`, 'turn'); }

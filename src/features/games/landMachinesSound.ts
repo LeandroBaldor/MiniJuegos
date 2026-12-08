@@ -12,6 +12,11 @@ import fallUrl from './assets/land-machines/sfx/caida.mp3';
 import machine1Url from './assets/land-machines/sfx/maquina-1.mp3';
 import machine2Url from './assets/land-machines/sfx/maquina-2.mp3';
 import machine3Url from './assets/land-machines/sfx/maquina-3.mp3';
+import { VOICE_KEYS, VOICE_PRIORITY, type VoiceKey } from './landMachinesVoice';
+
+// las voces de la partida (corrección 18): assets/land-machines/voz/<clave>.mp3
+const VOICE_URLS = import.meta.glob('./assets/land-machines/voz/*.mp3', { eager: true, import: 'default' }) as Record<string, string>;
+const voiceUrl = (k: VoiceKey) => VOICE_URLS[`./assets/land-machines/voz/${k}.mp3`];
 
 let ac: AudioContext | null = null, master: GainNode | null = null, noiseBuf: AudioBuffer | null = null;
 export let lomVolume = 1;
@@ -46,6 +51,7 @@ function tone(type: OscillatorType, f0: number, f1: number, len: number, vol: nu
 // Grabaciones propias (corrección 15): el motor de los tanques, el ruido de las máquinas al moverse (3 recortes de la
 // grabación, uno según la máquina) y el golpe de una máquina al caer al piso.
 const FILES: Record<string, string> = { tank: tankUrl, fall: fallUrl, m0: machine1Url, m1: machine2Url, m2: machine3Url };
+for (const k of VOICE_KEYS) { const u = voiceUrl(k); if (u) FILES['v:' + k] = u; }
 const bufs = new Map<string, AudioBuffer>(), loading = new Set<string>();
 function rawCtx(): AudioContext | null { ctx(); return ac; }
 function loadFiles() {
@@ -76,6 +82,35 @@ export function setLomLoop(key: string, on: boolean, vol = 0.5) {
   src.buffer = b; src.loop = true; g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.setTargetAtTime(vol, c.currentTime, 0.05);
   src.connect(g).connect(master); src.start(); loops.set(key, { src, g });
 }
+// Voces: de a una por vez (no se pisan). Si se juntan, las importantes pasan primero y las de los movimientos o el daño
+// que quedaron viejas se saltean.
+const VOICE_VOL = 1.15;
+let voiceOn: AudioBufferSourceNode | null = null;
+const voiceQueue: { key: VoiceKey; t: number }[] = [];
+function nextVoice() {
+  const c = ctx(); voiceOn = null;
+  if (!c || !master) { voiceQueue.length = 0; return; }
+  while (voiceQueue.length) {
+    const v = voiceQueue.shift()!;
+    if (VOICE_PRIORITY[v.key] <= 1 && performance.now() - v.t > 2500) continue; // ya pasó el momento
+    const b = bufs.get('v:' + v.key); if (!b) continue;
+    const src = c.createBufferSource(), g = c.createGain();
+    src.buffer = b; g.gain.value = VOICE_VOL;
+    src.connect(g).connect(master); src.onended = () => { if (voiceOn === src) nextVoice(); };
+    src.start(); voiceOn = src; return;
+  }
+}
+export function playLomVoice(keys: VoiceKey[]) {
+  if (!keys.length || lomVolume < 0.01) return;
+  for (const key of keys) {
+    if (voiceQueue.some(v => v.key === key)) continue;
+    voiceQueue.push({ key, t: performance.now() });
+  }
+  voiceQueue.sort((a, b) => VOICE_PRIORITY[b.key] - VOICE_PRIORITY[a.key]);
+  while (voiceQueue.length > 3) voiceQueue.pop();
+  if (!voiceOn) nextVoice();
+}
+export function stopLomVoice() { voiceQueue.length = 0; const v = voiceOn; voiceOn = null; try { v?.stop(); } catch { /* ya terminó */ } }
 export function stopLomLoops() { for (const k of [...loops.keys()]) setLomLoop(k, false); }
 export function preloadLomSounds() { preloadKombatSounds(); preloadKombatUi(); preloadPenaltySounds(); preloadGravitySounds(); preloadInvasionSounds(); loadFiles(); }
 export const playLomButton = () => playKfButton();

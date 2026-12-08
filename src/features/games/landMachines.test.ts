@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MACHINES, MACHINE_IDS, MACHINE_SIZE, MAIN_MISSILE_BOOM, bodyBox, machineStats, rel } from './landMachinesData';
 import { STAGES } from './landMachinesStages';
+import { VOICE_KEYS, newVoiceState, voiceCues } from './landMachinesVoice';
 import { advanceCup, cupDifficulty, humanMatch, isHuman, newLomCup, setWinner } from './landMachinesCup';
 import { B, COLS, M, MATS, ROWS, STAGE_COUNT, blastCells, buildStage, damageCell, destroyCell, idx, canEscape, laserState, spawnPoints, stepFalling, supportCost, updateSupport } from './landMachinesWorld';
 import { DAMAGE_SCALE, MAX_TEAM, chooseStrat, planMove, roleOf, collapseValue, POWER_MIN, selectMachine, ACTIONS, MOVE_END, MOVE_MAX, TURN_T, activeMachine, bestShot, boxOf, centerOf, explode, fireWeapon, muzzleOf, newGame, noInput, poseOf, stepGame, teamHp, type Game } from './landMachinesSim';
@@ -409,5 +410,50 @@ describe('Land of Machines: el Mundial (corrección 16)', () => {
   it('la dificultad sube en cada fase: difícil en semis y final', () => {
     expect([0, 1, 2, 3].map(r => cupDifficulty(0, r))).toEqual([0, 1, 2, 2]);
     expect([0, 1, 2, 3].map(r => cupDifficulty(1, r))).toEqual([1, 2, 2, 2]);
+  });
+});
+
+describe('Land of Machines: las voces (corrección 18)', () => {
+  it('avisa daño, máquinas perdidas o destruidas, la última en pie, el 50% y cada movimiento de la persona', () => {
+    const g = newGame([['laserbot', 'tank', 'yellowbot'], ['mechagorilla', 'explorer']], [true, false], 1, 0, 7);
+    const st = newVoiceState();
+    expect(voiceCues(g, st, [])).toEqual([]);
+    // la computadora le pega a la persona: "daño sufrido" (una vez por disparo)
+    g.ms[0].hp = 80;
+    expect(voiceCues(g, st, [{ type: 'hit', i: 0, dmg: 20 }])).toEqual(['dano']);
+    expect(voiceCues(g, st, [{ type: 'hit', i: 0, dmg: 5 }])).toEqual([]);
+    // pierde una máquina (y el equipo queda debajo del 50%)
+    g.ms[0].hp = 0; g.ms[0].dead = true;
+    expect(voiceCues(g, st, [{ type: 'hit', i: 1, dmg: 99 }, { type: 'dead', i: 0 }])).toEqual(['perdimos-una']);
+    g.ms[1].hp = 30;
+    expect(voiceCues(g, st, [])).toEqual(['bajo-50']);
+    // le queda una sola: en vez de "perdimos una", "queda una en pie"
+    g.ms[1].hp = 0; g.ms[1].dead = true;
+    expect(voiceCues(g, st, [{ type: 'dead', i: 1 }])).toEqual(['queda-una']);
+    // la persona destruye una máquina rival: queda el último enemigo en pie
+    g.ms[3].hp = 0; g.ms[3].dead = true;
+    expect(voiceCues(g, st, [{ type: 'dead', i: 3 }])).toEqual(['ultimo-enemigo']);
+    g.ms[4].hp = 0; g.ms[4].dead = true;
+    expect(voiceCues(g, st, [{ type: 'dead', i: 4 }])).toEqual(['enemigo-destruido']);
+  });
+  it('primer, segundo y último movimiento en el turno de la persona (no en el de la computadora)', () => {
+    const g = newGame([['tank', 'tank'], ['tank', 'tank']], [true, false], 1, 0, 3);
+    const st = newVoiceState();
+    toTurn(g);
+    expect(g.turnTeam).toBe(0);
+    g.move = 'moving';
+    expect(voiceCues(g, st, [])).toEqual(['mov-1']);
+    expect(voiceCues(g, st, [])).toEqual([]);
+    g.move = 'ready'; g.actions = 1; g.acts = ['move'];
+    g.move = 'moving';
+    expect(voiceCues(g, st, [])).toEqual(['mov-2']);
+    g.move = 'ready'; g.actions = 3; g.phase = 'shot';
+    expect(voiceCues(g, st, [{ type: 'launch', style: 'none', owner: g.active }])).toEqual(['mov-3']);
+    g.turnTeam = 1; g.phase = 'turn'; g.turns++; g.actions = 0; g.move = 'moving';
+    expect(voiceCues(g, st, [])).toEqual([]);
+  });
+  it('cada voz tiene su grabación', () => {
+    const files = import.meta.glob('./assets/land-machines/voz/*.mp3');
+    for (const k of VOICE_KEYS) expect(files[`./assets/land-machines/voz/${k}.mp3`], k).toBeTruthy();
   });
 });
