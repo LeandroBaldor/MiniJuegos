@@ -49,7 +49,9 @@ import './landMachines.css';
 type Mode = 'battle' | 'multi' | 'tower';
 type Screen = 'title' | 'controls' | 'select' | 'stages' | 'cup' | 'rps' | 'vs' | 'playing' | 'paused' | 'result';
 const REC_KEY = 'escritorio-personal-juegos:land-machines';
-const MENU_VOL = 0.6 * 1.2 * 1.2, GAME_VOL = 0.22 * 1.5; // la música de Land of Warriors (0,6 y 0,22) más fuerte (el menú, +20% dos veces)
+// la música de Land of Warriors (0,6 y 0,22) más fuerte: el menú +20% dos veces y la partida +50%; después, las dos +30% más
+// (13/12/2026; el menú pasa de 1, así que suena la copia fuerte de la música, ver landAudio)
+const MENU_VOL = 0.6 * 1.2 * 1.2 * 1.3, GAME_VOL = 0.22 * 1.5 * 1.3;
 const RAIN_VOL = 0.55; // lluvia y truenos de fondo (corrección 11)
 // Lo que elige la persona en el menú de la derecha (se guarda): ayudas arriba de la máquina y música de la partida.
 const PREF_KEY = 'escritorio-personal-juegos:land-machines-opciones';

@@ -1,4 +1,5 @@
 import menuMusic from './assets/land/menu-musica-3.mp3';
+import menuMusicLoud from './assets/land/menu-musica-3-fuerte.mp3';
 import buttonSound from './assets/land/menu-boton.mp3';
 import gameMusic from './assets/land/music-game.mp3';
 
@@ -17,11 +18,25 @@ function player() {
 const buttons:HTMLAudioElement[]=[];let buttonIndex=0;
 function buttonPlayers(){if(!buttons.length&&typeof Audio!=='undefined')for(let i=0;i<3;i++){const p=new Audio(buttonSound);p.preload='auto';p.volume=.5;buttons.push(p);}return buttons;}
 export function preloadLandSounds() { player();buttonPlayers(); }
-// volume: Land of Machines la usa más fuerte (por defecto, la de Land of Warriors)
+// Una copia de la música del menú 30% más fuerte (comprimida, +2,3 dB), para cuando se pide un volumen mayor a 1
+// (el volumen de un <audio> llega hasta 1). La usa Land of Machines.
+const LOUD = 1.3;
+let loud: HTMLAudioElement | null = null;
+function loudPlayer() {
+  if (!loud && typeof Audio !== 'undefined') {
+    loud = new Audio(menuMusicLoud); loud.preload = 'auto';
+    loud.addEventListener('ended', () => { if (!enabled || !loud) return; loud.currentTime = 0; void loud.play().catch(() => { /* el siguiente gesto */ }); });
+  }
+  return loud;
+}
+// volume: Land of Machines la usa más fuerte (por defecto, la de Land of Warriors); más de 1 usa la copia fuerte
 export function setLandMenuMusic(on: boolean, volume = .6) {
-  enabled = on; const p = player(); if (!p) return;
-  p.volume = Math.min(1, volume);
-  if (!on) { p.pause(); p.currentTime = 0; return; }
+  enabled = on;
+  if (!on) { for (const a of [audio, loud]) if (a) { a.pause(); a.currentTime = 0; } if (!audio) player(); return; }
+  const strong = volume > 1, p = strong ? loudPlayer() : player();
+  if (!p) return;
+  (strong ? audio : loud)?.pause();
+  p.volume = Math.min(1, strong ? volume / LOUD : volume);
   if (p.paused) void p.play().catch(() => { /* autoplay requiere un gesto */ });
 }
 export function playLandButton() {const pool=buttonPlayers();if(!pool.length)return;const p=pool[buttonIndex++%pool.length];p.currentTime=0;void p.play().catch(()=>{});}

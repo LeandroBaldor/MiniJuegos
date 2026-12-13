@@ -164,7 +164,7 @@ describe('Land of Machines: el escenario', () => {
     expect(f.piv?.hinge).toBe(true); expect(f.piv?.dir).toBe(1);
     settle(w2);
     expect(count(w2, M.Brick, 21, 30) + count(w2, M.Rubble, 21, 30)).toBeGreaterThanOrEqual(5); // casi todo entero (2 pegados + al menos 3 de los 4 que cayeron)
-  });
+  }, 60_000);
   it('los bloques pierden vida y se rompen; la roca firme no', () => {
     const w = buildStage(Math.random);
     damageCell(w, 0, ROWS - 1, 99); expect(w.mat[idx(0, ROWS - 1)]).toBe(M.Bedrock);

@@ -28,4 +28,11 @@ describe('Música de Land',()=>{
     setLandMenuMusic(false);expect(p.paused).toBe(true);expect(p.currentTime).toBe(0);expect(p.src).toBe(first);
     p.ended();expect(p.paused).toBe(true);
   });
+  it('con volumen mayor a 1 (Land of Machines, +30%) usa la copia fuerte de la música del menú',async()=>{
+    vi.stubGlobal('Audio',FakeAudio);const {setLandMenuMusic}=await import('./landAudio');setLandMenuMusic(true,1.12);
+    const loud=FakeAudio.instances.find(a=>a.src.includes('menu-musica-3-fuerte'))!;expect(loud).toBeTruthy();expect(loud.paused).toBe(false);expect(loud.volume).toBeCloseTo(1.12/1.3);
+    loud.ended();expect(loud.paused).toBe(false);
+    setLandMenuMusic(true);const normal=FakeAudio.instances.find(a=>a.src.includes('menu-musica-3.mp3'))!;expect(normal.paused).toBe(false);expect(loud.paused).toBe(true);
+    setLandMenuMusic(false);expect(normal.paused).toBe(true);expect(loud.paused).toBe(true);
+  });
 });
