@@ -976,10 +976,11 @@ function startTurn(g: Game, team: Team) {
   }
   g.events.push({ type: 'turn', team, i: pick });
 }
-// La persona elige con qué máquina juega el turno (antes de moverse o disparar).
+// La persona elige con qué máquina juega. Corrección 24: no solo al principio del turno: antes de cualquiera de las 3
+// acciones se puede cambiar (por ejemplo, mover una y disparar con otra), mientras no se esté moviendo.
 export function canSelect(g: Game, i: number) {
   const m = g.ms[i];
-  return g.phase === 'turn' && !!m && !m.dead && m.team === g.turnTeam && g.humans[m.team] && g.actions === 0 && g.move === 'ready' && g.moveDist <= 8;
+  return g.phase === 'turn' && !!m && !m.dead && m.team === g.turnTeam && g.humans[m.team] && g.actions < ACTIONS && g.move === 'ready';
 }
 export function selectMachine(g: Game, i: number): boolean {
   if (!canSelect(g, i) || g.active === i) return canSelect(g, i);

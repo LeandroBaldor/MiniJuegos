@@ -62,14 +62,12 @@ function readPrefs(): Prefs {
   try { const p = { ...PREF_DEFAULT, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; return (TURN_TIMES as readonly number[]).includes(p.turnT) ? p : { ...p, turnT: 30 }; } catch { return PREF_DEFAULT; }
 }
 const turnTimeLabel = (t: number) => (t > 0 ? `${t} segundos` : 'sin límite de tiempo');
-// La fuerza del disparo según la distancia del mouse (o el dedo) al cañón: cerca del cañón la curva llega más lejos y,
-// a medida que se aleja, más corta (corrección 4). Para que no sea tan sensible (corrección 5) el recorrido es largo:
-// de POWER_NEAR a POWER_FAR del tamaño del escenario en la pantalla, y la fuerza se acomoda suave.
-export const POWER_NEAR = 0.1, POWER_FAR = 0.85;
-export function powerFromDistance(d: number, size = 1000) { const k = Math.max(0, Math.min(1, (d - POWER_NEAR * size) / ((POWER_FAR - POWER_NEAR) * size))); return 1 - k * (1 - POWER_MIN); }
-// la mira con el mouse (corrección 19): qué tan rápido sigue al mouse (más chico = menos sensible), tope en grados por
-// segundo y el radio alrededor del cañón donde no se mueve
-export const AIM_FOLLOW = 3, AIM_FOLLOW_MAX = 45, POWER_FOLLOW = 3, AIM_DEAD = 60;
+// La mira con el mouse o el dedo (corrección 24, la tercera vez que se pide menos sensible): ya no apunta hacia donde
+// está el mouse (cerca de la máquina un movimiento chiquito daba vuelta toda la flecha), sino que se maneja como una
+// palanca fina: mover el mouse para arriba o para abajo sube o baja la flecha AIM_GAIN grados por píxel, y moverlo hacia
+// donde mira la máquina da más fuerza (hacia atrás, menos) POWER_GAIN por píxel. Con SHIFT apretado, AIM_FINE veces más
+// fino. La máquina mira hacia el lado del mouse.
+export const AIM_GAIN = 0.15, POWER_GAIN = 0.0012, AIM_FINE = 0.3;
 export const ZOOM_MIN = 1, ZOOM_MAX = 3.2; // (corrección 15: solo acercar desde la cámara de arranque)
 export interface LomRecord { wins: number; losses: number; cups: number }
 export function readLomRecord(): LomRecord {
@@ -225,6 +223,7 @@ export function LandOfMachines() {
   const manual = useRef(0); // hasta cuándo la cámara queda donde la dejó la persona
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
   const pointer = useRef<{ x: number; y: number; on: boolean }>({ x: 0, y: 0, on: false });
+  const aimDelta = useRef({ dx: 0, dy: 0 }); // lo que se movió el mouse o el dedo para apuntar (corrección 24)
   const screenRef = useRef(screen);
   const modeRef = useRef(mode);
   const rpsRef = useRef<Rps | null>(null);
@@ -358,7 +357,7 @@ export function LandOfMachines() {
     if (screen !== 'playing' && screen !== 'paused' && screen !== 'result') return;
     const cv = canvasRef.current; if (!cv) return;
     const ctx = cv.getContext('2d'); if (!ctx) return;
-    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0, smoothPower = -1, smoothAim: number | null = null, aimOwner = -1;
+    let raf = 0, last = performance.now(), hudT = 0, acc = 0, alarmSec = 0, aimT: number | null = null, powT = 1, aimOwner = '';
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const g = gameRef.current; if (!g) return;
@@ -370,22 +369,21 @@ export function LandOfMachines() {
         const inp = readKeys(keys.current, taps.current);
         taps.current.clear();
         if (weaponPick.current !== null) { inp.weapon = weaponPick.current; weaponPick.current = null; }
-        // con el mouse se apunta (solo la persona, en su turno)
-        // con el mouse (o el dedo) se apunta: la dirección da el ángulo y la distancia al cañón, la fuerza
-        if (act && g.humans[act.team] && pointer.current.on && (touch ? aiming.current : !drag.current?.moved)) {
-          const [wx, wy] = screenToWorld(cam.current, w, h, pointer.current.x, pointer.current.y), [mx, my] = muzzleOf(act);
-          const c = cam.current, sx = (mx - c.x) * c.k + w / 2, sy = (my - c.y) * c.k + h / 2;
-          const dist = Math.hypot(pointer.current.x - sx, pointer.current.y - sy);
-          if (aimOwner !== act.i || inp.aimUp || inp.aimDown) { aimOwner = act.i; smoothAim = null; } // (con W / S se apunta con el teclado)
-          if (!inp.aimUp && !inp.aimDown && dist > AIM_DEAD) { // (cerca del cañón el ángulo salta: no se mueve)
-            // corrección 19: la mira sigue al mouse más despacio y suave (antes saltaba apenas se movía el mouse)
-            const want = Math.max(AIM_MIN, Math.min(AIM_MAX, Math.atan2(my - wy, Math.abs(wx - mx)) * 180 / Math.PI));
-            if (smoothAim === null) smoothAim = act.aim;
-            smoothAim += Math.max(-AIM_FOLLOW_MAX * dt, Math.min(AIM_FOLLOW_MAX * dt, (want - smoothAim) * Math.min(1, dt * AIM_FOLLOW)));
-            inp.aimTo = smoothAim;
-            const target = powerFromDistance(dist, Math.max(w, h));
-            smoothPower = smoothPower < 0 ? act.power : smoothPower + (target - smoothPower) * Math.min(1, dt * POWER_FOLLOW);
-            inp.aimPower = smoothPower;
+        // con el mouse (o el dedo) se apunta como una palanca fina (corrección 24): ver AIM_GAIN
+        const delta = aimDelta.current; aimDelta.current = { dx: 0, dy: 0 };
+        if (act && g.humans[act.team] && g.phase === 'turn') {
+          const key = `${g.turns}-${act.i}`;
+          if (aimOwner !== key || inp.aimUp || inp.aimDown || aimT === null) { aimOwner = key; aimT = act.aim; powT = act.power; } // (con W / S se apunta con el teclado)
+          if (!inp.aimUp && !inp.aimDown) {
+            if (delta.dx || delta.dy) {
+              const fine = keys.current.has('ShiftLeft') || keys.current.has('ShiftRight') ? AIM_FINE : 1;
+              aimT = Math.max(AIM_MIN, Math.min(AIM_MAX, aimT - delta.dy * AIM_GAIN * fine));
+              powT = Math.max(POWER_MIN, Math.min(1, powT + delta.dx * act.face * POWER_GAIN * fine));
+            }
+            inp.aimTo = aimT; inp.aimPower = powT;
+          }
+          if (pointer.current.on && (touch ? aiming.current : !drag.current?.moved)) {
+            const [wx] = screenToWorld(cam.current, w, h, pointer.current.x, pointer.current.y), [mx] = muzzleOf(act);
             if (Math.abs(wx - mx) > 24) inp.faceTo = wx > mx ? 1 : -1;
           }
         }
@@ -514,8 +512,14 @@ export function LandOfMachines() {
   };
   const onCanvasMove = (e: RPointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), k = r.width / e.currentTarget.clientWidth || 1, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
-    if (e.pointerType === 'touch') { if (!fingers.current.has(e.pointerId)) return; fingers.current.set(e.pointerId, { x, y }); if (aiming.current) { pointer.current = { x, y, on: true }; return; } }
-    else pointer.current = { x, y, on: true };
+    const prev = pointer.current;
+    if (e.pointerType === 'touch') {
+      if (!fingers.current.has(e.pointerId)) return; fingers.current.set(e.pointerId, { x, y });
+      if (aiming.current) { aimDelta.current.dx += x - prev.x; aimDelta.current.dy += y - prev.y; pointer.current = { x, y, on: true }; return; }
+    } else {
+      if (prev.on && !drag.current) { aimDelta.current.dx += x - prev.x; aimDelta.current.dy += y - prev.y; } // (arrastrando se mueve la cámara)
+      pointer.current = { x, y, on: true };
+    }
     const d = drag.current;
     if (d) {
       if (Math.abs(x - d.x) + Math.abs(y - d.y) > 8) d.moved = true;
@@ -590,8 +594,8 @@ export function LandOfMachines() {
           <p>Se juega por turnos: en cada turno juega una máquina de un equipo. Tenés {prefs.turnT > 0 ? `${prefs.turnT} segundos` : 'todo el tiempo que quieras'} (se elige en la pantalla de las máquinas) y <b>{ACTIONS} acciones</b>: cada acción es <b>un movimiento o un disparo</b>, como quieras (por ejemplo, tres disparos, o moverte dos veces y disparar). Cada movimiento termina cuando soltás las teclas. Mientras vuela el disparo el tiempo no corre. En los últimos 5 segundos suena una alarma.</p>
           <ul>
             <li><kbd>←</kbd><kbd>→</kbd> moverse · <kbd>↑</kbd> propulsor (o salto, si tiene ruedas) · sin movimientos, <kbd>←</kbd><kbd>→</kbd> solo la dan vuelta</li>
-            <li>Para atacar con otra máquina, hacé clic en su cuadrado en el menú de la derecha (antes de usar la primera acción)</li>
-            <li>El mouse (o el dedo) apunta: la línea muestra la curva. Con el mouse cerca del cañón la curva llega más lejos; lejos del cañón, más corta. También <kbd>W</kbd><kbd>S</kbd> suben y bajan la mira</li>
+            <li>Para mover o atacar con otra máquina, hacé clic en su cuadrado en el menú de la derecha, antes de cualquiera de las 3 acciones (por ejemplo, mover una y disparar con otra)</li>
+            <li>El mouse (o el dedo) mueve la flecha de a poco, como una palanca: para arriba o abajo sube o baja la mira, y hacia donde mira la máquina da más fuerza (hacia atrás, menos). La línea muestra la curva. Con <kbd>SHIFT</kbd> apretado es más fino. También <kbd>W</kbd><kbd>S</kbd> suben y bajan la mira</li>
             <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> (o <kbd>Q</kbd><kbd>E</kbd>) elegir el arma, también en el menú de la derecha</li>
             <li><kbd>ESPACIO</kbd>, <kbd>ENTER</kbd> o clic: disparar</li>
             <li>Arrastrá la pantalla para mirar el escenario; la rueda del mouse acerca y aleja · <kbd>ESC</kbd> pausa</li>
@@ -745,7 +749,7 @@ export function LandOfMachines() {
         {([0, 1] as Team[]).map(t => <section key={t} className="lom-panel-box">
           <h3 style={{ color: TEAM_COLORS[t] }}>{teamName(t)}</h3>
           <TeamSquares ids={mt[t]} hp={hpOf(t)} team={t} active={activeTeam === t ? (t === 0 ? hud!.active : hud!.active - mt[0].length) : undefined} label={teamName(t)}
-            onPick={screen === 'playing' && humanTurn && activeTeam === t && hud?.phase === 'turn' && hud.actions === 0 && hud.move === 'ready' ? k => { const g = gameRef.current, i = (t === 0 ? 0 : mt[0].length) + k; if (g && canSelect(g, i)) { selectMachine(g, i); manual.current = 0; } } : undefined} />
+            onPick={screen === 'playing' && humanTurn && activeTeam === t && hud?.phase === 'turn' && hud.actions < ACTIONS && hud.move === 'ready' ? k => { const g = gameRef.current, i = (t === 0 ? 0 : mt[0].length) + k; if (g && canSelect(g, i)) { selectMachine(g, i); manual.current = 0; } } : undefined} />
         </section>)}
         <div className="lom-panel-tools">
           <button type="button" className="lom-ghost lom-small" aria-label="Alejar" onClick={() => zoomBy(0.85)}>−</button>
@@ -758,7 +762,7 @@ export function LandOfMachines() {
           <button type="button" className={`lom-ghost lom-small${prefs.helps ? ' on' : ''}`} aria-pressed={prefs.helps} data-testid="lom-helps" onClick={() => setPrefs({ helps: !prefs.helps })}>💡 Ayudas: {prefs.helps ? 'Sí' : 'No'}</button>
           <button type="button" className={`lom-ghost lom-small${prefs.music ? ' on' : ''}`} aria-pressed={prefs.music} data-testid="lom-music" onClick={() => setPrefs({ music: !prefs.music })}>{prefs.music ? '♫' : '🔇'} Música: {prefs.music ? 'Sí' : 'No'}</button>
         </div>
-        {!touch && <p className="lom-keys">{ACTIONS} acciones por turno (moverse o disparar) · clic en un cuadrado: otra máquina · ← → moverse · ↑ propulsor · mouse: mira y fuerza (cerca del cañón, más lejos) · 1-4 arma · ESPACIO o clic: fuego</p>}
+        {!touch && <p className="lom-keys">{ACTIONS} acciones por turno (moverse o disparar) · clic en un cuadrado: otra máquina · ← → moverse · ↑ propulsor · mouse ↑↓ mira, ↔ fuerza (SHIFT: fino) · 1-4 arma · ESPACIO o clic: fuego</p>}
         {touch && <p className="lom-keys">Tocá un cuadrado para elegir la máquina · un dedo en la pantalla: mira y fuerza · dos dedos: mover la cámara</p>}
       </aside>
       {screen === 'paused' && <div className="lom-overlay" role="dialog" aria-label="Pausa"><div className="lom-card"><h2>Pausa</h2>

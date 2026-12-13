@@ -246,18 +246,22 @@ describe('Land of Machines: la partida por turnos', () => {
     const h = newGame([['bluetank'], ['tank']], [true, true], 1, 0, 3); toTurn(h); run(h, 0.5);
     h.moveLeft = 30; h.move = 'moving'; run(h, 0.35, [{ ...noInput(), right: true }, noInput()]); expect(h.actions).toBe(1); expect(h.acts).toEqual(['move']);
   });
-  it('la persona elige con qué máquina ataca haciendo clic en el panel, antes de la primera acción', () => {
+  it('la persona elige con qué máquina juega haciendo clic en el panel, antes de cualquiera de las 3 acciones (corrección 24)', () => {
     const g = newGame([['laserbot', 'tank', 'yellowbot'], ['explorer', 'redbot']], [true, false], 1, 0, 11); toTurn(g);
     expect(g.active).toBe(0);
     expect(selectMachine(g, 1)).toBe(true); expect(g.active).toBe(1);
     const x = g.ms[1].x; run(g, 0.3, [{ ...noInput(), right: true }, noInput()]); expect(g.ms[1].x).toBeGreaterThan(x); // las flechas mueven enseguida
-    run(g, MOVE_END + 0.1); expect(g.actions).toBe(1); expect(selectMachine(g, 0)).toBe(false); // ya usó una acción
-    g.actions = 0; g.acts = []; g.moveDist = 0;
+    run(g, MOVE_END + 0.1); expect(g.actions).toBe(1);
+    // corrección 24: después de mover una, la siguiente acción puede ser con otra (mover o disparar)
+    expect(selectMachine(g, 0)).toBe(true); expect(g.active).toBe(0);
+    const x0 = g.ms[0].x; run(g, 0.3, [{ ...noInput(), right: true }, noInput()]); expect(g.ms[0].x).toBeGreaterThan(x0);
+    run(g, MOVE_END + 0.1); expect(g.actions).toBe(2); expect(g.acts).toEqual(['move', 'move']);
+    expect(selectMachine(g, 1)).toBe(true); expect(g.active).toBe(1);
     expect(selectMachine(g, 3)).toBe(false); // una del rival, no
     g.ms[2].hp = 0; g.ms[2].dead = true; expect(selectMachine(g, 2)).toBe(false);
     expect(selectMachine(g, 0)).toBe(true);
     run(g, 0.5, [{ ...noInput(), right: true }, noInput()]); expect(g.move).toBe('moving');
-    expect(selectMachine(g, 1)).toBe(false); // ya se movió
+    expect(selectMachine(g, 1)).toBe(false); // mientras se está moviendo, no
   });
   it('la fuerza del disparo (el mouse) cambia lo lejos que va el misil', () => {
     const far = (power: number) => { const g = newGame([['tank'], ['laserbot']], [true, true], 1, 0, 4); toTurn(g); const m = g.ms[0]; m.aim = 40; m.weapon = 0;

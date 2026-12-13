@@ -33,7 +33,7 @@ test('Land of Machines aparece en MiniJuegos y abre su menú', async ({ page }) 
   await expect(page.getByRole('dialog', { name: 'Controles' })).toBeVisible();
 });
 
-test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y partida por turnos con armas y equipos', async ({ page }) => {
+test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y partida por turnos con armas y equipos', async ({ page, isMobile }) => {
   test.setTimeout(120_000);
   await page.goto(BASE + '#/juegos/maquinas');
   await page.getByTestId('lom-battle').click();
@@ -98,12 +98,25 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.getByTestId('lom-music').click();
   await expect(page.getByTestId('lom-music')).toContainText('No');
   await page.getByTestId('lom-music').click();
-  // un movimiento usa una acción (el casillero muestra 🚶) y ya no se puede cambiar de máquina
+  // un movimiento usa una acción; después se puede seguir con otra máquina (corrección 24)
   const x0 = await lom(page, 'g.ms[g.active].x') as number;
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(400); await page.keyboard.up('ArrowRight');
   expect(await lom(page, 'g.ms[g.active].x')).not.toBe(x0);
   await expect.poll(() => lom(page, 'g.acts[0]')).toBe('move');
   await expect(page.getByTestId('lom-steps')).toHaveText('2/3');
+  const moved = await lom(page, 'g.active') as number;
+  await page.getByTestId(`lom-sq-0-${1 - moved}`).click();
+  await expect.poll(() => lom(page, 'g.active')).toBe(1 - moved);
+  expect(await lom(page, 'g.actions')).toBe(1);
+  // la mira es una palanca fina (corrección 24): 20 píxeles para arriba suben la flecha 3 grados, no la dan vuelta
+  if (!isMobile) {
+    const box = (await page.getByTestId('lom-canvas').boundingBox())!;
+    const ax = box.x + box.width * 0.75, ay = box.y + box.height * 0.4;
+    await page.mouse.move(ax, ay); await page.waitForTimeout(200);
+    const a0 = await lom(page, 'g.ms[g.active].aim') as number;
+    await page.mouse.move(ax, ay - 20, { steps: 4 });
+    await expect.poll(() => lom(page, 'g.ms[g.active].aim')).toBeCloseTo(Math.min(a0 + 3, 88), 0);
+  }
   await page.waitForTimeout(3300);
   await expect(page.getByTestId('lom-steps')).toHaveCount(0);
   // la alarma de los últimos 5 segundos
