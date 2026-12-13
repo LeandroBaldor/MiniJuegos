@@ -487,6 +487,7 @@ export function KombatBasket() {
   const playing = screen === 'playing' || screen === 'paused';
   const selecting = screen === 'select';
   const shown = selecting ? CHAR_IDS[cursor] : p1;
+  const left = world || pick === 0 ? shown : mode === 'multi' ? multi[0] ?? p1 : p1; // en la selección: el jugador 1 a la izquierda y el rival a la derecha
   const cell = narrow ? Math.max(56, Math.min(99, Math.floor((vp.w - 40) / 4))) : Math.max(70, Math.min(156, Math.floor((vp.h - 260) / 4)));
   const cardH = narrow ? 225 : Math.round(Math.min(375, cell * 4 * 0.98, Math.max(150, vp.h - 380))), cardW = Math.round(cardH * 0.76);
   const cupName = (c: CharId) => isHuman(cup, c) ? (many ? `JUGADOR ${playerNo(cup, c)} · ${CHARS[c].name}` : CHARS[c].name) : `${CHARS[c].name} (CPU)`;
@@ -626,25 +627,32 @@ export function KombatBasket() {
         <h2 id="kf-title">{world ? `MUNDIAL: ELEGÍ LOS JUGADORES (HASTA ${KB_CUP_PLAYERS})` : mode === 'multi' ? `JUGADOR ${pick + 1} DE ${multiCount}: ELEGÍ TU LUCHADOR` : pick === 0 ? 'ELEGÍ TU JUGADOR' : 'ELEGÍ AL RIVAL'}</h2>
         {mode === 'multi' && pick === 0 && <div className="kb-count kf-diff" role="group" aria-label="Cantidad de jugadores">{[2, 3, 4].map(n => <button key={n} type="button" data-testid={`kb-count-${n}`} className={multiCount === n ? 'kf-chosen' : ''} aria-pressed={multiCount === n} onClick={() => setMultiCount(n)}>{n} jugadores</button>)}</div>}
         <div className="kf-select-row">
-          <div className="kf-pick kf-pick--1 kf-pick--active" style={{ ['--kf-c' as string]: CHARS[shown].color }}>
-            <FighterCard char={shown} w={cardW} h={cardH} />
-            <b data-testid="kb-pick-1">{CHARS[shown].name}</b>
-            <small>{world ? (players.includes(shown) ? `JUGADOR ${players.indexOf(shown) + 1}` : players.length < KB_CUP_PLAYERS ? `JUGADOR ${players.length + 1}` : `YA SON ${KB_CUP_PLAYERS}`) : mode === 'multi' ? `JUGADOR ${pick + 1}` : pick === 0 ? 'VOS' : 'CPU'}</small>
-            <StatBars char={shown} />
+          <div className={`kf-pick kf-pick--1${pick === 0 ? ' kf-pick--active' : ''}`} style={{ ['--kf-c' as string]: CHARS[left].color }}>
+            <FighterCard char={left} w={cardW} h={cardH} />
+            <b data-testid="kb-pick-1">{CHARS[left].name}</b>
+            <small>{world ? (players.includes(shown) ? `JUGADOR ${players.indexOf(shown) + 1}` : players.length < KB_CUP_PLAYERS ? `JUGADOR ${players.length + 1}` : `YA SON ${KB_CUP_PLAYERS}`) : mode === 'multi' ? 'JUGADOR 1' : 'VOS'}</small>
+            <StatBars char={left} />
           </div>
           <div className="kf-grid" role="group" aria-label={world ? 'Jugadores del mundial' : 'Luchadores'} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
             {CHAR_IDS.map((id, i) => {
               const jn = world ? players.indexOf(id) + 1 : mode === 'multi' ? multi.slice(0, pick).indexOf(id) + 1 : 0, taken = mode === 'multi' && jn > 0;
-              return <button key={id} type="button" className={`kf-cell${cursor === i ? ' kf-cell--1' : ''}${mode === 'cpu' && pick === 1 && id === p1 ? ' kf-cell--2' : ''}`} aria-label={CHARS[id].name} aria-pressed={cursor === i} disabled={taken}
+              const sel1 = pick === 0 ? cursor === i : !world && mode === 'cpu' && id === p1, sel2 = pick > 0 && cursor === i;
+              return <button key={id} type="button" className={`kf-cell${sel1 ? ' kf-cell--1' : ''}${sel2 ? ' kf-cell--2' : ''}`} aria-label={CHARS[id].name} aria-pressed={cursor === i} disabled={taken}
                 onClick={() => { if (cursor === i) chooseChar(i); else { setCursor(i); playKfName(id); if (mode === 'cpu') { if (pick === 0) setP1(id); else setP2(id); } } }}
                 onDoubleClick={() => chooseChar(i)}>
                 <Portrait char={id} size={cell} square />
                 {jn > 0 && <i className="kf-tag kf-tag--1" data-testid={`kb-player-tag-${jn}`}>J{jn}</i>}
-                {mode === 'cpu' && pick === 1 && id === p1 && <i className="kf-tag kf-tag--2">VOS</i>}
+                {!world && mode === 'cpu' && sel1 && <i className="kf-tag kf-tag--1">1</i>}
+                {sel2 && <i className="kf-tag kf-tag--2">{mode === 'multi' ? `J${pick + 1}` : 'CPU'}</i>}
               </button>;
             })}
           </div>
-          {world ? <CupPlayers players={players} w={cardW} h={cardH} /> : null}
+          {world ? <CupPlayers players={players} w={cardW} h={cardH} /> : <div className={`kf-pick kf-pick--2${pick > 0 ? ' kf-pick--active' : ''}`} style={{ ['--kf-c' as string]: CHARS[pick > 0 ? shown : p2].color }}>
+            {pick > 0 ? <FighterCard char={shown} w={cardW} h={cardH} mirror /> : <div className="kf-pick-empty" style={{ width: cardW, height: cardH }}>?</div>}
+            <b data-testid="kb-pick-2">{pick > 0 ? CHARS[shown].name : '—'}</b>
+            <small>{mode === 'multi' ? (pick > 0 ? `JUGADOR ${pick + 1}` : 'JUGADOR 2') : 'CPU'}</small>
+            {pick > 0 && <StatBars char={shown} right />}
+          </div>}
         </div>
         <div className="kf-actions">
           <button type="button" className="kf-secondary" onClick={() => { if (pick > 0) { setPick(pick - 1); setCursor(CHAR_IDS.indexOf(mode === 'multi' ? multi[pick - 1] : p1)); } else setScreen('menu'); }}>‹ Volver</button>
