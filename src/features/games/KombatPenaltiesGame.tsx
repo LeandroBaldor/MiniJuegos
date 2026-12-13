@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { CHARS, CHAR_IDS, STAGES, STATS, type CharId, type StageId } from './kombat';
 import {
-  BALL_FX_NAMES, REGULATION, beginShootout, cpuHand, cpuZone, rpsWinner, type Hand, fxOfTurn, newPenalties, scoreOf, shooterOf, startKick, stepPenalties, suddenDeath, takePenEvents,
+  REGULATION, beginShootout, cpuHand, cpuZone, rpsWinner, type Hand, newPenalties, scoreOf, shooterOf, startKick, stepPenalties, suddenDeath, takePenEvents,
   penaltyScore, type PenMatch, type Zone,
 } from './kombatPenalties';
 import { drawPenBackdrop, drawPenThumb, drawPenalties, drawPenaltyRefereeLayer, keeperBody, kickerBody, onPenaltyArtLoad, penView, preloadPenaltyArt, zoneAt } from './kombatPenaltiesArt';
@@ -586,7 +586,6 @@ export function KombatPenalties() {
     <ul>
       <li>Hay <b>6 lugares</b>: tres arriba y tres abajo (a la <b>derecha del arquero</b>, <b>al medio</b> y a la <b>izquierda del arquero</b>).</li>
       <li>Con las flechas: <Keys keys={['←', '←']} /> arriba a la izquierda · <Keys keys={['→', '→']} /> arriba a la derecha · <Keys keys={['←']} /> abajo a la izquierda · <Keys keys={['→']} /> abajo a la derecha · <Keys keys={['↑']} /> al medio arriba · <Keys keys={['↓']} /> al medio abajo. También tocando el lugar en el arco.</li>
-      <li>La pelota cambia de efecto en cada ronda: fuego, electricidad, viento, radiación y láser rojo (y vuelve a empezar).</li>
       {two
         ? <li><b>Dos jugadores:</b> antes de la tanda, piedra, papel o tijera (<Keys keys={['←']} /> piedra, <Keys keys={['↓']} /> papel, <Keys keys={['→']} /> tijera; primero uno y después el otro, sin mirar). El que gana elige patear primero o segundo. En cada penal elige <b>primero el que patea</b> y <b>después el arquero</b> (sin mirar).</li>
         : <li>Antes de la tanda, piedra, papel o tijera contra la máquina (<Keys keys={['←']} /> piedra, <Keys keys={['↓']} /> papel, <Keys keys={['→']} /> tijera). El que gana elige patear primero o segundo. En cada penal <b>la máquina ya eligió</b> apenas suena el silbato.</li>}
@@ -646,7 +645,8 @@ export function KombatPenalties() {
         </div>
         <div className="kp-board-dots">
           <KickDots kicks={shownKicks(0)} total={REGULATION} testId="kp-dots-0" />
-          <span className={`kp-fx kp-fx--${fxOfTurn(hud.turn)}`} data-testid="kp-fx">{hud.sudden ? 'MUERTE SÚBITA · ' : ''}{BALL_FX_NAMES[fxOfTurn(hud.turn)]}</span>
+          {/* (el lugar del medio queda siempre, así los círculos no se separan; solo se ve en la muerte súbita) */}
+          {hud.sudden ? <span className="kp-fx" data-testid="kp-fx">MUERTE SÚBITA</span> : <span aria-hidden="true" />}
           <KickDots kicks={shownKicks(1)} total={REGULATION} testId="kp-dots-1" />
         </div>
       </div>}
