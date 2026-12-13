@@ -718,6 +718,18 @@ export function updateSupport(w: World) {
       if (w.mat[j] === M.Laser) w.lasers = w.lasers.filter(l => l.cell !== j);
       w.mat[j] = M.Empty; w.hp[j] = 0; w.burn[j] = 0; touch(w, j % COLS, (j / COLS) | 0);
     }
+    // (corrección 25) si en realidad no puede caer ni girar (está trabado contra algo), se queda donde está: antes se
+    // soltaba, chocaba enseguida, volvía a su lugar con un golpe y en la siguiente revisión se volvía a soltar, una y
+    // otra vez (el escenario temblaba sin parar)
+    if (groupBlocked(w, fall, fall.x, fall.y + 2) && (!fall.piv || pivotBlocked(w, fall, 0.05))) {
+      for (const c of fall.cells) {
+        const j = idx(minX + c.dx, minY + c.dy);
+        w.mat[j] = c.mat; w.hp[j] = c.hp; w.burn[j] = c.burn; w.dir[j] = c.dir; touch(w, j % COLS, (j / COLS) | 0);
+        if (c.mat === M.Laser) w.lasers.push({ cell: j, dir: c.dir as 0 | 1 | 2 | 3, phase: 0 });
+        (w.stuck ??= new Set()).add(j);
+      }
+      continue;
+    }
     w.falling.push(fall);
   }
 }

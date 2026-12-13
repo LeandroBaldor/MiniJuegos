@@ -496,3 +496,18 @@ describe('Land of Machines: tiempo de turno (corrección 23)', () => {
     expect(g.turnTeam).toBe(0);
   });
 });
+
+describe('Land of Machines: la computadora reparte sus acciones entre sus máquinas (corrección 25)', () => {
+  it('en algunos turnos mueve o dispara con más de una máquina', () => {
+    const g = newGame([['tank', 'laserbot', 'mechagorilla'], ['redtank', 'yellowbot', 'explorer']], [false, false], 2, 0, 302, 9);
+    let used = new Set<number>(), turn = -1, multi = 0, switches = 0;
+    for (let k = 0; k < 120 * 200 && g.phase !== 'done'; k++) {
+      stepGame(g, 1 / 120, [noInput(), noInput()]);
+      if (g.turns !== turn) { if (used.size > 1) multi++; used = new Set(); turn = g.turns; }
+      for (const e of g.events) if (e.type === 'select') switches++;
+      if (g.phase === 'turn' || g.phase === 'shot') used.add(g.active);
+    }
+    expect(switches).toBeGreaterThan(0);
+    expect(multi).toBeGreaterThan(0);
+  }, 120_000);
+});

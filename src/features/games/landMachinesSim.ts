@@ -60,6 +60,8 @@ export interface Game {
   // la estrategia que eligió la computadora para este turno (corrección 12)
   strat: Strat | null;
   planTries: number; // cuántas veces buscó lugar en este turno (para no quedarse pensando)
+  aiPicked?: string; // (corrección 25) en qué acción del turno ya eligió la computadora con qué máquina jugar
+  aiActed?: { turn: number; ids: number[] }; // (corrección 25) con qué máquinas ya jugó la computadora en este turno
 }
 
 // ------------------------------------------------------------- Constantes
@@ -873,6 +875,22 @@ export function aiInput(g: Game, m: Machine, dt: number): Input {
   if (!foe) return inp;
   const [fx] = centerOf(foe), [cx] = centerOf(m), want: 1 | -1 = fx > cx ? 1 : -1;
   if (ai.stage === 'think' && ai.t <= 0) {
+    // antes de cada acción: ¿con qué máquina? (corrección 25)
+    const pickKey = `${g.turns}-${g.actions}`;
+    if (g.aiPicked !== pickKey && g.move === 'ready') {
+      g.aiPicked = pickKey;
+      const pick = aiPickMachine(g, m);
+      if (g.aiActed?.turn !== g.turns) g.aiActed = { turn: g.turns, ids: [] };
+      if (!g.aiActed.ids.includes(pick)) g.aiActed.ids.push(pick);
+      if (pick !== m.i) {
+        switchMachine(g, pick); g.planTries = 0;
+        // si se cambió porque esa tiene mejor tiro, esta acción es un disparo (si no, la que le toque a su estrategia)
+        const st2 = chooseStrat(g, g.ms[pick]);
+        if (g.difficulty >= 1 && bestShot(g, g.ms[pick], { quick: true }).value > 9) st2.plan = st2.plan.map((s2, k) => (k === g.actions ? 'shot' : s2));
+        g.strat = st2;
+        return inp; // (sigue pensando con la otra)
+      }
+    }
     const step = strat.plan[g.actions] ?? 'shot';
     const canMove = g.move === 'ready' && g.turnLeft > 6;
     // pasos de movimiento de la estrategia (la retirada puede ser la última acción; los demás dejan una para disparar)
@@ -984,12 +1002,37 @@ export function canSelect(g: Game, i: number) {
 }
 export function selectMachine(g: Game, i: number): boolean {
   if (!canSelect(g, i) || g.active === i) return canSelect(g, i);
+  switchMachine(g, i);
+  return true;
+}
+function switchMachine(g: Game, i: number) {
   const list = teamOf(g, g.turnTeam), k = list.findIndex(o => o.i === i);
   g.active = i; g.next[g.turnTeam] = (k + 1) % list.length; g.moveDist = 0; g.ai = null;
   const m = g.ms[i]; m.fuel = 1; m.power = 1;
   const foe = nearestEnemy(g, m, m.x, m.y); if (foe) m.face = centerOf(foe)[0] > centerOf(m)[0] ? 1 : -1;
   g.events.push({ type: 'select', i });
-  return true;
+}
+// (corrección 25) La computadora, igual que la persona, elige antes de cada acción con cuál de sus máquinas jugar:
+// - si otra tiene un buen tiro y la actual no (o la otra lo tiene bastante mejor), dispara con esa; en la última
+//   acción, con la que tenga el mejor tiro;
+// - si ninguna tiene buen tiro, a veces mueve otra que todavía no jugó en el turno (para acomodar a todo el equipo);
+// - en fácil a veces cambia al azar.
+export function aiPickMachine(g: Game, m: Machine): number {
+  const mine = teamOf(g, m.team).filter(o => !o.dead);
+  if (mine.length < 2) return m.i;
+  if (g.difficulty === 0) return g.rand() < 0.35 ? mine[Math.floor(g.rand() * mine.length)].i : m.i;
+  const last = ACTIONS - g.actions <= 1;
+  const val = new Map(mine.map(o => [o.i, bestShot(g, o, { quick: true }).value]));
+  const cur = val.get(m.i)!;
+  let best = m.i, bestV = cur;
+  for (const [i, v] of val) if (v > bestV) { best = i; bestV = v; }
+  if (best !== m.i && (last ? bestV > cur + 1 : bestV > 9 && (cur <= 9 || bestV > cur + 3))) return best;
+  if (!last && bestV <= 9 && g.rand() < 0.5) {
+    const acted = g.aiActed?.turn === g.turns ? g.aiActed.ids : [];
+    const fresh = mine.filter(o => o.i !== m.i && !acted.includes(o.i));
+    if (fresh.length) return fresh[Math.floor(g.rand() * fresh.length)].i;
+  }
+  return m.i;
 }
 // ¿Queda algo moviéndose (disparos, rayos, ráfagas, bloques cayendo)?
 export function busy(g: Game) {
