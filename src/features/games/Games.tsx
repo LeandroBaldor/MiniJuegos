@@ -16,6 +16,7 @@ import basketCover from './assets/portada-basket.webp';
 import futbolCover from './assets/portada-futbol.webp';
 import landCover from './assets/portada-land.webp';
 import machinesCover from './assets/portada-maquinas.webp';
+import mansionCover from './assets/portada-mansion.webp';
 import { readRecord } from './BlockRunnerGame';
 import { formatTime, readTrepaRecord } from './TrepalunaGame';
 import { formatLavaTime, readLavaRecord } from './LavaFloor';
@@ -29,6 +30,7 @@ import { readBasketRecord } from './KombatBasketGame';
 import { readFutbolRecord } from './KombatFutbolGame';
 import { readLandRecord } from './LandGame';
 import { readLomRecord } from './LandMachinesGame';
+import { formatMansionTime, readMansionRecord } from './MansionGame';
 import { tiro2050Cover } from './Tiro2050Game';
 import { formatVampTime } from './vampyrium';
 import { GamesCalendar } from './GamesCalendar';
@@ -57,6 +59,7 @@ export function Games() {
   const vamp2 = readVampyium2Record();
   const landWins = Object.values(readLandRecord()).reduce((a, b) => a + b, 0);
   const machines = readLomRecord();
+  const mansion = readMansionRecord();
   return <section className="games-page">
     <div className="section-title games-title">
       <div className="games-heading"><p className="eyebrow">Para cortar un rato</p><h1>MiniJuegos</h1><p className="games-byline">By YEYO</p></div>
@@ -257,6 +260,20 @@ export function Games() {
           </span>
           <span className="game-card-foot">
             {machines.wins + machines.losses > 0 && <small><b>Récord</b>{machines.cups ? `🏆 ${machines.cups} · ` : ''}{machines.wins}G {machines.losses}P</small>}
+            <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
+          </span>
+        </Link>
+      </li>
+      <li>
+        <Link onClick={playStart} className="game-card game-card--mansion" to="/juegos/mansion">
+          <span className="game-card-cover"><Cover src={mansionCover} /></span>
+          <span className="game-card-text">
+            <strong>Mansión Umbral</strong>
+            <span>🕯️ Un RPG de terror en pixel art: quedaste encerrado en una mansión laberinto donde una secta abrió una puerta al inframundo. Cuando se corta la luz, solo te alumbra tu vela.</span>
+            <span className="game-card-win"><b>Cómo se gana:</b> Hablá con los mayordomos, cumplí las misiones, descifrá qué pasó la noche del eclipse y cerrá el umbral para salir por la puerta principal.</span>
+          </span>
+          <span className="game-card-foot">
+            {mansion.escapes > 0 && <small><b>Récord</b>🚪 {mansion.best ? `en ${formatMansionTime(mansion.best)}` : `${mansion.escapes} escapes`}</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
           </span>
         </Link>

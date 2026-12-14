@@ -1,0 +1,117 @@
+/* Mansión Umbral: pixel art de terror. Los títulos con la letra pixelada; los textos largos con una serif fácil de leer. */
+.mansion{background:#08050c;color:#e8dcc8;--mn-gold:#d8b048;--mn-red:#e0302a;--mn-ink:#120a16;--mn-px:"Press Start 2P","Courier New",monospace}
+.mansion .runner-back{color:#d8b048}
+.mansion .runner-bar h1{font-family:var(--mn-px);font-weight:400;font-size:clamp(.8rem,1.6vw,1.1rem);color:#e8dcc8;text-shadow:2px 2px 0 #5a0a14;letter-spacing:.04em}
+.mansion .runner-bar button{background:#3a1a2a;border:2px solid #6a2a3a;font-family:var(--mn-px);font-size:.62rem;padding:.5rem .7rem}
+.mansion .runner-scores{display:flex;gap:1rem;font-family:var(--mn-px);font-size:.62rem;color:#bfae94}
+.mansion .runner-scores strong{color:#f0e2c4}
+.mansion .mn-late strong{color:#ff6a5a;animation:mn-pulse .8s ease-in-out infinite alternate}
+.mn-body{flex:1;min-height:0;display:flex;gap:.6rem}
+.mn-stage{flex:1;min-width:0;display:block;border:3px solid #2a1420;border-radius:4px;box-shadow:0 0 0 1px #5a2a3a,0 12px 40px #000c;overflow:hidden;background:#000}
+.mn-stage canvas{width:100%;height:100%;border-radius:0;box-shadow:none;image-rendering:pixelated;image-rendering:crisp-edges}
+
+/* Carteles sobre el juego. */
+.mn-room{position:absolute;top:.5rem;left:.6rem;font-family:var(--mn-px);font-size:.62rem;color:#d8c8a8;text-shadow:2px 2px 0 #000;pointer-events:none}
+.mn-boss{position:absolute;top:2.2rem;left:50%;transform:translateX(-50%);width:min(70%,420px);text-align:center;pointer-events:none;font-family:var(--mn-px);font-size:.55rem;color:#ff8a6a;text-shadow:2px 2px 0 #000}
+.mn-boss i{display:block;height:10px;margin-top:.35rem;background:#3a0a0a;border:2px solid #000}
+.mn-boss b{display:block;height:100%;background:linear-gradient(#ff6a4a,#c0201a);transition:width .2s}
+.mn-banner{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-family:var(--mn-px);font-size:clamp(.9rem,2.4vw,1.6rem);color:#f0e2c4;text-shadow:3px 3px 0 #5a0a14,0 0 18px #000;white-space:nowrap;pointer-events:none;animation:mn-banner 2.6s ease both;letter-spacing:.08em}
+@keyframes mn-banner{0%{opacity:0;transform:translate(-50%,8px)}15%,70%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.mn-dark{position:absolute;top:.5rem;right:.6rem;font-family:var(--mn-px);font-size:.55rem;color:#ffb070;background:#0a0608cc;border:2px solid #4a1a14;padding:.4rem .55rem;pointer-events:none;animation:mn-pulse 1.2s ease-in-out infinite alternate}
+.mn-msg{position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);max-width:min(90%,620px);font:600 1rem/1.35 Georgia,"Times New Roman",serif;color:#f0e2c4;background:#0d0810e6;border:2px solid #6a4a2a;box-shadow:0 0 0 2px #000,4px 4px 0 #000;padding:.55rem .9rem;text-align:center;pointer-events:none}
+@keyframes mn-pulse{from{opacity:.65}to{opacity:1}}
+
+/* Diálogos: abajo, como en los RPG viejos. */
+.mn-dialog{position:absolute;left:50%;bottom:.8rem;transform:translateX(-50%);width:min(94%,760px);max-height:70%;overflow-y:auto;background:#0d0810f2;border:3px solid #d8b048;box-shadow:0 0 0 3px #000,6px 6px 0 #000c;padding:.8rem 1rem .7rem;color:#efe4cc}
+.mn-dialog-who{display:flex;align-items:baseline;gap:.7rem;margin-bottom:.4rem}
+.mn-dialog-who strong{font-family:var(--mn-px);font-weight:400;font-size:.78rem;color:#d8b048}
+.mn-dialog-who small{font:italic .9rem Georgia,serif;color:#a8987c}
+.mn-dialog-text{margin:0 0 .6rem;font:1.05rem/1.45 Georgia,"Times New Roman",serif;white-space:pre-line}
+.mn-dialog-options{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
+.mn-dialog-options button{all:unset;box-sizing:border-box;display:flex;gap:.6rem;align-items:baseline;width:100%;cursor:pointer;padding:.35rem .55rem;font:1rem/1.3 Georgia,serif;color:#dccfb4;border:2px solid transparent}
+.mn-dialog-options button b{font-family:var(--mn-px);font-weight:400;font-size:.6rem;color:#8a7a5c}
+.mn-dialog-options button.mn-sel,.mn-dialog-options button:focus-visible{border-color:#d8b048;background:#2a1a10;color:#fff4d8}
+.mn-dialog-options button.mn-sel b{color:#d8b048}
+.mn-dialog-options button.mn-sel::before{content:'▶';color:#d8b048;font-size:.7rem}
+
+/* Documentos: un papel viejo. */
+.mn-doc-wrap{position:absolute;inset:0;display:grid;place-items:center;background:#000a;padding:1rem;z-index:5}
+.mn-doc{position:relative;width:min(560px,100%);max-height:100%;overflow-y:auto;background:linear-gradient(#e9dcb8,#d8c494);color:#2a1a0e;padding:1.4rem 1.6rem 1.1rem;border:3px solid #6a4a22;box-shadow:0 0 0 3px #000,8px 8px 0 #0009,inset 0 0 40px #8a6a3a66;font:1.05rem/1.5 Georgia,"Times New Roman",serif}
+.mn-doc h2{margin:0 0 .8rem;font-family:var(--mn-px);font-weight:400;font-size:.8rem;line-height:1.5;color:#5a0a14}
+.mn-doc p{margin:0}
+.mn-doc button{margin-top:1rem;background:#5a0a14;color:#f0e2c4;font-family:var(--mn-px);font-size:.6rem;padding:.6rem .9rem;border:2px solid #2a0a0a}
+.mn-doc kbd{font-size:.55rem;margin-left:.3rem}
+
+/* Pantallas (inicio, pausa, finales). */
+.mn-over{background:#050308d9}
+.mn-over>div{background:#120a14;border:3px solid #5a2a3a;box-shadow:0 0 0 3px #000,8px 8px 0 #000;border-radius:0;max-width:600px;color:#e8dcc8}
+.mn-over h2{font-family:var(--mn-px);font-weight:400;font-size:1rem;line-height:1.5;margin:.2rem 0 .8rem}
+.mn-over p{font:1rem/1.45 Georgia,serif;margin:.4rem 0}
+.mansion .runner-overlay button,.mn-link{background:#6a1a24;color:#f8ead0;border:2px solid #2a0a0a;font-family:var(--mn-px);font-size:.62rem;padding:.75rem 1rem;box-shadow:3px 3px 0 #000;text-decoration:none;display:inline-block}
+.mansion .runner-overlay button:hover,.mn-link:hover{background:#8a2430}
+.mansion .runner-overlay .mn-secondary{background:#2a1e2e}
+.mn-logo{font-size:clamp(1.2rem,3.4vw,1.9rem)!important;color:#f0e2c4;text-shadow:3px 3px 0 #7a0a14,6px 6px 0 #000;letter-spacing:.06em}
+.mn-intro{font-style:italic;color:#cdbb9a}
+.mn-red{color:#ff5a4a}.mn-gold{color:#f0c040}
+.mn-actions{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
+.mn-modes{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.9rem}
+.mansion .mn-modes button{display:grid;gap:.35rem;text-align:left;background:#1e1420;border-color:#3a2030;box-shadow:none;padding:.6rem .7rem}
+.mansion .mn-modes button small{font:.85rem/1.25 Georgia,serif;color:#b8a88c}
+.mansion .mn-modes button.mn-on{background:#3a1a24;border-color:#d8b048}
+.mn-record{color:#d8b048!important;font-family:var(--mn-px)!important;font-size:.58rem!important;margin-top:1rem!important}
+.mn-stats{list-style:none;padding:0;margin:.8rem 0;display:grid;gap:.3rem;font-family:var(--mn-px);font-size:.6rem;color:#bfae94}
+.mn-stats strong{color:#f0e2c4;margin-left:.4rem}
+.mansion .runner-keys{font-size:.85rem;color:#a8987c}
+.mansion .runner-keys kbd{background:#2a1e2e;border:1px solid #5a3a4a;padding:.05rem .3rem;color:#f0e2c4}
+
+/* El menú de la derecha: lo que lleva el personaje. */
+.mn-panel{width:300px;flex:none;overflow-y:auto;display:flex;flex-direction:column;gap:.55rem;padding-right:.2rem;scrollbar-width:thin;scrollbar-color:#5a2a3a transparent}
+.mn-box{background:#100a12;border:2px solid #3a2030;box-shadow:3px 3px 0 #000;padding:.55rem .65rem}
+.mn-box h3{margin:0 0 .45rem;font-family:var(--mn-px);font-weight:400;font-size:.58rem;color:#d8b048;letter-spacing:.04em}
+.mn-bars{display:grid;gap:.4rem}
+.mn-bar{position:relative;height:22px;background:#1a0e14;border:2px solid #3a2030;box-shadow:3px 3px 0 #000;font-family:var(--mn-px);font-size:.52rem;display:flex;align-items:center;justify-content:space-between;padding:0 .45rem;overflow:hidden}
+.mn-bar i{position:absolute;left:0;top:0;bottom:0;transition:width .25s}
+.mn-bar span,.mn-bar b{position:relative;z-index:1;font-weight:400;text-shadow:1px 1px 0 #000}
+.mn-bar--hp i{background:repeating-linear-gradient(90deg,#b0201c 0 6px,#8a1612 6px 8px)}
+.mn-bar--wax i{background:repeating-linear-gradient(90deg,#d8a040 0 6px,#a87820 6px 8px)}
+.mn-mission-title{margin:0;font:700 1.02rem/1.25 Georgia,serif;color:#f0e2c4}
+.mn-where{margin:.2rem 0 .4rem;font:.85rem Georgia,serif;color:#a8987c}
+.mn-objectives{list-style:none;margin:0;padding:0;display:grid;gap:.2rem;font:.9rem/1.3 Georgia,serif;color:#dccfb4}
+.mn-objectives .mn-done{color:#7a9a6a;text-decoration:line-through;text-decoration-color:#7a9a6a88}
+.mn-empty{margin:0;font:italic .9rem Georgia,serif;color:#7a6a5c}
+.mn-inv{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem}
+.mn-inv button{all:unset;box-sizing:border-box;position:relative;display:grid;place-items:center;aspect-ratio:1;width:100%;background:#1e1420;border:2px solid #3a2030;cursor:pointer}
+.mn-inv button:hover,.mn-inv button.mn-sel{border-color:#d8b048;background:#2a1a20}
+.mn-inv img{width:80%;height:auto;image-rendering:pixelated}
+.mn-inv b{position:absolute;right:2px;bottom:1px;font-family:var(--mn-px);font-weight:400;font-size:.5rem;color:#fff;text-shadow:1px 1px 0 #000}
+.mn-item-desc{margin-top:.45rem;padding-top:.45rem;border-top:1px dashed #3a2030;font:.88rem/1.35 Georgia,serif;color:#cdbb9a}
+.mn-item-desc strong{color:#f0e2c4}
+.mn-item-desc p{margin:.2rem 0 0}
+.mn-item-desc button{margin-top:.4rem;background:#3a5a2a;color:#fff;font-family:var(--mn-px);font-size:.52rem;padding:.45rem .6rem;border:2px solid #000}
+.mn-docs{list-style:none;margin:0;padding:0;display:grid;gap:.15rem;font:.88rem/1.3 Georgia,serif}
+.mn-docs button{all:unset;cursor:pointer;color:#dccfb4;display:block}
+.mn-docs button:hover{color:#f0c040}
+.mn-missing{color:#4a3a3a}
+.mn-mini{width:100%;height:auto;image-rendering:pixelated;display:block;border:1px solid #3a2030}
+.mn-legend{margin:.3rem 0 0;font:.78rem Georgia,serif;color:#8a7a6c}
+.mn-dot{display:inline-block;width:8px;height:4px;background:#ff3a2a;vertical-align:middle;margin-right:.2rem}
+.mn-pad-extra{display:flex;flex-direction:column;gap:calc(8*var(--u))}
+.runner .gpad .mn-pad-extra .mn-cast{width:calc(50*var(--u));height:calc(50*var(--u));font-size:calc(20*var(--u))}
+.mansion .mn-cast{font-family:var(--mn-px);font-size:18px;background:radial-gradient(circle at 35% 28%,#e8b0b0,#8a1a24 60%,#3a0a10)}
+
+/* Celular parado: el juego arriba y el menú abajo. */
+@media (orientation:portrait){
+  .mn-body{flex-direction:column;gap:.4rem}
+  .mn-stage{flex:1 1 58%}
+  .mn-panel{width:auto;flex:0 1 42%;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:.4rem}
+  .mn-bars{grid-column:1/-1;grid-template-columns:1fr 1fr}
+  .mansion .runner-bar{gap:.5rem}
+  .mansion .runner-scores{gap:.5rem;font-size:.5rem;order:3;width:100%}
+  .mn-dialog-text{font-size:.95rem}
+  .mn-dialog-options button{font-size:.92rem}
+}
+/* Con la cruz y los botones en pantalla (celular parado), se deja lugar abajo para que no tapen el menú. */
+@media (orientation:portrait) and ((pointer:coarse) or (max-width:800px)){
+  .runner.mansion{padding-bottom:calc(200 * var(--u))}
+}
+@media (max-width:900px) and (orientation:landscape){.mn-panel{width:230px}.mn-inv{grid-template-columns:repeat(4,1fr)}}
