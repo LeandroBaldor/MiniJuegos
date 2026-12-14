@@ -7,6 +7,7 @@ import {
   type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
+import { makeThreat, updateThreats } from './mansionThreats';
 
 const idle = { up: false, down: false, left: false, right: false, run: false };
 
@@ -218,6 +219,17 @@ describe('Mansión: Otro Mundo', () => {
     const r = g.world.roomById['p1:x']; g.p.x = (r.x0 + r.x1) / 2; g.p.y = (r.y0 + r.y1) / 2;
     const k = fromSave(JSON.parse(JSON.stringify(toSave(g))));
     expect([k.floor, k.p.x, k.p.y]).toEqual(['p1', g.p.x, g.p.y]);
+  });
+
+  it('los fantasmas atacan si caminás; con la luz apagada y quieto no te ven', () => {
+    const g = newGame('tranquilo'); g.phase = 'play';
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    g.inv.vela_grande = 1; g.light.type = 'vela_grande'; g.light.left = 300; g.light.on = false; g.p.moving = false;
+    const t = makeThreat(g, 'espectro', 'p1', g.p.x + 3, g.p.y); t.alpha = 1; g.threats = [t];
+    for (let k = 0; k < 10; k++) updateThreats(g, 0.05);
+    expect(t.state).not.toBe('chase');
+    g.p.moving = true; updateThreats(g, 0.05);
+    expect(t.state).toBe('chase');
   });
 
   it('las amenazas no aparecen al principio y el director las va soltando de a poco', () => {

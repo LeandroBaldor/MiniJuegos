@@ -332,12 +332,12 @@ export const DIALOG: Record<string, DlgNode> = {
   estante_ajedrez: { who: 'cosa', title: 'Un estante de la biblioteca', text: 'Es solo un libro de ajedrez, lleno de anotaciones del señor.', do: { doc: 'tratado_ajedrez' }, options: [{ label: 'Volver a ponerlo.' }] },
   estante_hecho: { who: 'cosa', title: 'Un estante de la biblioteca', text: 'El estante está corrido. El pasaje sigue abierto.', options: [{ label: 'Seguir.' }] },
   retratos: {
-    who: 'cosa', title: 'Los retratos de la familia', text: (v) => `Cuatro retratos, desordenados. Hay que tocarlos del más viejo al más nuevo.\n\nYa tocaste: ${seqText(v, 'retratos') || 'ninguno'}.`,
+    who: 'cosa', title: 'Los retratos de la familia', text: (v) => `Cuatro retratos colgados desordenados. Cada uno tiene una placa de bronce con un año. Hay que tocarlos en orden, del más viejo al más nuevo.\n\nYa tocaste: ${(v.seq.retratos ?? []).map(id => ({ edmundo: 'Edmundo (1861)', boda: 'La boda (1872)', elena: 'Elena (1880)', familia: 'La familia (1889)' }[id] ?? id)).join(' → ') || 'ninguno'}.`,
     options: [
-      { label: 'Edmundo al cumplir veinte años', next: 'retratos', do: { seq: ['retratos', 'edmundo'] } },
-      { label: 'Leonor el día de su boda', next: 'retratos', do: { seq: ['retratos', 'boda'] } },
-      { label: 'Elena recién nacida', next: 'retratos', do: { seq: ['retratos', 'elena'] } },
-      { label: 'La familia en el último invierno', next: 'retratos', do: { seq: ['retratos', 'familia'] } },
+      { label: 'La familia en el último invierno · 1889', next: 'retratos', do: { seq: ['retratos', 'familia'] } },
+      { label: 'Elena recién nacida · 1880', next: 'retratos', do: { seq: ['retratos', 'elena'] } },
+      { label: 'Edmundo a los veinte años · 1861', next: 'retratos', do: { seq: ['retratos', 'edmundo'] } },
+      { label: 'Leonor el día de su boda · 1872', next: 'retratos', do: { seq: ['retratos', 'boda'] } },
       { label: 'Dejarlos.', do: { seqReset: 'retratos' } },
     ],
   },

@@ -8,9 +8,10 @@ import { ITEMS, NPCS, type NpcLook } from './mansionStory';
 import { LIGHTS, isLit } from './mansionLight';
 import type { ThreatKind } from './mansionThreats';
 import { GHOST_ART, THREAT_ART, artImg } from './mansionImages';
+import { PORTRAIT_WALL, portraitCanvas } from './mansionPortraits';
 import {
   ALTO, BUTLER, BUTLER_SEWN, CONSUMIDO, CORNUDO, ESTATUA, GHOST_CULTIST, GHOST_GIRL, GHOST_LADY, GHOST_MAN, GHOST_MUSICIAN, GHOST_NURSE, GHOST_PAL,
-  GHOST_PRIEST, IMITADOR, MAN, PLAYER, REPTANTE, SINROSTRO, VELADO, WOMAN, iconFor, sprite,
+  GHOST_PRIEST, IMITADOR, MAN, REPTANTE, SINROSTRO, VELADO, WOMAN, iconFor, playerRows, sprite,
 } from './mansionSprites';
 
 export const T = 16;
@@ -500,7 +501,10 @@ function drawThing(c: C2, th: Thing, g: Game) {
   const x = th.x * T, y = th.y * T;
   switch (th.kind) {
     case 'carving': { R(c, '#5a0a10', x + 3, y - 6, 10, 1); R(c, '#5a0a10', x + 4, y - 5, 8, 6); R(c, '#2a0408', x + 7, y - 4, 2, 2); R(c, '#e8e0d0', x + 7, y - 3, 2, 1); break; }
-    case 'portraits': { for (let k = -2; k < 2; k++) drawFurn(c, { kind: 'portrait', x: th.x + k * 2, y: th.y - 1, w: 1, h: 1, solid: false, wall: true, v: k + 2, room: th.room }); break; }
+    case 'portraits': { // los cuatro retratos de la familia, cada uno con su placa de bronce con el año
+      PORTRAIT_WALL.forEach((id, k) => { const px = (th.x + (k - 2) * 2) * T + 1, py = (th.y - 1) * T - 5; c.drawImage(portraitCanvas(id), px, py); R(c, K, px + 3, py + 17, 8, 3); R(c, '#c9a040', px + 4, py + 18, 6, 1); });
+      break;
+    }
     case 'phonograph': { R(c, K, x + 2, y - 2, 12, 14); R(c, wood, x + 3, y - 1, 10, 8); R(c, '#1a1a1e', x + 4, y - 2, 8, 2); R(c, '#c9a040', x + 6, y - 14, 2, 12); R(c, '#c9a040', x + 3, y - 18, 10, 6); R(c, '#8a6a20', x + 5, y - 16, 6, 3); break; }
     case 'shelf': { drawFurnBase(c, { kind: 'shelf', x: th.x - 1, y: th.y, w: 3, h: 1, solid: true, v: 0, room: th.room }, ''); R(c, '#c02020', x + 4, y - 4, 2, 6); break; }
     case 'piano': { // un piano de cola, con teclas que se mueven solas a veces
@@ -582,7 +586,7 @@ function drawStair(c: C2, s: Stair, g: Game) {
 }
 
 // ── Personajes.
-const FRAMES = [1, 0, 2, 0];
+const FRAMES = [1, 2, 3, 4];
 function shadow(c: C2, x: number, y: number, w = 10) { c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(Math.round(x - w / 2), Math.round(y - 1), w, 2); c.fillRect(Math.round(x - w / 2 + 2), Math.round(y - 2), w - 4, 4); }
 function blit(c: C2, img: HTMLCanvasElement, x: number, y: number, flip = false, alpha = 1, scale = 1) {
   c.save(); c.globalAlpha = alpha;
@@ -636,12 +640,11 @@ function drawPlayer(c: C2, g: Game, sx: number, sy: number) {
   const p = g.p;
   if (p.hidden) return;
   if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;
-  const f = p.moving ? FRAMES[Math.floor(p.walk) % 4] : 0;
-  const rows = p.face === 'down' ? PLAYER.down[f] : p.face === 'up' ? PLAYER.up[f] : PLAYER.side[f];
-  const img = sprite(rows, {}, `pl-${p.face === 'left' ? 'right' : p.face}-${f}`);
-  const bob = p.moving && f !== 0 ? -1 : 0;
+  const f = p.moving ? FRAMES[Math.floor(p.walk) % 4] : 0, holding = !!g.light.type, face = p.face === 'down' || p.face === 'up' ? p.face : 'side';
+  const img = sprite(playerRows(face, f, holding), {}, `pl-${face}-${f}-${holding ? 1 : 0}`);
+  const bob = p.moving && (f === 2 || f === 4) ? -1 : 0; // al pasar una pierna junto a la otra el cuerpo sube
   shadow(c, sx, sy, 10);
-  const hand = p.face === 'down' ? [5, -5] : p.face === 'up' ? [-6, -6] : p.face === 'right' ? [3, -6] : [-4, -6];
+  const hand = p.face === 'down' ? [4, -9] : p.face === 'up' ? [-5, -9] : p.face === 'right' ? [3, -9] : [-4, -9];
   const L = g.light, lit = isLit(L);
   const held = () => {
     if (!L.type) return;
@@ -653,7 +656,7 @@ function drawPlayer(c: C2, g: Game, sx: number, sy: number) {
     if (lit) { R(c, '#ff9a2a', hx, hy - (L.type === 'vela_grande' ? 8 : 6) - fl, 2, 2); R(c, '#ffe27a', hx, hy - (L.type === 'vela_grande' ? 7 : 5), 1 + fl, 1); }
   };
   if (p.face === 'up') held();
-  blit(c, img, sx - 8, sy - 15 + bob, p.face === 'left');
+  blit(c, img, sx - 8, sy - 19 + bob, p.face === 'left');
   if (p.face !== 'up') held();
   if (p.cross > 6.6) { const k = (7 - p.cross) / 0.4; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 - k; glow(c, sx, sy - 8, 30 + k * 20, 'rgba(255,230,150,0.6)'); c.restore(); R(c, '#ffe27a', Math.round(sx) - 1, Math.round(sy) - 22, 2, 8); R(c, '#ffe27a', Math.round(sx) - 3, Math.round(sy) - 20, 6, 2); }
 }

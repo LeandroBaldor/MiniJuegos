@@ -132,6 +132,12 @@ function sees(g: Game, t: Threat) {
   const p = g.p;
   if (p.hidden || g.phase !== 'play' || t.floor !== g.floor) return false;
   const s = STATS[t.kind], d = Math.hypot(p.x - t.x, p.y - t.y);
+  // Los fantasmas cazan por el movimiento: si caminás te encuentran (aunque haya paredes); si apagás la luz y te
+  // quedás quieto no te ven ni de cerca. Escondido, tampoco.
+  if (t.ghostly) {
+    if (!p.moving && !playerLit(g)) return false;
+    if (p.moving && d < (p.running ? 13 : 10)) return true;
+  }
   let range = playerLit(g) ? s.sight : s.dark;
   if (t.kind === 'consumido') range = isLit(g.light) && lightFrac(g.light) > 0.15 ? 2 : 9;
   if (d > range) return false;
@@ -207,7 +213,7 @@ export function updateThreats(g: Game, dt: number) {
         t.pathT -= dt;
         if (t.pathT <= 0) { const [tx, ty] = seen ? [p.x, p.y] : (t.lastSeen ?? [p.x, p.y]); goTo(g, t, tx, ty); t.pathT = 0.35; }
         walk(g, t, s.run, dt);
-        if (t.seenT > 3.5) { t.state = 'search'; t.stateT = 0; }
+        if (t.seenT > (t.ghostly ? 1.2 : 3.5)) { t.state = 'search'; t.stateT = 0; }
         if (d < 0.8 && p.inv <= 0) catchPlayer(g, t, false);
         break;
       }
@@ -237,7 +243,8 @@ function catchPlayer(g: Game, t: Threat, fromHide: boolean) {
   const p = g.p, s = STATS[t.kind];
   if (t.kind === 'presencia') {
     if (g.flags.has('escondido')) return;
-    p.inv = 3; g.flash = 0.4; g.shake = 0.5; say(g, '¡Te encontró! Escondete: E junto a un armario, una cama o una cortina.', 4); g.events.push({ type: 'hurt' });
+    hurtPlayer(g, 12, (p.x - t.x) / (Math.hypot(p.x - t.x, p.y - t.y) || 1), (p.y - t.y) / (Math.hypot(p.x - t.x, p.y - t.y) || 1));
+    p.inv = 3; g.flash = 0.4; g.shake = 0.5; say(g, '¡Te atacó! Escondete (E junto a un armario, una cama o una cortina) o apagá la luz (F) y quedate quieto.', 5);
     t.state = 'retreat'; t.stateT = 0;
     setTimeoutLike(g, t);
     return;

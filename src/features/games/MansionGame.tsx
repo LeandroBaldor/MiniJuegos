@@ -14,8 +14,9 @@ import { T, drawGame, drawMinimap, drawPrompt, flashLightning, minimapSize } fro
 import { iconUrl } from './mansionSprites';
 import { lineOfSight } from './mansionWorld';
 import { FLOORS, type FloorId } from './mansionData';
-import { hasSample, mansionAudio, setAmbient, setSteps, sfx, startAmbient, stopAmbient } from './mansionSound';
+import { THUNDER_HITS, hasSample, mansionAudio, setAmbient, setMusicDeep, setSteps, sfx, startAmbient, startMusic, stopAmbient, stopMusic, thunderTime } from './mansionSound';
 import { FEMALE_LOOKS, preloadArt } from './mansionImages';
+import { PORTRAIT_NAME, PORTRAIT_WALL, PORTRAIT_YEAR, portraitUrl } from './mansionPortraits';
 import './mansion.css';
 
 const RECORD_KEY = 'escritorio-personal-juegos:mansion-record';
@@ -38,7 +39,7 @@ type Status = 'ready' | 'intro' | 'playing' | 'paused';
 type Tab = 'luz' | 'llaves' | 'objetos' | 'docs' | 'misiones' | 'pistas' | 'mapa';
 const TABS: [Tab, string, string][] = [['luz', '🕯', 'Luz'], ['llaves', '🗝', 'Llaves'], ['objetos', '🎒', 'Objetos'], ['docs', '📜', 'Documentos'], ['misiones', '📖', 'Misiones'], ['pistas', '🔍', 'Evidencias'], ['mapa', '🗺', 'Mapa']];
 interface Hud {
-  hp: number; phase: Game['phase']; msg: string | null; dialog: string | null; who: string | null; title: string | null; text: string; options: string[];
+  hp: number; phase: Game['phase']; msg: string | null; dialog: string | null; touched: string[]; who: string | null; title: string | null; text: string; options: string[];
   reading: string | null; ending: Ending | null; clock: string; late: boolean; chapter: number; objective: string; room: string; floor: FloorId; floorName: string;
   light: { type: LightType | null; left: number; frac: number; on: boolean; lit: boolean }; sources: { type: LightType; label: string }[];
   inv: [string, number][]; docs: string[]; evidence: string[]; journal: Game['journal']; chapters: { title: string; done: boolean; current: boolean; objectives: { label: string; done: boolean }[] }[];
@@ -50,7 +51,7 @@ function hudOf(g: Game): Hud {
   const cur = chapters[g.chapter], next = cur?.objectives.find(o => !o.done);
   const who = n ? (n.who === 'cosa' ? n.title ?? '' : NPCS[n.who as NpcId].name) : null;
   return {
-    hp: Math.ceil(g.p.hp), phase: g.phase, msg: g.msg?.text ?? null, dialog: g.dialog, who, title: n ? (n.who === 'cosa' ? null : n.title ?? NPCS[n.who as NpcId].role) : null,
+    hp: Math.ceil(g.p.hp), phase: g.phase, msg: g.msg?.text ?? null, dialog: g.dialog, touched: g.seq.retratos ?? [], who, title: n ? (n.who === 'cosa' ? null : n.title ?? NPCS[n.who as NpcId].role) : null,
     text: g.dialog ? dialogText(g) : '', options: g.dialog ? dialogOptions(g).map(o => o.label) : [], reading: g.reading, ending: g.ending,
     clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 40, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Decidiste.',
     room: g.world.rooms[g.room]?.name ?? '', floor: g.floor, floorName: curFloor(g).name,
@@ -124,11 +125,14 @@ export function Mansion() {
 
   useEffect(() => {
     preloadArt();
+    // La música y los truenos arrancan con el primer toque o tecla (el navegador no deja antes).
+    const go = () => { mansionAudio(); startMusic(); };
+    window.addEventListener('pointerdown', go, { once: true }); window.addEventListener('keydown', go, { once: true });
+    go();
     if (!gameRef.current) { const g = newGame('tranquilo', readReduce()); g.light.type = 'vela_grande'; g.light.left = 300; gameRef.current = g; }
     paint();
-    const stage = stageRef.current; if (!stage) return;
-    const ob = new ResizeObserver(() => paint()); ob.observe(stage);
-    return () => ob.disconnect();
+    const stage = stageRef.current, ob = new ResizeObserver(() => paint()); if (stage) ob.observe(stage);
+    return () => { ob.disconnect(); window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go); };
   }, [paint]);
   useEffect(() => { try { localStorage.setItem(OPTS_KEY, reduce ? 'reduce' : ''); } catch { /* nada */ } const g = gameRef.current; if (g) g.opts.reduce = reduce; }, [reduce]);
 
@@ -136,7 +140,7 @@ export function Mansion() {
   useEffect(() => {
     if (status !== 'playing') { if (status !== 'intro') stopAmbient(); return; }
     startAmbient();
-    let frame = 0, last = performance.now(), saveT = 0, heart = 0, thunderT = 20 + Math.random() * 30, stepsT = 0, tickT = 0, stepMat = 'wood', ghostT = 0;
+    let frame = 0, last = performance.now(), saveT = 0, heart = 0, thunderT = -1, stepsT = 0, tickT = 0, stepMat = 'wood', ghostT = 0;
     const whisperAt = new Map<string, number>();
     const tick = (nowT: number) => {
       const g = gameRef.current; if (!g) return;
@@ -179,8 +183,10 @@ export function Mansion() {
         }
       }
       // Truenos (arriba de la tierra).
-      thunderT -= dt;
-      if (thunderT <= 0) { thunderT = 25 + Math.random() * 40; if (!['sot', 'cat', 'rit'].includes(g.floor) && g.phase === 'play') { flashLightning(g); sfx('thunder', (Math.random() - 0.5), 0.8); } }
+      // Relámpagos en las ventanas justo cuando pega un trueno del mp3 (arriba de la tierra).
+      const tt = thunderTime();
+      if (tt >= 0) { if (THUNDER_HITS.some(h => h > thunderT && h <= tt) && !['sot', 'cat', 'rit'].includes(g.floor) && g.phase === 'play') flashLightning(g); thunderT = tt; }
+      setMusicDeep(['sot', 'cat', 'rit'].includes(g.floor));
       // Pasos de las criaturas, cerca; el tic-tac de los relojes.
       stepsT -= dt;
       if (stepsT <= 0) {
@@ -212,11 +218,11 @@ export function Mansion() {
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    const hide = () => { if (document.hidden) setStatus('paused'); };
+    const hide = () => { if (document.hidden) { setStatus('paused'); stopMusic(); } else startMusic(); };
     document.addEventListener('visibilitychange', hide);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', hide); };
   }, [status, paint, sync]);
-  useEffect(() => () => { stopAmbient(); const g = gameRef.current; if (g && liveRef.current && g.phase !== 'end') writeSave(g); }, []);
+  useEffect(() => () => { stopAmbient(); stopMusic(); const g = gameRef.current; if (g && liveRef.current && g.phase !== 'end') writeSave(g); }, []);
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __mn: () => Game | null }).__mn = () => gameRef.current; }, []);
 
   const pickOption = useCallback((i: number) => { const g = gameRef.current; if (!g) return; choose(g, i); setSel(0); sync(); }, [sync]);
@@ -320,8 +326,13 @@ export function Mansion() {
         {playing && hud.phase === 'dialog' && hud.who !== null && <div className="mn-dialog" role="dialog" aria-label={hud.who} data-testid="mn-dialog">
           <div className="mn-dialog-who"><strong>{hud.who}</strong>{hud.title && <small>{hud.title}</small>}</div>
           <p className="mn-dialog-text">{hud.text}</p>
+          {hud.dialog === 'retratos' && <div className="mn-portraits" data-testid="mn-portraits">
+            {PORTRAIT_WALL.map((id, i) => { const at = hud.touched.indexOf(id); return <button type="button" key={id} className={at >= 0 ? 'mn-touched' : ''} onClick={() => pickOption(i)}>
+              <img src={portraitUrl(id)} alt={PORTRAIT_NAME[id]} /><span className="mn-plaque">{PORTRAIT_YEAR[id]}</span><small>{PORTRAIT_NAME[id]}</small>{at >= 0 && <b className="mn-order">{at + 1}</b>}
+            </button>; })}
+          </div>}
           <ol className={`mn-dialog-options${hud.options.length > 5 ? ' mn-grid' : ''}`}>
-            {hud.options.map((label, i) => <li key={i}><button type="button" className={i === sel ? 'mn-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => pickOption(i)}><b>{i + 1}</b>{label}</button></li>)}
+            {hud.options.map((label, i) => hud.dialog === 'retratos' && i < 4 ? null : <li key={i}><button type="button" className={i === sel ? 'mn-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => pickOption(i)}><b>{i + 1}</b>{label}</button></li>)}
           </ol>
         </div>}
         {playing && hud.phase === 'doc' && hud.reading && <div className="mn-doc-wrap" role="dialog" aria-label={DOCS[hud.reading].title} data-testid="mn-doc" onClick={shutDoc}>

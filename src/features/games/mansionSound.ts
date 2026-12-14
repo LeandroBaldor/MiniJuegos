@@ -59,20 +59,32 @@ export function setSteps(moving: boolean, run = false, soft = false) {
   }
   const t = ctx.currentTime;
   steps.src.playbackRate.setTargetAtTime(run ? 1.5 : 1, t, 0.05);
-  steps.gain.gain.setTargetAtTime(moving ? (soft ? 0.32 : 0.6) * (run ? 1.15 : 1) : 0, t, moving ? 0.03 : 0.06);
+  steps.gain.gain.setTargetAtTime(moving ? (soft ? 0.16 : 0.3) * (run ? 1.15 : 1) : 0, t, moving ? 0.03 : 0.06); // 50% más bajos
 }
 
-// La música de ambiente: ambiente-1, 2, … 6 y vuelve a empezar.
+// La música de ambiente: ambiente-1, 2, … 6 y vuelve a empezar; y los truenos (truenos.mp3) en bucle, encima.
+// Los dos suenan fuerte desde la pantalla de inicio (desde el primer toque o tecla) hasta salir del juego.
 const AMBIENT = [1, 2, 3, 4, 5, 6].map(i => fileUrl(`ambiente-${i}`)).filter(Boolean);
-let track: HTMLAudioElement | null = null, trackIdx = 0;
+// Cuándo pega cada trueno fuerte dentro de truenos.mp3 (segundos), para el relámpago en las ventanas.
+export const THUNDER_HITS = [35.8, 46.7, 55.1, 64, 77.5, 86.2, 100.5, 111.6, 117.9, 122.5, 138.3, 148.1];
+let track: HTMLAudioElement | null = null, thunderEl: HTMLAudioElement | null = null, trackIdx = 0, musicOn = false;
 function playTrack() {
   if (typeof Audio === 'undefined' || !AMBIENT.length) return;
   if (!track) {
-    track = new Audio(AMBIENT[trackIdx % AMBIENT.length]); track.volume = 0.5; track.preload = 'auto';
-    track.addEventListener('ended', () => { trackIdx = (trackIdx + 1) % AMBIENT.length; if (track) { track.src = AMBIENT[trackIdx]; void track.play().catch(() => { /* sin permiso para sonar */ }); } });
+    track = new Audio(AMBIENT[trackIdx % AMBIENT.length]); track.volume = 1; track.preload = 'auto';
+    track.addEventListener('ended', () => { trackIdx = (trackIdx + 1) % AMBIENT.length; if (track) { track.src = AMBIENT[trackIdx]; if (musicOn) void track.play().catch(() => { /* sin permiso para sonar */ }); } });
   }
-  void track.play().catch(() => { /* sin permiso para sonar todavía */ });
+  const tu = fileUrl('truenos');
+  if (!thunderEl && tu) { thunderEl = new Audio(tu); thunderEl.loop = true; thunderEl.volume = 1; thunderEl.preload = 'auto'; }
+  void track.play().catch(() => { musicOn = false; });
+  void thunderEl?.play().catch(() => { /* sin permiso todavía */ });
 }
+export function startMusic() { musicOn = true; playTrack(); }
+export function stopMusic() { musicOn = false; track?.pause(); thunderEl?.pause(); }
+export const musicPlaying = () => !!track && !track.paused;
+// Bajo tierra los truenos se oyen menos (pero se oyen).
+export function setMusicDeep(deep: boolean) { if (thunderEl) thunderEl.volume = deep ? 0.45 : 1; }
+export const thunderTime = () => thunderEl && !thunderEl.paused ? thunderEl.currentTime : -1;
 export const ambientTrack = () => trackIdx + 1;
 const now = () => ctx!.currentTime;
 
@@ -101,7 +113,7 @@ function piano(out: AudioNode, f: number, t: number, peak = 0.12) { for (const [
 // Ambiente continuo.
 export function startAmbient() {
   if (!ok()) return;
-  loadSamples(); playTrack();
+  loadSamples(); startMusic();
   if (amb) return;
   const c = ctx!, mk = () => { const g = c.createGain(); g.gain.value = 0; g.connect(master!); return g; };
   const drone = mk(), rain = mk(), wind = mk(), music = mk(), breath = mk();
@@ -132,7 +144,7 @@ export function setAmbient(s: { on: boolean; outdoor: number; deep: boolean; ten
   amb.music.gain.setTargetAtTime(on * 0 * music, t, 2); // la música ahora es la de los mp3
   amb.breath.gain.setTargetAtTime(on && s.breath ? 0.05 : 0, t, 0.5);
 }
-export function stopAmbient() { if (amb) setAmbient({ on: false, outdoor: 0, deep: false, tense: 0, breath: false, t: 0 }); setSteps(false); track?.pause(); }
+export function stopAmbient() { if (amb) setAmbient({ on: false, outdoor: 0, deep: false, tense: 0, breath: false, t: 0 }); setSteps(false); }
 
 // Un sonido; pan/gain/muffle para los que vienen de un lugar.
 let stepSide = 0;

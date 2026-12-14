@@ -20,14 +20,6 @@ const HEAD_DOWN = [
   '....kssSSssk....',
   '.....kkssk......',
 ];
-const BODY_DOWN = [
-  '....kckwwkck....',
-  '...kccLwwcCck...',
-  '..kscLcwwccCsk..',
-  '..ksCLccccccsk..',
-  '...kCcccccccCk..',
-  '...kCcckkccCk...',
-];
 const HEAD_UP = [
   '......kkkk......',
   '....kkhhhhkk....',
@@ -37,14 +29,6 @@ const HEAD_UP = [
   '...khhhhhhhhk...',
   '....khhhhhhk....',
   '.....kSssSk.....',
-];
-const BODY_UP = [
-  '....kcccccck....',
-  '...kccccccCck...',
-  '..ksccccccCCsk..',
-  '..ksCcccccCCsk..',
-  '...kCccccccCk...',
-  '...kCccCcccCk...',
 ];
 const HEAD_SIDE = [
   '......kkkk......',
@@ -56,30 +40,77 @@ const HEAD_SIDE = [
   '....khhssssk....',
   '.....kkSssk.....',
 ];
-const BODY_SIDE = [
-  '.....kcwwkk.....',
-  '....kcLwwcck....',
-  '....kcLccsck....',
-  '....kCcccssk....',
-  '....kCccccck....',
-  '....kCcCccck....',
-];
-const LEGS_FRONT = [
-  ['....kpk..kpk....', '....kbk..kbk....'],
-  ['....kpk...kpk...', '....kbk...kk....'],
-  ['...kpk...kpk....', '....kk...kbk....'],
-];
-const LEGS_SIDE = [
-  ['.....kpkpk......', '.....kbkbk......'],
-  ['....kpk..kpk....', '...kbk....kbk...'],
-  ['......kppk......', '......kbbk......'],
-];
-function body(head: string[], torso: string[], legs: string[]) { return [...head, ...torso, ...legs]; }
-export const PLAYER = {
-  down: LEGS_FRONT.map(l => body(HEAD_DOWN, BODY_DOWN, l)),
-  up: LEGS_FRONT.map(l => body(HEAD_UP, BODY_UP, l)),
-  side: LEGS_SIDE.map(l => body(HEAD_SIDE, BODY_SIDE, l)),
-};
+// ── Animación de caminar (16 × 20): 0 = quieto, 1-4 = un paso entero. Las piernas dan el paso (la de adelante
+// baja, la de atrás se levanta) y los brazos se balancean al revés que las piernas. Si lleva una luz, esa mano
+// queda adelante, firme, y se balancea solo la otra.
+type Face = 'down' | 'up' | 'side';
+const STEP = [0, 1, 0, -1, 0]; // hacia dónde va la pierna izquierda en cada cuadro
+function blank(h: number) { return Array.from({ length: h }, () => Array(16).fill('.')); }
+function stamp(g: string[][], rows: string[], y0: number, x0 = 0, skip = '') { rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const ch = r[x]; if (ch !== '.' && !skip.includes(ch) && g[y0 + y] && x0 + x >= 0 && x0 + x < 16) g[y0 + y][x0 + x] = ch; } }); }
+const put = (g: string[][], x: number, y: number, ch: string) => { if (g[y] && x >= 0 && x < 16) g[y][x] = ch; };
+// Una línea de píxeles (para brazos y piernas que van en diagonal).
+function line(g: string[][], x0: number, y0: number, x1: number, y1: number, ch: string, w = 1) {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+  for (let i = 0; i <= n; i++) { const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n); for (let k = 0; k < w; k++) put(g, x + k, y, ch); }
+}
+// Brazo de frente/espalda: hombro en (x, 9). swing > 0 = hacia adelante (más corto, la mano sube y va al centro),
+// swing < 0 = hacia atrás (la mano baja y se abre).
+function armFront(g: string[][], x: number, out: number, swing: number) {
+  const hy = 12 - swing * 2, hx = x + (swing > 0 ? -out : swing < 0 ? out : 0);
+  line(g, x, 9, hx, hy - 1, 'c');
+  line(g, x + out, 9, hx + out, hy - 1, 'k');
+  put(g, hx, hy, 's'); put(g, hx + out, hy, 'k'); put(g, hx, hy + 1, 'k');
+}
+function legsFront(g: string[][], f: number) {
+  const st = STEP[f];
+  stamp(g, ['....kCcccccCk...'], 14);
+  for (const [x, dir] of [[4, st], [8, -st]] as const) {
+    const bottom = dir > 0 ? 19 : dir < 0 ? 16 : 18; // la de adelante baja, la de atrás se levanta
+    for (let y = 15; y < bottom; y++) { put(g, x, y, 'k'); put(g, x + 1, y, 'Z'); put(g, x + 2, y, 'p'); put(g, x + 3, y, 'k'); }
+    put(g, x, bottom, 'k'); put(g, x + 1, bottom, 'b'); put(g, x + 2, bottom, 'b'); put(g, x + 3, bottom, 'k');
+  }
+}
+function legsSide(g: string[][], f: number) {
+  const st = STEP[f];
+  const straight = (dx: number, col: string) => { line(g, 7, 15, 7 + dx, 18, col, 2); line(g, 7 + dx + (dx > 0 ? 0 : -1), 19, 7 + dx + (dx > 0 ? 2 : 1), 19, 'b'); };
+  if (f === 0) { line(g, 6, 15, 6, 18, 'z', 2); line(g, 8, 15, 8, 18, 'Z', 2); line(g, 6, 19, 7, 19, 'b'); line(g, 8, 19, 10, 19, 'b'); }
+  else if (st !== 0) { straight(-st * 3, 'z'); straight(st * 3, 'Z'); } // tijera: la de atrás más oscura
+  else {
+    const lifted = f === 2 ? 'Z' : 'z', planted = f === 2 ? 'z' : 'Z';
+    line(g, 7, 15, 7, 18, planted, 2); put(g, 7, 19, 'b'); put(g, 8, 19, 'b'); put(g, 9, 19, 'b');
+    line(g, 7, 15, 8, 16, lifted, 2); line(g, 8, 17, 6, 17, lifted, 1); put(g, 5, 17, 'b'); put(g, 5, 18, 'b'); // la rodilla se dobla, el pie se levanta atrás
+  }
+  stamp(g, ['....kCcccCk.....'], 14);
+}
+export function playerRows(face: Face, f: number, holding: boolean): string[] {
+  const g = blank(20), st = STEP[f];
+  if (face === 'side') {
+    // brazo de atrás: se ve asomar detrás del cuerpo
+    const back = holding ? -st : st;
+    if (back !== 0) { line(g, 7, 9, 7 - back * 3, 12, 'C'); put(g, 7 - back * 3, 13, 's'); }
+    legsSide(g, f);
+    stamp(g, HEAD_SIDE, 0);
+    stamp(g, ['.....kcwwkk.....', '....kcLwwcck....', '....kcLccck.....', '....kCcccck.....', '....kCcccck.....', '....kCcCcck.....'], 8);
+    if (holding) { line(g, 8, 10, 10, 10, 'c'); put(g, 11, 10, 's'); line(g, 8, 11, 10, 11, 'k'); }
+    else { const hx = 8 - st * 3; line(g, 8, 9, hx, 12, 'c'); line(g, 9, 9, hx + 1, 12, 'k'); put(g, hx, 13, 's'); put(g, hx + 1, 13, 'k'); }
+    return g.map(r => r.join(''));
+  }
+  const head = face === 'down' ? HEAD_DOWN : HEAD_UP;
+  legsFront(g, f);
+  stamp(g, head, 0);
+  const torso = face === 'down'
+    ? ['....kckwwkck....', '...kccLwwcCck...', '...kcLcwwccCk...', '...kCLccccccCk..', '...kCcccccccCk..', '....kCcckkcCk...']
+    : ['....kcccccck....', '...kccccccCck...', '...kcccccccCk...', '...kCcccccCCk...', '...kCcccccCCk...', '....kCccCcCk....'];
+  stamp(g, torso, 8);
+  // El brazo de la luz (a la derecha de frente, a la izquierda de espaldas) va adelante, firme; el otro se balancea.
+  const lightSide = face === 'down' ? 1 : 0, sign = face === 'down' ? 1 : -1;
+  for (const side of [0, 1]) {
+    const swing = holding && side === lightSide ? 1 : (side === 0 ? st : -st) * sign;
+    armFront(g, side === 0 ? 2 : 13, side === 0 ? -1 : 1, swing);
+  }
+  return g.map(r => r.join(''));
+}
+export const PLAYER_FRAMES = 5;
 
 // ── Mayordomo fantasma: frac negro, camisa blanca, moño. La piel es gris azulada.
 export const BUTLER = [

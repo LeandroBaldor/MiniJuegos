@@ -169,7 +169,7 @@
 .mansion .mn-tabs button small{font-size:.3rem;white-space:nowrap}
 .mansion .mn-tabbox{flex:1 1 auto;min-height:120px}
 /* El cartel del principio: una hoja vieja escrita a mano. */
-@font-face{font-family:"Mansion Mano";font-display:swap;src:url("./fonts/homemade-apple-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Mansion Mano";font-display:swap;font-weight:700;src:url("./fonts/caveat-latin-700-normal.woff2") format("woff2")}
 .mansion .mn-paper-wrap{display:flex;flex-direction:column;align-items:center;gap:1.2rem;max-width:min(36rem,92%);margin:auto}
 .mansion .mn-paper{position:relative;padding:2.2rem 2.4rem 2.6rem;color:#1c140c;font-family:"Mansion Mano",cursive;font-size:clamp(.95rem,2.4vw,1.25rem);line-height:2.1;text-align:left;
   background:radial-gradient(ellipse at 30% 20%,rgba(255,250,230,.55),transparent 60%),radial-gradient(ellipse at 80% 90%,rgba(120,80,30,.35),transparent 55%),radial-gradient(circle at 10% 85%,rgba(110,70,30,.28),transparent 30%),linear-gradient(170deg,#e9dcb8,#d6c290 55%,#c4a96e);
@@ -190,3 +190,16 @@
 .mansion .mn-paper{font-size:clamp(.62rem,min(2.3vw,2.9vh),1.2rem)}
 .mansion .runner-overlay .mn-paper p{line-height:1.9}
 @media (max-width:700px){.mansion .mn-paper{padding:1rem 1.1rem 1.2rem}.mansion .runner-overlay .mn-paper p{line-height:1.65;margin-bottom:.25rem}}
+/* Los retratos de la familia en el diálogo del acertijo: imagen, placa con el año y orden tocado. */
+.mansion .mn-portraits{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin:.4rem 0 .6rem}
+.mansion .mn-portraits button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.35rem .25rem;background:#1a1016;border:2px solid #4a3020;color:#e8dcc8;cursor:pointer}
+.mansion .mn-portraits button:hover,.mansion .mn-portraits button:focus-visible{border-color:#c9a040}
+.mansion .mn-portraits img{width:100%;max-width:84px;image-rendering:pixelated}
+.mansion .mn-plaque{font-family:var(--mn-px,"Press Start 2P");font-size:.6rem;padding:.2rem .4rem;color:#2a1a08;background:linear-gradient(#e0c060,#9a7428);border:1px solid #2a1a08}
+.mansion .mn-portraits small{font-size:.62rem;line-height:1.2;text-align:center}
+.mansion .mn-portraits .mn-touched{border-color:#7aa05a;opacity:.75}
+.mansion .mn-order{position:absolute;top:.2rem;left:.2rem;width:1.3rem;height:1.3rem;display:grid;place-items:center;font-size:.6rem;background:#7aa05a;color:#0a0a0a;border-radius:50%}
+/* Letra a mano más legible (Caveat, negrita, más grande). */
+.mansion .runner-overlay .mn-paper p{font-weight:700;letter-spacing:.01em;line-height:1.45;color:#140c06}
+.mansion .mn-paper{font-size:clamp(1.05rem,min(3.6vw,4.2vh),1.85rem)}
+@media (max-width:700px){.mansion .runner-overlay .mn-paper p{line-height:1.3}}
