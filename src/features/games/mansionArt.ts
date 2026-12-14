@@ -19,16 +19,16 @@ const R = (c: C2, color: string, x: number, y: number, w = 1, h = 1) => { c.fill
 const hash = (x: number, y: number, s = 0) => { let h = (x * 374761393 + y * 668265263 + s * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // ── Pisos y paredes según el tipo de cuarto.
-type FloorStyle = 'wood' | 'oldwood' | 'marble' | 'carpet' | 'parquet' | 'tiles' | 'checker' | 'stone' | 'rough' | 'grass' | 'greentile' | 'plank';
+type FloorStyle = 'rug' | 'woodmosaic' | 'wood' | 'oldwood' | 'marble' | 'carpet' | 'parquet' | 'tiles' | 'checker' | 'stone' | 'rough' | 'grass' | 'greentile' | 'plank';
 type WallStyle = 'paper' | 'panel' | 'stone' | 'glass' | 'brick' | 'velvet' | 'tile' | 'plaster' | 'gold';
 const GUEST_COLORS = ['#3a2a4a', '#2a3a2e', '#4a2a2a', '#2a3a4a', '#4a3a24', '#3a2a3a', '#24343a', '#40302a'];
 function styleOf(r: Room | undefined): { floor: FloorStyle; wall: WallStyle; a: string; b: string } {
   if (!r) return { floor: 'stone', wall: 'stone', a: '#2a2228', b: '#3a3036' };
   const n = r.n ?? 0;
   switch (r.kind) {
-    case 'guest': return { floor: n % 3 === 0 ? 'carpet' : 'oldwood', wall: 'paper', a: GUEST_COLORS[n % 8], b: n % 2 ? '#6a2a2a' : '#2a2a5a' };
+    case 'guest': return { floor: 'woodmosaic', wall: 'paper', a: GUEST_COLORS[n % 8], b: n % 2 ? '#6a2a2a' : '#2a2a5a' };
     case 'bath': return { floor: 'tiles', wall: 'tile', a: n % 2 ? '#3a5048' : '#4a4a5a', b: '#d8d4c8' };
-    case 'corridor': return { floor: r.floor === 'cat' ? 'rough' : 'oldwood', wall: r.floor === 'sot' || r.floor === 'cat' ? 'stone' : 'paper', a: r.floor === 'p2' ? '#2a2234' : '#3a1c22', b: '#6a2a2a' };
+    case 'corridor': return { floor: r.floor === 'cat' ? 'rough' : 'rug', wall: r.floor === 'sot' || r.floor === 'cat' ? 'stone' : 'paper', a: r.floor === 'p2' ? '#2a2234' : '#3a1c22', b: '#6a2a2a' };
     case 'hall': case 'landing': return { floor: 'marble', wall: 'gold', a: '#4a1a24', b: '#a08040' };
     case 'gallery': return { floor: 'carpet', wall: 'velvet', a: '#3a0e18', b: '#a07a34' };
     case 'ballroom': return { floor: 'parquet', wall: 'gold', a: '#4a3e2e', b: '#b8954a' };
@@ -40,8 +40,8 @@ function styleOf(r: Room | undefined): { floor: FloorStyle; wall: WallStyle; a: 
     case 'garden': return { floor: 'grass', wall: 'brick', a: '#3a2a22', b: '#3a4a2a' };
     case 'chapel': return { floor: 'stone', wall: 'stone', a: '#3c3c46', b: '#5a5a66' };
     case 'greenhouse': return { floor: 'greentile', wall: 'glass', a: '#1c3434', b: '#2a4a4a' };
-    case 'service': case 'storage': return { floor: 'plank', wall: 'plaster', a: '#4a4038', b: '#5a5048' };
-    case 'master': return { floor: 'carpet', wall: 'paper', a: '#3a0e2a', b: '#8a6a2a' };
+    case 'service': case 'storage': return { floor: r.kind === 'service' ? 'woodmosaic' : 'plank', wall: 'plaster', a: '#4a4038', b: '#5a5048' };
+    case 'master': return { floor: 'woodmosaic', wall: 'paper', a: '#3a0e2a', b: '#8a6a2a' };
     case 'lab': return { floor: 'tiles', wall: 'tile', a: '#4a5050', b: '#b8c0bc' };
     case 'attic': return { floor: 'plank', wall: 'plaster', a: '#3a3028', b: '#4a4036' };
     case 'stair': return { floor: r.floor === 'cat' || r.floor === 'sot' || r.floor === 'rit' ? 'rough' : 'oldwood', wall: r.floor === 'cat' || r.floor === 'sot' || r.floor === 'rit' ? 'stone' : 'plaster', a: '#3a3030', b: '#4a4040' };
@@ -51,6 +51,35 @@ function styleOf(r: Room | undefined): { floor: FloorStyle; wall: WallStyle; a: 
 function drawFloorTile(c: C2, st: ReturnType<typeof styleOf>, kind: string, tx: number, ty: number) {
   const x = tx * T, y = ty * T, h = hash(tx, ty);
   switch (st.floor) {
+    case 'rug': {
+      // Alfombra de los pasillos (diseño propio): rombos escalonados encadenados en bordó, óxido y negro.
+      const RUG = ['#2a070d', '#8a3a16', '#0c0406', '#5a0f1a', '#b08a3a'];
+      for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+        const d = Math.abs(px - 7.5) + Math.abs(py - 7.5), cd = Math.min(px + py, 15 - px + py, px + 15 - py, 30 - px - py);
+        let col = 0;
+        if (cd <= 2) col = 2; else if (cd === 3) col = 1;
+        else if (d >= 6 && d < 7.2) col = 1; else if (d >= 4.4 && d < 5.6) col = 2; else if (d < 2.2) col = 4; else if (d < 4.4) col = 3;
+        R(c, RUG[col], x + px, y + py);
+      }
+      if (h < 0.1) R(c, 'rgba(0,0,0,0.22)', x + 3, y + 5, 9, 6); // gastada
+      break;
+    }
+    case 'woodmosaic': {
+      // Mosaicos de madera: cuadrados de 8 × 8 con listones que cambian de dirección (como un parquet de cesta).
+      const tones = [['#6a4426', '#5a381e', '#4e301a'], ['#5e3c22', '#704a2a', '#523420']];
+      for (let q = 0; q < 4; q++) {
+        const qx = x + (q & 1) * 8, qy = y + (q >> 1) * 8, horiz = ((q & 1) + (q >> 1) + tx + ty) & 1, tn = tones[horiz];
+        for (let k = 0; k < 4; k++) {
+          const col = tn[Math.floor(hash(tx * 2 + (q & 1), ty * 2 + (q >> 1), k) * 3)];
+          if (horiz) { R(c, col, qx, qy + k * 2, 8, 2); R(c, 'rgba(30,16,6,0.55)', qx, qy + k * 2 + 1, 8, 1); }
+          else { R(c, col, qx + k * 2, qy, 2, 8); R(c, 'rgba(30,16,6,0.55)', qx + k * 2 + 1, qy, 1, 8); }
+        }
+        R(c, '#24140a', qx, qy + 7, 8, 1); R(c, '#24140a', qx + 7, qy, 1, 8);
+        R(c, 'rgba(255,220,170,0.07)', qx, qy, 7, 1);
+      }
+      if (h < 0.07) R(c, 'rgba(0,0,0,0.25)', x + 4, y + 3, 7, 5);
+      break;
+    }
     case 'wood': case 'oldwood': {
       const base = st.floor === 'wood' ? '#5a3a22' : '#4e3420';
       R(c, base, x, y, T, T);
@@ -645,7 +674,16 @@ function floorLayer(g: Game, f: Floor) {
     const t = f.tiles[ty * f.w + tx];
     if (t === VOID) continue;
     if (t === WALL) drawWallTile(ctx, f, tx, ty);
-    else { const r = roomOfTile(f, tx, ty) ?? roomNear(f, tx, ty); drawFloorTile(ctx, styleOf(r), r?.kind ?? '', tx, ty); }
+    else {
+      const r = roomOfTile(f, tx, ty) ?? roomNear(f, tx, ty), st = styleOf(r); drawFloorTile(ctx, st, r?.kind ?? '', tx, ty);
+      if (st.floor === 'rug') { // la alfombra termina con un borde negro y dorado contra las paredes
+        const wl = (dx: number, dy: number) => f.tiles[(ty + dy) * f.w + tx + dx] === WALL, X = tx * T, Y = ty * T;
+        if (wl(0, -1)) { R(ctx, '#0c0406', X, Y, T, 2); R(ctx, '#b08a3a', X, Y + 2, T, 1); }
+        if (wl(0, 1)) { R(ctx, '#0c0406', X, Y + 14, T, 2); R(ctx, '#b08a3a', X, Y + 13, T, 1); }
+        if (wl(-1, 0)) { R(ctx, '#0c0406', X, Y, 2, T); R(ctx, '#b08a3a', X + 2, Y, 1, T); }
+        if (wl(1, 0)) { R(ctx, '#0c0406', X + 14, Y, 2, T); R(ctx, '#b08a3a', X + 13, Y, 1, T); }
+      }
+    }
   }
   for (let ty = 1; ty < f.h; ty++) for (let tx = 0; tx < f.w; tx++) { const t = f.tiles[ty * f.w + tx]; if ((t === FLOOR || t === DOOR || t === 2) && f.tiles[(ty - 1) * f.w + tx] === WALL) { R(ctx, 'rgba(0,0,0,0.38)', tx * T, ty * T, T, 3); R(ctx, 'rgba(0,0,0,0.18)', tx * T, ty * T + 3, T, 2); } }
   for (const fu of f.furn) if (!DYNAMIC.has(fu.kind)) drawFurn(ctx, fu);

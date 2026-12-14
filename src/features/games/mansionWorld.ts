@@ -242,8 +242,8 @@ function furnish(f: Floor, keep: Set<number>) {
       case 'garden': center('path', W - 2, 3, false); break;
       case 'chapel': for (const dy of [-1, 1, 3]) for (const dx of [-6, 3]) { const x = cx + dx, y = cy + dy; if (free(x, y, 4, 1)) put(r, 'pew', x, y, 4, 1, v); } put(r, 'altar', cx - 2, r.y0, 5, 1, v); break;
       case 'ballroom': center('parquet', W - 2, H - 2, false); break;
-      case 'guest': center('rug', Math.min(W - 6, 7), 3, false); break;
-      case 'master': center('rug', 7, 4, false); break;
+      case 'guest': break; // sin alfombra: se ve el mosaico de madera
+      case 'master': break;
       case 'office': center('rug', 7, 4, false); center('desk2', 3, 2, true, 1, 0); break;
       case 'lab': center('optable', 3, 2); break;
       case 'hall': center('rug', 7, Math.min(H - 6, 9), false, 0, 1); break;
@@ -257,7 +257,7 @@ function furnish(f: Floor, keep: Set<number>) {
       case 'greenhouse': center('flowerbed', 4, 2, true, -3, 0); center('flowerbed', 4, 2, true, 4, 0); break;
       case 'cellar': center('barrels', 3, 2); break;
       case 'attic': center('covered', 3, 2, true, -2, 0); break;
-      case 'service': center('rug', 3, 2, false); break;
+      case 'service': break;
       default: break;
     }
     // Contra la pared de arriba.
