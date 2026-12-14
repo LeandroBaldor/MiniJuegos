@@ -1,4 +1,4 @@
-// Mansión: otro mundo — las amenazas y el director de terror. Las amenazas no aparecen todo el tiempo: un
+// Mansión: Otro Mundo — las amenazas y el director de terror. Las amenazas no aparecen todo el tiempo: un
 // "director" mide la tensión y decide cuándo toca un ruido detrás de una puerta, una aparición que se esfuma,
 // un evento raro (un cuadro que mira, una silla que se movió, una puerta que se cierra sola) o, cada tanto, un
 // demonio que patrulla, sospecha, busca, persigue y se retira. Nunca aparecen encima del jugador ni en su
@@ -8,7 +8,7 @@ import { isLit, lightFrac } from './mansionLight';
 import { curFloor, doorAt, hurtPlayer, lightRadius, playerLit, say, setDoor, type Game } from './mansion';
 import type { FloorId } from './mansionData';
 
-export type ThreatKind = 'presencia' | 'alto' | 'reptante' | 'cornudo' | 'imitador' | 'sinrostro' | 'estatua' | 'consumido' | 'espectro' | 'velado';
+export type ThreatKind = 'presencia' | 'alto' | 'reptante' | 'cornudo' | 'imitador' | 'sinrostro' | 'estatua' | 'consumido' | 'espectro' | 'velado' | 'gargola' | 'ojo';
 export type ThreatState = 'patrol' | 'suspicious' | 'search' | 'chase' | 'retreat' | 'frozen';
 export interface Threat {
   id: number; kind: ThreatKind; floor: FloorId; x: number; y: number; hx: number; hy: number; state: ThreatState; stateT: number; t: number; life: number;
@@ -24,23 +24,25 @@ export const newDirector = (): Director => ({ tension: 0, nextT: 35, envT: 25, l
 // cuánto oye, si atraviesa paredes y cuánto lastima.
 export const STATS: Record<ThreatKind, { name: string; walk: number; run: number; sight: number; dark: number; hear: number; ghostly: boolean; dmg: number; life: number }> = {
   presencia: { name: 'La Presencia', walk: 1.1, run: 1.4, sight: 7, dark: 3, hear: 1, ghostly: true, dmg: 0, life: 70 },
-  alto: { name: 'El Alto', walk: 1.1, run: 2.6, sight: 10, dark: 3, hear: 0.8, ghostly: false, dmg: 34, life: 95 },
-  reptante: { name: 'La que se arrastra', walk: 1.5, run: 3.9, sight: 0, dark: 0, hear: 1.7, ghostly: false, dmg: 25, life: 85 },
+  alto: { name: 'El Verdugo', walk: 1.1, run: 2.6, sight: 10, dark: 3, hear: 0.8, ghostly: false, dmg: 34, life: 95 },
+  reptante: { name: 'El Sabueso', walk: 1.5, run: 3.9, sight: 0, dark: 0, hear: 1.7, ghostly: false, dmg: 25, life: 85 },
   cornudo: { name: 'El Cornudo', walk: 1.4, run: 3.3, sight: 8, dark: 3, hear: 1, ghostly: false, dmg: 30, life: 90 },
   imitador: { name: 'El Imitador', walk: 1.2, run: 3, sight: 7, dark: 2.5, hear: 1, ghostly: false, dmg: 25, life: 100 },
   sinrostro: { name: 'Sin Rostro', walk: 1.1, run: 2.2, sight: 6, dark: 3.5, hear: 1, ghostly: true, dmg: 20, life: 80 },
   estatua: { name: 'La Estatua', walk: 0, run: 3.1, sight: 9, dark: 9, hear: 0, ghostly: false, dmg: 40, life: Infinity },
   consumido: { name: 'El Consumido', walk: 1.6, run: 3.1, sight: 9, dark: 9, hear: 1.2, ghostly: false, dmg: 30, life: 60 },
-  espectro: { name: 'Acólita', walk: 0.9, run: 2, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
+  espectro: { name: 'La Alada', walk: 0.9, run: 2, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
+  gargola: { name: 'La Gárgola', walk: 1.3, run: 3.5, sight: 9, dark: 3, hear: 1, ghostly: false, dmg: 22, life: 75 },
+  ojo: { name: 'El Ojo', walk: 0.7, run: 1.6, sight: 12, dark: 5, hear: 0.6, ghostly: true, dmg: 18, life: 80 },
   velado: { name: 'El Velado', walk: 1.3, run: 1.6, sight: 40, dark: 40, hear: 1, ghostly: false, dmg: 22, life: Infinity },
 };
 // Qué amenazas viven en cada piso (y desde qué capítulo: 0 = I).
 const BY_FLOOR: Record<FloorId, [ThreatKind, number][]> = {
   p1: [['sinrostro', 1], ['alto', 2], ['imitador', 3]],
-  pb: [['cornudo', 2], ['reptante', 2], ['imitador', 3], ['espectro', 3]],
-  p2: [['alto', 2], ['reptante', 3], ['sinrostro', 2]],
-  sot: [['reptante', 2], ['cornudo', 2], ['sinrostro', 2]],
-  cat: [['reptante', 2], ['espectro', 2], ['cornudo', 3], ['alto', 3]],
+  pb: [['cornudo', 2], ['reptante', 2], ['imitador', 3], ['espectro', 3], ['gargola', 4]],
+  p2: [['alto', 2], ['reptante', 3], ['sinrostro', 2], ['gargola', 2]],
+  sot: [['reptante', 2], ['cornudo', 2], ['sinrostro', 2], ['ojo', 3]],
+  cat: [['reptante', 2], ['espectro', 2], ['cornudo', 3], ['alto', 3], ['ojo', 2]],
   rit: [['sinrostro', 2]],
 };
 // Estatuas fijas: galerías, jardín y catacumbas.
@@ -161,7 +163,7 @@ export function updateThreats(g: Game, dt: number) {
     // ── Sin Rostro se come la luz si está cerca.
     if (t.kind === 'sinrostro' && d < 5 && g.light.type && g.light.on) { g.light.left = Math.max(0, g.light.left - dt * 2.5); if (Math.random() < dt * 0.8) g.light.gutter = 0.25; }
     // ── El Imitador llama con voces de otros.
-    if (t.kind === 'imitador') { t.voiceT -= dt; if (t.voiceT <= 0 && d < 16 && t.state !== 'chase') { t.voiceT = rand(9, 16); g.events.push({ type: 'sfx', name: 'mimic', x: t.x, y: t.y }); if (d > 6) say(g, ['«¿Hay alguien ahí? Soy Inés...»', '«Señor... por aquí, señor...»', '«Julián... vení...»', '«¡Ayuda! ¡Estoy atrapada!»'][Math.floor(Math.random() * 4)], 3); } }
+    if (t.kind === 'imitador') { t.voiceT -= dt; if (t.voiceT <= 0 && d < 16 && t.state !== 'chase') { t.voiceT = rand(9, 16); g.events.push({ type: 'sfx', name: 'mimic', x: t.x, y: t.y }); if (d > 6) say(g, ['«¿Hay alguien ahí? Soy Inés...»', '«Señor... por aquí, señor...»', '«Demian... vení...»', '«¡Ayuda! ¡Estoy atrapada!»'][Math.floor(Math.random() * 4)], 3); } }
     // ── Oír ruidos.
     for (const n of g.noise) {
       if (n.floor !== t.floor || s.hear <= 0) continue;

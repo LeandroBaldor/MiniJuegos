@@ -1,4 +1,4 @@
-// Mansión: otro mundo — los dibujos en pixel art (16 × 16; el jefe 32 × 32), escritos como texto: cada letra es un
+// Mansión: Otro Mundo — los dibujos en pixel art (16 × 16; el jefe 32 × 32), escritos como texto: cada letra es un
 // color de la paleta y el punto es transparente. Se arman una sola vez en lienzos chiquitos.
 
 export const PAL: Record<string, string> = {

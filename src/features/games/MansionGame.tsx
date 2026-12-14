@@ -4,7 +4,7 @@ import { TouchGrips } from './TouchGrips';
 import { GamePad } from './GamePad';
 import { pixelRatio, useFitScreen } from './fitScreen';
 import {
-  DOC_TOTAL, ECLIPSE, FLOOR_ORDER, MAX_HP, OLD_SAVE_KEY, SAVE_KEY, attack, choose, clockText, closeDoc, curFloor, cycleLight, dialogNode, dialogOptions,
+  npcVisible, DOC_TOTAL, ECLIPSE, FLOOR_ORDER, MAX_HP, OLD_SAVE_KEY, SAVE_KEY, attack, choose, clockText, closeDoc, curFloor, cycleLight, dialogNode, dialogOptions,
   dialogText, drinkTea, fromSave, interact, newGame, respawn, step, takeEvents, throwWater, toSave, toggleLight, view,
   type Game, type Input, type Mode, type Save,
 } from './mansion';
@@ -14,7 +14,8 @@ import { T, drawGame, drawMinimap, drawPrompt, flashLightning, minimapSize } fro
 import { iconUrl } from './mansionSprites';
 import { lineOfSight } from './mansionWorld';
 import { FLOORS, type FloorId } from './mansionData';
-import { mansionAudio, setAmbient, sfx, startAmbient, stopAmbient } from './mansionSound';
+import { hasSample, mansionAudio, setAmbient, setSteps, sfx, startAmbient, stopAmbient } from './mansionSound';
+import { FEMALE_LOOKS, preloadArt } from './mansionImages';
 import './mansion.css';
 
 const RECORD_KEY = 'escritorio-personal-juegos:mansion-record';
@@ -33,7 +34,7 @@ function hadOldSave() { try { return !!localStorage.getItem(OLD_SAVE_KEY); } cat
 function readReduce() { try { return localStorage.getItem(OPTS_KEY) === 'reduce'; } catch { return false; } }
 export const formatMansionTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-type Status = 'ready' | 'playing' | 'paused';
+type Status = 'ready' | 'intro' | 'playing' | 'paused';
 type Tab = 'luz' | 'llaves' | 'objetos' | 'docs' | 'misiones' | 'pistas' | 'mapa';
 const TABS: [Tab, string, string][] = [['luz', '🕯', 'Luz'], ['llaves', '🗝', 'Llaves'], ['objetos', '🎒', 'Objetos'], ['docs', '📜', 'Documentos'], ['misiones', '📖', 'Misiones'], ['pistas', '🔍', 'Evidencias'], ['mapa', '🗺', 'Mapa']];
 interface Hud {
@@ -116,10 +117,13 @@ export function Mansion() {
     input.current = { up: false, down: false, left: false, right: false, run: false };
     setHasSave(true); setSel(0); setMapFloor(null);
     setBanner({ text: how === 'new' ? 'Capítulo I · El despertar' : CHAPTERS[Math.min(g.chapter, CHAPTERS.length - 1)].title, key: Date.now() });
-    sync(); setStatus('playing'); paint();
+    sync(); setStatus(how === 'new' ? 'intro' : 'playing'); paint();
   }, [mode, reduce, paint, sync]);
+  const [savedKey, setSavedKey] = useState(0);
+  const saveNow = useCallback(() => { const g = gameRef.current; if (!g || !liveRef.current || g.phase === 'end') return; writeSave(g); setHasSave(true); setSavedKey(Date.now()); sfx('select'); }, []);
 
   useEffect(() => {
+    preloadArt();
     if (!gameRef.current) { const g = newGame('tranquilo', readReduce()); g.light.type = 'vela_grande'; g.light.left = 300; gameRef.current = g; }
     paint();
     const stage = stageRef.current; if (!stage) return;
@@ -130,8 +134,10 @@ export function Mansion() {
 
   // El ciclo del juego.
   useEffect(() => {
-    if (status !== 'playing') { stopAmbient(); return; }
-    let frame = 0, last = performance.now(), saveT = 0, heart = 0, thunderT = 20 + Math.random() * 30, stepsT = 0, tickT = 0;
+    if (status !== 'playing') { if (status !== 'intro') stopAmbient(); return; }
+    startAmbient();
+    let frame = 0, last = performance.now(), saveT = 0, heart = 0, thunderT = 20 + Math.random() * 30, stepsT = 0, tickT = 0, stepMat = 'wood', ghostT = 0;
+    const whisperAt = new Map<string, number>();
     const tick = (nowT: number) => {
       const g = gameRef.current; if (!g) return;
       const dt = Math.min(0.05, Math.max(0, (nowT - last) / 1000)); last = nowT;
@@ -140,7 +146,8 @@ export function Mansion() {
       const at = (x: number, y: number, name: string, base = 1) => { const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); const gain = base * Math.pow(Math.max(0, 1 - d / 24), 1.4); sfx(name, dx / 9, gain, !lineOfSight(f, p.x, p.y, x, y)); };
       for (const e of takeEvents(g)) {
         switch (e.type) {
-          case 'step': sfx(`step:${e.mat}`, 0, e.run ? 0.9 : 0.55); break;
+          case 'step': stepMat = e.mat; if (!hasSample('pasos')) sfx(`step:${e.mat}`, 0, e.run ? 0.9 : 0.55); break;
+          case 'select': sfx('select'); break;
           case 'pickup': sfx(ITEMS[e.item]?.cat === 'llave' ? 'key' : 'pickup'); break;
           case 'doc': sfx('doc'); break;
           case 'door': at(e.x, e.y, e.slam ? 'slam' : 'door'); break;
@@ -180,6 +187,21 @@ export function Mansion() {
         stepsT = 0.45;
         for (const t of g.threats) { if (t.floor !== g.floor || Math.hypot(t.vx, t.vy) < 0.2) continue; const name = t.kind === 'reptante' ? 'skitter' : t.kind === 'consumido' || t.kind === 'imitador' ? 'drag' : t.kind === 'estatua' ? 'stone' : t.ghostly ? (Math.random() < 0.2 ? 'whisper' : '') : 'heavystep'; if (name) at(t.x, t.y, name, 0.8); }
       }
+      // Los pasos de Demian (mp3 en bucle) y los susurros de los fantasmas cercanos.
+      setSteps(g.phase === 'play' && !p.hidden && !!p.moving, input.current.run || runRef.current, stepMat === 'grass' || stepMat === 'carpet');
+      ghostT -= dt;
+      if (ghostT <= 0 && g.phase === 'play') {
+        ghostT = 0.5;
+        const near: { key: string; x: number; y: number; female: boolean }[] = [];
+        for (const n of g.npcs) if (!n.gone && n.floor === g.floor && NPCS[n.id].ghost && npcVisible(g, n)) near.push({ key: `n-${n.id}`, x: n.x, y: n.y, female: FEMALE_LOOKS.has(NPCS[n.id].look) });
+        g.apparitions.forEach((a, i) => { if (a.floor === g.floor) near.push({ key: `a-${i}-${a.look}`, x: a.x, y: a.y, female: FEMALE_LOOKS.has(a.look) }); });
+        for (const w of near) {
+          if (Math.hypot(w.x - p.x, w.y - p.y) > 10 || (whisperAt.get(w.key) ?? 0) > g.time) continue;
+          whisperAt.set(w.key, g.time + 9 + Math.random() * 8);
+          at(w.x, w.y, w.female ? 'ghost:f' : 'ghost:m', 1.1);
+          break;
+        }
+      }
       tickT -= dt;
       if (tickT <= 0) { tickT = 1; const cl = f.furn.find(fu => fu.kind === 'clock' && Math.hypot(fu.x - p.x, fu.y - p.y) < 7); if (cl) at(cl.x, cl.y, 'tick', 0.6); }
       heart -= dt; if (p.hp < 35 && g.phase === 'play' && heart <= 0) { sfx('heart'); heart = 0.9; }
@@ -211,6 +233,7 @@ export function Mansion() {
     const keys: Record<string, keyof Input> = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
     const down = (ev: KeyboardEvent) => {
       const s = statusRef.current, g = gameRef.current;
+      if (s === 'intro') { if (ev.key === 'e' || ev.key === 'E') { ev.preventDefault(); setStatus('playing'); } return; }
       if (!g) return;
       if (ev.key === 'Shift') input.current.run = true;
       if ((ev.key === 'p' || ev.key === 'P' || ev.key === 'Escape') && (s === 'playing' || s === 'paused')) {
@@ -270,16 +293,17 @@ export function Mansion() {
   const desc = picked && hud?.inv.some(([id]) => id === picked) ? <div className="mn-item-desc"><strong>{ITEMS[picked].name}</strong><p>{ITEMS[picked].desc}</p>{picked === 'te' && <button type="button" onClick={() => act('tea')}>Tomar el té</button>}</div> : null;
   const L = hud?.light;
 
-  return <section className="runner mansion" style={fit} aria-label="Mansión: otro mundo">
+  return <section className="runner mansion" style={fit} aria-label="Mansión: Otro Mundo">
     <TouchGrips actionLabel="✝" extra={extraBtns('attack')} />
     <div className="runner-bar">
       <Link className="runner-back" to="/juegos">‹ Juegos</Link>
-      <h1>Mansión: otro mundo</h1>
+      <h1>Mansión: Otro Mundo</h1>
       {playing && <div className="runner-scores">
         {hud.clock && <span className={hud.late ? 'mn-late' : ''}>🕰 <strong data-testid="mn-clock">{hud.clock}</strong></span>}
         <span>Cap. <strong data-testid="mn-chapter">{Math.min(hud.chapter + 1, CHAPTERS.length)}/{CHAPTERS.length}</strong></span>
         <span>📜 <strong data-testid="mn-story">{hud.docs.length}/{DOC_TOTAL}</strong></span>
       </div>}
+      {(status === 'playing' || status === 'paused') && <button type="button" className="mn-savebtn" onClick={saveNow} title="Guardar partida" aria-label="Guardar partida">💾<span> Guardar</span></button>}
       {(status === 'playing' || status === 'paused') && <button type="button" onClick={() => setStatus(s => s === 'playing' ? 'paused' : 'playing')}>{status === 'playing' ? 'Pausa' : 'Seguir'}</button>}
     </div>
     <div className="mn-body">
@@ -289,6 +313,7 @@ export function Mansion() {
         {playing && L && <div className={`mn-lightchip${L.frac < 0.22 && L.lit ? ' mn-low' : ''}`} data-testid="mn-light">
           {L.type ? <>{L.lit ? '🕯' : '◌'} {LIGHTS[L.type].name}{!L.on && ' (apagada)'} <b>{formatMansionTime(L.left)}</b><i><em style={{ width: `${L.frac * 100}%` }} /></i></> : <>◌ Sin luz <small>(L para elegir otra)</small></>}
         </div>}
+        {savedKey > 0 && <div key={savedKey} className="mn-saved" role="status" data-testid="mn-saved">💾 Partida guardada</div>}
         {playing && hud.hidden && <div className="mn-hidechip" role="status">Escondido · E para salir</div>}
         {playing && banner && <div key={banner.key} className="mn-banner" role="status">{banner.text}</div>}
         {playing && hud.msg && hud.phase === 'play' && <div className="mn-msg" role="status" data-testid="mn-msg">{hud.msg}</div>}
@@ -321,9 +346,8 @@ export function Mansion() {
         </div>}
         {status !== 'playing' && <div className="runner-overlay mn-over" role="dialog" aria-labelledby="mn-title">
           {status === 'ready' && <div className="mn-start">
-            <h2 id="mn-title" className="mn-logo">Mansión: otro mundo</h2>
-            <p className="mn-sub">El ritual olvidado</p>
-            <p className="mn-intro">Despertás en el piso de una habitación. No recordás tu nombre, ni cómo llegaste, ni qué pasó en las últimas horas. La mansión está a oscuras y todas las salidas están cerradas.</p>
+            <h2 id="mn-title" className="mn-logo">Mansión: Otro Mundo</h2>
+            <p className="mn-intro">No sabés quién sos ni cómo llegaste. Estás atrapado en una mansión a oscuras. Resolvé los acertijos para descubrir qué pasó y poder salir.</p>
             {oldSave && <p className="mn-note">La mansión cambió: la partida de Mansión Umbral no se puede seguir. Empezá una nueva.</p>}
             <p className="runner-keys"><kbd>WASD</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>E</kbd> usar, hablar, esconderse · <kbd>F</kbd> prender/apagar la luz · <kbd>L</kbd> cambiar de luz · <kbd>Espacio</kbd> crucifijo · <kbd>Q</kbd> agua bendita · <kbd>T</kbd> té · <kbd>Esc</kbd> pausa</p>
             <div className="mn-modes" role="group" aria-label="Modo">
@@ -337,9 +361,18 @@ export function Mansion() {
             </div>
             {record.escapes > 0 && <p className="mn-record">🏆 {record.escapes} {record.escapes === 1 ? 'final' : 'finales'} jugados · descubiertos {record.endings.length}/5{record.best ? ` · mejor tiempo ${formatMansionTime(record.best)}` : ''}</p>}
           </div>}
-          {status === 'paused' && <div><h2 id="mn-title">Pausa</h2><p>La partida se guarda sola.</p>
+          {status === 'intro' && <div className="mn-paper-wrap">
+            <article className="mn-paper" data-testid="mn-paper" aria-label="Comienzo">
+              <p>Demian se despertó en una mansión a la que no sabe cómo llegó.</p>
+              <p>Todo está a oscuras y en silencio.</p>
+              <p>Pero se oyen cosas. Sabe que no está solo.</p>
+              <p>Necesita saber qué pasó.</p>
+            </article>
+            <button type="button" autoFocus onClick={() => setStatus('playing')}>Comenzar</button>
+          </div>}
+          {status === 'paused' && <div><h2 id="mn-title">Pausa</h2><p>Guardá la partida para retomarla después desde «Continuar partida». También se guarda sola cada tanto.</p>
             <label className="mn-check"><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reducir parpadeos y destellos</label>
-            <div className="mn-actions"><button type="button" autoFocus onClick={() => setStatus('playing')}>Seguir</button><Link className="mn-link" to="/juegos">Salir</Link></div></div>}
+            <div className="mn-actions"><button type="button" autoFocus onClick={() => setStatus('playing')}>Seguir</button><button type="button" className="mn-secondary" onClick={saveNow}>💾 Guardar partida</button><Link className="mn-link" to="/juegos">Salir</Link></div></div>}
         </div>}
       </div>
       <aside className="mn-panel" aria-label="Lo que llevás">
@@ -348,7 +381,7 @@ export function Mansion() {
           <div className="mn-bar mn-bar--wax" aria-label="Luz"><span>🕯 {L?.type ? LIGHTS[L.type].name : 'Sin luz'}</span><i style={{ width: `${(L?.frac ?? 0) * 100}%` }} /><b>{L?.type ? formatMansionTime(L.left) : '—'}</b></div>
         </div>
         <section className="mn-box mn-now">
-          <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Mansión: otro mundo'}</h3>
+          <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Mansión: Otro Mundo'}</h3>
           <p className="mn-mission-title" data-testid="mn-objective">{hud ? (hud.objective || '—') : 'Empezá una partida.'}</p>
         </section>
         <nav className="mn-tabs" role="tablist" aria-label="Categorías">

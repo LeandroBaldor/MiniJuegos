@@ -1,4 +1,4 @@
-// Mansión: otro mundo — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
+// Mansión: Otro Mundo — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
 // los diálogos, los capítulos y la partida guardada. La luz está en mansionLight.ts, la arquitectura en
 // mansionWorld.ts, las amenazas y el director de terror en mansionThreats.ts.
 import { type FloorId, type Lock } from './mansionData';
@@ -20,7 +20,7 @@ export interface Proj { kind: 'water' | 'orb'; floor: FloorId; x: number; y: num
 export interface Puff { kind: 'splash' | 'spark' | 'soul' | 'smoke' | 'ember'; x: number; y: number; vx: number; vy: number; t: number; life: number }
 export interface Noise { floor: FloorId; x: number; y: number; r: number; t: number }
 export type Ev =
-  | { type: 'step'; mat: string; run: boolean } | { type: 'pickup'; item: string } | { type: 'doc' } | { type: 'door'; x: number; y: number; slam?: boolean }
+  | { type: 'step'; mat: string; run: boolean } | { type: 'select' } | { type: 'pickup'; item: string } | { type: 'doc' } | { type: 'door'; x: number; y: number; slam?: boolean }
   | { type: 'locked' } | { type: 'unlock' } | { type: 'hurt' } | { type: 'swing' } | { type: 'repel' } | { type: 'throw' } | { type: 'splash' }
   | { type: 'talk' } | { type: 'stairs' } | { type: 'floor' } | { type: 'hide' } | { type: 'unhide' } | { type: 'light'; on: boolean } | { type: 'lightout' }
   | { type: 'match' } | { type: 'save' } | { type: 'chapter' } | { type: 'evidence' } | { type: 'dead' } | { type: 'end' } | { type: 'boss' } | { type: 'note'; note: string }
@@ -164,6 +164,7 @@ function enterNode(g: Game, node: string) {
 export function choose(g: Game, i: number) {
   const o = dialogOptions(g)[i];
   if (!o || g.phase !== 'dialog') return;
+  g.events.push({ type: 'select' });
   let next = o.next;
   if (o.do) {
     if (o.do.seq) next = seqStep(g, o.do.seq[0], o.do.seq[1]) ?? next;
@@ -549,10 +550,11 @@ export interface Save {
   v: 2; mode: Mode; floor: FloorId; flags: string[]; docs: string[]; inv: Record<string, number>; taken: number[]; doors: number[];
   cp: { floor: FloorId; x: number; y: number }; clock: number; time: number; hp: number; light: LightState; candles: Game['candles'];
   explored: number[]; evidence: string[]; journal: Game['journal']; deaths: number; chapter: number; npcGone: string[];
+  pos?: { floor: FloorId; x: number; y: number; face: Game['p']['face'] };
 }
 export function toSave(g: Game): Save {
   return {
-    v: 2, mode: g.mode, floor: g.checkpoint.floor, flags: [...g.flags], docs: [...g.docs], inv: { ...g.inv }, taken: g.items.filter(i => i.taken).map(i => i.i),
+    v: 2, pos: { floor: g.floor, x: g.p.hideAt?.[0] ?? g.p.x, y: g.p.hideAt?.[1] ?? g.p.y, face: g.p.face }, mode: g.mode, floor: g.checkpoint.floor, flags: [...g.flags], docs: [...g.docs], inv: { ...g.inv }, taken: g.items.filter(i => i.taken).map(i => i.i),
     doors: g.world.doors.filter(d => d.open).map(d => d.idx), cp: g.checkpoint, clock: g.clock, time: g.time, hp: g.p.hp,
     light: JSON.parse(JSON.stringify(g.light)), candles: g.candles, explored: [...g.explored], evidence: g.evidence, journal: g.journal.slice(0, 60),
     deaths: g.deaths, chapter: g.chapter, npcGone: g.npcs.filter(n => n.gone).map(n => n.id),
@@ -568,6 +570,8 @@ export function fromSave(s: Save, reduce = false): Game {
   g.explored = new Set(s.explored); g.deaths = s.deaths; g.chapter = s.chapter;
   for (const id of s.npcGone ?? []) { const n = g.npcs.find(c => c.id === id); if (n) n.gone = true; }
   if (g.flags.has('jefe') && !g.flags.has('portal_cerrado')) { g.flags.delete('jefe'); for (const x of ['sello_1', 'sello_2', 'sello_3']) g.flags.delete(`usado_${x}`); }
+  // Se retoma justo donde se guardó (salvo en medio de la pelea final: ahí, desde el último lugar seguro).
+  if (s.pos && !s.flags.includes('jefe') && g.world.floors[s.pos.floor]) { g.floor = s.pos.floor; g.p.x = s.pos.x; g.p.y = s.pos.y; g.p.face = s.pos.face ?? 'down'; }
   g.threats = []; placeStatues(g);
   g.events = []; g.room = -1; g.phase = 'play'; enterRoom(g); g.events = [];
   return g;

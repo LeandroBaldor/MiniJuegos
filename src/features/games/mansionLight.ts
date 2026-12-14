@@ -1,4 +1,4 @@
-// Mansión: otro mundo — las fuentes de luz. La mansión está siempre a oscuras: solo se ve lo que alumbra la luz
+// Mansión: Otro Mundo — las fuentes de luz. La mansión está siempre a oscuras: solo se ve lo que alumbra la luz
 // que llevás. Cada fuente dura un tiempo (configurable acá) y se va apagando de a poco cuando se agota.
 
 export type LightType = 'fosforo' | 'vela_peq' | 'vela_grande' | 'lampara' | 'linterna';

@@ -1,4 +1,6 @@
-// Mansión: otro mundo — el sonido. Todo se genera con Web Audio (sin archivos). Los sonidos que vienen de un
+// Mansión: Otro Mundo — el sonido. Los pasos, los susurros de los fantasmas, las puertas, la selección en los
+// diálogos y la música de ambiente (ambiente-1 … 6, en orden y en ronda) son archivos mp3; el resto se genera
+// con Web Audio. Los sonidos que vienen de un
 // lugar (una puerta, los pasos de algo, un susurro) se ubican a izquierda o derecha y se apagan con la
 // distancia; si hay una pared en el medio, suenan ahogados. Hay lluvia y truenos afuera, viento, un zumbido
 // grave, y una música lenta que aparece y se va, alternando con silencios.
@@ -20,6 +22,58 @@ export function mansionAudio() {
   return ctx;
 }
 const ok = () => !!mansionAudio() && !!master;
+
+// ── Los mp3.
+const FILES = import.meta.glob('./assets/mansion/*.mp3', { eager: true, import: 'default', query: '?url' }) as Record<string, string>;
+const fileUrl = (n: string) => FILES[`./assets/mansion/${n}.mp3`];
+const samples = new Map<string, AudioBuffer>();
+let samplesAsked = false;
+function loadSamples() {
+  if (samplesAsked || !ctx || typeof fetch === 'undefined') return;
+  samplesAsked = true;
+  for (const n of ['pasos', 'fantasma-mujer', 'fantasma-hombre', 'seleccion', 'puerta-abierta', 'puerta-cerrada']) {
+    const url = fileUrl(n); if (!url) continue;
+    void fetch(url).then(r => r.arrayBuffer()).then(b => ctx!.decodeAudioData(b)).then(buf => { samples.set(n, buf); }).catch(() => { /* sin el archivo: queda el sonido sintetizado */ });
+  }
+}
+export const hasSample = (n: string) => samples.has(n);
+function playSample(n: string, out: AudioNode, opt: { offset?: number; dur?: number; rate?: number; gain?: number; fade?: number } = {}) {
+  const buf = samples.get(n); if (!buf || !ctx) return false;
+  const c = ctx, src = c.createBufferSource(), g = c.createGain(), t = c.currentTime, fade = opt.fade ?? 0;
+  src.buffer = buf; src.playbackRate.value = opt.rate ?? 1;
+  const dur = Math.min(opt.dur ?? buf.duration, buf.duration - (opt.offset ?? 0)), peak = opt.gain ?? 1;
+  if (fade > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + fade); g.gain.setValueAtTime(peak, t + Math.max(fade, dur - fade)); g.gain.linearRampToValueAtTime(0.0001, t + dur); }
+  else g.gain.value = peak;
+  src.connect(g).connect(out); src.start(t, opt.offset ?? 0, dur + 0.05);
+  return true;
+}
+
+// Los pasos del protagonista: el mp3 en bucle mientras camina (más rápido si corre).
+let steps: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+export function setSteps(moving: boolean, run = false, soft = false) {
+  if (!ctx || !master) return;
+  if (!steps) {
+    const buf = samples.get('pasos'); if (!buf) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain(); src.buffer = buf; src.loop = true; gain.gain.value = 0;
+    src.connect(gain).connect(master); src.start(0, Math.random() * buf.duration); steps = { src, gain };
+  }
+  const t = ctx.currentTime;
+  steps.src.playbackRate.setTargetAtTime(run ? 1.5 : 1, t, 0.05);
+  steps.gain.gain.setTargetAtTime(moving ? (soft ? 0.32 : 0.6) * (run ? 1.15 : 1) : 0, t, moving ? 0.03 : 0.06);
+}
+
+// La música de ambiente: ambiente-1, 2, … 6 y vuelve a empezar.
+const AMBIENT = [1, 2, 3, 4, 5, 6].map(i => fileUrl(`ambiente-${i}`)).filter(Boolean);
+let track: HTMLAudioElement | null = null, trackIdx = 0;
+function playTrack() {
+  if (typeof Audio === 'undefined' || !AMBIENT.length) return;
+  if (!track) {
+    track = new Audio(AMBIENT[trackIdx % AMBIENT.length]); track.volume = 0.5; track.preload = 'auto';
+    track.addEventListener('ended', () => { trackIdx = (trackIdx + 1) % AMBIENT.length; if (track) { track.src = AMBIENT[trackIdx]; void track.play().catch(() => { /* sin permiso para sonar */ }); } });
+  }
+  void track.play().catch(() => { /* sin permiso para sonar todavía */ });
+}
+export const ambientTrack = () => trackIdx + 1;
 const now = () => ctx!.currentTime;
 
 // Un "bus" para un sonido ubicado: paneo, volumen y (si hay pared) un filtro que lo ahoga.
@@ -46,7 +100,9 @@ function piano(out: AudioNode, f: number, t: number, peak = 0.12) { for (const [
 
 // Ambiente continuo.
 export function startAmbient() {
-  if (!ok() || amb) return;
+  if (!ok()) return;
+  loadSamples(); playTrack();
+  if (amb) return;
   const c = ctx!, mk = () => { const g = c.createGain(); g.gain.value = 0; g.connect(master!); return g; };
   const drone = mk(), rain = mk(), wind = mk(), music = mk(), breath = mk();
   const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
@@ -70,13 +126,13 @@ export function setAmbient(s: { on: boolean; outdoor: number; deep: boolean; ten
   // La música aparece unos 70 s y se va otros 70-120 s.
   musicPhase = (s.t % 170);
   const music = musicPhase < 70 ? Math.sin(Math.PI * musicPhase / 70) : 0;
-  amb.drone.gain.setTargetAtTime(on * (0.04 + s.tense * 0.07 + (s.deep ? 0.05 : 0)), t, 0.8);
+  amb.drone.gain.setTargetAtTime(on * (0.012 + s.tense * 0.06 + (s.deep ? 0.03 : 0)), t, 0.8);
   amb.rain.gain.setTargetAtTime(on * 0.05 * s.outdoor, t, 1);
   amb.wind.gain.setTargetAtTime(on * (s.deep ? 0.015 : 0.06), t, 1);
-  amb.music.gain.setTargetAtTime(on * 0.012 * music, t, 2);
+  amb.music.gain.setTargetAtTime(on * 0 * music, t, 2); // la música ahora es la de los mp3
   amb.breath.gain.setTargetAtTime(on && s.breath ? 0.05 : 0, t, 0.5);
 }
-export function stopAmbient() { if (amb) setAmbient({ on: false, outdoor: 0, deep: false, tense: 0, breath: false, t: 0 }); }
+export function stopAmbient() { if (amb) setAmbient({ on: false, outdoor: 0, deep: false, tense: 0, breath: false, t: 0 }); setSteps(false); track?.pause(); }
 
 // Un sonido; pan/gain/muffle para los que vienen de un lugar.
 let stepSide = 0;
@@ -84,6 +140,18 @@ export function sfx(name: string, pan = 0, gain = 1, muffle = false) {
   if (!ok() || gain < 0.02) return;
   const t = now(), o = bus(pan, gain, muffle);
   if (name.startsWith('note:')) { piano(o, NOTE[name.slice(5)] ?? 440, t, 0.18); return; }
+  // Los que vienen de archivo.
+  if (name === 'ghost:f' || name === 'ghost:m') {
+    const n = name === 'ghost:f' ? 'fantasma-mujer' : 'fantasma-hombre', buf = samples.get(n);
+    if (buf) { const dur = Math.min(buf.duration, 3.5 + Math.random() * 3); playSample(n, o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.6, gain: 0.9 }); }
+    else hiss(o, 'bandpass', 2200, t, 1.2, 0.05, 0.3, 3400, 4);
+    return;
+  }
+  if (name === 'select' && playSample('seleccion', o, { gain: 0.8 })) return;
+  if ((name === 'door' || name === 'doorcreak') && playSample('puerta-abierta', o, { gain: 0.9 })) return;
+  if (name === 'locked' && playSample('puerta-cerrada', o, { gain: 0.75 })) return;
+  if (name === 'doorclose' && playSample('puerta-cerrada', o, { gain: 0.85 })) return;
+  if (name === 'slam' && playSample('puerta-cerrada', o, { gain: 1.2 })) { tone(o, 'sine', 90, 40, t, 0.3, 0.25); return; }
   switch (name) {
     case 'step:wood': stepSide ^= 1; hiss(o, 'bandpass', stepSide ? 420 : 360, t, 0.09, 0.25, 0.004, undefined, 2); tone(o, 'sine', 110, 60, t, 0.07, 0.12); if (Math.random() < 0.12) tone(o, 'triangle', 190, 150, t + 0.02, 0.18, 0.04); break; // con algún crujido
     case 'step:marble': stepSide ^= 1; hiss(o, 'highpass', 2600, t, 0.05, 0.12); tone(o, 'sine', 160, 90, t, 0.05, 0.08); break;

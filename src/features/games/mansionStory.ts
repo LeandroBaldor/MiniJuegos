@@ -1,4 +1,4 @@
-// Mansión: otro mundo — «El ritual olvidado». La historia, los objetos, los documentos, las evidencias, los
+// Mansión: Otro Mundo — «El ritual olvidado». La historia, los objetos, los documentos, las evidencias, los
 // personajes, los diálogos, los acertijos, los capítulos y los finales. Todo son datos: mansion.ts los ejecuta.
 //
 // Lo que pasó (el jugador lo descubre de a poco; nunca se dice al principio):
@@ -8,7 +8,7 @@
 //   puerta para que ÉL entre», entendieron «para que ELLA vuelva». La última línea la leyó la Voz de la Orden.
 // - Se abrió un portal. Una entidad, el Velado, atrapó las almas y convirtió la casa en una prisión. Se alimenta
 //   de recuerdos y de culpa: por eso todos despertaron sin memoria.
-// - Los "perdidos" (Inés, el doctor Funes, Matilde) eran de la Orden. El protagonista también: es Julián Arce, la
+// - Los "perdidos" (Inés, el doctor Funes, Matilde) eran de la Orden. El protagonista también: es Demian Arce, la
 //   Voz, el que pronunció las últimas palabras. La nota del principio la escribió él mismo antes de olvidar.
 // - Secreto: el Velado no vino de afuera. Es Edmundo, que se ofreció como recipiente para traer a su hija.
 
@@ -72,8 +72,8 @@ export const DOCS: Record<string, { title: string; text: string }> = {
   informe_experimentos: { title: 'Informe de los experimentos', text: 'Dr. E. Funes — Procedimiento de olvido.\n\nCon láudano, frío y la palabra correcta, un sujeto puede olvidar una noche entera. Probado en criados. Funciona.\n\nSi el ritual falla, lo aplicaremos a todos los participantes. Empezando por la Voz: es el que más tiene para olvidar.' },
   inscripcion_osario: { title: 'Inscripción del osario', text: '«Los huesos no recuerdan: por eso descansan.\nLos vivos que olvidan no descansan nunca.»' },
   epitafio: { title: 'Epitafio de Edmundo Valdemar', text: 'La tumba está vacía.\n\nEn la tapa, con letras recientes: «Me ofrecí como recipiente para que ella volviera. Ahora me llaman el Velado. Si alguien dice mi nombre, recordaré quién fui.»\n\n— Edmundo' },
-  grabacion: { title: 'Grabación del fonógrafo', text: '(Una voz de hombre, cansada:)\n«Julián... Julián Arce. Si escuchás esto, el doctor ya te hizo olvidar. Fuiste vos quien leyó la última línea. No fue tu culpa... no del todo. Cerrá la puerta, hijo.»' },
-  fotografia: { title: 'La fotografía del ritual', text: 'Las tres partes encajan. Trece personas con túnicas grises alrededor de un círculo. En el medio, un muchacho lee un libro abierto.\n\nEse muchacho sos vos.\n\nAl dorso: «La Voz, Julián Arce. 3/3/1893».' },
+  grabacion: { title: 'Grabación del fonógrafo', text: '(Una voz de hombre, cansada:)\n«Demian... Demian Arce. Si escuchás esto, el doctor ya te hizo olvidar. Fuiste vos quien leyó la última línea. No fue tu culpa... no del todo. Cerrá la puerta, hijo.»' },
+  fotografia: { title: 'La fotografía del ritual', text: 'Las tres partes encajan. Trece personas con túnicas grises alrededor de un círculo. En el medio, un muchacho lee un libro abierto.\n\nEse muchacho sos vos.\n\nAl dorso: «La Voz, Demian Arce. 3/3/1893».' },
   vision: { title: 'Visión en la cámara del ritual', text: 'Las velas se prenden solas. Ves la noche entera: el círculo, el Maestro levantando la mano, tu voz diciendo la última línea... y la puerta abriéndose detrás de la nena, que no vuelve, sino que se va.\n\nRecordás todo.' },
 };
 export const DOC_ORDER = Object.keys(DOCS);
@@ -87,7 +87,7 @@ export const EVIDENCE: Record<string, string> = {
   error_manuscrito: 'El manuscrito decía «para que ÉL entre», no «para que ELLA vuelva».',
   retrato_cubierto: 'Bajo la tela del retrato de la galería II, un muchacho con una túnica gris: tu cara.',
   cuerpo_rawson: 'El cuerpo de Arturo Rawson, entre los barriles de la bodega. Tenía en la mano una página: «La Voz era J. A.».',
-  grabacion: 'La grabación del despacho dice tu nombre: Julián Arce.',
+  grabacion: 'La grabación del despacho dice tu nombre: Demian Arce.',
   fotografia: 'La fotografía reconstruida: el que lee el manuscrito sos vos.',
   vision: 'Lo recordaste todo: fuiste vos quien abrió la puerta.',
   epitafio: 'El Velado es Edmundo Valdemar.',
@@ -370,7 +370,7 @@ export const DIALOG: Record<string, DlgNode> = {
   ajedrez_mal: { who: 'cosa', title: 'La partida sin terminar', text: 'Las piezas vuelven solas a su lugar, una por una, haciendo clic. Clic. Clic.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
   ajedrez_hecho: { who: 'cosa', title: 'La partida sin terminar', text: 'El rey negro está caído.', options: [{ label: 'Seguir.' }] },
   fonografo: { who: 'cosa', title: 'Un fonógrafo', text: 'Un fonógrafo con un cilindro de cera puesto. La manivela está tibia.', options: [{ label: 'Darle cuerda y escuchar.', next: 'fonografo_escucha' }, { label: 'Dejarlo.' }] },
-  fonografo_escucha: { who: 'cosa', title: 'Un fonógrafo', text: DOCS.grabacion.text, do: { doc: 'grabacion', evidence: 'grabacion', flags: ['rec_grabacion'], journal: 'La grabación dice mi nombre: Julián Arce. Fui yo quien leyó la última línea.' }, options: [{ label: '...' }] },
+  fonografo_escucha: { who: 'cosa', title: 'Un fonógrafo', text: DOCS.grabacion.text, do: { doc: 'grabacion', evidence: 'grabacion', flags: ['rec_grabacion'], journal: 'La grabación dice mi nombre: Demian Arce. Fui yo quien leyó la última línea.' }, options: [{ label: '...' }] },
   retrato_cubierto: { who: 'cosa', title: 'Un retrato cubierto', text: 'Un retrato tapado con una tela negra. Abajo, una placa: «La Voz».', options: [{ label: 'Sacar la tela.', next: 'retrato_destapado' }, { label: 'Dejarlo.' }] },
   retrato_destapado: { who: 'cosa', title: 'Un retrato cubierto', text: 'Un muchacho con túnica gris, un libro abierto entre las manos. Tiene tu cara. Exactamente tu cara.', do: { evidence: 'retrato_cubierto', flags: ['rec_retrato'], journal: 'El retrato de «la Voz» tiene mi cara.' }, options: [{ label: '...' }] },
   cuerpo: { who: 'cosa', title: 'Entre los barriles', text: 'Un cuerpo sentado contra los barriles, con traje gris y una libreta. Lleva años acá. En la mano apretada, una página: «La Voz era J. A.».', do: { evidence: 'cuerpo_rawson', flags: ['cuerpo_hallado'], journal: 'Encontré el cuerpo de Arturo Rawson en la bodega.' }, options: [{ label: 'Cerrarle los ojos.' }] },
@@ -512,11 +512,11 @@ export const currentChapter = (v: View) => CHAPTERS.find(c => !chapterDone(v, c)
 
 export type Ending = 'redencion' | 'sacrificio' | 'egoista' | 'oscuro' | 'secreto' | 'eclipse';
 export const ENDINGS: Record<Ending, { title: string; text: string; good: boolean }> = {
-  redencion: { title: 'Final de redención', good: true, text: 'El sello se cerró sobre la puerta y la entidad cayó del otro lado con un grito que sonó, al final, como un llanto. Las almas pasaron a tu lado, una por una, hacia una luz que no era la de las velas.\n\nSaliste por la puerta principal con las primeras luces del día. Te llamás Julián Arce. Leíste la última línea. Y cerraste la puerta.' },
+  redencion: { title: 'Final de redención', good: true, text: 'El sello se cerró sobre la puerta y la entidad cayó del otro lado con un grito que sonó, al final, como un llanto. Las almas pasaron a tu lado, una por una, hacia una luz que no era la de las velas.\n\nSaliste por la puerta principal con las primeras luces del día. Te llamás Demian Arce. Leíste la última línea. Y cerraste la puerta.' },
   sacrificio: { title: 'Final de sacrificio', good: true, text: 'Cruzaste. Desde el otro lado, apoyaste el sello contra la puerta y la cerraste para siempre.\n\nArriba, la mansión amaneció en silencio. Inés, el doctor y Matilde salieron por la puerta principal sin recordar por qué lloraban. Vos te quedaste del lado de la oscuridad, sosteniendo la puerta.' },
   egoista: { title: 'Final egoísta', good: false, text: 'Corriste sin mirar atrás. La puerta principal se cerró detrás tuyo con un golpe y la mansión quedó en silencio... con todos los demás adentro.\n\nAfuera llueve. Todavía no recordás tu nombre. Pero cada noche, a medianoche, escuchás un canto que viene de muy lejos.' },
-  oscuro: { title: 'Final oscuro', good: false, text: 'Leíste la última línea otra vez, ahora sabiendo exactamente lo que hacías. La puerta se abrió del todo, y la entidad se inclinó ante vos.\n\nLa Orden del Velo tiene una nueva cabeza. Se llama Julián Arce, y tiene una voz que hasta los muertos escuchan.' },
-  secreto: { title: 'Final secreto', good: true, text: 'Al escuchar su nombre, Edmundo Valdemar recordó quién había sido. Soltó a las almas, soltó la casa, soltó el odio. Del otro lado de la puerta, una nena con vestido antiguo le tendió la mano.\n\n«Gracias, Julián», dijo, y la puerta se apagó como una vela. La maldición se rompió para siempre. Esta vez todos recordaron... y todos pudieron irse.' },
+  oscuro: { title: 'Final oscuro', good: false, text: 'Leíste la última línea otra vez, ahora sabiendo exactamente lo que hacías. La puerta se abrió del todo, y la entidad se inclinó ante vos.\n\nLa Orden del Velo tiene una nueva cabeza. Se llama Demian Arce, y tiene una voz que hasta los muertos escuchan.' },
+  secreto: { title: 'Final secreto', good: true, text: 'Al escuchar su nombre, Edmundo Valdemar recordó quién había sido. Soltó a las almas, soltó la casa, soltó el odio. Del otro lado de la puerta, una nena con vestido antiguo le tendió la mano.\n\n«Gracias, Demian», dijo, y la puerta se apagó como una vela. La maldición se rompió para siempre. Esta vez todos recordaron... y todos pudieron irse.' },
   eclipse: { title: 'Se acabó el tiempo', good: false, text: 'El reloj de la casa dio las 3:33 y la puerta de abajo se abrió del todo. La oscuridad subió por las escaleras, cuarto por cuarto, hasta llegar a vos.\n\nMañana despertarás otra vez en la habitación 7, sin recordar nada.' },
 };
 export const SOULS = ['alma_lieder', 'alma_leonor', 'alma_rawson', 'alma_ofelia'];

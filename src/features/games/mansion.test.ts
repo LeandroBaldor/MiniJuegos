@@ -75,7 +75,7 @@ function open(g: Game, a: string, b: string) {
   throw new Error(`sin lugar al lado de ${a}-${b}`);
 }
 
-describe('Mansión: otro mundo', () => {
+describe('Mansión: Otro Mundo', () => {
   it('la mansión tiene 6 pisos y todos los lugares pedidos', () => {
     const w = buildWorld();
     expect(Object.keys(w.floors)).toEqual(['pb', 'p1', 'p2', 'sot', 'cat', 'rit']);
@@ -214,6 +214,10 @@ describe('Mansión: otro mundo', () => {
     expect(h.inv.llave_7).toBe(1); expect(h.flags.has('hablo_ambrosio')).toBe(true); expect(h.world.doors.find(d => g.world.rooms[d.b].id === 'p1:g')!.open).toBe(true);
     expect(h.items.find(i => i.item === 'vela_peq')!.taken).toBe(true); expect(h.light.type).toBe('vela_peq');
     expect(toSave(h).v).toBe(2);
+    // Se retoma en el mismo lugar donde se guardó (no en el último lugar seguro).
+    const r = g.world.roomById['p1:x']; g.p.x = (r.x0 + r.x1) / 2; g.p.y = (r.y0 + r.y1) / 2;
+    const k = fromSave(JSON.parse(JSON.stringify(toSave(g))));
+    expect([k.floor, k.p.x, k.p.y]).toEqual(['p1', g.p.x, g.p.y]);
   });
 
   it('las amenazas no aparecen al principio y el director las va soltando de a poco', () => {
