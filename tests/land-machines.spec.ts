@@ -108,14 +108,21 @@ test('Batalla: se elige cuántas máquinas por lado, piedra-papel-tijera y parti
   await page.getByTestId(`lom-sq-0-${1 - moved}`).click();
   await expect.poll(() => lom(page, 'g.active')).toBe(1 - moved);
   expect(await lom(page, 'g.actions')).toBe(1);
-  // la mira es una palanca fina (corrección 24): 20 píxeles para arriba suben la flecha 3 grados, no la dan vuelta
+  // la mira (corrección 26): la altura del mouse da el ángulo (0,22° por píxel, siempre igual) y la distancia de costado
+  // da la fuerza (subir o bajar no la cambia; alejarse de costado cierra la curva)
   if (!isMobile) {
     const box = (await page.getByTestId('lom-canvas').boundingBox())!;
-    const ax = box.x + box.width * 0.75, ay = box.y + box.height * 0.4;
-    await page.mouse.move(ax, ay); await page.waitForTimeout(200);
-    const a0 = await lom(page, 'g.ms[g.active].aim') as number;
-    await page.mouse.move(ax, ay - 20, { steps: 4 });
-    await expect.poll(() => lom(page, 'g.ms[g.active].aim')).toBeCloseTo(Math.min(a0 + 3, 88), 0);
+    const ax = box.x + box.width * 0.7, ay = box.y + box.height * 0.55;
+    await page.waitForTimeout(2500); // (que la cámara termine de acomodarse)
+    await page.mouse.move(ax, ay - 50); await page.waitForTimeout(900);
+    const a0 = await lom(page, 'g.ms[g.active].aim') as number, p0 = await lom(page, 'g.ms[g.active].power') as number;
+    await page.mouse.move(ax, ay - 100, { steps: 4 }); await page.waitForTimeout(900);
+    const a1 = await lom(page, 'g.ms[g.active].aim') as number;
+    if (a0 > -14 && a1 < 87) expect(a1 - a0).toBeCloseTo(11, 0);
+    expect(await lom(page, 'g.ms[g.active].power') as number).toBeCloseTo(p0, 2);
+    await page.mouse.move(ax + 150, ay - 100, { steps: 4 }); await page.waitForTimeout(900);
+    const p1 = await lom(page, 'g.ms[g.active].power') as number;
+    if (p0 > 0.36) expect(p1).toBeLessThan(p0); else expect(p1).toBeCloseTo(0.35, 2);
   }
   await page.waitForTimeout(3300);
   await expect(page.getByTestId('lom-steps')).toHaveCount(0);
