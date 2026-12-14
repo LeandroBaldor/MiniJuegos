@@ -1,4 +1,4 @@
-// Mansión Umbral: los dibujos en pixel art (16 × 16; el jefe 32 × 32), escritos como texto: cada letra es un
+// Mansión: otro mundo — los dibujos en pixel art (16 × 16; el jefe 32 × 32), escritos como texto: cada letra es un
 // color de la paleta y el punto es transparente. Se arman una sola vez en lienzos chiquitos.
 
 export const PAL: Record<string, string> = {
@@ -103,240 +103,222 @@ export const BUTLER = [
 // Teodoro, con la boca cosida.
 export const BUTLER_SEWN = BUTLER.map((r, i) => i === 5 ? '....ksrkrkrsk...' : r);
 
-// ── Fantasma bueno (sábana) y malo (violeta, con ojos rojos y garras).
-export const GHOST_GOOD = [
-  [
-    '................',
-    '......kkkk......',
-    '....kkiiiikk....',
-    '...kiiiiiiiik...',
-    '...kiikiikiik...',
-    '..kiiikiikiiik..',
-    '..kiiiiiiiiiik..',
-    '..kiiiiikkiiik..',
-    '..kiiiiiiiiiik..',
-    '.kiiiiiiiiiiiik.',
-    '.kiiIiiiiiiIiik.',
-    '.kiiiiiiiiiiiik.',
-    '.kIiiiiiiiiiiIk.',
-    '.kIiIiiIiiIiIk..',
-    '..kk.kk.kkk.kk..',
-    '................',
-  ],
-  [
-    '................',
-    '......kkkk......',
-    '....kkiiiikk....',
-    '...kiiiiiiiik...',
-    '...kiikiikiik...',
-    '..kiiikiikiiik..',
-    '..kiiiiiiiiiik..',
-    '..kiiiiikkiiik..',
-    '..kiiiiiiiiiik..',
-    '.kiiiiiiiiiiiik.',
-    '.kiiIiiiiiiIiik.',
-    '.kiiiiiiiiiiiik.',
-    '.kIiiiiiiiiiiIk.',
-    '..kIiiIiiIiiIik.',
-    '..kk.kkk.kk.kk..',
-    '................',
-  ],
+// ── Personas vivas (los otros "perdidos"). Plantilla de mujer y de hombre; los colores cambian por persona.
+export const WOMAN = [
+  '......kkkk......',
+  '.....khhhhk.....',
+  '....khHhhhhk....',
+  '....khsssshk....',
+  '....kskssksk....',
+  '....khsSSshk....',
+  '...khhkssk hk...'.replace(' ', 'h'),
+  '...kccckkccck...',
+  '..kcccCwwCccck..',
+  '..ksccccccccsk..',
+  '...kcccccccck...',
+  '...kcCccccCck...',
+  '..kcCccccccCck..',
+  '..kCccccccccCk..',
+  '..kkkkkkkkkkkk..',
+  '.....kbk.kbk....',
 ];
-export const GHOST_BAD = [
-  [
-    '......kkkk......',
-    '....kkvvvvkk....',
-    '...kvvvvvvvvk...',
-    '...kvRRvvRRvk...',
-    '..kvvRfvvfRvvk..',
-    '..kvvvvvvvvvvk..',
-    '..kvvkekekvvvk..',
-    'kk.kvkdddkvvk.kk',
-    'kvkkvvkekvvvkkvk',
-    '.kvvvvvvvvvvvvk.',
-    '..kkvVvvvvVvkk..',
-    '...kvvvvvvvvk...',
-    '...kVvvvvvvVk...',
-    '...kvVvVvvVvk...',
-    '....kk.kk.kk....',
-    '................',
-  ],
-  [
-    '......kkkk......',
-    '....kkvvvvkk....',
-    '...kvvvvvvvvk...',
-    '...kvRRvvRRvk...',
-    '..kvvRfvvfRvvk..',
-    '..kvvvvvvvvvvk..',
-    '..kvvkekekvvvk..',
-    '.kk.kvdddkvvk.k.',
-    'kvkkvvkekvvvkkvk',
-    'k.kvvvvvvvvvvk.k',
-    '..kkvVvvvvVvkk..',
-    '...kvvvvvvvvk...',
-    '...kVvvvvvvVk...',
-    '....kVvvVvvVk...',
-    '.....kk.kk.k....',
-    '................',
-  ],
-];
+export const MAN = BUTLER.map((r, i) => i === 4 ? '....kWkWWkWk....' : r);
 
-// ── Diablillo: rojo, con cuernos, cola y ojos amarillos.
-export const IMP = [
-  [
-    '................',
-    '...k........k...',
-    '...kwk....kwk...',
-    '....kwkkkkwk....',
-    '....kMMMMMMk....',
-    '...kMyykkyyMk...',
-    '...kMMMMMMMMk...',
-    '...kMkwkwkwMk...',
-    '....kkMMMMkk....',
-    '..kMk.kMMk.kMk..',
-    '..kMMkMMMMkMMk..',
-    '...kkkMmmMkkk...',
-    '.....kMMMMk..kk.',
-    '.....kMkkMkkMk..',
-    '....kMk..kMkk...',
-    '....kk....kk....',
-  ],
-  [
-    '................',
-    '...k........k...',
-    '...kwk....kwk...',
-    '....kwkkkkwk....',
-    '....kMMMMMMk....',
-    '...kMyykkyyMk...',
-    '...kMMMMMMMMk...',
-    '...kMkwkwkwMk...',
-    '....kkMMMMkk....',
-    '...kMkkMMkkMk...',
-    '..kMMkMMMMkMMk..',
-    '..kk.kMmmMk.kk..',
-    '.....kMMMMk.kk..',
-    '.....kMkkMkkMk..',
-    '.....kMkkMkk....',
-    '.....kk..kk.....',
-  ],
-];
-
-// ── Sabueso infernal (de costado, mirando a la derecha).
-export const HOUND = [
-  [
-    '................',
-    '................',
-    '................',
-    '...........k.k..',
-    '..........kZkZk.',
-    '.........kzzzzzk',
-    '.k.......kzfzzzk',
-    'kzk.....kzzzzzRk',
-    '.kzkkkkkzzzzkRRk',
-    '..kzzzzzzzzzkkk.',
-    '..kzzZzzzzzzzk..',
-    '..kzzzzzzzzzzk..',
-    '...kzzkkkkzzk...',
-    '...kzk....kzk...',
-    '..kzk......kzk..',
-    '..kk........kk..',
-  ],
-  [
-    '................',
-    '................',
-    '................',
-    '...........k.k..',
-    '..........kZkZk.',
-    '.........kzzzzzk',
-    '..k......kzfzzzk',
-    '.kzk....kzzzzzRk',
-    '..kzkkkkzzzzzkRk',
-    '..kzzzzzzzzzzkk.',
-    '..kzzZzzzzzzzk..',
-    '..kzzzzzzzzzzk..',
-    '...kzzzkkzzzk...',
-    '....kzzk.kzk....',
-    '.....kzk.kzk....',
-    '.....kk...kk....',
-  ],
-];
-
-// ── Elena (nena fantasma: pelo largo, vestido) y el Padre Ignacio (sotana).
-export const GIRL = [
+// ── Fantasmas con forma humana: pálidos, ojos blancos sin pupilas, ropa clara. Se dibujan semitransparentes.
+export const GHOST_PAL: Record<string, string> = { k: '#3a4a60', i: '#eef3f9', I: '#9eb0c6', e: '#ffffff', w: '#dfe7f1', W: '#a9b9cd', q: '#c7d4e4', d: '#5a6a80' };
+export const GHOST_GIRL = [
   '................',
   '.....kkkkkk.....',
-  '....kIIIIIIk....',
-  '...kIIiiiiIIk...',
-  '...kIikiikiIk...',
-  '...kIiiiiiiIk...',
-  '...kIIiiiiIIk...',
-  '...kIkkiikkIk...',
-  '..kIkuuuuuukIk..',
-  '..kIkuUuuUukIk..',
-  '...kkuuuuuukk...',
-  '...kiuuuuuuik...',
-  '...kuuuuuuuuk...',
-  '..kuuUuuuuUuuk..',
-  '..kkkkkkkkkkkk..',
-  '.....kik.kik....',
+  '....kqqqqqqk....',
+  '...kqqiiiiqqk...',
+  '...kqIeiieIqk...',
+  '...kqiiiiiiqk...',
+  '...kqqiddiqqk...',
+  '...kqkkiikkqk...',
+  '..kqkwwwwwwkqk..',
+  '..kqkwWwwWwkqk..',
+  '...kkwwwwwwkk...',
+  '...kiwwwwwwik...',
+  '...kwwwwwwwwk...',
+  '..kwwWwwwwWwwk..',
+  '..kWwwWwwWwwWk..',
+  '...kkkkkkkkkk...',
 ];
-export const PRIEST = [
+export const GHOST_LADY = [
+  '.....kkkkkk.....',
+  '....kqqqqqqk....',
+  '....kqqqqqqk....',
+  '....kqiiiiqk....',
+  '....kiIeeIik....',
+  '....kiiiiiik....',
+  '.....kiddik.....',
+  '....kkwiiwkk....',
+  '...kwwwWWwwwk...',
+  '..kiwwwwwwwwik..',
+  '..kiwwWwwWwwik..',
+  '...kwwwwwwwwk...',
+  '..kwwwWwwWwwwk..',
+  '.kwwwwwwwwwwwwk.',
+  '.kWwwWwwwwWwwWk.',
+  '..kkkkkkkkkkkk..',
+];
+export const GHOST_MAN = [
+  '......kkkk......',
+  '.....kqqqqk.....',
+  '....kqqqqqqk....',
+  '....kqiiiiqk....',
+  '....kiIeeIik....',
+  '....kiiiiiik....',
+  '.....kiddik.....',
+  '....kkwkkwkk....',
+  '...kWWkwwkWWk...',
+  '..kWWqWwwWqWWk..',
+  '..kiWqWwwWqWik..',
+  '..kiWWWwwWWWik..',
+  '...kWWWwwWWWk...',
+  '...kWWWWWWWWk...',
+  '....kWWkkWWk....',
+  '....kddk.kddk...',
+];
+export const GHOST_PRIEST = [
   '................',
   '......kkkk......',
-  '.....kIIIIk.....',
-  '....kIiiiiIk....',
-  '....kikiikik....',
+  '.....kqqqqk.....',
+  '....kqiiiiqk....',
+  '....kiIeeIik....',
   '....kiiiiiik....',
   '.....kiiiik.....',
-  '....kzzeezzk....',
-  '...kzzzeezzzk...',
-  '..kizzzZZzzzik..',
-  '..kizzzzzzzzik..',
-  '...kzzzgzzzzk...',
-  '...kzzggggzzk...',
-  '...kzzzgzzzzk...',
-  '...kzzzzzzzzk...',
+  '....kddwwddk....',
+  '...kdddwwdddk...',
+  '..kidddddddik...',
+  '..kiddddddddik..',
+  '...kdddWddddk...',
+  '...kddWWWdddk...',
+  '...kdddWddddk...',
+  '...kddddddddk...',
   '....kkkkkkkk....',
 ];
+export const GHOST_NURSE = [
+  '....kkkkkkkk....',
+  '....kwwwwwwk....',
+  '....kwwRRwwk....',
+  '....kqiiiiqk....',
+  '....kiIeeIik....',
+  '....kiiiiiik....',
+  '.....kiddik.....',
+  '....kkWiiWkk....',
+  '...kWWwwwwWWk...',
+  '..kiWwwwwwwWik..',
+  '..kiWwwwwwwWik..',
+  '...kWwwwwwwWk...',
+  '...kWWwwwwWWk...',
+  '..kWWWWWWWWWWk..',
+  '..kWWWWWWWWWWk..',
+  '...kkkkkkkkkk...',
+];
+export const GHOST_CULTIST = [
+  '.....kkkkkk.....',
+  '....kWWWWWWk....',
+  '...kWWddddWWk...',
+  '...kWdiiiidWk...',
+  '...kWdeiiedWk...',
+  '...kWdiiiidWk...',
+  '...kWWdiidWWk...',
+  '...kWWWddWWWk...',
+  '..kWWWWWWWWWWk..',
+  '..kiWWWWWWWWik..',
+  '..kiWWWqqWWWik..',
+  '...kWWWqqWWWk...',
+  '..kWWWWqqWWWWk..',
+  '..kWWWWWWWWWWk..',
+  '.kWWWWWWWWWWWWk.',
+  '..kkkkkkkkkkkk..',
+];
+export const GHOST_MUSICIAN = GHOST_MAN.map((r, i) => i >= 12 && i <= 13 ? r.replace('kWWWWWWWWk', 'kWWWkkWWWk') : r);
 
-// ── El jefe: Malaquías convertido en demonio (32 × 32).
-export const BOSS = [
-  '................................',
-  '....kk....................kk....',
-  '...kwwk..................kwwk...',
-  '...kwWwk................kwWwk...',
-  '....kwWwk......kk......kwWwk....',
-  '.....kwWwkk..kkMMkk..kkwWwk.....',
-  '......kkWwkkkMMMMMMkkkwWkk......',
-  '........kkMMMMMMMMMMMMMMkk......',
-  '.......kMMMMMMMMMMMMMMMMMMk.....',
-  '......kMMMyyyMMMMMMMMyyyMMMk....',
-  '......kMMMyRRkMMMMMMkRRyMMMk....',
-  '......kMMMMyykMMMMMMkyyMMMMk....',
-  '.......kMMMMMMMMkkMMMMMMMMk.....',
-  '.......kMMMkwkwkwkwkwkwMMMk.....',
-  '........kMMkkdddddddkkMMk.......',
-  '...kk....kMMkwkwkwkwkMMk....kk..',
-  '..kmmk....kkMMMMMMMMkk.....kmmk.',
-  '.kmMMmk..kvvkkMMMMkkvvk...kmMMmk',
-  '.kmMMMmkkvvvvvkkkkvvvvvk.kmMMMmk',
-  'kmMkMMMmvvvvvvvvvvvvvvvvkmMMkMmk',
-  'kmk.kMMvvvvVvvvggvvvVvvvvMMk.kmk',
-  'kk..kMMvvvvVvvgyygvvVvvvvMMk..kk',
-  '....kMMvvvvVvvvggvvvVvvvvMMk....',
-  '....kMMkvvvVvvvvvvvvVvvvkMMk....',
-  '....kmmkvvvVvvvvvvvvVvvvkmmk....',
-  '.....kk.kvvVvvvvvvvvVvvk.kk.....',
-  '........kvvVvvvvvvvvVvvk........',
-  '.......kvvvVvvvvvvvvVvvvk.......',
-  '.......kvvVvvvvvvvvvvVvvk.......',
-  '......kvvvVvvvvvvvvvvVvvvk......',
-  '......kMMkkMMk.....kMMkkMMk.....',
-  '......kkk..kkk.....kkk..kkk.....',
+// ── Demonios: cada uno distinto.
+export const ALTO = [ // altísimo y flaco (16 × 32)
+  '......kkkk......', '.....kzzzzk.....', '.....kzezzk.....'.replace('zez', 'eze'), '.....kzzzzk.....', '......kzzk......', '......kzzk......',
+  '.....kzzzzk.....', '....kzzzzzzk....', '...kzzkzzkzzk...', '...kzk.kk.kzk...', '..kzzk.kk.kzzk..', '..kzk..kk..kzk..',
+  '..kzk..kk..kzk..', '.kzzk.kzzk.kzzk.', '.kzk..kzzk..kzk.', '.kzk..kzzk..kzk.', '.kzk..kzzk..kzk.', 'kzzk..kzzk..kzzk',
+  'kzk...kzzk...kzk', 'kzk...kzzk...kzk', 'kzzk..kzzk..kzzk', '.kk...kzzk...kk.', '......kzzk......', '.....kzkkzk.....',
+  '.....kzk.kzk....', '.....kzk.kzk....', '....kzk...kzk...', '....kzk...kzk...', '....kzk...kzk...', '...kzk.....kzk..',
+  '...kzk.....kzk..', '..kkk.......kkk.',
+];
+export const REPTANTE = [ // se arrastra (24 × 12)
+  '........................', '..........kkkk..........', '........kkdddddk........', '.......kddddddddk.......', '..kk..kdddiiiddddk..kk..',
+  '.kiik.kddeiieddddkkkiik.', 'kiiiikkdddiiiddddkiiiik.', '.kiiiiiiiiiiiiiiiiiiik..', '..kiiIiiiiiiiiiiiIiik...',
+  '..kiik.kiik..kiik.kiik..', '.kiik..kik....kik..kiik.', '.kkk...kk......kk...kkk.',
+];
+export const CORNUDO = [ // cuernos y brazos largos (16 × 20)
+  '..k..........k..', '.kwk........kwk.', '.kwWk......kWwk.', '..kwWkkkkkkWwk..', '...kkMMMMMMkk...', '...kMyMMMMyMk...',
+  '...kMMMMMMMMk...', '...kMkwkwkwMk...', '....kMMMMMMk....', '..kkkMMMMMMkkk..', '.kMMkMMMMMMkMMk.', '.kMk.kMMMMk.kMk.',
+  '.kMk.kmmmmk.kMk.', '.kMk.kMMMMk.kMk.', 'kMMk.kMMMMk.kMMk', 'kwk..kMkkMk..kwk', 'kk...kMk.kMk..kk', '....kMMk.kMMk...',
+  '....kMk...kMk...', '...kkk.....kkk..',
+];
+export const IMITADOR = WOMAN.map((r, i) => i === 4 ? '....kdkddkdk....' : i === 5 ? '....khdRRdhk....' : i === 6 ? '...khhkRRkhhk...' : r);
+export const SINROSTRO = [ // una sombra sin cara (16 × 20)
+  '................', '......dddd......', '.....dddddd.....', '....dddddddd....', '....dddddddd....', '....dddddddd....',
+  '.....dddddd.....', '...dddddddddd...', '..dddddddddddd..', '..ddd.dddd.ddd..', '..dd..dddd..dd..', '.ddd..dddd..ddd.',
+  '.dd...dddd...dd.', '.d....dddd....d.', '......dddd......', '.....dd..dd.....', '.....dd..dd.....', '....dd....dd....',
+  '....d......d....', '...d........d...',
+];
+export const ESTATUA = [ // una mujer de piedra con velo, la cara tapada con las manos (16 × 24)
+  '......kkkk......', '.....kTttTk.....', '....kTttttTk....', '....kttTTttk....', '...kTtkttktTk...', '...kTtkttktTk...',
+  '...kTtkttktTk...', '...kTtttttTk....', '...kTTtttTTk....', '..kTTttttttTTk..', '..kTttttttttTk..', '..kTtTttttTtTk..',
+  '..kTtTttttTtTk..', '..kTttttttttTk..', '..kTTtttttTTTk..', '...kTttttttTk...', '...kTtTttTtTk...', '...kTtTttTtTk...',
+  '..kTTtTttTtTTk..', '..kTttttttttTk..', '.kkkkkkkkkkkkkk.', '.kZZZZZZZZZZZZk.', '.kZTTTTTTTTTTZk.', '.kkkkkkkkkkkkkk.',
+];
+export const CONSUMIDO = [ // un cuerpo consumido, de ojos negros (16 × 18)
+  '......kkkk......', '.....kTTTTk.....', '....kTdTTdTk....', '....kTdTTdTk....', '....kTTTTTTk....', '.....kTddTk.....',
+  '......kTTk......', '....kkTTTTkk....', '...kTkTkkTkTk...', '..kTk.TkkT.kTk..', '..kTk.kTTk.kTk..', '.kTk..kTTk..kTk.',
+  '.kk...kTTk...kk.', '......kTTk......', '.....kTkkTk.....', '.....kTk.kTk....', '....kTk...kTk...', '....kk.....kk...',
+];
+export const VELADO = [ // el Velado: una figura enorme bajo un velo negro (32 × 32)
+  '...........kkkkkkkkkk...........', '.........kkddddddddddkk.........', '........kdddddddddddddddk........', '.......kddddiiiiiiiiddddk.......',
+  '.......kdddiiiiiiiiiiidddk......', '......kdddiiiiiiiiiiiiidddk.....', '......kddiiiiiiiiiiiiiiiddk.....', '......kddiiIIiiiiiiIIiiiddk.....',
+  '......kddiiIdiiiiiidIiiiddk.....', '......kddiiiiiiiiiiiiiiiddk.....', '......kdddiiiiiiiiiiiiidddk.....', '.....kddddddiiiiiiiiidddddk.....',
+  '....kddddddddiiiiiiddddddddk....', '...kddddddddddddddddddddddddk...', '..kdddkdddddddddddddddddkdddk...', '..kddk.kddddddddddddddk.kddk....',
+  '.kddk..kddddddddddddddk..kddk...', '.kddk..kddddddddddddddk..kddk...', '.kdk...kddddddddddddddk...kdk...', 'kddk...kddddddddddddddk...kddk..',
+  'kdk....kddddddddddddddk....kdk..', 'kiik...kddddddddddddddk...kiik..', 'kiiik..kddddddddddddddk..kiiik..', '.kkk..kddddddddddddddddk..kkk...',
+  '......kddddddddddddddddk........', '.....kddddddddddddddddddk.......', '.....kddddddddddddddddddk.......', '....kddddddddddddddddddddk......',
+  '....kdddddddddddddddddddddk.....', '...kddddddddddddddddddddddk.....', '...kdddddddddddddddddddddddk....', '..kkkkkkkkkkkkkkkkkkkkkkkkkk....',
 ];
 
 // ── Objetos (16 × 16).
 export const ICONS: Record<string, string[]> = {
+  lampara: [
+    '................', '.......kk.......', '......kggk......', '.....kkkkkk.....', '....kwyYYywk....', '....kwYooYwk....', '....kwyYYywk....',
+    '.....kkkkkk.....', '......kggk......', '....kkggggkk....', '...kgGggggGgk...', '...kgGggggGgk...', '....kkkkkkkk....', '................', '................', '................',
+  ],
+  aceite: [
+    '................', '.......kk.......', '......kWWk......', '......kkkk......', '.....kWWWWk.....', '....kWyyyyWk....', '....kyYYYYyk....',
+    '....kyYYYYyk....', '....kyYYYYyk....', '....kyyyyyyk....', '....kkkkkkkk....', '................', '................', '................', '................', '................',
+  ],
+  linterna: [
+    '................', '................', '................', '..kkkkkkkk......', '.kTTTTTTTTkk....', '.kTtttttttTkkk..', '.kTtttttttTkyk..',
+    '.kTtttttttTkyk..', '.kTTTTTTTTkkk...', '..kkkkkkkk......', '................', '................', '................', '................', '................', '................',
+  ],
+  pilas: [
+    '................', '....k......k....', '...kTk....kTk...', '..kgggk..kgggk..', '..kGGGk..kGGGk..', '..kGGGk..kGGGk..', '..kgggk..kgggk..',
+    '..kgggk..kgggk..', '..kGGGk..kGGGk..', '..kkkkk..kkkkk..', '................', '................', '................', '................', '................', '................',
+  ],
+  foto: [
+    '................', '..kkkkkkkkk.....', '..kwwwwwwwwk....', '..kwZZZZZZwwk...', '..kwZWZWZZWwk...', '..kwZZWZZZwk....', '..kwZZZZZZwwk...',
+    '..kwwwwwwwwwk...', '..kkkkkkkkkk....', '................', '................', '................', '................', '................', '................', '................',
+  ],
+  fotografia: [
+    '................', '.kkkkkkkkkkkkkk.', '.kwwwwwwwwwwwwk.', '.kwZZZZZZZZZZwk.', '.kwZWZWZsZWZZwk.', '.kwZZWZZsZZWZwk.', '.kwZWWWZZWWWZwk.',
+    '.kwZZZZZZZZZZwk.', '.kwwwwwwwwwwwwk.', '.kkkkkkkkkkkkkk.', '................', '................', '................', '................', '................', '................',
+  ],
+  sello: [
+    '................', '.....kkkkk......', '....kZZZZZkk....', '...kZTtTTZZk....', '..kZTtZZtTZk....', '..kZtZeeZtZk....', '..kZtZeeZtZk....',
+    '..kZTtZZtTZk....', '...kZTttTZk.....', '....kZZZZk......', '.....kkkk.......', '................', '................', '................', '................', '................',
+  ],
+  anillo: [
+    '................', '................', '.......k........', '......kRk.......', '.....kRfRk......', '......kRk.......', '.....kgkgk......',
+    '....kg...gk.....', '....kg...gk.....', '....kg...gk.....', '.....kgggk......', '......kkk.......', '................', '................', '................', '................',
+  ],
   vela: [
     '................', '.......y........', '......yYy.......', '......yYy.......', '.......o........', '......kwk.......',
     '.....kwwWk......', '.....kwwWk......', '.....kwwWk......', '.....kwwWk......', '.....kwwWk......', '...kkkwwWkkk....',
@@ -403,8 +385,10 @@ export const ICONS: Record<string, string[]> = {
     '...kWwwwwwrrWk..', '...kkkkkkkrrk...', '................', '................',
   ],
 };
+
 export const KEY_COLORS: Record<string, string> = {
-  llave_hierro: '#8a8a98', llave_plata: '#e4e8f0', llave_invernadero: '#5aa84a', llave_dorada: '#f0c040', llave_sotano: '#c02020',
+  hierro: '#8a8a98', plata: '#e4e8f0', servicio: '#a07a4a', biblioteca: '#7a4a2a', jardin: '#5aa84a', sotano: '#6a6a74', capilla: '#e0d8c0',
+  cripta: '#4a4a56', ceremonial: '#c02020', despacho: '#d8b048', lab: '#7ab0c0', huesped: '#c08a40',
 };
 
 // Arma un lienzo con un dibujo (con colores cambiados si hace falta).
@@ -428,16 +412,17 @@ export function sprite(rows: string[], swap: Record<string, string> = {}, cacheK
   cache.set(k, c);
   return c;
 }
-export function iconFor(item: string): HTMLCanvasElement {
-  if (item.startsWith('llave_')) return sprite(ICONS.llave, { X: KEY_COLORS[item] ?? '#8a8a98' }, item);
-  return sprite(ICONS[item] ?? ICONS.doc, {}, `icon-${item}`);
+// El ícono de un objeto (las llaves: la misma forma con distinto color).
+export function iconFor(icon: string): HTMLCanvasElement {
+  if (icon.startsWith('llave_')) return sprite(ICONS.llave, { X: KEY_COLORS[icon.slice(6)] ?? '#8a8a98' }, icon);
+  return sprite(ICONS[icon] ?? ICONS.doc, {}, `icon-${icon}`);
 }
 // Un dibujo como imagen (para el menú de la derecha), agrandado sin suavizar.
 const urls = new Map<string, string>();
-export function iconUrl(item: string, scale = 3) {
-  const k = `${item}@${scale}`;
+export function iconUrl(icon: string, scale = 3) {
+  const k = `${icon}@${scale}`;
   if (urls.has(k)) return urls.get(k)!;
-  const src = iconFor(item), c = document.createElement('canvas');
+  const src = iconFor(icon), c = document.createElement('canvas');
   c.width = src.width * scale; c.height = src.height * scale;
   const ctx = c.getContext('2d')!; ctx.imageSmoothingEnabled = false; ctx.drawImage(src, 0, 0, c.width, c.height);
   const url = c.toDataURL(); urls.set(k, url); return url;

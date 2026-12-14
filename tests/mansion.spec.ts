@@ -1,51 +1,64 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Mansión Umbral: tarjeta, inicio, la carta, el mayordomo, juntar la vela, el corte de luz y el menú de la derecha
-// (en desarrollo existe window.__mn, que devuelve el juego).
+// Mansión: otro mundo — tarjeta, inicio, la habitación 7 a oscuras, la vela, la puerta con llave, Ambrosio,
+// esconderse de la Presencia y el menú de la derecha. En desarrollo existe window.__mn() (devuelve el juego).
 const BASE = '/MiniJuegos/';
 const mn = (page: Page, f: string) => page.evaluate(`(() => { const g = window.__mn(); return ${f}; })()`);
+const goToItem = (page: Page, id: string) => mn(page, `(() => { const it = g.items.find(i => (i.item === '${id}' || i.doc === '${id}') && !i.taken); g.floor = it.floor; g.p.x = it.x; g.p.y = it.y; })()`);
 
-test('Mansión Umbral: se abre desde Juegos, empieza con la carta y se habla con Ambrosio', async ({ page }) => {
+test('Mansión: otro mundo: se despierta a oscuras, se prende la vela, se sale de la habitación y se habla con Ambrosio', async ({ page }) => {
   await page.goto(BASE + '#/juegos');
-  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:mansion-partida'));
-  await page.getByRole('link', { name: /Mansión Umbral/ }).click();
-  await expect(page.getByRole('heading', { name: 'Mansión Umbral', level: 1 })).toBeVisible();
+  await page.evaluate(() => { localStorage.removeItem('escritorio-personal-juegos:mansion-partida-2'); localStorage.setItem('escritorio-personal-juegos:mansion-partida', '{}'); });
+  await page.getByRole('link', { name: /Mansión: otro mundo/ }).click();
+  await expect(page.getByRole('heading', { name: 'Mansión: otro mundo', level: 1 })).toBeVisible();
+  await expect(page.getByText('La mansión cambió')).toBeVisible();
   await page.getByRole('button', { name: 'Nueva partida' }).click();
-  // Arranca leyendo la carta de E. Valdemar.
-  await expect(page.getByTestId('mn-doc')).toContainText('3:33');
-  await page.getByRole('button', { name: /Cerrar/ }).click();
+  await expect(page.getByTestId('mn-room')).toContainText('Habitación 7');
+  await expect(page.getByTestId('mn-light')).toContainText('Sin luz');
+  await expect(page.getByTestId('mn-objective')).toHaveText('Encontrar una luz');
+  // La vela: se prende sola y el cartel muestra cuánto le queda.
+  await goToItem(page, 'vela_peq');
+  await expect(page.getByTestId('mn-light')).toContainText('Vela pequeña');
+  expect(await mn(page, 'g.light.type')).toBe('vela_peq');
+  // La nota del principio.
+  await goToItem(page, 'nota_inicial');
+  await expect(page.getByTestId('mn-doc')).toContainText('No confíes');
+  await page.keyboard.press('e');
   await expect(page.getByTestId('mn-doc')).toHaveCount(0);
-  await expect(page.getByTestId('mn-mission-title')).toHaveText('Una luz en la oscuridad');
-  await expect(page.getByTestId('mn-story')).toHaveText('1/12');
-  await expect(page.getByTestId('mn-room')).toHaveText('Entrada principal');
-  // Al lado de Ambrosio, E abre el diálogo; las opciones se eligen con los números.
+  // Sin la llave la puerta no abre; con la llave sí.
+  await goToItem(page, 'llave_7');
+  await page.getByRole('tab', { name: 'Llaves' }).click();
+  await expect(page.getByTestId('mn-tab-llaves').getByRole('button', { name: 'Llave Nº 7' })).toBeVisible();
+  await mn(page, `(() => { const d = g.world.doors.find(x => g.world.rooms[x.b].id === 'p1:g'); const [x, y] = d.tiles[0]; g.p.x = x + 1.5; g.p.y = y + 0.5; g.p.face = 'left'; })()`);
+  await page.keyboard.press('e');
+  await expect.poll(() => mn(page, `g.flags.has('salio_7')`)).toBe(true);
+  // Ambrosio y la Presencia: hay que esconderse.
   await mn(page, `(() => { const a = g.npcs.find(n => n.id === 'ambrosio'); g.p.x = a.x; g.p.y = a.y + 1; })()`);
   await page.keyboard.press('e');
   await expect(page.getByTestId('mn-dialog')).toContainText('Ambrosio');
-  await page.keyboard.press('2');
-  await page.keyboard.press('1');
-  await expect(page.getByTestId('mn-dialog')).toContainText('vela');
-  await page.getByRole('button', { name: /Voy a buscarlos/ }).click();
+  await page.keyboard.press('1'); await page.keyboard.press('1'); await page.keyboard.press('1');
   await expect(page.getByTestId('mn-dialog')).toHaveCount(0);
-  await expect(page.locator('.mn-objectives li').first()).toHaveClass(/mn-done/);
-  // La vela: aparece en el inventario y al rato se corta la luz.
-  await mn(page, `(() => { const it = g.items.find(i => i.what.item === 'vela'); g.p.x = it.x; g.p.y = it.y; })()`);
-  await expect(page.getByTestId('mn-inv').getByRole('button', { name: 'Vela' })).toBeVisible();
-  await expect(page.getByText('Se cortó la luz')).toBeVisible({ timeout: 10_000 });
-  expect(await mn(page, 'g.lights')).toBe('off');
+  expect(await mn(page, `g.threats.some(t => t.kind === 'presencia')`)).toBe(true);
+  await mn(page, `(() => { const f = g.world.floors.p1.furn.find(x => x.hide && g.world.rooms[x.room].id === 'p1:g'); g.p.hideAt = [g.p.x, g.p.y]; g.p.hidden = f; g.p.hideT = 0; })()`);
+  await expect(page.getByText('Escondido · E para salir')).toBeVisible();
+  await expect.poll(() => mn(page, `g.flags.has('escondido')`), { timeout: 15_000 }).toBe(true);
+  // Las pestañas del menú derecho.
+  await page.getByRole('tab', { name: 'Evidencias' }).click();
+  await expect(page.getByTestId('mn-journal')).toContainText('Ambrosio');
+  await page.getByRole('tab', { name: 'Mapa' }).click();
+  await expect(page.getByTestId('mn-tab-mapa')).toContainText('Primer piso');
 });
 
-test('Mansión Umbral: la partida se guarda y se puede continuar', async ({ page }) => {
+test('Mansión: otro mundo: la partida se guarda y se puede continuar', async ({ page }) => {
   await page.goto(BASE + '#/juegos/mansion');
-  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:mansion-partida'));
+  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:mansion-partida-2'));
   await page.reload();
   await expect(page.getByRole('button', { name: 'Continuar partida' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Nueva partida' }).click();
-  await page.getByRole('button', { name: /Cerrar/ }).click();
-  await mn(page, `(() => { const it = g.items.find(i => i.what.item === 'fosforos'); g.p.x = it.x; g.p.y = it.y; })()`);
-  await expect(page.getByTestId('mn-inv').getByRole('button', { name: 'Fósforos' })).toBeVisible();
+  await goToItem(page, 'fosforo');
+  await expect.poll(() => mn(page, 'g.inv.fosforo || 0')).toBeGreaterThan(0);
   await page.getByRole('link', { name: '‹ Juegos' }).click();
-  await page.getByRole('link', { name: /Mansión Umbral/ }).click();
+  await page.getByRole('link', { name: /Mansión: otro mundo/ }).click();
   await page.getByRole('button', { name: 'Continuar partida' }).click();
-  await expect(page.getByTestId('mn-inv').getByRole('button', { name: 'Fósforos' })).toBeVisible();
+  await expect.poll(() => mn(page, 'g.inv.fosforo || 0')).toBeGreaterThan(0);
 });

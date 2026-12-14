@@ -268,12 +268,12 @@ export function Games() {
         <Link onClick={playStart} className="game-card game-card--mansion" to="/juegos/mansion">
           <span className="game-card-cover"><Cover src={mansionCover} /></span>
           <span className="game-card-text">
-            <strong>Mansión Umbral</strong>
-            <span>🕯️ Un RPG de terror en pixel art: quedaste encerrado en una mansión laberinto donde una secta abrió una puerta al inframundo. Cuando se corta la luz, solo te alumbra tu vela.</span>
-            <span className="game-card-win"><b>Cómo se gana:</b> Hablá con los mayordomos, cumplí las misiones, descifrá qué pasó la noche del eclipse y cerrá el umbral para salir por la puerta principal.</span>
+            <strong>Mansión: otro mundo</strong>
+            <span>🕯️ Terror psicológico en pixel art. Despertás sin memoria en una mansión gigante y siempre a oscuras: solo ves lo que alumbra tu luz, y la luz se gasta. Escondete, investigá y recordá quién sos.</span>
+            <span className="game-card-win"><b>Cómo se gana:</b> Recorré los seis pisos, resolvé los acertijos, juntá las pruebas del ritual olvidado y decidí qué hacer con el portal. Hay cinco finales.</span>
           </span>
           <span className="game-card-foot">
-            {mansion.escapes > 0 && <small><b>Récord</b>🚪 {mansion.best ? `en ${formatMansionTime(mansion.best)}` : `${mansion.escapes} escapes`}</small>}
+            {mansion.escapes > 0 && <small><b>Récord</b>🚪 {mansion.endings.length}/5 finales{mansion.best ? ` · ${formatMansionTime(mansion.best)}` : ''}</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
           </span>
         </Link>

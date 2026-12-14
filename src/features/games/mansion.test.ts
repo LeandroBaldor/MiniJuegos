@@ -1,153 +1,225 @@
 import { describe, expect, it } from 'vitest';
+import { FLOORS, PLACES, DOORS, type FloorId } from './mansionData';
+import { DOOR, FLOOR, buildWorld } from './mansionWorld';
+import { CHAPTERS, DIALOG, DOCS, ENTRY, ITEMS, currentChapter } from './mansionStory';
 import {
-  FLOOR, GATE, GH, GW, MAP_H, MAP_W, ROOM_H, ROOM_W, buildWorld, choose, closeDialog, closeDoc, dialogOptions, fromSave, newGame, openGate,
-  startDialog, step, toSave, use, zoneAt, type Game,
+  choose, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, repel, startDialog, step, toSave, tryDoor, view, finish,
+  type Game,
 } from './mansion';
-import { DIALOG, DOCS, ENTRY, MISSIONS, currentMission } from './mansionStory';
+import { LIGHTS } from './mansionLight';
 
-const idle = { up: false, down: false, left: false, right: false };
-// Elige la opción del diálogo que empieza con ese texto.
+const idle = { up: false, down: false, left: false, right: false, run: false };
+
+// ¿A qué casilleros se puede llegar caminando desde donde está el jugador, con las llaves que tiene?
+function reachable(g: Game) {
+  const seen = new Set<string>(), q: [FloorId, number, number][] = [[g.floor, Math.floor(g.p.x), Math.floor(g.p.y)]];
+  const key = (f: string, x: number, y: number) => `${f}:${x},${y}`;
+  seen.add(key(...q[0]));
+  while (q.length) {
+    const [fl, x, y] = q.pop()!, f = g.world.floors[fl];
+    const here = g.world.rooms[f.room[y * f.w + x]]?.id;
+    const go = (nf: FloorId, nx: number, ny: number) => { const k = key(nf, nx, ny); if (!seen.has(k)) { seen.add(k); q.push([nf, nx, ny]); } };
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, t = f.tiles[ny * f.w + nx];
+      if (t === FLOOR) go(fl, nx, ny);
+      else if (t === DOOR) {
+        const d = f.doors.find(dd => dd.tiles.some(([a, b]) => a === nx && b === ny))!;
+        const ok = !d.lock || g.flags.has(`abierta_${d.idx}`) || ('oneway' in d.lock ? here === d.lock.oneway || (d.lock.oneway === 'p1:c' && g.flags.has('ines_abre')) : lockOk(g, d.lock, here));
+        if (ok && !d.exit) go(fl, nx, ny);
+      }
+    }
+    for (const s of f.stairs) if (s.x === x && s.y === y && lockOk(g, s.lock, here)) go(s.to.floor, s.to.x, s.to.y);
+  }
+  return (fl: FloorId, x: number, y: number) => seen.has(key(fl, Math.floor(x), Math.floor(y)));
+}
+function goTo(g: Game, fl: FloorId, x: number, y: number, what: string) {
+  expect(reachable(g)(fl, x, y), `no se llega a ${what}`).toBe(true);
+  g.p.hidden = null; g.p.hideAt = null;
+  g.floor = fl; g.p.x = Math.floor(x) + 0.5; g.p.y = Math.floor(y) + 0.5; g.room = -1;
+  step(g, idle, 0.016); if (g.phase === 'doc') closeDoc(g);
+}
+function grab(g: Game, id: string) {
+  const it = g.items.find(i => (i.item === id || i.doc === id) && !i.taken)!;
+  expect(it, id).toBeTruthy();
+  goTo(g, it.floor, it.x, it.y, id);
+  expect(it.taken, id).toBe(true);
+}
+function talk(g: Game, who: string, ...labels: string[]) {
+  const n = g.npcs.find(c => c.id === who)!;
+  goTo(g, n.floor, n.x, n.y + 1, who);
+  g.p.x = n.x; g.p.y = n.y + 1;
+  startDialog(g, who);
+  for (const l of labels) pick(g, l);
+  if (g.phase === 'dialog') closeDialog(g);
+  if (g.phase === 'doc') closeDoc(g);
+}
 function pick(g: Game, label: string) {
   const i = dialogOptions(g).findIndex(o => o.label.startsWith(label));
   expect(i, `opción «${label}» en ${g.dialog}`).toBeGreaterThanOrEqual(0);
   choose(g, i);
+  if (g.phase === 'doc') closeDoc(g);
 }
-function talk(g: Game, who: Parameters<typeof startDialog>[1]) { startDialog(g, who); }
-function reachable(g: Game) {
-  const seen = new Uint8Array(MAP_W * MAP_H), q: [number, number][] = [[Math.floor(g.p.x), Math.floor(g.p.y)]];
-  seen[q[0][1] * MAP_W + q[0][0]] = 1;
-  while (q.length) {
-    const [x, y] = q.pop()!;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy, i = ny * MAP_W + nx;
-      if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H || seen[i] || g.tiles[i] !== FLOOR) continue;
-      seen[i] = 1; q.push([nx, ny]);
-    }
-  }
-  return seen;
+function useThing(g: Game, id: string, ...labels: string[]) {
+  const f = Object.values(g.world.floors).find(fl => fl.things.some(t => t.id === id))!, t = f.things.find(x => x.id === id)!;
+  goTo(g, f.id, t.x, t.y, id);
+  interact(g);
+  for (const l of labels) pick(g, l);
+  if (g.phase === 'dialog') closeDialog(g);
+  if (g.phase === 'doc') closeDoc(g);
 }
-const zonesReached = (g: Game) => {
-  const seen = reachable(g), zones = new Set<string>();
-  for (let cy = 0; cy < GH; cy++) for (let cx = 0; cx < GW; cx++) if (seen[(cy * ROOM_H + 5) * MAP_W + cx * ROOM_W + 6] || seen[(cy * ROOM_H + 2) * MAP_W + cx * ROOM_W + 2]) zones.add(zoneAt(cx, cy));
-  return zones;
-};
+function open(g: Game, a: string, b: string) {
+  const d = g.world.doors.find(x => (g.world.rooms[x.a].id === a && g.world.rooms[x.b].id === b) || (g.world.rooms[x.a].id === b && g.world.rooms[x.b].id === a))!;
+  const f = g.world.floors[d.floor], r = g.world.roomById[a];
+  // Pararse al lado de la puerta, del lado del cuarto a.
+  for (const [x, y] of d.tiles) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (f.room[(y + dy) * f.w + x + dx] === r.idx && f.tiles[(y + dy) * f.w + x + dx] === FLOOR) { goTo(g, d.floor, x + dx, y + dy, `${a}→${b}`); tryDoor(g, d); if (g.phase !== 'play') return d; expect(d.open, `puerta ${a}-${b}`).toBe(true); return d; }
+  throw new Error(`sin lugar al lado de ${a}-${b}`);
+}
 
-describe('Mansión Umbral', () => {
-  it('el mapa es gigante y siempre el mismo', () => {
-    const a = buildWorld(), b = buildWorld();
-    expect(MAP_W * MAP_H).toBeGreaterThan(14000);
-    expect([...a.tiles].join('')).toBe([...b.tiles].join(''));
-    expect(a.furn.length).toBeGreaterThan(400);
+describe('Mansión: otro mundo', () => {
+  it('la mansión tiene 6 pisos y todos los lugares pedidos', () => {
+    const w = buildWorld();
+    expect(Object.keys(w.floors)).toEqual(['pb', 'p1', 'p2', 'sot', 'cat', 'rit']);
+    const kinds = (k: string) => w.rooms.filter(r => r.kind === k).length;
+    expect(kinds('guest')).toBe(18); expect(kinds('bath')).toBe(18); expect(kinds('gallery')).toBe(2); expect(kinds('service')).toBe(3);
+    for (const k of ['music', 'garden', 'games', 'library', 'dining', 'kitchen', 'ballroom', 'office', 'master', 'chapel', 'greenhouse', 'cellar', 'archive', 'lab', 'crypt', 'ritual', 'portal']) expect(kinds(k), k).toBe(1);
+    expect(w.rooms.find(r => r.kind === 'hall')!.name).toBe('Vestíbulo principal');
+    // Cada baño se abre desde su habitación.
+    for (const b of w.rooms.filter(r => r.kind === 'bath')) expect(w.doors.some(d => (d.a === b.idx || d.b === b.idx) && [w.rooms[d.a], w.rooms[d.b]].some(r => r.kind === 'guest' && r.n === b.n)), b.name).toBe(true);
+    // Un solo piano, en el salón de música; billar y ajedrez solo en el salón de juegos.
+    const things = Object.values(w.floors).flatMap(f => f.things);
+    expect(things.filter(t => t.kind === 'piano').map(t => w.rooms[t.room].kind)).toEqual(['music']);
+    expect(Object.values(w.floors).flatMap(f => f.furn).filter(fu => fu.kind === 'billiard').map(fu => w.rooms[fu.room].kind)).toEqual(['games']);
+    // Las galerías: solo pinturas, esculturas y decoración.
+    for (const fu of Object.values(w.floors).flatMap(f => f.furn).filter(fu => w.rooms[fu.room].kind === 'gallery')) expect(['painting', 'portrait', 'sculpture', 'candelabra', 'bench', 'runner', 'cobweb', 'blood', 'dust']).toContain(fu.kind);
+    expect(DOORS.length).toBeGreaterThan(90);
   });
 
-  it('se llega a todos los cuartos con las puertas abiertas, y cada ala solo por su puerta', () => {
-    const g = newGame();
-    expect([...zonesReached(g)].sort()).toEqual(['V']);
-    for (const gate of g.gates) openGate(g, gate);
-    const seen = reachable(g);
-    for (let cy = 0; cy < GH; cy++) for (let cx = 0; cx < GW; cx++) {
-      let any = false;
-      for (let y = cy * ROOM_H + 1; y < cy * ROOM_H + ROOM_H && !any; y++) for (let x = cx * ROOM_W + 1; x < cx * ROOM_W + ROOM_W; x++) if (seen[y * MAP_W + x]) { any = true; break; }
-      expect(any, `cuarto ${cx},${cy}`).toBe(true);
-    }
-    for (const it of g.items) expect(seen[Math.floor(it.y) * MAP_W + Math.floor(it.x)], JSON.stringify(it.what)).toBe(1);
-    for (const n of g.npcs) expect(seen[Math.floor(n.y) * MAP_W + Math.floor(n.x)], n.id).toBe(1);
-  });
-
-  it('todos los diálogos llevan a nodos que existen', () => {
-    for (const [id, n] of Object.entries(DIALOG)) for (const o of n.options) if (o.next) expect(DIALOG[o.next], `${id} → ${o.next}`).toBeTruthy();
-    for (const list of Object.values(ENTRY)) for (const e of list) expect(DIALOG[e.node]).toBeTruthy();
-    expect(Object.keys(DOCS)).toHaveLength(12);
-  });
-
-  it('la historia completa se puede jugar de principio a fin', () => {
+  it('con todas las puertas abiertas se llega a todos los cuartos de todos los pisos', () => {
     const g = newGame('tranquilo');
-    const grab = (id: string) => { const it = g.items.find(i => ('item' in i.what && i.what.item === id) || ('doc' in i.what && i.what.doc === id))!; g.p.x = it.x; g.p.y = it.y; step(g, idle, 0.016); if (g.phase === 'doc') closeDoc(g); };
-    talk(g, 'ambrosio'); pick(g, 'Quiero irme'); pick(g, '¿Qué es el umbral'); pick(g, 'Voy a buscarlos');
-    expect(g.phase).toBe('play');
-    grab('vela'); grab('fosforos');
-    talk(g, 'ambrosio'); expect(g.dialog).toBe('amb_listo'); closeDialog(g);
-    expect(g.inv.crucifijo).toBe(1); expect(g.inv.llave_hierro).toBe(1);
-    expect(currentMission({ flags: g.flags, inv: g.inv, docs: g.docs })?.id).toBe('m2');
-    talk(g, 'bartolome'); pick(g, 'Tengo que salir'); pick(g, '¿Cuál es'); pick(g, 'Gracias');
-    grab('diario1'); grab('diario2'); grab('diario3');
-    talk(g, 'caja'); pick(g, 'Probar 1889'); pick(g, 'Llevarse'); if (g.phase === 'doc') closeDoc(g);
-    expect(g.inv.llave_plata).toBe(1); expect(g.docs.has('recorte')).toBe(true);
-    talk(g, 'cornelio'); pick(g, 'No, gracias'); pick(g, 'Necesito tu ayuda'); pick(g, 'Necesito la llave'); pick(g, 'Lo voy'); pick(g, 'Nada');
-    expect(g.inv.llave_invernadero).toBe(1);
-    grab('pendulo');
-    talk(g, 'elena'); pick(g, 'Los voy'); grab('muneca'); grab('relicario');
-    talk(g, 'elena'); pick(g, '¿Cómo te ayudo'); pick(g, 'Te lo prometo');
-    expect(g.inv.llave_dorada).toBe(1); expect(g.inv.lagrima).toBe(1);
-    talk(g, 'ignacio'); pick(g, '¿Cómo se cierra'); closeDialog(g);
-    grab('codice'); grab('llave_sotano');
-    for (const gate of g.gates) openGate(g, gate);
-    g.flags.add('sotano_abierto'); g.flags.add('invernadero_abierto'); g.flags.add('reloj_ok');
-    g.p.x = g.portal[0]; g.p.y = g.portal[1] + 1; step(g, idle, 0.016);
-    talk(g, 'portal'); pick(g, 'Leer el conjuro al revés'); pick(g, '¡Pelear');
-    expect(g.bossOn).toBe(true);
-    const boss = g.enemies.find(e => e.kind === 'boss')!;
-    boss.hp = 1; g.p.x = boss.x; g.p.y = boss.y + 1.2; g.p.face = 'up'; g.p.inv = 5;
-    use(g); // (no hay nada que usar)
-    g.inv.agua = 3; g.projs.push({ kind: 'water', x: boss.x, y: boss.y - 0.4, vx: 0, vy: -1, t: 0, life: 0.5 }); step(g, idle, 0.016);
-    expect(g.flags.has('portal_cerrado')).toBe(true);
-    expect(g.exitGate.open).toBe(true);
-    g.p.x = g.exitGate.tiles[0][0] + 0.5; g.p.y = MAP_H - 2;
-    for (let k = 0; k < 40 && g.phase === 'play'; k++) step(g, { ...idle, down: true }, 0.05);
-    expect(g.phase).toBe('won');
-    expect(currentMission({ flags: g.flags, inv: g.inv, docs: g.docs })).toBeNull();
-    expect(MISSIONS).toHaveLength(7);
+    for (const d of g.world.doors) g.flags.add(`abierta_${d.idx}`);
+    g.flags.add('acertijo_resuelto'); g.flags.add('archivo_encontrado'); g.inv.llave_sotano = 1;
+    const can = reachable(g);
+    for (const r of g.world.rooms) {
+      let ok = false;
+      for (let y = r.y0; y <= r.y1 && !ok; y++) for (let x = r.x0; x <= r.x1 && !ok; x++) ok = can(r.floor, x, y);
+      expect(ok, r.id).toBe(true);
+    }
   });
 
-  it('leer el conjuro al derecho (lo que aconseja Cornelio) es el final malo', () => {
-    const g = newGame(); g.inv.codice = 1;
-    talk(g, 'portal'); pick(g, 'Leer el conjuro al derecho'); pick(g, '...');
-    expect(g.phase).toBe('lost'); expect(g.ending).toBe('forward');
+  it('ninguna llave está adentro del cuarto que abre (salvo la de la habitación donde despertás)', () => {
+    const w = buildWorld();
+    for (const d of DOORS) if (d.lock && 'key' in d.lock) {
+      const k = d.lock.key; if (k === 'llave_7') continue;
+      for (const p of PLACES.filter(pl => pl.item === k)) expect([d.a, d.b].filter(r => w.roomById[r].kind !== 'corridor')).not.toContain(p.room);
+    }
+    for (const id of Object.keys(ITEMS)) if (id.startsWith('llave_') && !['llave_ala_este', 'llave_ala_oeste', 'llave_servicio', 'llave_jardin', 'llave_laboratorio', 'llave_3'].includes(id)) expect(PLACES.some(p => p.item === id), id).toBe(true);
   });
 
-  it('la combinación equivocada no abre la caja y aparece un fantasma', () => {
-    const g = newGame(), n = g.enemies.length;
-    talk(g, 'caja'); pick(g, 'Probar 1891');
-    expect(g.inv.llave_plata).toBeUndefined(); expect(g.enemies.length).toBe(n + 1);
+  it('los diálogos y documentos están bien armados', () => {
+    for (const [id, n] of Object.entries(DIALOG)) for (const o of n.options) if (o.next) expect(DIALOG[o.next], `${id} → ${o.next}`).toBeTruthy();
+    for (const list of Object.values(ENTRY)) for (const e of list) expect(DIALOG[e.node], e.node).toBeTruthy();
+    for (const p of PLACES) if (p.doc) expect(DOCS[p.doc], p.doc).toBeTruthy(); else expect(ITEMS[p.item!], p.item).toBeTruthy();
   });
 
-  it('las puertas cerradas no se abren sin la llave', () => {
-    const g = newGame(), gate = g.gates.find(x => x.kind === 'hierro')!;
-    const [x, y] = gate.tiles[0];
-    g.p.x = x + 1.5; g.p.y = y + 0.5;
-    for (let k = 0; k < 10; k++) step(g, { ...idle, left: true }, 0.05);
-    expect(gate.open).toBe(false); expect(g.tiles[y * MAP_W + x]).toBe(GATE);
-    g.inv.llave_hierro = 1;
-    for (let k = 0; k < 10; k++) step(g, { ...idle, left: true }, 0.05);
-    expect(gate.open).toBe(true);
+  it('la historia completa se puede jugar caminando de verdad, capítulo por capítulo (final de redención)', () => {
+    const g = newGame('tranquilo');
+    // Capítulo I.
+    grab(g, 'vela_peq'); grab(g, 'llave_7'); grab(g, 'nota_inicial');
+    expect(g.light.type).toBe('vela_peq');
+    open(g, 'p1:g', 'p1:x');
+    talk(g, 'ambrosio', '¿Qué noche?', '¿Qué hago?', 'Voy.');
+    expect(g.threats.some(t => t.kind === 'presencia')).toBe(true);
+    const wardrobe = g.world.floors.p1.furn.find(f => f.hide && g.world.rooms[f.room].id === 'p1:g')!;
+    const can = reachable(g); let spotH: [number, number] | null = null;
+    for (let y = wardrobe.y - 1; y <= wardrobe.y + wardrobe.h && !spotH; y++) for (let x = wardrobe.x - 1; x <= wardrobe.x + wardrobe.w; x++) if (can('p1', x, y)) { spotH = [x, y]; break; }
+    goTo(g, 'p1', spotH![0], spotH![1], 'armario'); hide(g, wardrobe);
+    for (let k = 0; k < 120 && !g.flags.has('escondido'); k++) step(g, idle, 0.05);
+    expect(g.flags.has('escondido')).toBe(true);
+    talk(g, 'ambrosio');
+    expect(g.inv.llave_ala_oeste).toBe(1); expect(g.inv.crucifijo).toBe(1);
+    expect(currentChapter(view(g))?.id).toBe('c2');
+    // Capítulo II.
+    grab(g, 'llave_6'); open(g, 'p1:x', 'p1:f'); grab(g, 'llave_8'); open(g, 'p1:x', 'p1:h'); grab(g, 'llave_9'); open(g, 'p1:x', 'p1:i');
+    useThing(g, 'simbolo_1', 'Anotarlo'); grab(g, 'llave_10'); open(g, 'p1:x', 'p1:j'); grab(g, 'llave_1');
+    open(g, 'p1:n', 'p1:w');
+    const ines = open(g, 'p1:w', 'p1:c'); expect(g.dialog).toBe('ines_puerta'); pick(g, 'Me desperté'); pick(g, 'Entrar'); expect(ines.open).toBe(true);
+    talk(g, 'ines'); expect(g.inv.llave_ala_este).toBe(1);
+    talk(g, 'funes', 'Nos vemos'); talk(g, 'matilde', '¿Qué canción');
+    open(g, 'p1:w', 'p1:a'); useThing(g, 'simbolo_2', 'Anotarlo'); grab(g, 'llave_4'); open(g, 'p1:w', 'p1:d'); useThing(g, 'simbolo_3', 'Anotarlo');
+    expect(currentChapter(view(g))?.id).toBe('c3');
+    // Capítulo III.
+    grab(g, 'llave_biblioteca'); open(g, 'pb:w', 'pb:L'); talk(g, 'bartolome', '¿Qué hay'); expect(g.inv.llave_servicio).toBe(1);
+    open(g, 'p1:s', 'p1:S'); grab(g, 'partitura'); talk(g, 'lieder');
+    useThing(g, 'piano', 'MI', 'SOL', 'LA', 'SOL', 'MI', 'RE', 'Tomarla'); expect(g.inv.llave_jardin).toBe(1);
+    expect(currentChapter(view(g))?.id).toBe('c4');
+    // Capítulo IV.
+    useThing(g, 'estante', '«La Divina Comedia: Infierno»', 'Bien'); grab(g, 'registro_orden'); grab(g, 'manuscrito_copia');
+    grab(g, 'llave_despacho'); open(g, 'p1:n', 'p1:O'); grab(g, 'arbol_genealogico');
+    useThing(g, 'retratos', 'Edmundo', 'Leonor', 'Elena', 'La familia', 'Tomarlo'); expect(g.inv.foto_1).toBe(1);
+    talk(g, 'funes', 'Usted está en el registro'); expect(g.inv.llave_laboratorio).toBe(1);
+    expect(currentChapter(view(g))?.id).toBe('c5');
+    // Capítulo V.
+    open(g, 'pb:s', 'pb:3'); grab(g, 'llave_11'); open(g, 'p2:w', 'p2:a'); grab(g, 'llave_12'); open(g, 'p2:w', 'p2:b'); grab(g, 'llave_13'); open(g, 'p2:w', 'p2:c'); grab(g, 'foto_2');
+    open(g, 'p2:n', 'p2:X'); grab(g, 'foto_3');
+    expect(g.flags.has('rec_foto')).toBe(true); expect(g.inv.fotografia).toBe(1);
+    useThing(g, 'fonografo', 'Darle cuerda', '...');
+    expect(currentChapter(view(g))?.id).toBe('c6');
+    // Capítulo VI.
+    open(g, 'pb:p', 'pb:G'); useThing(g, 'estatuas', 'La de la luna', 'La del ojo', 'La de la llave', 'La del velo', 'Tomarlo'); grab(g, 'anillo');
+    talk(g, 'leonor', 'Acá está tu anillo');
+    useThing(g, 'ajedrez', 'Torre a e8', 'Tomarlo');
+    grab(g, 'llave_capilla'); open(g, 'pb:p', 'pb:C'); grab(g, 'llave_sotano');
+    grab(g, 'llave_cripta');
+    const cripta = g.world.roomById['cat:Y']; goTo(g, 'cat', (cripta.x0 + cripta.x1) / 2, (cripta.y0 + cripta.y1) / 2, 'catacumbas');
+    open(g, 'cat:c', 'cat:R'); useThing(g, 'tumba', 'Mirar adentro', 'Leer'); grab(g, 'llave_ceremonial');
+    useThing(g, 'acertijo', 'La memoria', 'Bien');
+    const rit = g.world.roomById['rit:E']; goTo(g, 'rit', (rit.x0 + rit.x1) / 2, rit.y0, 'nivel del ritual');
+    open(g, 'rit:T', 'rit:P');
+    expect(view(g).seals).toBe(3); expect(view(g).souls).toBeGreaterThanOrEqual(2);
+    useThing(g, 'portal', 'Cerrar el portal', '¡Resistir');
+    const boss = g.threats.find(t => t.kind === 'velado')!; expect(boss).toBeTruthy();
+    boss.hp = 1; repel(g, boss, 1);
+    for (let k = 0; k < 80 && g.phase === 'play'; k++) step(g, idle, 0.05);
+    expect(g.phase).toBe('end'); expect(g.ending).toBe('redencion');
+    expect(CHAPTERS.every(c => c.objectives.length > 0)).toBe(true);
   });
 
-  it('el corte de luz llega después de juntar la vela, y en la oscuridad la vela gasta cera', () => {
-    const g = newGame();
-    for (let k = 0; k < 200; k++) step(g, idle, 0.05);
-    expect(g.lights).toBe('on');
-    const it = g.items.find(i => 'item' in i.what && i.what.item === 'vela')!; g.p.x = it.x; g.p.y = it.y; step(g, idle, 0.016);
-    g.inv.fosforos = 1; g.p.x = g.checkpoint[0]; g.p.y = g.checkpoint[1];
-    for (let k = 0; k < 120 && g.lights !== 'off'; k++) step(g, idle, 0.05);
-    expect(g.lights).toBe('off');
-    const wax = g.p.wax; for (let k = 0; k < 40; k++) step(g, idle, 0.05);
-    expect(g.p.wax).toBeLessThan(wax);
+  it('los otros finales dependen de lo que se juntó', () => {
+    const g = newGame('tranquilo');
+    const opts = () => { startDialog(g, 'portal'); const l = dialogOptions(g).map(o => o.label); closeDialog(g); return l; };
+    expect(opts()).toEqual(['Alejarse.']);
+    g.inv.sello_1 = 1; expect(opts().some(l => l.startsWith('Usar el sello'))).toBe(true);
+    g.inv.sello_2 = 1; g.inv.sello_3 = 1; expect(opts().some(l => l.startsWith('Cruzar el portal'))).toBe(true);
+    for (const f of ['rec_foto', 'rec_grabacion', 'rec_retrato', 'rec_vision']) g.flags.add(f);
+    expect(opts().some(l => l.startsWith('Leer el manuscrito'))).toBe(true);
+    for (const f of ['alma_lieder', 'alma_leonor', 'alma_rawson', 'alma_ofelia']) g.flags.add(f); g.docs.add('epitafio');
+    expect(opts().some(l => l.startsWith('Llamar a la entidad'))).toBe(true);
+    startDialog(g, 'portal'); pick(g, 'Llamar a la entidad'); pick(g, '...');
+    expect(g.phase).toBe('end'); expect(g.ending).toBe('secreto');
+    const h = newGame('tranquilo'); finish(h, 'sacrificio'); expect(h.ending).toBe('sacrificio');
   });
 
-  it('guarda y retoma la partida', () => {
-    const g = newGame();
-    g.inv.vela = 1; g.flags.add('hablo_ambrosio'); g.docs.add('diario2'); openGate(g, g.gates[0]); g.checkpoint = [70.5, 95.5]; g.clock = 42;
-    g.items[0].taken = true;
+  it('la luz se gasta, se apaga de a poco y se cambia sola a la próxima fuente', () => {
+    const g = newGame('tranquilo');
+    grab(g, 'vela_peq'); g.inv.fosforo = 2;
+    expect(g.light.type).toBe('vela_peq');
+    for (let k = 0; k < Math.ceil(LIGHTS.vela_peq.dur / 0.5) + 2; k++) step(g, idle, 0.5);
+    expect(g.light.type).toBe('fosforo');
+  });
+
+  it('guarda y retoma la partida (y la partida vieja de Mansión Umbral no se mezcla)', () => {
+    const g = newGame('normal');
+    grab(g, 'vela_peq'); grab(g, 'llave_7'); open(g, 'p1:g', 'p1:x'); g.flags.add('hablo_ambrosio'); g.checkpoint = { floor: 'p1', x: g.p.x, y: g.p.y };
     const h = fromSave(JSON.parse(JSON.stringify(toSave(g))));
-    expect(h.inv.vela).toBe(1); expect(h.flags.has('hablo_ambrosio')).toBe(true); expect(h.docs.has('diario2')).toBe(true);
-    expect(h.gates[0].open).toBe(true); expect(h.p.x).toBe(70.5); expect(h.clock).toBe(42); expect(h.items[0].taken).toBe(true);
+    expect(h.inv.llave_7).toBe(1); expect(h.flags.has('hablo_ambrosio')).toBe(true); expect(h.world.doors.find(d => g.world.rooms[d.b].id === 'p1:g')!.open).toBe(true);
+    expect(h.items.find(i => i.item === 'vela_peq')!.taken).toBe(true); expect(h.light.type).toBe('vela_peq');
+    expect(toSave(h).v).toBe(2);
   });
 
-  it('el reloj del eclipse termina la partida a las 3:33 (en modo normal)', () => {
-    const g = newGame('normal'); g.clock = 272.99;
-    for (let k = 0; k < 20 && g.phase === 'play'; k++) step(g, idle, 0.1);
-    expect(g.phase).toBe('lost'); expect(g.ending).toBe('eclipse');
-    const t = newGame('tranquilo'); t.clock = 272.99; for (let k = 0; k < 20; k++) step(t, idle, 0.1);
-    expect(t.phase).toBe('play');
+  it('las amenazas no aparecen al principio y el director las va soltando de a poco', () => {
+    const g = newGame('tranquilo');
+    for (let k = 0; k < 400; k++) step(g, idle, 0.1);
+    expect(g.threats.filter(t => t.kind !== 'estatua')).toHaveLength(0);
+    expect(FLOORS).toHaveLength(6);
   });
 });

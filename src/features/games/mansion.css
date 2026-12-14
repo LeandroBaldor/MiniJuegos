@@ -1,4 +1,4 @@
-/* Mansión Umbral: pixel art de terror. Los títulos con la letra pixelada; los textos largos con una serif fácil de leer. */
+/* Mansión: otro mundo: pixel art de terror gótico. Los títulos con la letra pixelada; los textos largos con una serif fácil de leer. */
 .mansion{background:#08050c;color:#e8dcc8;--mn-gold:#d8b048;--mn-red:#e0302a;--mn-ink:#120a16;--mn-px:"Press Start 2P","Courier New",monospace}
 .mansion .runner-back{color:#d8b048}
 .mansion .runner-bar h1{font-family:var(--mn-px);font-weight:400;font-size:clamp(.8rem,1.6vw,1.1rem);color:#e8dcc8;text-shadow:2px 2px 0 #5a0a14;letter-spacing:.04em}
@@ -11,7 +11,8 @@
 .mn-stage canvas{width:100%;height:100%;border-radius:0;box-shadow:none;image-rendering:pixelated;image-rendering:crisp-edges}
 
 /* Carteles sobre el juego. */
-.mn-room{position:absolute;top:.5rem;left:.6rem;font-family:var(--mn-px);font-size:.62rem;color:#d8c8a8;text-shadow:2px 2px 0 #000;pointer-events:none}
+.mn-room{position:absolute;top:.5rem;left:.6rem;font-family:var(--mn-px);font-size:.62rem;color:#d8c8a8;text-shadow:2px 2px 0 #000;pointer-events:none;display:grid;gap:.3rem}
+.mn-room small{font-size:.48rem;color:#8a7a6a}
 .mn-boss{position:absolute;top:2.2rem;left:50%;transform:translateX(-50%);width:min(70%,420px);text-align:center;pointer-events:none;font-family:var(--mn-px);font-size:.55rem;color:#ff8a6a;text-shadow:2px 2px 0 #000}
 .mn-boss i{display:block;height:10px;margin-top:.35rem;background:#3a0a0a;border:2px solid #000}
 .mn-boss b{display:block;height:100%;background:linear-gradient(#ff6a4a,#c0201a);transition:width .2s}
@@ -95,8 +96,7 @@
 .mn-mini{width:100%;height:auto;image-rendering:pixelated;display:block;border:1px solid #3a2030}
 .mn-legend{margin:.3rem 0 0;font:.78rem Georgia,serif;color:#8a7a6c}
 .mn-dot{display:inline-block;width:8px;height:4px;background:#ff3a2a;vertical-align:middle;margin-right:.2rem}
-.mn-pad-extra{display:flex;flex-direction:column;gap:calc(8*var(--u))}
-.runner .gpad .mn-pad-extra .mn-cast{width:calc(50*var(--u));height:calc(50*var(--u));font-size:calc(20*var(--u))}
+.runner .gpad .mn-pad-extra .mn-cast{width:calc(46*var(--u));height:calc(46*var(--u));font-size:calc(18*var(--u))}
 .mansion .mn-cast{font-family:var(--mn-px);font-size:18px;background:radial-gradient(circle at 35% 28%,#e8b0b0,#8a1a24 60%,#3a0a10)}
 
 /* Celular parado: el juego arriba y el menú abajo. */
@@ -115,3 +115,56 @@
   .runner.mansion{padding-bottom:calc(200 * var(--u))}
 }
 @media (max-width:900px) and (orientation:landscape){.mn-panel{width:230px}.mn-inv{grid-template-columns:repeat(4,1fr)}}
+
+/* Nuevo: luz, escondite, pestañas del menú. */
+.mn-sub{font-family:var(--mn-px)!important;font-size:.62rem!important;color:#b89a5a!important;letter-spacing:.12em;margin-top:-.3rem!important}
+.mn-note{font-size:.88rem!important;color:#ffb070!important;border:1px dashed #6a3a2a;padding:.4rem .6rem}
+.mn-check{display:flex;gap:.5rem;align-items:center;justify-content:center;margin-top:.8rem;font:.95rem Georgia,serif;color:#cdbb9a;cursor:pointer}
+.mn-check input{width:1.1rem;height:1.1rem;accent-color:#b89a5a}
+.mn-lightchip{position:absolute;left:.6rem;bottom:.6rem;display:grid;grid-template-columns:auto auto;gap:.25rem .5rem;align-items:center;font-family:var(--mn-px);font-size:.5rem;color:#f0d8a8;background:#0a0608d0;border:2px solid #3a2418;padding:.4rem .55rem;pointer-events:none;max-width:60%}
+.mn-lightchip b{font-weight:400;color:#fff}
+.mn-lightchip small{font-size:.45rem;color:#a89a8a}
+.mn-lightchip i{grid-column:1/-1;display:block;height:4px;background:#2a1a10}
+.mn-lightchip em{display:block;height:100%;background:linear-gradient(90deg,#d88a2a,#ffd870)}
+.mn-lightchip.mn-low{border-color:#8a2a1a;animation:mn-pulse .7s ease-in-out infinite alternate}
+.mn-hidechip{position:absolute;top:.5rem;right:.6rem;font-family:var(--mn-px);font-size:.52rem;color:#c8d8ff;background:#06040ad0;border:2px solid #2a3a5a;padding:.4rem .55rem;pointer-events:none}
+.mn-dialog-options.mn-grid{grid-template-columns:repeat(4,1fr)}
+.mn-dialog-options.mn-grid li:last-child{grid-column:1/-1}
+.mn-now{padding:.45rem .6rem}
+.mn-now h3{margin-bottom:.25rem}
+.mn-now .mn-mission-title{font-size:.95rem}
+.mn-tabs{display:grid;grid-template-columns:repeat(7,1fr);gap:.2rem}
+.mn-tabs button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;gap:.1rem;padding:.35rem .1rem;background:#100a12;border:2px solid #2a1a24;color:#b8a88c;font-size:1rem;box-shadow:2px 2px 0 #000}
+.mn-tabs button small{font-family:var(--mn-px);font-size:.36rem;color:#8a7a6c;letter-spacing:-.02em}
+.mn-tabs button.mn-on,.mn-tabs button:hover{border-color:#b89a5a;background:#2a1a20}
+.mn-tabs button.mn-on small{color:#e8d8b0}
+.mn-tabbox{flex:1;min-height:0;overflow-y:auto}
+.mn-sources{list-style:none;margin:.3rem 0;padding:0;display:grid;gap:.3rem}
+.mn-sources button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:.5rem;align-items:center;width:100%;padding:.3rem .4rem;background:#1e1420;border:2px solid #3a2030;font:.9rem Georgia,serif;color:#e8dcc8}
+.mn-sources button.mn-sel,.mn-sources button:hover{border-color:#d8b048;background:#2a1a10}
+.mn-sources img{image-rendering:pixelated}
+.mn-sources small{display:block;font-size:.78rem;color:#a8987c}
+.mn-light-now{margin:0 0 .3rem;font:.9rem Georgia,serif;color:#e8dcc8}
+.mn-hint{margin:.4rem 0 0;font:.82rem/1.35 Georgia,serif;color:#8a7a6c}
+.mn-hint kbd{background:#2a1e2e;border:1px solid #5a3a4a;padding:0 .25rem;color:#f0e2c4;font-size:.75rem}
+.mn-chapters{list-style:none;margin:0;padding:0;display:grid;gap:.35rem;font:.9rem/1.3 Georgia,serif}
+.mn-chapters>li.mn-done{color:#7a9a6a}
+.mn-chapters>li.mn-cur>strong{color:#f0e2c4}
+.mn-chapters .mn-objectives{margin-top:.25rem;padding-left:.4rem}
+.mn-h3b{margin-top:.8rem!important}
+.mn-objectives small{display:block;color:#7a6a5c;font-size:.78rem}
+.mn-evidence,.mn-journal{list-style:none;margin:0;padding:0;display:grid;gap:.3rem;font:.86rem/1.35 Georgia,serif;color:#dccfb4}
+.mn-journal small{color:#8a7a5c;font-family:var(--mn-px);font-size:.45rem;margin-right:.3rem}
+.mn-floors{display:flex;gap:.25rem;margin-bottom:.4rem;flex-wrap:wrap}
+.mn-floors button{all:unset;cursor:pointer;font-family:var(--mn-px);font-size:.5rem;padding:.35rem .45rem;border:2px solid #3a2030;background:#1e1420;color:#e8dcc8}
+.mn-floors button.mn-on{border-color:#d8b048}
+.mn-floors button:disabled{opacity:.3;cursor:default}
+.mn-dot--y{background:#ffd84a!important;width:4px!important;height:4px!important}
+.runner .gpad .mn-pad-extra,.runner .mn-pad-extra{display:grid;grid-template-columns:1fr 1fr;gap:calc(6*var(--u))}
+.mansion .mn-cast.mn-on{background:radial-gradient(circle at 35% 28%,#b0e8b0,#1a6a24 60%,#0a3a10)}
+.mansion .mn-panel{display:flex;flex-direction:column}
+@media (orientation:portrait){.mn-tabs{grid-column:1/-1}.mn-now{grid-column:1/-1}.mn-tabbox{grid-column:1/-1;max-height:none}}
+.mansion .mn-tabs{flex:none;grid-template-columns:repeat(7,minmax(0,1fr))}
+.mansion .mn-tabs button{overflow:hidden;min-width:0}
+.mansion .mn-tabs button small{font-size:.3rem;white-space:nowrap}
+.mansion .mn-tabbox{flex:1 1 auto;min-height:120px}

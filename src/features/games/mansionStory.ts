@@ -1,590 +1,523 @@
-// Mansión Umbral: la historia, los documentos, los objetos, los personajes, los diálogos y las misiones.
-// Todo es texto y datos: la lógica del juego (mansion.ts) los lee y ejecuta los efectos.
+// Mansión: otro mundo — «El ritual olvidado». La historia, los objetos, los documentos, las evidencias, los
+// personajes, los diálogos, los acertijos, los capítulos y los finales. Todo son datos: mansion.ts los ejecuta.
 //
-// La historia que se va descifrando de a poco:
-// - 1888: Edmundo Valdemar, viudo, vive con su hija Elena (9 años) y su muñeca de trapo, Clara.
-// - Invierno de 1889: Elena muere de fiebre. "Esa noche se apagó la luz de esta casa".
-// - 1890: llega un médium de Praga, Malaquías Grieve. Con Edmundo y once invitados fundan la Orden del
-//   Velo Ceniciento: con el Códice de Ceniza, en una noche de eclipse, iban a volver a llamar a Elena.
-// - 3 de marzo de 1891, 3:33: el ritual en el sótano. Malaquías había cambiado una palabra del conjuro
-//   ("llamo a mi hija" por "entrego a mi hija"): el alma de Elena quedó encadenada como llave de una puerta
-//   al inframundo, para que el demonio Azaroth le diera a Malaquías lo prometido. Edmundo saltó a la puerta
-//   para salvarla y se lo tragó. Los trece desaparecieron; los mayordomos quedaron atados a la casa.
-// - Cornelio, el mayordomo del comedor, era el discípulo de Malaquías: manda a los curiosos a leer el
-//   conjuro "tal como está escrito", lo que abre la puerta del todo.
-// - Cada eclipse sale una carta de Elena pidiendo ayuda. Esta noche hay eclipse: la puerta principal está
-//   sellada y a las 3:33 el umbral se abre del todo. Para escapar hay que leer el conjuro al revés y romper
-//   la cadena de Elena con algo que ella ame (su lágrima), y vencer a lo que queda de Malaquías.
+// Lo que pasó (el jugador lo descubre de a poco; nunca se dice al principio):
+// - 1880: nace Elena, hija de Edmundo y Leonor Valdemar. 1889: Elena aparece dormida para siempre en el jardín.
+//   1890: Leonor muere de tristeza. Edmundo funda la Orden del Velo para recuperar a su hija.
+// - 3 de marzo de 1893: el último ritual, en las catacumbas. Leyeron mal el manuscrito: donde decía «abrir la
+//   puerta para que ÉL entre», entendieron «para que ELLA vuelva». La última línea la leyó la Voz de la Orden.
+// - Se abrió un portal. Una entidad, el Velado, atrapó las almas y convirtió la casa en una prisión. Se alimenta
+//   de recuerdos y de culpa: por eso todos despertaron sin memoria.
+// - Los "perdidos" (Inés, el doctor Funes, Matilde) eran de la Orden. El protagonista también: es Julián Arce, la
+//   Voz, el que pronunció las últimas palabras. La nota del principio la escribió él mismo antes de olvidar.
+// - Secreto: el Velado no vino de afuera. Es Edmundo, que se ofreció como recipiente para traer a su hija.
 
-export type ItemId =
-  | 'vela' | 'fosforos' | 'cabo' | 'te' | 'crucifijo' | 'agua'
-  | 'llave_hierro' | 'llave_plata' | 'llave_invernadero' | 'llave_dorada' | 'llave_sotano'
-  | 'pendulo' | 'muneca' | 'relicario' | 'codice' | 'lagrima';
+export interface ItemDef { name: string; desc: string; cat: 'luz' | 'llave' | 'objeto'; icon: string }
 
-export const ITEMS: Record<ItemId, { name: string; desc: string; key?: boolean }> = {
-  vela: { name: 'Vela', desc: 'Cuando se corta la luz, ilumina un círculo a tu alrededor. Gasta cera mientras está prendida.' },
-  fosforos: { name: 'Fósforos', desc: 'Una caja de fósforos húmeda. Alcanzan para prender la vela cada vez que se corta la luz.' },
-  cabo: { name: 'Cabo de vela', desc: 'Se usa solo cuando a tu vela le queda poca cera (+50 de cera).' },
-  te: { name: 'Té de tilo', desc: 'Calma los nervios: +35 de vida. Tocalo acá o apretá T para tomarlo.' },
-  crucifijo: { name: 'Crucifijo', desc: 'El crucifijo del Padre Ignacio. Con ESPACIO alejás y lastimás a los fantasmas y demonios que están cerca.' },
-  agua: { name: 'Agua bendita', desc: 'Con Q tirás un frasco hacia donde mirás: quema a los demonios y deshace a los fantasmas malos.' },
-  llave_hierro: { name: 'Llave de hierro', desc: 'Abre la puerta del vestíbulo hacia la biblioteca (al oeste).', key: true },
-  llave_plata: { name: 'Llave de plata', desc: 'Abre la puerta del vestíbulo hacia el comedor (al este).', key: true },
-  llave_invernadero: { name: 'Llave del invernadero', desc: 'Una llave verde, oxidada. Abre el invernadero, al norte de la cocina.', key: true },
-  llave_dorada: { name: 'Llave dorada', desc: 'Abre la capilla, al oeste de la galería.', key: true },
-  llave_sotano: { name: 'Llave del sótano', desc: 'Una llave negra que quema un poco. Abre la puerta del sótano, al norte del vestíbulo.', key: true },
-  pendulo: { name: 'Péndulo', desc: 'El péndulo de bronce del gran reloj del comedor.' },
-  muneca: { name: 'Clara, la muñeca', desc: 'Una muñeca de trapo con un botón de ojo. En la etiqueta dice: «Clara, de Elena».' },
-  relicario: { name: 'Relicario', desc: 'Un relicario de plata con tierra todavía pegada. Adentro hay un retrato de una mujer.' },
-  codice: { name: 'Códice de Ceniza', desc: 'El libro de la Orden. Huele a humo. Tiene un solo conjuro, escrito con tinta roja.' },
-  lagrima: { name: 'Lágrima de Elena', desc: 'Una gota de luz azul que no se evapora. «Las cadenas del Velo no la soportan».' },
+const KEY = (name: string, desc: string, color = 'hierro'): ItemDef => ({ name, desc, cat: 'llave', icon: `llave_${color}` });
+export const ITEMS: Record<string, ItemDef> = {
+  fosforo: { name: 'Fósforos', desc: 'Cada uno alumbra muy poquito unos 10 segundos. También sirven para prender los candelabros de la casa.', cat: 'luz', icon: 'fosforos' },
+  vela_peq: { name: 'Vela pequeña', desc: 'Dura unos 3 minutos. Alumbra un círculo chico.', cat: 'luz', icon: 'cabo' },
+  vela_grande: { name: 'Vela grande', desc: 'Dura unos 6 minutos. Alumbra un círculo mediano.', cat: 'luz', icon: 'vela' },
+  lampara: { name: 'Lámpara de aceite', desc: 'Alumbra mediano unos 8 minutos por carga. Se recarga con aceite.', cat: 'luz', icon: 'lampara' },
+  aceite: { name: 'Aceite', desc: 'Recarga la lámpara (+4 minutos). Se usa solo si tenés la lámpara.', cat: 'luz', icon: 'aceite' },
+  linterna: { name: 'Linterna', desc: 'Alumbra lejos, pero solo hacia adelante. Unos 10 minutos con pilas.', cat: 'luz', icon: 'linterna' },
+  pilas: { name: 'Pilas', desc: 'Cargan la linterna (+5 minutos). Se usan solas si tenés la linterna.', cat: 'luz', icon: 'pilas' },
+  crucifijo: { name: 'Crucifijo', desc: 'ESPACIO: aleja por un momento a lo que tengas muy cerca. Tarda en volver a servir.', cat: 'objeto', icon: 'crucifijo' },
+  agua: { name: 'Agua bendita', desc: 'Q: tirás un frasco hacia donde mirás. Lo que toca se deshace... por un tiempo.', cat: 'objeto', icon: 'agua' },
+  te: { name: 'Té de tilo', desc: 'Calma los nervios: +35 de vida. Tocalo o apretá T.', cat: 'objeto', icon: 'te' },
+  foto_1: { name: 'Pedazo de foto (izquierda)', desc: 'Un pedazo de una fotografía rota: gente con túnicas grises frente a un círculo.', cat: 'objeto', icon: 'foto' },
+  foto_2: { name: 'Pedazo de foto (centro)', desc: 'Un pedazo del medio de una fotografía: un muchacho con un libro abierto. La cara está rota.', cat: 'objeto', icon: 'foto' },
+  foto_3: { name: 'Pedazo de foto (derecha)', desc: 'Un pedazo de una fotografía: una puerta de luz y una nena.', cat: 'objeto', icon: 'foto' },
+  fotografia: { name: 'Fotografía del ritual', desc: 'La foto entera. Trece personas con túnicas. El que lee el libro tiene tu cara.', cat: 'objeto', icon: 'fotografia' },
+  sello_1: { name: 'Fragmento del sello (luna)', desc: 'Un tercio de un disco de plata negra.', cat: 'objeto', icon: 'sello' },
+  sello_2: { name: 'Fragmento del sello (ojo)', desc: 'Un tercio de un disco de plata negra.', cat: 'objeto', icon: 'sello' },
+  sello_3: { name: 'Fragmento del sello (velo)', desc: 'Un tercio de un disco de plata negra.', cat: 'objeto', icon: 'sello' },
+  anillo: { name: 'Anillo de compromiso', desc: 'Un anillo con una piedra roja. Por dentro dice «E. a L., 1872».', cat: 'objeto', icon: 'anillo' },
+  llave_ala_este: KEY('Llave del ala este', 'Abre el ala este: en la planta baja, el pasillo este y el salón de juegos; arriba, el dormitorio principal.', 'plata'),
+  llave_ala_oeste: KEY('Llave del ala oeste', 'Abre el ala oeste del primer piso.', 'hierro'),
+  llave_servicio: KEY('Llave de servicio', 'Abre la escalera de servicio y la habitación de servicio III.', 'servicio'),
+  llave_biblioteca: KEY('Llave de la biblioteca', 'Abre la biblioteca (pasillo oeste de la planta baja).', 'biblioteca'),
+  llave_jardin: KEY('Llave del jardín', 'Abre el jardín interior.', 'jardin'),
+  llave_sotano: KEY('Llave del sótano', 'Abre la bajada al sótano, al pie de la escalera de servicio.', 'sotano'),
+  llave_capilla: KEY('Llave de la capilla', 'Abre la capilla (pasillo norte de la planta baja).', 'capilla'),
+  llave_cripta: KEY('Llave de la cripta', 'Abre la cripta familiar, en las catacumbas.', 'cripta'),
+  llave_ceremonial: KEY('Llave ceremonial', 'Abre la cámara del portal.', 'ceremonial'),
+  llave_despacho: KEY('Llave del despacho', 'Abre el despacho del propietario (primer piso, norte).', 'despacho'),
+  llave_laboratorio: KEY('Llave del laboratorio', 'Abre la sala de experimentos (segundo piso).', 'lab'),
+};
+for (let n = 1; n <= 18; n++) ITEMS[`llave_${n}`] = KEY(`Llave Nº ${n}`, `Una llave de bronce numerada. Abre la habitación de huéspedes ${n}.`, 'huesped');
+
+export const DOCS: Record<string, { title: string; text: string }> = {
+  nota_inicial: { title: 'Nota escrita a mano', text: '«Si estás leyendo esto, todavía estás a tiempo.\nNo confíes en todos los que dicen estar perdidos.»\n\n(La letra es apurada, casi ilegible. Te resulta extrañamente familiar.)' },
+  placa_retrato: { title: 'Placa de un retrato', text: '«Edmundo Valdemar con su esposa Leonor y su hija Elena. Invierno de 1889.»\n\nAlguien rayó con una uña la cara de la nena.' },
+  carta_huesped6: { title: 'Carta en la habitación 6', text: 'Querida hermana:\nel señor Valdemar nos recibió con mucha cortesía. Dice que esta noche "algo que se perdió va a volver". Nos dieron túnicas grises. No sé si reír o tener miedo.\n\n— A.' },
+  carta_sin_enviar: { title: 'Carta sin enviar', text: 'Mamá:\nno vuelvo para Pascua. Me dejaron sentarme cerca del círculo. El muchacho de la voz grave va a leer el final: dicen que tiene una voz que hasta los muertos escuchan.\n\nSi esta carta te llega sin firma, es que la escribí demasiado tarde.' },
+  diario_leonor: { title: 'Diario de Leonor Valdemar', text: '1889. Encontramos a Elena dormida en el jardín, junto a la fuente. No despertó más. El médico no supo decir de qué.\n\n1890. Edmundo ya no duerme. Habla con un libro viejo. Perdí mi anillo de compromiso entre las rosas muertas del jardín y no tengo fuerzas para buscarlo.' },
+  arbol_genealogico: { title: 'Árbol genealógico de los Valdemar', text: 'Edmundo Valdemar — nació en 1841.\nLeonor Ibarra — nació en 1850. Se casaron en 1872.\nElena Valdemar — nació en 1880. Murió en 1889.\nLeonor murió en 1890.\n\n(En el margen, con tinta roja: «Los retratos de la galería, en orden, guardan lo que sigue».)' },
+  carta_edmundo: { title: 'Carta de Edmundo a "J."', text: 'Querido J.:\nnadie en la Orden tiene tu voz. Cuando yo levante la mano, leé la última línea del manuscrito sin dudar. No mires a la nena cuando la puerta se abra.\n\nTe debo todo.\n— E. V.' },
+  placa_entrada: { title: 'Placa del vestíbulo', text: 'MANSIÓN VALDEMAR\n«Lo que se pierde, se busca. Lo que se busca, se encuentra.»' },
+  menu_ultima_cena: { title: 'Menú de la última cena', text: 'Cena de la Orden del Velo · 3 de marzo de 1893\nTrece cubiertos.\n\nA la derecha del Maestro: la Voz.\nA la izquierda: el doctor.\n\nA medianoche, todos a las catacumbas. Nadie lleva luz.' },
+  diario_criada: { title: 'Diario de una criada', text: 'Los invitados del señor llegan de noche y se van de día, pálidos. Usan túnicas grises. El que más miedo me da es el joven de la voz grave: lee en voz alta en la biblioteca y las velas se apagan solas.\n\nMañana me voy de esta casa.' },
+  tratado_ajedrez: { title: 'Tratado de ajedrez (anotado)', text: 'Nota del señor Valdemar en la última página:\n«La partida del salón quedó sin terminar. Las blancas dan mate en una: la torre baja a la octava fila, como el velo en la octava hora.»' },
+  apuntes_ajedrez: { title: 'Apuntes junto al tablero', text: '¿Dama a h7? No: el alfil la defiende.\n¿Caballo a f7? Jaque, pero el rey escapa.\nEl señor dijo que la respuesta estaba en la biblioteca.' },
+  registro_orden: { title: 'Registro de la Orden del Velo', text: 'Participantes del ritual del 3 de marzo de 1893:\n\nMaestro: Edmundo Valdemar.\nDoctor: Ernesto Funes.\nGuardiana del círculo: Inés Lynch.\nCantora: Matilde Ocampo.\nTestigo: Arturo Rawson.\nAcólita: Aurora Díaz.\n... y otros seis nombres tachados.\nLa Voz: J. A.\n\n(Las personas que dicen estar perdidas en la casa están todas en esta lista.)' },
+  manuscrito_copia: { title: 'Copia del manuscrito del Velo', text: '«...y la Voz dirá la última línea, y la puerta se abrirá para que...»\n\nLa palabra que sigue está borroneada. Alguien escribió encima «ELLA vuelva». Debajo, apenas, se lee la palabra original: «ÉL entre».\n\nNota del copista: el original lo guardó el Maestro en la cripta familiar.' },
+  carnet_baile: { title: 'Carnet de baile', text: 'Primer vals: E. V. y L. I.\nSegundo vals: (vacío)\nTercer vals: (vacío)\n\nDesde 1890 nadie bailó en este salón.' },
+  confesion_ignacio: { title: 'Confesión del Padre Ignacio', text: 'Me negué a bendecir la reunión y me encerraron en la capilla. Escuché el canto bajo mis pies. La última línea la leyó un muchacho: le temblaba la voz, pero no se detuvo.\n\nQue Dios lo perdone. Y que me perdone a mí por no bajar.' },
+  partitura: { title: 'Partitura: canción de cuna de Elena', text: 'Seis notas, escritas con letra de nena y corregidas por la de un adulto:\n\nMI · SOL · LA · SOL · MI · RE\n\n«Para que Elena duerma. Tocar despacio.»' },
+  dibujo_elena: { title: 'Dibujo de Elena', text: '(Un dibujo con crayones del jardín: una fuente y cuatro estatuas alrededor. Al lado de cada una, un número.)\n\n1 — la de la LUNA\n2 — la del OJO\n3 — la de la LLAVE\n4 — la del VELO\n\n«Así las saludo cuando juego.»' },
+  diario_rawson: { title: 'Diario de Arturo Rawson', text: 'Ya no me acuerdo de mi nombre si no lo leo aquí: Arturo Rawson, habitación 13.\nCreo que yo era testigo de algo. Encontré el pedazo de una fotografía. Voy a bajar a la bodega a buscar el resto.\n\nSi no vuelvo, búsquenme entre los barriles.' },
+  carta_huesped18: { title: 'Carta en la habitación 18', text: 'No era un velorio. No era una sesión espiritista. Era una puerta.\nY la abrió la voz del muchacho, no la del Maestro.' },
+  informe_experimentos: { title: 'Informe de los experimentos', text: 'Dr. E. Funes — Procedimiento de olvido.\n\nCon láudano, frío y la palabra correcta, un sujeto puede olvidar una noche entera. Probado en criados. Funciona.\n\nSi el ritual falla, lo aplicaremos a todos los participantes. Empezando por la Voz: es el que más tiene para olvidar.' },
+  inscripcion_osario: { title: 'Inscripción del osario', text: '«Los huesos no recuerdan: por eso descansan.\nLos vivos que olvidan no descansan nunca.»' },
+  epitafio: { title: 'Epitafio de Edmundo Valdemar', text: 'La tumba está vacía.\n\nEn la tapa, con letras recientes: «Me ofrecí como recipiente para que ella volviera. Ahora me llaman el Velado. Si alguien dice mi nombre, recordaré quién fui.»\n\n— Edmundo' },
+  grabacion: { title: 'Grabación del fonógrafo', text: '(Una voz de hombre, cansada:)\n«Julián... Julián Arce. Si escuchás esto, el doctor ya te hizo olvidar. Fuiste vos quien leyó la última línea. No fue tu culpa... no del todo. Cerrá la puerta, hijo.»' },
+  fotografia: { title: 'La fotografía del ritual', text: 'Las tres partes encajan. Trece personas con túnicas grises alrededor de un círculo. En el medio, un muchacho lee un libro abierto.\n\nEse muchacho sos vos.\n\nAl dorso: «La Voz, Julián Arce. 3/3/1893».' },
+  vision: { title: 'Visión en la cámara del ritual', text: 'Las velas se prenden solas. Ves la noche entera: el círculo, el Maestro levantando la mano, tu voz diciendo la última línea... y la puerta abriéndose detrás de la nena, que no vuelve, sino que se va.\n\nRecordás todo.' },
+};
+export const DOC_ORDER = Object.keys(DOCS);
+
+// Evidencias: lo que se descubre (se anota solo en el menú).
+export const EVIDENCE: Record<string, string> = {
+  simbolo_1: 'Un velo con un ojo, tallado en la habitación 9.',
+  simbolo_2: 'El mismo símbolo, rayado en la pared de la habitación 1.',
+  simbolo_3: 'El símbolo otra vez, pintado con algo rojo en la habitación 4.',
+  participantes: 'Inés, el doctor Funes y Matilde figuran en el registro de la Orden: no son víctimas.',
+  error_manuscrito: 'El manuscrito decía «para que ÉL entre», no «para que ELLA vuelva».',
+  retrato_cubierto: 'Bajo la tela del retrato de la galería II, un muchacho con una túnica gris: tu cara.',
+  cuerpo_rawson: 'El cuerpo de Arturo Rawson, entre los barriles de la bodega. Tenía en la mano una página: «La Voz era J. A.».',
+  grabacion: 'La grabación del despacho dice tu nombre: Julián Arce.',
+  fotografia: 'La fotografía reconstruida: el que lee el manuscrito sos vos.',
+  vision: 'Lo recordaste todo: fuiste vos quien abrió la puerta.',
+  epitafio: 'El Velado es Edmundo Valdemar.',
 };
 
-export type DocId =
-  | 'carta' | 'diario1' | 'diario2' | 'diario3' | 'recorte' | 'menu' | 'carta_malaquias'
-  | 'dibujo' | 'lista' | 'codice_pagina' | 'confesion' | 'inscripcion';
-
-export const DOC_ORDER: DocId[] = ['carta', 'diario1', 'diario2', 'diario3', 'recorte', 'menu', 'carta_malaquias', 'dibujo', 'lista', 'codice_pagina', 'confesion', 'inscripcion'];
-
-export const DOCS: Record<DocId, { title: string; text: string }> = {
-  carta: {
-    title: 'Carta de E. Valdemar',
-    text: 'Mansión Valdemar, 3 de marzo de 1891.\n\nA quien pueda leer esto:\nvenga esta noche, antes de las 3:33. Por favor. Nadie más puede ayudarnos.\n\n— E. V.\n\n(El sobre te llegó ayer. El sello del correo dice 1891. La puerta principal se cerró sola apenas entraste.)',
-  },
-  diario1: {
-    title: 'Diario de Edmundo Valdemar · Otoño',
-    text: '12 de mayo de 1888.\n\nElena cumplió nueve años. Pidió una muñeca de trapo y la bautizó Clara. No la suelta ni para dormir.\n\nDesde que murió su madre, Elena es la única luz de esta casa. Le regalé también el relicario de su madre: dice que así la tiene cerca.',
-  },
-  diario2: {
-    title: 'Diario de Edmundo Valdemar · Invierno',
-    text: 'Agosto de 1889.\n\nLa fiebre se llevó a mi Elena. El médico dijo que no había nada que hacer.\n\nEsa noche se apagó la luz de esta casa, en el invierno de 1889, y no volvió a encenderse. Mandé parar todos los relojes.',
-  },
-  diario3: {
-    title: 'Diario de Edmundo Valdemar · Primavera',
-    text: 'Octubre de 1890.\n\nConocí en Buenos Aires a un médium llegado de Praga, el señor Malaquías Grieve. Dice que los muertos queridos pueden volver si se los llama con el Códice de Ceniza, en una noche de eclipse.\n\nFundamos la Orden del Velo Ceniciento. Somos trece. El próximo eclipse es el 3 de marzo. Voy a volver a ver a mi hija.',
-  },
-  recorte: {
-    title: 'Recorte de diario, 1891',
-    text: 'TRAGEDIA EN LA MANSIÓN VALDEMAR\n\nTrece personas desaparecieron la noche del eclipse del 3 de marzo. Los vecinos hablaron de un resplandor rojo debajo de la casa y de gritos hasta el amanecer.\n\nLa policía solo encontró a los mayordomos: sin vida, de pie, cada uno en su puesto. De la familia Valdemar no quedó nadie.',
-  },
-  menu: {
-    title: 'Menú de la cena del eclipse',
-    text: 'Cena para trece · 3 de marzo de 1891\n\nSopa de lirios\nCordero negro\nVino de la cosecha de 1891\n\nA las 3:30, todos al sótano.\nQue nadie lleve luz: el Maestro lo prohíbe.',
-  },
-  carta_malaquias: {
-    title: 'Carta de Malaquías a Cornelio',
-    text: 'Querido Cornelio:\n\nel viejo cree que va a recuperar a su hija. Cambié una palabra del conjuro: donde decía «llamo a mi hija», ahora dice «entrego a mi hija». La niña será la llave y Azaroth me dará lo prometido.\n\nSi algo sale mal, quedate en la casa y mandá a los curiosos a leer el conjuro tal como está escrito. Cada uno que lo lea abre un poco más la puerta.\n\n— M.',
-  },
-  dibujo: {
-    title: 'Dibujo de Elena',
-    text: '(Un dibujo hecho con crayones: una casa grande, una nena con una muñeca, un señor de bigote y una mujer con un relicario al cuello.)\n\nAbajo dice, con letra de nena: MI FAMILIA.\n\nEn un costado hay un hombre todo negro, tachado con tanta fuerza que el papel se rompió.',
-  },
-  lista: {
-    title: 'Lista de la Orden del Velo Ceniciento',
-    text: 'Maestro: Malaquías Grieve.\nFundador: Edmundo Valdemar.\nMiembros: Aurora Lynch, el coronel Ibarra, los hermanos Soler, la condesa de Arrieta, el doctor Funes, Matilde Ocampo, el juez Rawson, Pía Lezama, el capitán Brandsen, Ofelia Duarte.\nSirviente de confianza: Cornelio.\n\n(Abajo, con otra letra, alguien escribió: «Ninguno salió».)',
-  },
-  codice_pagina: {
-    title: 'Página arrancada del Códice',
-    text: '«Lo que al derecho se lee, abre.\nLo que al revés se lee, cierra.\nLa llave atada solo se suelta con lo que ella ama.»\n\n(En el margen, con lápiz, el Padre Ignacio subrayó «al revés».)',
-  },
-  confesion: {
-    title: 'Confesión del Padre Ignacio',
-    text: 'Fui el capellán de la familia. Me negué a bendecir esa reunión y me encerraron en la capilla.\n\nEscuché todo desde aquí: el reloj del comedor dando las 3:33, el canto de los trece y después el grito de la niña. Y otro grito más: el de Edmundo, cuando entendió lo que había hecho.\n\nQue Dios me perdone por no haber bajado.',
-  },
-  inscripcion: {
-    title: 'Inscripción en el sótano',
-    text: 'Grabado en la piedra, con letras que todavía queman:\n\nAZAROTH ABRE LA PUERTA\nA QUIEN LE ENTREGA\nLO QUE MÁS AMA.',
-  },
+export type NpcId = 'ambrosio' | 'bartolome' | 'cornelio' | 'teodoro' | 'ines' | 'funes' | 'matilde' | 'elena' | 'leonor' | 'lieder' | 'ignacio' | 'ofelia' | 'aurora' | 'rawson';
+export type NpcLook = 'butler' | 'woman' | 'man' | 'oldwoman' | 'ghost_girl' | 'ghost_lady' | 'ghost_musician' | 'ghost_priest' | 'ghost_nurse' | 'ghost_cultist' | 'ghost_guest';
+export const NPCS: Record<NpcId, { name: string; role: string; look: NpcLook; ghost?: boolean; showIf?: string }> = {
+  ambrosio: { name: 'Ambrosio', role: 'Primer mayordomo', look: 'butler' },
+  bartolome: { name: 'Bartolomé', role: 'Mayordomo de la biblioteca', look: 'butler' },
+  cornelio: { name: 'Cornelio', role: 'Mayordomo del comedor', look: 'butler' },
+  teodoro: { name: 'Teodoro', role: 'Mayordomo del segundo piso', look: 'butler' },
+  ines: { name: 'Inés', role: 'Dice que despertó perdida', look: 'woman' },
+  funes: { name: 'Doctor Funes', role: 'Dice que despertó perdido', look: 'man' },
+  matilde: { name: 'Matilde', role: 'Habla sola', look: 'oldwoman' },
+  elena: { name: 'Una niña', role: 'Fantasma con vestido antiguo', look: 'ghost_girl', ghost: true },
+  leonor: { name: 'Una dama', role: 'Fantasma aristocrática', look: 'ghost_lady', ghost: true },
+  lieder: { name: 'El músico', role: 'Fantasma junto al piano', look: 'ghost_musician', ghost: true },
+  ignacio: { name: 'Padre Ignacio', role: 'Fantasma del capellán', look: 'ghost_priest', ghost: true },
+  ofelia: { name: 'La enfermera', role: 'Fantasma de la sala de experimentos', look: 'ghost_nurse', ghost: true },
+  aurora: { name: 'Una acólita', role: 'Fantasma de la Orden', look: 'ghost_cultist', ghost: true },
+  rawson: { name: 'Arturo Rawson', role: 'Fantasma de un huésped', look: 'ghost_guest', ghost: true, showIf: 'cuerpo_hallado' },
 };
 
-export type NpcId = 'ambrosio' | 'bartolome' | 'cornelio' | 'teodoro' | 'lucas' | 'rosa' | 'ignacio' | 'elena';
-
-// kind: el dibujo (mayordomo fantasma, fantasma bueno, niña, cura). color: el detalle de cada uno.
-export const NPCS: Record<NpcId, { name: string; role: string; kind: 'butler' | 'ghost' | 'girl' | 'priest' }> = {
-  ambrosio: { name: 'Ambrosio', role: 'Primer mayordomo', kind: 'butler' },
-  bartolome: { name: 'Bartolomé', role: 'Mayordomo de la biblioteca', kind: 'butler' },
-  cornelio: { name: 'Cornelio', role: 'Mayordomo del comedor', kind: 'butler' },
-  teodoro: { name: 'Teodoro', role: 'Mayordomo de la galería', kind: 'butler' },
-  lucas: { name: 'Lucas', role: 'Fantasma de un niño', kind: 'ghost' },
-  rosa: { name: 'Doña Rosa', role: 'Fantasma del ama de llaves', kind: 'ghost' },
-  ignacio: { name: 'Padre Ignacio', role: 'Fantasma del capellán', kind: 'priest' },
-  elena: { name: 'Elena', role: 'La hija de Valdemar', kind: 'girl' },
-};
-
-// Lo que los diálogos y las misiones pueden mirar del juego.
-export interface View { flags: Set<string>; inv: Partial<Record<ItemId, number>>; docs: Set<DocId> }
-export interface Cond { flags?: string[]; not?: string[]; items?: ItemId[]; noItems?: ItemId[]; docs?: DocId[] }
-export type Special = 'cornelio_turn' | 'safe_wrong' | 'read_forward' | 'read_reverse';
+// Lo que los diálogos pueden mirar del juego.
+export interface View { flags: Set<string>; inv: Record<string, number>; docs: Set<string>; souls: number; memories: number; seals: number; seq: Record<string, string[]> }
+export interface Cond { flags?: string[]; not?: string[]; items?: string[]; noItems?: string[]; docs?: string[]; souls?: number; memories?: number; seals?: number }
 export interface Effect {
-  give?: [ItemId, number][]; take?: ItemId[]; flags?: string[]; heal?: number; hurt?: number;
-  checkpoint?: boolean; doc?: DocId; special?: Special;
+  give?: [string, number][]; take?: string[]; flags?: string[]; heal?: number; hurt?: number; checkpoint?: boolean; doc?: string; evidence?: string;
+  journal?: string; minutes?: number; special?: string; seq?: [string, string]; seqReset?: string;
 }
 export interface Option { label: string; next?: string; if?: Cond; do?: Effect }
-export type Speaker = NpcId | 'caja' | 'portal';
-export interface DlgNode { who: Speaker; text: string | ((v: View) => string); do?: Effect; options: Option[] }
+export type Speaker = NpcId | 'cosa';
+export interface DlgNode { who: Speaker; title?: string; text: string | ((v: View) => string); do?: Effect; options: Option[] }
 
-export const has = (v: View, item: ItemId) => (v.inv[item] ?? 0) > 0;
+export const has = (v: View, item: string) => (v.inv[item] ?? 0) > 0;
 export function check(v: View, c?: Cond) {
   if (!c) return true;
   return (c.flags ?? []).every(f => v.flags.has(f)) && (c.not ?? []).every(f => !v.flags.has(f))
-    && (c.items ?? []).every(i => has(v, i)) && (c.noItems ?? []).every(i => !has(v, i))
-    && (c.docs ?? []).every(d => v.docs.has(d));
+    && (c.items ?? []).every(i => has(v, i)) && (c.noItems ?? []).every(i => !has(v, i)) && (c.docs ?? []).every(d => v.docs.has(d))
+    && (c.souls === undefined || v.souls >= c.souls) && (c.memories === undefined || v.memories >= c.memories) && (c.seals === undefined || v.seals >= c.seals);
 }
 
-// Pistas de Ambrosio según la misión en la que va el jugador.
-function ambrosioHint(v: View) {
-  const m = currentMission(v);
-  switch (m?.id) {
-    case 'm2': return 'El señor Edmundo escribía todo y escondía las páginas en la biblioteca, al oeste. Bartolomé cuida esos libros: hable con él.';
-    case 'm3': return 'Con la llave de plata se entra al comedor, al este. Ahí sirve Cornelio... Sea educado, pero no le acepte nada.';
-    case 'm4': return 'La galería de los cuartos está al norte del comedor. La señorita Elena dormía ahí. Teodoro, el mayordomo de la galería, ya no puede hablar... pero escribe.';
-    case 'm5': return 'La capilla está al oeste de la galería. El Padre Ignacio nunca se fue de ahí. Él sabe cómo se cierra lo que se abrió.';
-    case 'm6': return 'La puerta del sótano está al norte del vestíbulo, acá nomás. Abajo nunca hay luz, joven. Lleve cabos de vela y agua bendita.';
-    case 'm7': return 'La puerta principal está al sur del vestíbulo. Vaya. No mire para atrás.';
-    default: return 'Junte cabos de vela: cuando se corta la luz, la cera se gasta. Y si se siente mal, un té de tilo nunca falla.';
-  }
-}
+// Acertijos de secuencia: cada opción agrega un paso; al completar se compara con la respuesta.
+export const PUZZLES: Record<string, { answer: string[]; ok: string; fail: string }> = {
+  piano: { answer: ['MI', 'SOL', 'LA', 'SOL', 'MI', 'RE'], ok: 'piano_ok', fail: 'piano_mal' },
+  retratos: { answer: ['edmundo', 'boda', 'elena', 'familia'], ok: 'retratos_ok', fail: 'retratos_mal' },
+  estatuas: { answer: ['luna', 'ojo', 'llave', 'velo'], ok: 'estatuas_ok', fail: 'estatuas_mal' },
+};
+export const NOTES = ['DO', 'RE', 'MI', 'FA', 'SOL', 'LA', 'SI'];
+const seqText = (v: View, id: string) => (v.seq[id] ?? []).join(' · ');
+
+const ambHint = (v: View) => {
+  if (!v.flags.has('cap2')) return 'Hay otras personas en la casa, señor. Dicen que despertaron como usted. Escúchelas... pero no les crea todo. Y mire bien las habitaciones del ala oeste: hay marcas.';
+  if (!v.flags.has('piano_ok')) return 'La biblioteca está abajo, en el pasillo oeste. La llave suele quedar en la cocina. Bartolomé cuida los libros: él tiene la llave de servicio.';
+  if (!v.flags.has('pasaje_biblioteca') || !v.docs.has('registro_orden')) return 'La biblioteca guarda más de lo que muestra. El señor siempre empezaba sus lecturas por el Infierno.';
+  if (v.memories < 2) return 'Los retratos de la galería, la habitación trece, la sala de experimentos... Las fotografías rotas siempre quieren volver a ser una.';
+  return 'Abajo, señor. Siempre abajo: el sótano, las catacumbas. Y lleve luz de sobra: allá no hay ni una ventana.';
+};
 
 export const DIALOG: Record<string, DlgNode> = {
-  // ── Ambrosio, primer mayordomo (vestíbulo). Dice la verdad.
+  // ── Ambrosio: ayuda. Sabe quién es el protagonista y no se lo dice.
   amb_hola: {
-    who: 'ambrosio',
-    text: 'Buenas noches, joven. Lo estábamos esperando... desde hace ciento treinta y cinco años. Soy Ambrosio, primer mayordomo de la casa Valdemar.',
-    options: [
-      { label: '¿Esperándome? Me llegó una carta firmada por «E. Valdemar».', next: 'amb_carta' },
-      { label: 'Quiero irme. La puerta se cerró sola.', next: 'amb_puerta' },
-    ],
+    who: 'ambrosio', text: 'Señor... ¿se siente bien? Soy Ambrosio, primer mayordomo de la casa. No, no me pregunte cómo se llama usted: eso tendrá que encontrarlo solo. Las salidas no se abren desde aquella noche.',
+    do: { flags: ['hablo_ambrosio'], journal: 'Conocí a Ambrosio, el primer mayordomo. Sabe más de lo que dice.' },
+    options: [{ label: '¿Qué noche?', next: 'amb_noche' }, { label: '¿Hay alguien más en la casa?', next: 'amb_otros' }],
   },
-  amb_carta: {
-    who: 'ambrosio',
-    text: 'La señorita Elena le escribe a quien puede. Cada noche de eclipse sale una carta de esta casa... y nadie llega a tiempo. Esta noche hay eclipse, joven. A las 3:33 la puerta de abajo se abre del todo.',
-    options: [{ label: '¿Qué puerta?', next: 'amb_umbral' }, { label: '¿Y la puerta principal?', next: 'amb_puerta' }],
+  amb_noche: { who: 'ambrosio', text: 'Una noche de la Orden del señor Valdemar. No me corresponde contarla. Shhh... ¿Escucha? Algo viene por el pasillo.', options: [{ label: '¿Qué hago?', next: 'amb_esconder' }] },
+  amb_otros: { who: 'ambrosio', text: 'Otros que despertaron como usted. Y otros que ya no despiertan. Shhh... ¿Escucha? Algo viene por el pasillo.', options: [{ label: '¿Qué hago?', next: 'amb_esconder' }] },
+  amb_esconder: {
+    who: 'ambrosio', text: '¡Escóndase! En un armario, debajo de una cama, detrás de una cortina: acérquese y apriete E. Apague su luz con F para que no lo vea. Y no salga hasta que se vaya.',
+    options: [{ label: 'Voy.', do: { special: 'tutorial', flags: ['tutorial_on'], checkpoint: true } }],
   },
-  amb_puerta: {
-    who: 'ambrosio',
-    text: 'La puerta principal no se abre desde que la Orden hizo lo que hizo. Está sellada con la marca del Velo. Mientras el umbral siga abierto, nadie vivo sale de esta casa.',
-    options: [{ label: '¿Qué es el umbral?', next: 'amb_umbral' }],
-  },
-  amb_umbral: {
-    who: 'ambrosio',
-    text: 'No me corresponde contarlo: un mayordomo no habla de los asuntos del señor. Pero la casa guarda sus papeles, y usted tiene ojos. Primero lo primero: en cualquier momento se corta la luz, y en esta casa, cuando se apaga la luz, salen ellos. Busque una vela y fósforos aquí, en el vestíbulo.',
-    options: [{ label: 'Voy a buscarlos.', do: { flags: ['hablo_ambrosio'], checkpoint: true } }],
-  },
-  amb_espera: {
-    who: 'ambrosio',
-    text: (v) => `Una vela${has(v, 'vela') ? ' ya tiene' : ''}${has(v, 'fosforos') ? ', fósforos ya tiene' : ''}... ${!has(v, 'vela') ? 'Le falta la vela. ' : ''}${!has(v, 'fosforos') ? 'Le faltan los fósforos. ' : ''}El vestíbulo es más grande de lo que parece. Y no se acerque a las figuras que flotan.`,
-    options: [{ label: '¿Qué son esas figuras?', next: 'amb_figuras' }, { label: 'Sigo buscando.' }],
-  },
-  amb_figuras: {
-    who: 'ambrosio',
-    text: 'Invitados de aquella noche. Algunos todavía están muy enojados. Los demonios, en cambio... los demonios vinieron después.',
-    options: [{ label: 'Sigo buscando.' }],
-  },
+  amb_espera: { who: 'ambrosio', text: '¡Escóndase, señor! En un armario, debajo de una cama, detrás de una cortina... Acérquese y apriete E.', options: [{ label: 'Voy.' }] },
   amb_listo: {
-    who: 'ambrosio',
-    text: 'Bien. Ahora tiene luz propia. Tome esto: el crucifijo del Padre Ignacio; a los muertos inquietos no les gusta nada (úselo con ESPACIO). Y esta es la llave de hierro: abre el paso a la biblioteca, al oeste. El señor escribía todo... busque su diario.',
-    do: { give: [['crucifijo', 1], ['llave_hierro', 1]], flags: ['m1_ok'], checkpoint: true },
-    options: [{ label: '¿Qué le pasó al señor Valdemar?', next: 'amb_senor' }, { label: 'Gracias, Ambrosio.' }],
-  },
-  amb_senor: {
-    who: 'ambrosio',
-    text: 'Perdió a su hija, la señorita Elena, un invierno. Después llegó un hombre de Praga, un tal Malaquías... y desde entonces no hubo un solo día bueno en esta casa. No diré más. Lea.',
+    who: 'ambrosio', text: 'Ya pasó. Lo llaman la Presencia; hay cosas peores. Tome: el crucifijo del Padre Ignacio (ESPACIO, solo si la tiene encima) y la llave del ala oeste. Ahí despertaron otros. Un consejo: la luz se gasta. Junte velas, fósforos, aceite.',
+    do: { give: [['crucifijo', 1], ['llave_ala_oeste', 1], ['fosforo', 3]], flags: ['cap1'], checkpoint: true, journal: 'Me escondí de la Presencia. Ambrosio me dio el crucifijo y la llave del ala oeste.' },
     options: [{ label: 'Gracias, Ambrosio.' }],
   },
-  amb_consejo: {
-    who: 'ambrosio',
-    text: 'Para servirle. ¿Necesita algo?',
+  amb_menu: {
+    who: 'ambrosio', text: 'Para servirle, señor.',
     options: [
       { label: '¿Algún consejo?', next: 'amb_pista' },
-      { label: '¿Qué le pasó al señor Valdemar?', next: 'amb_senor' },
+      { label: 'Me quedé sin luz.', next: 'amb_luz', if: { flags: ['sin_luz'] } },
+      { label: '¿Usted sabe quién soy?', next: 'amb_quien' },
       { label: 'Nada, gracias.', do: { checkpoint: true } },
     ],
   },
-  amb_pista: { who: 'ambrosio', text: ambrosioHint, do: { checkpoint: true }, options: [{ label: 'Gracias.' }] },
-  amb_fin: {
-    who: 'ambrosio',
-    text: 'Volvió la luz, joven. La señorita Elena por fin descansa, y la puerta principal está abierta, al sur. Gracias... Ahora nosotros también podemos irnos.',
-    options: [{ label: 'Adiós, Ambrosio.' }],
-  },
+  amb_pista: { who: 'ambrosio', text: ambHint, do: { checkpoint: true }, options: [{ label: 'Gracias.' }] },
+  amb_luz: { who: 'ambrosio', text: 'Tengo una vela guardada. Pero la casa cobra todo lo que da, señor: va a sentir el frío por un rato.', options: [{ label: 'La acepto. (−15 de vida y pasan 10 minutos)', do: { give: [['vela_peq', 1]], hurt: 15, minutes: 10, checkpoint: true } }, { label: 'Mejor no.' }] },
+  amb_quien: { who: 'ambrosio', text: (v) => v.memories >= 3 ? 'Ahora lo sabe, señor Arce. Y yo nunca dejé de servirle. Cierre esa puerta.' : 'Lo sé. Y por eso mismo no se lo voy a decir: si se lo digo, no me va a creer. Si lo encuentra usted, sí.', options: [{ label: '...' }] },
 
-  // ── Bartolomé (biblioteca). Miedoso, pero dice la verdad.
-  bar_hola: {
-    who: 'bartolome',
-    text: '¡Ay! ¡Un vivo! Perdone, joven, soy Bartolomé, el mayordomo de la biblioteca. Hace mucho que no veo a nadie con color en la cara.',
+  // ── Inés: aterrorizada, encerrada en la habitación 3.
+  ines_puerta: {
+    who: 'ines', title: 'Detrás de la puerta', text: '(Una voz de mujer, del otro lado:) ¿Quién es? ¡No entre! Ellos golpean igual, ellos también hablan como personas...',
     options: [
-      { label: '¿Sabés qué pasó en esta casa?', next: 'bar_historia' },
-      { label: 'Tengo que salir. ¿Por dónde sigo?', next: 'bar_salida' },
+      { label: 'Me desperté en la habitación 7. No sé quién soy.', next: 'ines_abre' },
+      { label: 'Abrí o la tiro abajo.', next: 'ines_no' },
     ],
   },
-  bar_historia: {
-    who: 'bartolome',
-    text: 'El señor Edmundo escribía su diario todas las noches. Cuando murió la niña empezó a arrancar las páginas y a esconderlas entre los libros. Están por toda la biblioteca: si las junta, va a entender.',
-    do: { flags: ['hablo_bartolome'] },
-    options: [{ label: '¿Y por dónde sigo?', next: 'bar_salida' }, { label: 'Voy a buscarlas.', do: { checkpoint: true } }],
+  ines_no: { who: 'ines', title: 'Detrás de la puerta', text: '¡No! ¡Váyanse! (La oís llorar. La puerta sigue trabada.)', options: [{ label: 'Perdón. Me desperté en la habitación 7, no sé quién soy.', next: 'ines_abre' }, { label: 'Irse.' }] },
+  ines_abre: { who: 'ines', title: 'Detrás de la puerta', text: '...Yo tampoco sé quién soy. Bueno. Pase. Rápido.', options: [{ label: 'Entrar.', do: { special: 'open_ines' } }] },
+  ines_hola: {
+    who: 'ines', text: 'Me llamo Inés. Creo. Desperté acá con esta llave en el bolsillo y un frío que no se va. Vi cosas en el pasillo: algo muy alto que camina despacio. Tome la llave, yo no pienso salir.',
+    do: { give: [['llave_ala_este', 1]], flags: ['hablo_ines'], checkpoint: true, journal: 'Conocí a Inés: aterrada, encerrada en la habitación 3. Me dio la llave del ala este.' },
+    options: [{ label: '¿Qué viste esa noche?', next: 'ines_version' }, { label: 'Cuidate, Inés.' }],
   },
-  bar_salida: {
-    who: 'bartolome',
-    text: 'Por el este, por el comedor. Pero la puerta del ala este se abre con la llave de plata, y la llave de plata está en la caja fuerte del estudio del señor, acá en la biblioteca.',
-    do: { flags: ['hablo_bartolome'] },
-    options: [{ label: '¿Cuál es la combinación?', next: 'bar_caja' }],
-  },
-  bar_caja: {
-    who: 'bartolome',
-    text: 'No la sé, se lo juro. El señor decía que la clave era «el año en que se apagó la luz de esta casa». Seguro que lo escribió en el diario.',
-    options: [{ label: 'Gracias, Bartolomé.', do: { checkpoint: true } }, { label: '¿Algo más que tenga que saber?', next: 'bar_cornelio' }],
-  },
-  bar_cornelio: {
-    who: 'bartolome',
-    text: 'Una sola cosa: en el comedor sirve Cornelio. Si le ofrece algo de tomar... no acepte. Cornelio siempre fue el preferido del señor Malaquías.',
-    do: { flags: ['aviso_cornelio'], checkpoint: true },
-    options: [{ label: 'Lo voy a tener en cuenta.' }],
-  },
-  bar_despues: {
-    who: 'bartolome',
-    text: (v) => v.flags.has('caja_abierta')
-      ? 'Ya tiene la llave de plata. La puerta del comedor está al este del vestíbulo. Y acuérdese de Cornelio...'
-      : `¿Encontró las páginas del diario? Son tres. ${['diario1', 'diario2', 'diario3'].filter(d => v.docs.has(d as DocId)).length} de 3, por lo que veo. La caja fuerte está en el estudio del señor.`,
-    options: [
-      { label: '¿Cuál era la pista de la combinación?', next: 'bar_caja', if: { not: ['caja_abierta'] } },
-      { label: '¿Por qué desconfiás de Cornelio?', next: 'bar_cornelio' },
-      { label: 'Sigo.', do: { checkpoint: true } },
-    ],
+  ines_version: { who: 'ines', text: 'No me acuerdo. Solo de un canto... y de una voz de muchacho leyendo. Cada vez que la recuerdo me duele la cabeza.', options: [{ label: 'Está bien.' }] },
+  ines_despues: {
+    who: 'ines', text: (v) => v.docs.has('registro_orden') ? 'Estoy en esa lista, ¿no? «Guardiana del círculo». Yo cuidaba que nadie saliera... Usted también está, ¿verdad? Lo veo en su cara.' : 'No salgo. No me pida que salga.',
+    options: [{ label: '...' }],
   },
 
-  // ── La caja fuerte del estudio: la combinación es el año de la muerte de Elena (1889).
-  caja: {
-    who: 'caja',
-    text: 'Una caja fuerte de hierro, con cuatro ruedas de números. Al lado, alguien rayó en la madera: «el año en que se apagó la luz de esta casa».',
+  // ── El doctor Funes: oculta información.
+  funes_hola: {
+    who: 'funes', text: 'Ah, otro despierto. Ernesto Funes, médico. Me invitaron a una... consulta. Pérdida de memoria colectiva, interesantísimo. Usted no se preocupe: los recuerdos son un estorbo.',
+    do: { flags: ['hablo_funes'], journal: 'Conocí al doctor Funes en la galería I. Habla de la memoria con demasiado entusiasmo.' },
+    options: [{ label: '¿Qué consulta?', next: 'funes_evasivo' }, { label: 'Nos vemos, doctor.' }],
+  },
+  funes_evasivo: { who: 'funes', text: 'Secreto médico. Mire esos retratos, mejor: la familia Valdemar. Están desordenados desde hace años, y a mí el desorden me pone nervioso.', options: [{ label: 'Ajá.' }] },
+  funes_menu: {
+    who: 'funes', text: 'Usted otra vez.',
     options: [
-      { label: 'Probar 1888', next: 'caja_mal' },
-      { label: 'Probar 1889', next: 'caja_bien' },
-      { label: 'Probar 1890', next: 'caja_mal' },
-      { label: 'Probar 1891', next: 'caja_mal' },
-      { label: 'Dejarla.' },
+      { label: 'Usted está en el registro de la Orden. «Doctor».', next: 'funes_confiesa', if: { docs: ['registro_orden'], not: ['funes_confeso'] } },
+      { label: '¿Qué sabe de mí?', next: 'funes_vos', if: { flags: ['funes_confeso'] } },
+      { label: 'Nada.' },
     ],
   },
-  caja_mal: {
-    who: 'caja',
-    text: 'Clac. No abre. Detrás tuyo, algo se mueve en la oscuridad...',
-    do: { special: 'safe_wrong' },
-    options: [{ label: 'Alejarse.' }],
+  funes_confiesa: {
+    who: 'funes', text: '(Se le borra la sonrisa.) Está bien. Yo preparé el olvido: láudano, frío y una palabra. Si el ritual fallaba, nadie tenía que recordar. Funcionó demasiado bien: me lo apliqué a mí mismo. Tome. La llave de mi laboratorio. Ahí está lo que quiere saber.',
+    do: { give: [['llave_laboratorio', 1]], flags: ['funes_confeso'], evidence: 'participantes', journal: 'El doctor Funes confesó: preparó el olvido de todos. Me dio la llave del laboratorio.', checkpoint: true },
+    options: [{ label: '¿Por qué?', next: 'funes_vos' }],
   },
-  caja_bien: {
-    who: 'caja',
-    text: 'Clic, clic, clic... ¡clac! Se abrió. Adentro hay una llave de plata, tres frascos de agua bendita y un recorte de diario doblado en cuatro.',
-    do: { give: [['llave_plata', 1], ['agua', 3]], flags: ['caja_abierta'], doc: 'recorte', checkpoint: true },
-    options: [{ label: 'Llevarse todo.' }],
-  },
-  caja_vacia: { who: 'caja', text: 'La caja fuerte está abierta y vacía.', options: [{ label: 'Seguir.' }] },
+  funes_vos: { who: 'funes', text: 'Usted fue el primero en olvidar. El Maestro insistió: «a la Voz, antes que a nadie». Nunca supe por qué.', options: [{ label: '...' }] },
 
-  // ── Cornelio (comedor). Miente: es el discípulo de Malaquías.
+  // ── Matilde: rara.
+  matilde_hola: {
+    who: 'matilde', text: '(Una señora mayor le habla a la pared, tarareando.) Mi-sol-la... no, no... ¿Vos? (Te mira fijo.) La Voz volvió. La Voz siempre vuelve. ¿Me vas a leer un cuento?',
+    do: { flags: ['hablo_matilde'], journal: 'Matilde, en el pasillo norte, me llamó «la Voz». Tararea una canción de cuna.' },
+    options: [{ label: '¿Por qué me decís así?', next: 'matilde_voz' }, { label: '¿Qué canción es esa?', next: 'matilde_cancion' }, { label: 'Me voy.' }],
+  },
+  matilde_voz: { who: 'matilde', text: 'Porque tenés voz de leer. Yo cantaba, vos leías. (Se ríe y vuelve a hablarle a la pared.) La pared también tiene voz, ¿sabés? Esa sí miente.', options: [{ label: '...' }] },
+  matilde_cancion: { who: 'matilde', text: 'La de la nena. Se la tocaban en el piano grande, abajo. La partitura... arriba, con los juguetes. Arriba de todo.', options: [{ label: 'Gracias, Matilde.' }] },
+  matilde_despues: { who: 'matilde', text: (v) => v.memories >= 2 ? 'Ya te acordás, ¿no? Se te nota en los ojos. Yo también me acuerdo a veces. Después se me pasa, por suerte.' : '(Tararea mirando la pared.) Mi... sol... la...', options: [{ label: '¿Qué canción es esa?', next: 'matilde_cancion' }, { label: '...' }] },
+
+  // ── Cornelio: manipula.
   cor_hola: {
-    who: 'cornelio',
-    text: 'Bienvenido al comedor, señor. Soy Cornelio. La cena del eclipse está por servirse... otra vez. ¿Una copa de vino? Es de la cosecha de 1891.',
-    options: [
-      { label: 'Sí, gracias.', next: 'cor_vino' },
-      { label: 'No, gracias.', next: 'cor_no' },
-    ],
+    who: 'cornelio', text: 'Bienvenido al comedor, señor. Cornelio, para servirle. ¿Un té caliente? Le vendría bien: tiene cara de haber visto un fantasma.',
+    do: { flags: ['hablo_cornelio'], journal: 'Cornelio, el mayordomo del comedor, me ofreció té. Demasiado amable.' },
+    options: [{ label: 'Sí, gracias.', next: 'cor_te' }, { label: 'No, gracias.', next: 'cor_menu' }],
   },
-  cor_vino: {
-    who: 'cornelio',
-    text: '(El vino sabe a ceniza y a hierro. Te arde la garganta.) Excelente. Ahora la casa sabe quién es usted.\n\n(-30 de vida. Los fantasmas te van a encontrar desde más lejos.)',
-    do: { hurt: 30, flags: ['bebio_vino', 'marcado'] },
-    options: [{ label: '...', next: 'cor_menu' }],
-  },
-  cor_no: {
-    who: 'cornelio',
-    text: 'Qué lástima. Al Maestro le habría gustado.',
-    options: [{ label: '¿El Maestro?', next: 'cor_desliz' }, { label: 'Necesito tu ayuda.', next: 'cor_menu' }],
-  },
-  cor_desliz: {
-    who: 'cornelio',
-    text: '...El señor, quise decir. El señor Valdemar. Disculpe: la edad.',
-    do: { flags: ['desliz_cornelio'] },
-    options: [{ label: 'Claro.', next: 'cor_menu' }],
-  },
+  cor_te: { who: 'cornelio', text: '(El té tiene un gusto amargo, como a remedio.) Excelente. Ahora va a olvidar un poquito más... digo, va a descansar un poquito más.\n\n(−20 de vida.)', do: { hurt: 20, flags: ['bebio_te'] }, options: [{ label: '...', next: 'cor_menu' }] },
   cor_menu: {
-    who: 'cornelio',
-    text: '¿En qué puedo servirle?',
-    do: { flags: ['hablo_cornelio'], checkpoint: true },
+    who: 'cornelio', text: '¿En qué puedo servirle?',
     options: [
-      { label: '¿Cómo llego al ala norte?', next: 'cor_reloj' },
-      { label: 'Necesito la llave del invernadero.', next: 'cor_llave', if: { noItems: ['llave_invernadero'], not: ['cornelio_malo', 'invernadero_abierto'] } },
-      { label: 'Mostrarle la carta de Malaquías.', next: 'cor_carta', if: { docs: ['carta_malaquias'], not: ['cornelio_malo'] } },
-      { label: '¿Qué hay en el sótano?', next: 'cor_sotano' },
-      { label: 'Nada por ahora.' },
+      { label: '¿Qué sabe de los otros perdidos?', next: 'cor_mentira' },
+      { label: '¿Cómo se sale de la casa?', next: 'cor_salir' },
+      { label: 'Nada.' },
     ],
   },
-  cor_reloj: {
-    who: 'cornelio',
-    text: 'El gran reloj del comedor tapa el pasillo norte. Se detuvo a las 3:33 de aquella noche: le falta el péndulo. Creo que la cocinera lo usaba para... no recuerdo para qué. Búsquelo en la cocina.',
-    options: [{ label: 'Gracias.', next: 'cor_menu' }],
-  },
-  cor_llave: {
-    who: 'cornelio',
-    text: 'Cómo no. Tome. (Te da una llave verde y oxidada.) Y un consejo de un viejo sirviente: si algún día llega abajo con el libro en las manos, lea el conjuro exactamente como está escrito. Al revés no funciona nada, se lo aseguro.',
-    do: { give: [['llave_invernadero', 1]], flags: ['consejo_cornelio'] },
-    options: [{ label: 'Lo voy a tener en cuenta.', next: 'cor_menu' }],
-  },
-  cor_sotano: {
-    who: 'cornelio',
-    text: 'Vino. Mucho vino. Y una puerta muy vieja. Si alguna vez la ve, no tenga miedo: lea lo que dice el libro, tal cual, y todo va a terminar.',
-    do: { flags: ['consejo_cornelio'] },
-    options: [{ label: 'Ajá.', next: 'cor_menu' }],
-  },
-  cor_carta: {
-    who: 'cornelio',
-    text: '(Cornelio lee la carta. La sonrisa se le borra y los ojos se le ponen rojos.) No tenía que leer eso. El Maestro vuelve esta noche y usted no lo va a impedir. ¡SIRVIENTES DEL VELO!',
-    options: [{ label: '¡Pelear!', do: { special: 'cornelio_turn' } }],
-  },
+  cor_mentira: { who: 'cornelio', text: 'Inés es la culpable de todo, señor: ella abrió el círculo. Y el doctor es un buen hombre. No pierda tiempo con ellos.', do: { flags: ['mentira_cornelio'] }, options: [{ label: 'Ajá.', next: 'cor_menu' }] },
+  cor_salir: { who: 'cornelio', text: 'Muy fácil: cuando encuentre el manuscrito, léalo tal como está escrito, frente a la puerta de abajo. Así la niña vuelve y todos nos vamos a casa. Créame: yo serví esa cena.', do: { flags: ['consejo_cornelio'] }, options: [{ label: 'Lo voy a pensar.' }] },
 
-  // ── Teodoro (galería). Le cosieron la boca: escribe tarjetas.
+  // ── Bartolomé: biblioteca. Ayuda.
+  bar_hola: {
+    who: 'bartolome', text: '¡Ay! ¡Señor! Perdone... creí que era... nada. Bartolomé, de la biblioteca. Tome, la llave de servicio: abre la escalera de atrás. Arriba de todo, en el desván, el señor guardaba las cosas de la niña.',
+    do: { give: [['llave_servicio', 1]], flags: ['hablo_bartolome'], checkpoint: true, journal: 'Bartolomé me dio la llave de servicio (escalera de atrás y habitación de servicio III).' },
+    options: [{ label: '¿Qué hay en esta biblioteca?', next: 'bar_secreto' }, { label: 'Gracias.' }],
+  },
+  bar_secreto: { who: 'bartolome', text: 'Más de lo que se ve. El señor siempre empezaba sus lecturas por el Infierno. Siempre. Decía que así se llegaba al Paraíso.', options: [{ label: 'Lo tendré en cuenta.' }] },
+  bar_despues: { who: 'bartolome', text: 'El señor siempre empezaba por el Infierno, señor. Por el Infierno.', do: { checkpoint: true }, options: [{ label: 'Gracias.' }] },
+
+  // ── Teodoro: mudo, escribe tarjetas.
   teo_hola: {
-    who: 'teodoro',
-    text: '(Un mayordomo alto, con la boca cosida con hilo negro, te alcanza una tarjeta escrita a mano.)\n\n«Soy Teodoro. La Orden me cosió la boca por hablar de más. La niña está en su cuarto, en el fondo de la galería. Quiere su muñeca y el relicario de su madre. La muñeca quedó en el cuarto de juegos. El relicario lo enterraron en el invernadero, debajo de los rosales negros.»',
-    do: { flags: ['hablo_teodoro'], checkpoint: true },
+    who: 'teodoro', text: '(Un mayordomo alto, con la boca cosida con hilo negro, te da una tarjeta.)\n«El señor Rawson, de la 13, bajó a la bodega y no volvió. Tenía un pedazo de foto. Las llaves de este piso están en las mismas habitaciones: una lleva a la otra. La primera quedó abajo, en servicio.»',
+    do: { flags: ['hablo_teodoro'], checkpoint: true, journal: 'Teodoro: Rawson (habitación 13) bajó a la bodega y no volvió.' },
+    options: [{ label: 'Gracias, Teodoro.' }],
+  },
+  teo_despues: { who: 'teodoro', text: (v) => v.memories >= 3 ? '(Tarjeta:) «Bienvenido de vuelta, señor Arce.»' : '(Te muestra la tarjeta otra vez, golpeando «bodega».)', options: [{ label: '...' }] },
+
+  // ── Fantasmas.
+  elena_hola: {
+    who: 'elena', text: '(Una nena pálida, con vestido antiguo y ojos blancos, te mira sin parpadear.) ¿Jugamos? En el jardín hay cuatro estatuas: yo las saludo en orden. Está en mi dibujo, arriba. Y mi canción la tocaba el músico... ya no se acuerda.',
+    do: { flags: ['hablo_elena'], journal: 'Una nena fantasma en la galería II: saluda a las estatuas del jardín en orden (su dibujo está en el desván).' },
+    options: [{ label: '¿Cómo te llamás?', next: 'elena_nombre' }, { label: 'Adiós.' }],
+  },
+  elena_nombre: { who: 'elena', text: (v) => v.memories >= 2 ? 'Elena. Vos me leías cuentos antes de esa noche. Después leíste otra cosa.' : 'No me acuerdo. Me lo quitaron, como a vos.', options: [{ label: '...' }] },
+  leonor_hola: {
+    who: 'leonor', text: '(Una dama pálida, de vestido gris perla, peina un pelo que ya no existe.) Perdí mi anillo entre las rosas muertas del jardín. Sin él no puedo irme. Edmundo me lo dio en 1872... ¿o fue otro año?',
+    do: { flags: ['hablo_leonor'], journal: 'Una dama fantasma (Leonor Valdemar) busca su anillo en el jardín.' },
+    options: [{ label: 'Acá está tu anillo.', next: 'leonor_libre', if: { items: ['anillo'] } }, { label: 'Lo voy a buscar.' }],
+  },
+  leonor_libre: {
+    who: 'leonor', text: '(Se pone el anillo y sonríe por primera vez.) Gracias, muchacho. Vos estabas esa noche, ¿sabés? Pero te perdono. Edmundo no fue un monstruo... solo un padre.',
+    do: { take: ['anillo'], flags: ['alma_leonor'], heal: 50, journal: 'Le devolví el anillo a Leonor. Su alma descansa.' }, options: [{ label: 'Descansá, Leonor.' }],
+  },
+  leonor_otra: { who: 'leonor', text: 'Las rosas muertas del jardín, muchacho...', options: [{ label: 'Acá está tu anillo.', next: 'leonor_libre', if: { items: ['anillo'] } }, { label: 'Ya voy.' }] },
+  leonor_paz: { who: 'leonor', text: '(Ya no está. Solo queda su perfume.)', options: [{ label: '...' }] },
+  lieder_hola: {
+    who: 'lieder', text: '(Un hombre de frac, transparente, con los dedos suspendidos sobre las teclas.) Toqué una canción para la niña cada noche... y la olvidé. Si alguien la tocara otra vez en este piano, podría irme. Las notas estaban escritas, arriba, entre sus juguetes.',
+    do: { flags: ['hablo_lieder'], journal: 'El músico fantasma olvidó la canción de cuna de Elena. La partitura estaría en el desván.' }, options: [{ label: 'La voy a encontrar.' }],
+  },
+  lieder_otra: { who: 'lieder', text: 'Despacio... seis notas...', options: [{ label: '...' }] },
+  ignacio_hola: {
+    who: 'ignacio', text: '(Un cura pálido, de ojos blancos.) Hijo. Abajo, en lo más hondo, la puerta sigue abierta. Para cerrarla hace falta el sello de la Orden entero: tres fragmentos. Uno en el jardín, uno en el juego del señor, uno con sus muertos.',
+    do: { flags: ['hablo_ignacio'], checkpoint: true, journal: 'El Padre Ignacio: para cerrar la puerta hacen falta los tres fragmentos del sello (jardín, juego del señor, cripta).' },
+    options: [{ label: '¿Y las almas atrapadas?', next: 'ignacio_almas' }, { label: 'Gracias, Padre.' }],
+  },
+  ignacio_almas: { who: 'ignacio', text: 'Cada alma que ayudes a descansar es una cadena menos. Si cerrás la puerta con las almas libres, se van con la luz. Si no... se quedan.', options: [{ label: 'Entiendo.' }] },
+  ignacio_otra: { who: 'ignacio', text: (v) => `Fragmentos del sello: ${v.seals} de 3. Almas que descansan: ${v.souls} de 4.`, do: { checkpoint: true }, options: [{ label: 'Gracias.' }] },
+  ofelia_hola: {
+    who: 'ofelia', text: '(Una enfermera de cofia blanca, sin pupilas.) El doctor me hacía anotar todo. Usted no vino como paciente esa vez. Vino a mirar cómo olvidaban los demás... y después le tocó a usted.',
+    do: { flags: ['hablo_ofelia'], journal: 'La enfermera de la sala de experimentos dice que yo fui ahí "a mirar".' },
+    options: [{ label: 'Leí el informe. Todos van a saberlo.', next: 'ofelia_libre', if: { docs: ['informe_experimentos'] } }, { label: '...' }],
+  },
+  ofelia_libre: { who: 'ofelia', text: 'Entonces ya no tengo que anotar nada más. (Cierra el cuaderno y se apaga como una vela.)', do: { flags: ['alma_ofelia'], heal: 30, journal: 'La enfermera descansa: la verdad de los experimentos ya no está escondida.' }, options: [{ label: 'Descansá.' }] },
+  ofelia_otra: { who: 'ofelia', text: 'Anoto... anoto...', options: [{ label: 'Leí el informe. Todos van a saberlo.', next: 'ofelia_libre', if: { docs: ['informe_experimentos'], not: ['alma_ofelia'] } }, { label: '...' }] },
+  aurora_hola: {
+    who: 'aurora', text: '(Una mujer de túnica gris, encapuchada, con los ojos en blanco.) Volviste, Voz. El Maestro te espera abajo. Terminá lo que empezaste.',
+    do: { flags: ['hablo_aurora'], journal: 'Una acólita fantasma me llamó «Voz» y me pidió terminar lo que empecé.' }, options: [{ label: 'No sé de qué hablás.' }, { label: '¿Quién es el Maestro?', next: 'aurora_maestro' }],
+  },
+  aurora_maestro: { who: 'aurora', text: 'El que se ofreció. El que ahora no tiene cara. (Sonríe.) Andá a verlo.', options: [{ label: '...' }] },
+  rawson_hola: {
+    who: 'rawson', text: '(Un señor de traje gris, transparente, se levanta de entre los barriles.) Me encontró. Gracias. Yo era el testigo: yo lo vi a usted leer. No le guardo rencor. Ahora puedo irme.',
+    do: { flags: ['alma_rawson'], heal: 30, journal: 'Encontré a Arturo Rawson. Él me vio leer esa noche. Su alma descansa.' }, options: [{ label: 'Descanse, señor Rawson.' }],
+  },
+
+  // ── Cosas de la casa.
+  simbolo: { who: 'cosa', title: 'Un símbolo', text: 'Un velo con un ojo en el medio, tallado con algo filoso. Al mirarlo te late la cabeza, como si lo hubieras dibujado vos.', options: [{ label: 'Anotarlo.' }] },
+  estante: {
+    who: 'cosa', title: 'Un estante de la biblioteca', text: 'Cuatro libros tienen el lomo gastado, como si alguien los sacara seguido.',
     options: [
-      { label: '¿Cómo entro al invernadero?', next: 'teo_inv' },
-      { label: '¿Quién te hizo esto?', next: 'teo_quien' },
-      { label: 'Gracias, Teodoro.' },
+      { label: '«La Divina Comedia: Infierno»', next: 'estante_ok', if: { not: ['pasaje_biblioteca'] } },
+      { label: '«La Divina Comedia: Paraíso»', next: 'estante_mal', if: { not: ['pasaje_biblioteca'] } },
+      { label: '«El libro de los muertos»', next: 'estante_mal', if: { not: ['pasaje_biblioteca'] } },
+      { label: '«Tratado de ajedrez»', next: 'estante_ajedrez', if: { not: ['pasaje_biblioteca'] } },
+      { label: 'Dejarlo.' },
     ],
   },
-  teo_inv: {
-    who: 'teodoro',
-    text: '(Escribe rápido.) «Se entra por la cocina, por el norte. La llave la tiene Cornelio. No le creas nada más que eso.»',
-    options: [{ label: 'Entendido.' }],
-  },
-  teo_quien: {
-    who: 'teodoro',
-    text: '(Escribe, y le tiembla la mano.) «Malaquías. Y Cornelio sostenía la vela.»',
-    do: { flags: ['sabe_cornelio'] },
-    options: [{ label: 'Lo siento mucho.' }],
-  },
-  teo_despues: {
-    who: 'teodoro',
-    text: (v) => v.flags.has('elena_ayudada')
-      ? '(Te muestra una tarjeta.) «Gracias por la niña. La capilla está al oeste, con la llave dorada.»'
-      : '(Te muestra la misma tarjeta otra vez, golpeando con el dedo: «muñeca: cuarto de juegos. relicario: invernadero, rosales negros».)',
-    do: { checkpoint: true },
-    options: [{ label: 'Gracias.' }],
-  },
-
-  // ── Fantasmas buenos.
-  lucas_hola: {
-    who: 'lucas',
-    text: '¿Jugamos a las escondidas? ...Ah, no. Vos estás vivo. Te doy un secreto: cuando se apaga la luz, los fantasmas malos ven más lejos y los demonios corren más rápido. Quedate quieto en un rincón o seguí con la vela. Tomá, para que no tengas miedo.',
-    do: { heal: 40, give: [['cabo', 1]], flags: ['ayudo_lucas'], checkpoint: true },
-    options: [{ label: 'Gracias, Lucas.' }, { label: '¿Conociste a Elena?', next: 'lucas_elena' }],
-  },
-  lucas_elena: {
-    who: 'lucas',
-    text: 'Era mi amiga. Me prestaba a Clara para jugar. Desde aquella noche llora abajo, en el sótano, y arriba, en su cuarto, al mismo tiempo. Los grandes son muy malos.',
-    options: [{ label: 'La voy a ayudar.' }],
-  },
-  lucas_otra: { who: 'lucas', text: 'Shhh. Estoy escondido.', options: [{ label: 'Perdón.' }] },
-
-  rosa_hola: {
-    who: 'rosa',
-    text: 'Soy Rosa, el ama de llaves. El relicario de la señora lo enterré yo, con mis propias manos, para que el señor Malaquías no lo encontrara. Está debajo de los rosales negros, en el fondo del invernadero. Cuidado con lo que crece aquí ahora.',
-    do: { heal: 40, give: [['te', 1]], flags: ['ayudo_rosa'], checkpoint: true },
-    options: [{ label: 'Gracias, Doña Rosa.' }],
-  },
-  rosa_otra: {
-    who: 'rosa',
-    text: (v) => has(v, 'relicario') ? 'Llevale el relicario a la nena. Y que Dios te acompañe.' : 'El relicario está en el fondo, debajo de los rosales negros.',
-    options: [{ label: 'Voy.' }],
-  },
-
-  ign_hola: {
-    who: 'ignacio',
-    text: 'Hijo... ¿estás vivo? Yo traté de detenerlos. El Códice de Ceniza tiene un solo conjuro: leído al derecho, abre; leído al revés, cierra. Malaquías cambió una palabra: donde decía «llamo a mi hija», escribió «entrego a mi hija». La niña quedó como llave del umbral.',
-    do: { flags: ['hablo_ignacio'], checkpoint: true },
-    options: [{ label: '¿Cómo se cierra el umbral?', next: 'ign_cerrar' }, { label: '¿Dónde está la llave del sótano?', next: 'ign_llave' }],
-  },
-  ign_cerrar: {
-    who: 'ignacio',
-    text: 'Leyendo el conjuro al revés, frente a la puerta, y rompiendo la cadena de la niña con algo que ella ame. Pero cuando la puerta empiece a cerrarse, Malaquías va a salir a defenderla. Ya no es un hombre: es lo que Azaroth hizo con él. Llevá agua bendita.',
-    do: { heal: 50, give: [['agua', 2]], flags: ['ign_cerrar_dicho'] },
-    options: [{ label: '¿Y la llave del sótano?', next: 'ign_llave' }, { label: 'Gracias, Padre.' }],
-  },
-  ign_llave: {
-    who: 'ignacio',
-    text: 'En la sacristía de esta capilla, colgada detrás de un armario. Y el Códice lo dejaron sobre el altar, el día que me encerraron. Que no te tiemble la mano.',
-    options: [{ label: '¿Cómo se cierra el umbral?', next: 'ign_cerrar', if: { not: ['ign_cerrar_dicho'] } }, { label: 'Gracias, Padre.' }],
-  },
-  ign_otra: {
-    who: 'ignacio',
-    text: 'Al revés, hijo. Siempre al revés. Y la cadena se rompe con lo que ella ama.',
-    do: { checkpoint: true },
-    options: [{ label: 'Lo sé.' }],
-  },
-
-  ele_hola: {
-    who: 'elena',
-    text: '(Una nena de luz azul, sentada en la cama, abrazada a sus rodillas.) ¿Recibiste mi carta? Nadie viene nunca a tiempo... Me falta mi muñeca, Clara, y el relicario de mamá. Sin ellos no me acuerdo de quién soy, y la cadena tira cada vez más fuerte.',
-    do: { flags: ['conocio_elena'], checkpoint: true },
-    options: [{ label: 'Los voy a encontrar.' }, { label: '¿Qué cadena?', next: 'ele_cadena' }],
-  },
-  ele_cadena: {
-    who: 'elena',
-    text: 'Una cadena de fuego. Estoy acá arriba y estoy abajo al mismo tiempo, ¿entendés? Abajo hay una puerta roja, y yo soy lo que la tiene abierta.',
-    options: [{ label: 'Te voy a sacar de ahí.' }],
-  },
-  ele_falta: {
-    who: 'elena',
-    text: (v) => `${has(v, 'muneca') ? '¡Tenés a Clara! ' : '¿Encontraste a Clara? Está en el cuarto de juegos. '}${has(v, 'relicario') ? 'Y el relicario...' : 'El relicario de mamá está en el invernadero.'}`,
-    options: [{ label: 'Ya vuelvo.' }],
-  },
-  ele_gracias: {
-    who: 'elena',
-    text: '¡Clara! ¡Y el relicario de mamá! (Lo abre: adentro hay un retrato y un mechón de pelo.)\n\nAhora me acuerdo de todo. Papá quería volver a verme. El señor Malaquías le dijo que el libro me traería. Pero en el sótano me ataron con una cadena de fuego y se abrió una puerta detrás de mí. Papá saltó para salvarme... y la puerta se lo tragó.',
-    do: { take: ['muneca', 'relicario'], flags: ['elena_ayudada'], heal: 100, checkpoint: true },
-    options: [{ label: '¿Cómo te ayudo?', next: 'ele_regalo' }],
-  },
-  ele_regalo: {
-    who: 'elena',
-    text: 'Tomá: esta llave dorada abre la capilla. Y esto es una lágrima mía; las cadenas del Velo no la soportan. Cuando estés frente a la puerta de abajo, leé el conjuro AL REVÉS y tirá mi lágrima sobre la cadena. No le hagas caso a Cornelio.',
-    do: { give: [['llave_dorada', 1], ['lagrima', 1]] },
-    options: [{ label: 'Te lo prometo, Elena.' }],
-  },
-  ele_espera: {
-    who: 'elena',
-    text: 'Te espero abajo. Al revés, ¿sí? Al revés.',
-    do: { checkpoint: true },
-    options: [{ label: 'Al revés.' }],
-  },
-
-  // ── El portal del sótano: la decisión final.
-  portal: {
-    who: 'portal',
-    text: (v) => has(v, 'codice')
-      ? 'Una puerta de fuego rojo flota en el aire. Delante, colgada de una cadena ardiente, una nena de luz azul: Elena. El Códice de Ceniza se abre solo en tus manos, en la página del conjuro.'
-      : 'Una puerta de fuego rojo flota en el aire. Delante, colgada de una cadena ardiente, una nena de luz azul: Elena. Sin el Códice de Ceniza no podés hacer nada.',
+  estante_ok: { who: 'cosa', title: 'Un estante de la biblioteca', text: 'Tirás del «Infierno». Algo hace clic adentro de la pared y un estante se corre, rechinando. Detrás hay un cuarto escondido.', do: { flags: ['pasaje_biblioteca'], special: 'open_secret', journal: 'Encontré la entrada secreta de la biblioteca: el «Infierno» abre el estante.' }, options: [{ label: 'Bien.' }] },
+  estante_mal: { who: 'cosa', title: 'Un estante de la biblioteca', text: 'El libro sale sin más. Del otro lado de la pared, algo rasca la madera.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Volver a ponerlo.' }] },
+  estante_ajedrez: { who: 'cosa', title: 'Un estante de la biblioteca', text: 'Es solo un libro de ajedrez, lleno de anotaciones del señor.', do: { doc: 'tratado_ajedrez' }, options: [{ label: 'Volver a ponerlo.' }] },
+  estante_hecho: { who: 'cosa', title: 'Un estante de la biblioteca', text: 'El estante está corrido. El pasaje sigue abierto.', options: [{ label: 'Seguir.' }] },
+  retratos: {
+    who: 'cosa', title: 'Los retratos de la familia', text: (v) => `Cuatro retratos, desordenados. Hay que tocarlos del más viejo al más nuevo.\n\nYa tocaste: ${seqText(v, 'retratos') || 'ninguno'}.`,
     options: [
-      { label: 'Leer el conjuro al derecho, tal como está escrito.', next: 'portal_derecho', if: { items: ['codice'] } },
-      { label: 'Leer el conjuro al revés.', next: 'portal_reves', if: { items: ['codice', 'lagrima'] } },
-      { label: 'Leer el conjuro al revés.', next: 'portal_sin_lagrima', if: { items: ['codice'], noItems: ['lagrima'] } },
+      { label: 'Edmundo al cumplir veinte años', next: 'retratos', do: { seq: ['retratos', 'edmundo'] } },
+      { label: 'Leonor el día de su boda', next: 'retratos', do: { seq: ['retratos', 'boda'] } },
+      { label: 'Elena recién nacida', next: 'retratos', do: { seq: ['retratos', 'elena'] } },
+      { label: 'La familia en el último invierno', next: 'retratos', do: { seq: ['retratos', 'familia'] } },
+      { label: 'Dejarlos.', do: { seqReset: 'retratos' } },
+    ],
+  },
+  retratos_ok: { who: 'cosa', title: 'Los retratos de la familia', text: 'El último retrato se inclina solo. Detrás, en un hueco de la pared, hay un pedazo de fotografía.', do: { give: [['foto_1', 1]], flags: ['retratos_ok'], journal: 'Ordené los retratos (1861, 1872, 1880, 1889): detrás había un pedazo de foto.' }, options: [{ label: 'Tomarlo.' }] },
+  retratos_mal: { who: 'cosa', title: 'Los retratos de la familia', text: 'Los ojos de los cuatro retratos se giran hacia vos al mismo tiempo. Mejor empezar de nuevo... y saber las fechas.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
+  retratos_hecho: { who: 'cosa', title: 'Los retratos de la familia', text: 'Los retratos están en orden. Los ojos ya no te siguen.', options: [{ label: 'Seguir.' }] },
+  piano: {
+    who: 'cosa', title: 'El piano', text: (v) => `El único piano de la casa. Las teclas están tibias, como si alguien acabara de tocar.\n\nTocaste: ${seqText(v, 'piano') || '—'}`,
+    options: [...NOTES.map(n => ({ label: n, next: 'piano', do: { seq: ['piano', n] as [string, string] } })), { label: 'Dejar de tocar.', do: { seqReset: 'piano' } }],
+  },
+  piano_ok: { who: 'cosa', title: 'El piano', text: 'Las teclas siguen tocando solas un rato más. Después, silencio. Sobre el atril aparece una llave con forma de rosa: la del jardín.', do: { give: [['llave_jardin', 1]], flags: ['piano_ok', 'alma_lieder'], journal: 'Toqué la canción de cuna (MI SOL LA SOL MI RE). El músico descansa. Me dio la llave del jardín.', checkpoint: true }, options: [{ label: 'Tomarla.' }] },
+  piano_mal: { who: 'cosa', title: 'El piano', text: 'Una tecla grave suena sola, muy fuerte. En algún lugar de la casa, algo la escuchó.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
+  piano_hecho: { who: 'cosa', title: 'El piano', text: 'El piano está en silencio.', options: [{ label: 'Seguir.' }] },
+  estatuas: {
+    who: 'cosa', title: 'Las cuatro estatuas', text: (v) => `Cuatro estatuas alrededor de la fuente, cada una con un símbolo en el pedestal. Hay que saludarlas en orden.\n\nSaludaste: ${seqText(v, 'estatuas') || 'ninguna'}.`,
+    options: [
+      { label: 'La de la luna', next: 'estatuas', do: { seq: ['estatuas', 'luna'] } }, { label: 'La del ojo', next: 'estatuas', do: { seq: ['estatuas', 'ojo'] } },
+      { label: 'La de la llave', next: 'estatuas', do: { seq: ['estatuas', 'llave'] } }, { label: 'La del velo', next: 'estatuas', do: { seq: ['estatuas', 'velo'] } },
+      { label: 'Dejarlas.', do: { seqReset: 'estatuas' } },
+    ],
+  },
+  estatuas_ok: { who: 'cosa', title: 'Las cuatro estatuas', text: 'La fuente se vacía con un gorgoteo. En el fondo, entre las hojas podridas, brilla un fragmento de plata negra con una luna.', do: { give: [['sello_1', 1]], flags: ['estatuas_ok'], journal: 'Las estatuas del jardín (luna, ojo, llave, velo) abrieron la fuente: primer fragmento del sello.' }, options: [{ label: 'Tomarlo.' }] },
+  estatuas_mal: { who: 'cosa', title: 'Las cuatro estatuas', text: 'Las cuatro estatuas giran la cabeza hacia vos. Despacio.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
+  estatuas_hecho: { who: 'cosa', title: 'Las cuatro estatuas', text: 'La fuente está seca. Las estatuas miran un cielo que no se ve.', options: [{ label: 'Seguir.' }] },
+  ajedrez: {
+    who: 'cosa', title: 'La partida sin terminar', text: 'Un tablero con una partida a medias. Juegan las blancas y dan mate en una jugada. ¿Cuál?',
+    options: [{ label: 'Dama a h7', next: 'ajedrez_mal' }, { label: 'Torre a e8', next: 'ajedrez_ok' }, { label: 'Caballo a f7', next: 'ajedrez_mal' }, { label: 'Alfil a b5', next: 'ajedrez_mal' }, { label: 'Dejarlo.' }],
+  },
+  ajedrez_ok: { who: 'cosa', title: 'La partida sin terminar', text: 'Movés la torre. El rey negro se cae solo. Adentro de la base hueca de la pieza hay un fragmento de plata negra con un ojo.', do: { give: [['sello_2', 1]], flags: ['ajedrez_ok'], journal: 'Resolví la partida (Torre a e8): segundo fragmento del sello.' }, options: [{ label: 'Tomarlo.' }] },
+  ajedrez_mal: { who: 'cosa', title: 'La partida sin terminar', text: 'Las piezas vuelven solas a su lugar, una por una, haciendo clic. Clic. Clic.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
+  ajedrez_hecho: { who: 'cosa', title: 'La partida sin terminar', text: 'El rey negro está caído.', options: [{ label: 'Seguir.' }] },
+  fonografo: { who: 'cosa', title: 'Un fonógrafo', text: 'Un fonógrafo con un cilindro de cera puesto. La manivela está tibia.', options: [{ label: 'Darle cuerda y escuchar.', next: 'fonografo_escucha' }, { label: 'Dejarlo.' }] },
+  fonografo_escucha: { who: 'cosa', title: 'Un fonógrafo', text: DOCS.grabacion.text, do: { doc: 'grabacion', evidence: 'grabacion', flags: ['rec_grabacion'], journal: 'La grabación dice mi nombre: Julián Arce. Fui yo quien leyó la última línea.' }, options: [{ label: '...' }] },
+  retrato_cubierto: { who: 'cosa', title: 'Un retrato cubierto', text: 'Un retrato tapado con una tela negra. Abajo, una placa: «La Voz».', options: [{ label: 'Sacar la tela.', next: 'retrato_destapado' }, { label: 'Dejarlo.' }] },
+  retrato_destapado: { who: 'cosa', title: 'Un retrato cubierto', text: 'Un muchacho con túnica gris, un libro abierto entre las manos. Tiene tu cara. Exactamente tu cara.', do: { evidence: 'retrato_cubierto', flags: ['rec_retrato'], journal: 'El retrato de «la Voz» tiene mi cara.' }, options: [{ label: '...' }] },
+  cuerpo: { who: 'cosa', title: 'Entre los barriles', text: 'Un cuerpo sentado contra los barriles, con traje gris y una libreta. Lleva años acá. En la mano apretada, una página: «La Voz era J. A.».', do: { evidence: 'cuerpo_rawson', flags: ['cuerpo_hallado'], journal: 'Encontré el cuerpo de Arturo Rawson en la bodega.' }, options: [{ label: 'Cerrarle los ojos.' }] },
+  acertijo: {
+    who: 'cosa', title: 'El acertijo de la losa', text: 'Grabado en la piedra:\n«Todos los que estuvieron esa noche me perdieron. No peso nada, pero hundo. Si me recuperás, te condeno. ¿Qué soy?»',
+    options: [{ label: 'El nombre', next: 'acertijo_mal' }, { label: 'El silencio', next: 'acertijo_mal' }, { label: 'La memoria', next: 'acertijo_ok' }, { label: 'La sombra', next: 'acertijo_mal' }, { label: 'Pensarlo.' }],
+  },
+  acertijo_ok: { who: 'cosa', title: 'El acertijo de la losa', text: 'La losa se hunde con un ruido de huesos. Una escalera baja hacia una luz roja.', do: { flags: ['acertijo_resuelto'], journal: 'Respuesta del acertijo: la memoria. Se abrió la bajada al nivel del ritual.', checkpoint: true }, options: [{ label: 'Bien.' }] },
+  acertijo_mal: { who: 'cosa', title: 'El acertijo de la losa', text: 'Nada se mueve. Detrás tuyo, en el pasillo de huesos, algo se arrastra.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
+  acertijo_hecho: { who: 'cosa', title: 'El acertijo de la losa', text: 'La losa está hundida.', options: [{ label: 'Seguir.' }] },
+  tumba: { who: 'cosa', title: 'La tumba de Edmundo', text: 'La tumba más grande de la cripta. La tapa está corrida.', options: [{ label: 'Mirar adentro.', next: 'tumba_adentro' }, { label: 'Dejarla.' }] },
+  tumba_adentro: { who: 'cosa', title: 'La tumba de Edmundo', text: 'Está vacía. Solo hay un fragmento de plata negra con un velo... y en la tapa, letras recientes.', do: { give: [['sello_3', 1]], doc: 'epitafio', evidence: 'epitafio', flags: ['tumba_vista'], journal: 'La tumba de Edmundo está vacía. El Velado es Edmundo. Tercer fragmento del sello.' }, options: [{ label: 'Leer.' }] },
+  tumba_hecha: { who: 'cosa', title: 'La tumba de Edmundo', text: 'La tumba vacía de Edmundo Valdemar.', options: [{ label: 'Seguir.' }] },
+  vision_ritual: { who: 'cosa', title: 'El círculo', text: 'Un círculo de velas apagadas. Al pisarlo, se prenden todas.', options: [{ label: 'Quedarse quieto.', next: 'vision' }, { label: 'Salir del círculo.' }] },
+  vision: { who: 'cosa', title: 'Una visión', text: DOCS.vision.text, do: { doc: 'vision', evidence: 'vision', flags: ['rec_vision'], journal: 'En el círculo lo recordé todo.' }, options: [{ label: '...' }] },
+  vision_hecha: { who: 'cosa', title: 'El círculo', text: 'Las velas del círculo están apagadas otra vez.', options: [{ label: 'Seguir.' }] },
+  puerta_principal: { who: 'cosa', title: 'La puerta principal', text: (v) => v.flags.has('salida_abierta') ? 'La puerta está abierta. Afuera clarea.' : 'La puerta principal no se mueve. Algo la empuja desde afuera, y del otro lado se oyen voces que dicen tu nombre... un nombre que no recordás.', options: [{ label: 'Alejarse.' }] },
+
+  // ── El portal: la decisión final.
+  portal: {
+    who: 'cosa', title: 'El portal', text: (v) => `Una puerta de luz negra flota sobre el círculo. Del otro lado se mueven figuras: las almas atrapadas. Y algo sin cara te mira.\n\nFragmentos del sello: ${v.seals}/3 · Almas que descansan: ${v.souls}/4 · Recuerdos: ${v.memories}/4`,
+    options: [
+      { label: 'Cerrar el portal con el sello y liberar las almas.', next: 'fin_redencion', if: { seals: 3, souls: 2, flags: ['rec_foto'] } },
+      { label: 'Llamar a la entidad por su verdadero nombre: «Edmundo».', next: 'fin_secreto', if: { seals: 3, souls: 4, docs: ['epitafio'] } },
+      { label: 'Cruzar el portal y cerrarlo desde el otro lado.', next: 'fin_sacrificio', if: { seals: 3 } },
+      { label: 'Usar el sello solo para romper la barrera de la salida y huir.', next: 'fin_egoista', if: { seals: 1, not: ['salida_abierta'] } },
+      { label: 'Leer el manuscrito tal como está escrito y terminar el ritual.', next: 'fin_oscuro', if: { memories: 4 } },
       { label: 'Alejarse.' },
     ],
   },
-  portal_derecho: {
-    who: 'portal',
-    text: 'Leés en voz alta, palabra por palabra, tal como está escrito: «...entrego a mi hija...». La puerta ruge y se abre del todo.',
-    options: [{ label: '...', do: { special: 'read_forward' } }],
-  },
-  portal_sin_lagrima: {
-    who: 'portal',
-    text: 'Las palabras salen al revés y la puerta tiembla... pero la cadena de Elena aguanta. Falta algo que ella ame.',
-    options: [{ label: 'Alejarse.' }],
-  },
-  portal_reves: {
-    who: 'portal',
-    text: 'Las palabras salen al revés de tu boca y la puerta empieza a cerrarse. Tirás la lágrima de Elena sobre la cadena: la cadena se parte. Entonces algo enorme sale por la puerta, furioso: lo que queda de Malaquías.',
-    options: [{ label: '¡Pelear!', do: { special: 'read_reverse', take: ['lagrima'] } }],
-  },
+  fin_redencion: { who: 'cosa', title: 'El portal', text: 'Levantás el sello completo. La entidad sin cara se arroja sobre vos para impedirlo: tenés que resistir hasta que el sello se cierre (crucifijo y agua bendita).', options: [{ label: '¡Resistir!', do: { special: 'boss' } }] },
+  fin_secreto: { who: 'cosa', title: 'El portal', text: '«Edmundo.» La cosa sin cara se detiene. Despacio, le vuelve un rostro: un señor de bigote, cansado, que llora.', options: [{ label: '...', do: { special: 'end:secreto' } }] },
+  fin_sacrificio: { who: 'cosa', title: 'El portal', text: 'Das un paso adelante. Del otro lado hace frío y no hay arriba ni abajo.', options: [{ label: 'Cruzar.', do: { special: 'end:sacrificio' } }, { label: 'Retroceder.' }] },
+  fin_egoista: { who: 'cosa', title: 'El portal', text: 'Golpeás el círculo con el fragmento del sello. Arriba, muy lejos, se oye la puerta principal abriéndose de golpe. La entidad grita. Las almas también.', options: [{ label: '¡Correr hacia la salida!', do: { special: 'egoista' } }] },
+  fin_oscuro: { who: 'cosa', title: 'El portal', text: 'Lo recordás todo. Tu voz. La última línea. Lo bien que se sintió. Abrís el manuscrito.', options: [{ label: 'Leer.', do: { special: 'end:oscuro' } }, { label: 'Cerrar el libro.' }] },
 };
 
-// El primer diálogo que corresponde a cada personaje (el primero cuya condición se cumple).
-export const ENTRY: Record<NpcId | 'caja' | 'portal', { if?: Cond; node: string }[]> = {
-  ambrosio: [
-    { if: { flags: ['portal_cerrado'] }, node: 'amb_fin' },
-    { if: { flags: ['m1_ok'] }, node: 'amb_consejo' },
-    { if: { flags: ['hablo_ambrosio'], items: ['vela', 'fosforos'] }, node: 'amb_listo' },
-    { if: { flags: ['hablo_ambrosio'] }, node: 'amb_espera' },
-    { node: 'amb_hola' },
-  ],
-  bartolome: [{ if: { flags: ['hablo_bartolome'] }, node: 'bar_despues' }, { node: 'bar_hola' }],
+// El primer diálogo que corresponde a cada personaje o cosa.
+export const ENTRY: Record<string, { if?: Cond; node: string }[]> = {
+  ambrosio: [{ if: { flags: ['cap1'] }, node: 'amb_menu' }, { if: { flags: ['escondido'] }, node: 'amb_listo' }, { if: { flags: ['tutorial_on'] }, node: 'amb_espera' }, { node: 'amb_hola' }],
+  ines: [{ if: { flags: ['hablo_ines'] }, node: 'ines_despues' }, { node: 'ines_hola' }],
+  funes: [{ if: { flags: ['hablo_funes'] }, node: 'funes_menu' }, { node: 'funes_hola' }],
+  matilde: [{ if: { flags: ['hablo_matilde'] }, node: 'matilde_despues' }, { node: 'matilde_hola' }],
   cornelio: [{ if: { flags: ['hablo_cornelio'] }, node: 'cor_menu' }, { node: 'cor_hola' }],
+  bartolome: [{ if: { flags: ['hablo_bartolome'] }, node: 'bar_despues' }, { node: 'bar_hola' }],
   teodoro: [{ if: { flags: ['hablo_teodoro'] }, node: 'teo_despues' }, { node: 'teo_hola' }],
-  lucas: [{ if: { flags: ['ayudo_lucas'] }, node: 'lucas_otra' }, { node: 'lucas_hola' }],
-  rosa: [{ if: { flags: ['ayudo_rosa'] }, node: 'rosa_otra' }, { node: 'rosa_hola' }],
-  ignacio: [{ if: { flags: ['hablo_ignacio'] }, node: 'ign_otra' }, { node: 'ign_hola' }],
-  elena: [
-    { if: { flags: ['elena_ayudada'] }, node: 'ele_espera' },
-    { if: { items: ['muneca', 'relicario'] }, node: 'ele_gracias' },
-    { if: { flags: ['conocio_elena'] }, node: 'ele_falta' },
-    { node: 'ele_hola' },
-  ],
-  caja: [{ if: { flags: ['caja_abierta'] }, node: 'caja_vacia' }, { node: 'caja' }],
-  portal: [{ node: 'portal' }],
+  elena: [{ if: { flags: ['hablo_elena'] }, node: 'elena_nombre' }, { node: 'elena_hola' }],
+  leonor: [{ if: { flags: ['alma_leonor'] }, node: 'leonor_paz' }, { if: { flags: ['hablo_leonor'] }, node: 'leonor_otra' }, { node: 'leonor_hola' }],
+  lieder: [{ if: { flags: ['hablo_lieder'] }, node: 'lieder_otra' }, { node: 'lieder_hola' }],
+  ignacio: [{ if: { flags: ['hablo_ignacio'] }, node: 'ignacio_otra' }, { node: 'ignacio_hola' }],
+  ofelia: [{ if: { flags: ['hablo_ofelia'] }, node: 'ofelia_otra' }, { node: 'ofelia_hola' }],
+  aurora: [{ if: { flags: ['hablo_aurora'] }, node: 'aurora_maestro' }, { node: 'aurora_hola' }],
+  rawson: [{ node: 'rawson_hola' }],
+  estante: [{ if: { flags: ['pasaje_biblioteca'] }, node: 'estante_hecho' }, { node: 'estante' }],
+  retratos: [{ if: { flags: ['retratos_ok'] }, node: 'retratos_hecho' }, { node: 'retratos' }],
+  piano: [{ if: { flags: ['piano_ok'] }, node: 'piano_hecho' }, { node: 'piano' }],
+  estatuas: [{ if: { flags: ['estatuas_ok'] }, node: 'estatuas_hecho' }, { node: 'estatuas' }],
+  ajedrez: [{ if: { flags: ['ajedrez_ok'] }, node: 'ajedrez_hecho' }, { node: 'ajedrez' }],
+  acertijo: [{ if: { flags: ['acertijo_resuelto'] }, node: 'acertijo_hecho' }, { node: 'acertijo' }],
+  tumba: [{ if: { flags: ['tumba_vista'] }, node: 'tumba_hecha' }, { node: 'tumba' }],
+  vision_ritual: [{ if: { flags: ['rec_vision'] }, node: 'vision_hecha' }, { node: 'vision_ritual' }],
 };
+export function entryNode(v: View, who: string) { return (ENTRY[who] ?? [{ node: who }]).find(e => check(v, e.if))!.node; }
 
-export function entryNode(v: View, who: NpcId | 'caja' | 'portal') {
-  return ENTRY[who].find(e => check(v, e.if))!.node;
-}
-
-// ── Misiones: se cumplen en orden. Cada objetivo mira el estado del juego.
-export interface Objective { label: string; done: (v: View) => boolean }
-export interface Mission { id: string; title: string; where: string; objectives: Objective[] }
-const flag = (f: string) => (v: View) => v.flags.has(f);
-const item = (i: ItemId) => (v: View) => has(v, i);
-const doc = (d: DocId) => (v: View) => v.docs.has(d);
-
-export const MISSIONS: Mission[] = [
+// ── Capítulos (en orden) y misiones secundarias.
+export interface Objective { label: string | ((v: View) => string); done: (v: View) => boolean }
+export interface Chapter { id: string; title: string; where: string; objectives: Objective[] }
+const F = (f: string) => (v: View) => v.flags.has(f);
+const I = (i: string) => (v: View) => has(v, i);
+const D = (d: string) => (v: View) => v.docs.has(d);
+const count = (v: View, fs: string[]) => fs.filter(f => v.flags.has(f)).length;
+const SYMBOLS = ['visto_simbolo_1', 'visto_simbolo_2', 'visto_simbolo_3'];
+export const CHAPTERS: Chapter[] = [
   {
-    id: 'm1', title: 'Una luz en la oscuridad', where: 'Vestíbulo',
+    id: 'c1', title: 'Capítulo I · El despertar', where: 'Primer piso, ala este',
     objectives: [
-      { label: 'Hablar con Ambrosio, el mayordomo', done: flag('hablo_ambrosio') },
-      { label: 'Encontrar una vela', done: item('vela') },
-      { label: 'Encontrar fósforos', done: item('fosforos') },
-      { label: 'Volver con Ambrosio', done: flag('m1_ok') },
+      { label: 'Encontrar una luz', done: v => I('vela_peq')(v) || F('salio_7')(v) },
+      { label: 'Salir de la habitación', done: F('salio_7') },
+      { label: 'Encontrar a alguien', done: F('hablo_ambrosio') },
+      { label: 'Esconderse de la Presencia', done: F('escondido') },
+      { label: 'Volver con Ambrosio', done: F('cap1') },
     ],
   },
   {
-    id: 'm2', title: 'El diario del señor Valdemar', where: 'Biblioteca (oeste)',
+    id: 'c2', title: 'Capítulo II · Los desconocidos', where: 'Primer piso, ala oeste y pasillo norte',
     objectives: [
-      { label: 'Hablar con Bartolomé', done: flag('hablo_bartolome') },
-      { label: 'Encontrar las 3 páginas del diario', done: v => doc('diario1')(v) && doc('diario2')(v) && doc('diario3')(v) },
-      { label: 'Abrir la caja fuerte del estudio', done: flag('caja_abierta') },
+      { label: 'Encontrar a Inés', done: F('hablo_ines') },
+      { label: 'Encontrar al doctor Funes', done: F('hablo_funes') },
+      { label: 'Encontrar a Matilde', done: F('hablo_matilde') },
+      { label: v => `Encontrar los símbolos extraños (${count(v, SYMBOLS)}/3)`, done: v => count(v, SYMBOLS) === 3 },
     ],
   },
   {
-    id: 'm3', title: 'La cena del eclipse', where: 'Comedor y cocina (este)',
+    id: 'c3', title: 'Capítulo III · Los habitantes de la oscuridad', where: 'Planta baja y segundo piso',
     objectives: [
-      { label: 'Hablar con Cornelio', done: flag('hablo_cornelio') },
-      { label: 'Encontrar el péndulo', done: v => item('pendulo')(v) || flag('reloj_ok')(v) },
-      { label: 'Ponerle el péndulo al gran reloj', done: flag('reloj_ok') },
+      { label: 'Entrar en la biblioteca', done: F('en_pb:L') },
+      { label: 'Hablar con Bartolomé', done: F('hablo_bartolome') },
+      { label: 'Encontrar la partitura de la canción de cuna', done: D('partitura') },
+      { label: 'Tocar la canción en el piano', done: F('piano_ok') },
     ],
   },
   {
-    id: 'm4', title: 'El cuarto de Elena', where: 'Galería (norte) e invernadero',
+    id: 'c4', title: 'Capítulo IV · La Orden del Velo', where: 'Biblioteca y galería I',
     objectives: [
-      { label: 'Encontrar a Elena', done: v => flag('conocio_elena')(v) || flag('elena_ayudada')(v) },
-      { label: 'Encontrar a Clara, la muñeca', done: v => item('muneca')(v) || flag('elena_ayudada')(v) },
-      { label: 'Entrar al invernadero', done: flag('invernadero_abierto') },
-      { label: 'Desenterrar el relicario', done: v => item('relicario')(v) || flag('elena_ayudada')(v) },
-      { label: 'Llevarle todo a Elena', done: flag('elena_ayudada') },
+      { label: 'Descubrir la entrada secreta de la biblioteca', done: F('pasaje_biblioteca') },
+      { label: 'Leer el registro de los participantes', done: D('registro_orden') },
+      { label: 'Ordenar los retratos de la familia', done: F('retratos_ok') },
+      { label: 'Enfrentar al doctor Funes', done: F('funes_confeso') },
     ],
   },
   {
-    id: 'm5', title: 'La Orden del Velo Ceniciento', where: 'Capilla (noroeste)',
+    id: 'c5', title: 'Capítulo V · El rostro olvidado', where: 'Segundo piso y despacho',
     objectives: [
-      { label: 'Hablar con el Padre Ignacio', done: flag('hablo_ignacio') },
-      { label: 'Encontrar el Códice de Ceniza', done: item('codice') },
-      { label: 'Encontrar la llave del sótano', done: v => item('llave_sotano')(v) || flag('sotano_abierto')(v) },
+      { label: v => `Juntar los pedazos de la fotografía (${v.flags.has('rec_foto') ? 3 : ['foto_1', 'foto_2', 'foto_3'].filter(f => has(v, f)).length}/3)`, done: F('rec_foto') },
+      { label: 'Escuchar la grabación del despacho', done: F('rec_grabacion') },
     ],
   },
   {
-    id: 'm6', title: 'Cerrar el umbral', where: 'Sótano',
+    id: 'c6', title: 'Capítulo VI · El inframundo', where: 'Sótano, catacumbas y nivel del ritual',
     objectives: [
-      { label: 'Bajar al sótano', done: flag('sotano_abierto') },
-      { label: 'Llegar a la puerta roja', done: flag('vio_portal') },
-      { label: 'Cerrar el umbral', done: flag('portal_cerrado') },
+      { label: v => `Juntar los fragmentos del sello (${v.seals}/3)`, done: v => v.seals >= 3 },
+      { label: 'Bajar al sótano', done: F('en_sot') },
+      { label: 'Abrir la cripta familiar', done: F('en_cat:R') },
+      { label: 'Resolver el acertijo de las catacumbas', done: F('acertijo_resuelto') },
+      { label: 'Llegar a la cámara del portal', done: F('en_rit:P') },
+      { label: 'Decidir qué hacer con el portal', done: F('final') },
     ],
-  },
-  {
-    id: 'm7', title: 'Salir de la mansión', where: 'Vestíbulo (sur)',
-    objectives: [{ label: 'Salir por la puerta principal', done: flag('escapo') }],
   },
 ];
+export const SIDE_QUESTS: { title: string; hint: string; done: (v: View) => boolean; started: (v: View) => boolean }[] = [
+  { title: 'La canción olvidada', hint: 'El músico del salón de música no recuerda la canción de Elena.', done: F('alma_lieder'), started: v => F('hablo_lieder')(v) || D('partitura')(v) },
+  { title: 'El anillo de Leonor', hint: 'La dama del dormitorio principal perdió su anillo entre las rosas muertas del jardín.', done: F('alma_leonor'), started: v => F('hablo_leonor')(v) || I('anillo')(v) },
+  { title: 'El huésped desaparecido', hint: 'Arturo Rawson, de la habitación 13, bajó a la bodega y no volvió.', done: F('alma_rawson'), started: v => F('hablo_teodoro')(v) || D('diario_rawson')(v) },
+  { title: 'Lo que anotaba la enfermera', hint: 'La enfermera de la sala de experimentos sigue anotando. Quizás quiere que se sepa la verdad.', done: F('alma_ofelia'), started: F('hablo_ofelia') },
+  { title: 'Identificar a los participantes', hint: 'Los que dicen estar perdidos... ¿lo están?', done: v => D('registro_orden')(v) && F('hablo_ines')(v) && F('hablo_funes')(v) && F('hablo_matilde')(v), started: F('hablo_ines') },
+];
+export const chapterDone = (v: View, c: Chapter) => c.objectives.every(o => o.done(v));
+export const currentChapter = (v: View) => CHAPTERS.find(c => !chapterDone(v, c)) ?? null;
 
-export const missionDone = (v: View, m: Mission) => m.objectives.every(o => o.done(v));
-export function currentMission(v: View): Mission | null {
-  return MISSIONS.find(m => !missionDone(v, m)) ?? null;
-}
-
-export const ENDINGS = {
-  good: 'Malaquías cayó de vuelta al inframundo y la puerta roja se cerró con un trueno. La cadena se deshizo, y Elena, libre por fin, te tomó la mano un segundo antes de apagarse como una vela.\n\nSaliste de la mansión Valdemar con las primeras luces del amanecer. Desde una ventana, una nena con una muñeca y un señor de bigote te saludaban. Detrás de ellos, cuatro mayordomos hacían una reverencia.',
-  forward: 'Leíste el conjuro tal como estaba escrito: «...entrego a mi hija...». La puerta roja se abrió del todo y la casa entera se hundió en el fuego.\n\nA las 3:33, la Orden del Velo Ceniciento tuvo un miembro nuevo.\n\n(Cornelio te mintió. El conjuro había que leerlo al revés.)',
-  eclipse: 'El reloj del comedor dio las 3:33. El eclipse se completó, la puerta roja se abrió del todo y la casa entera se hundió en la oscuridad.\n\nOtra carta de Elena salió esa noche de la mansión Valdemar.',
+export type Ending = 'redencion' | 'sacrificio' | 'egoista' | 'oscuro' | 'secreto' | 'eclipse';
+export const ENDINGS: Record<Ending, { title: string; text: string; good: boolean }> = {
+  redencion: { title: 'Final de redención', good: true, text: 'El sello se cerró sobre la puerta y la entidad cayó del otro lado con un grito que sonó, al final, como un llanto. Las almas pasaron a tu lado, una por una, hacia una luz que no era la de las velas.\n\nSaliste por la puerta principal con las primeras luces del día. Te llamás Julián Arce. Leíste la última línea. Y cerraste la puerta.' },
+  sacrificio: { title: 'Final de sacrificio', good: true, text: 'Cruzaste. Desde el otro lado, apoyaste el sello contra la puerta y la cerraste para siempre.\n\nArriba, la mansión amaneció en silencio. Inés, el doctor y Matilde salieron por la puerta principal sin recordar por qué lloraban. Vos te quedaste del lado de la oscuridad, sosteniendo la puerta.' },
+  egoista: { title: 'Final egoísta', good: false, text: 'Corriste sin mirar atrás. La puerta principal se cerró detrás tuyo con un golpe y la mansión quedó en silencio... con todos los demás adentro.\n\nAfuera llueve. Todavía no recordás tu nombre. Pero cada noche, a medianoche, escuchás un canto que viene de muy lejos.' },
+  oscuro: { title: 'Final oscuro', good: false, text: 'Leíste la última línea otra vez, ahora sabiendo exactamente lo que hacías. La puerta se abrió del todo, y la entidad se inclinó ante vos.\n\nLa Orden del Velo tiene una nueva cabeza. Se llama Julián Arce, y tiene una voz que hasta los muertos escuchan.' },
+  secreto: { title: 'Final secreto', good: true, text: 'Al escuchar su nombre, Edmundo Valdemar recordó quién había sido. Soltó a las almas, soltó la casa, soltó el odio. Del otro lado de la puerta, una nena con vestido antiguo le tendió la mano.\n\n«Gracias, Julián», dijo, y la puerta se apagó como una vela. La maldición se rompió para siempre. Esta vez todos recordaron... y todos pudieron irse.' },
+  eclipse: { title: 'Se acabó el tiempo', good: false, text: 'El reloj de la casa dio las 3:33 y la puerta de abajo se abrió del todo. La oscuridad subió por las escaleras, cuarto por cuarto, hasta llegar a vos.\n\nMañana despertarás otra vez en la habitación 7, sin recordar nada.' },
 };
+export const SOULS = ['alma_lieder', 'alma_leonor', 'alma_rawson', 'alma_ofelia'];
+export const MEMORIES = ['rec_foto', 'rec_grabacion', 'rec_retrato', 'rec_vision'];
