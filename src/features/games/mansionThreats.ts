@@ -27,7 +27,7 @@ export const STATS: Record<ThreatKind, { name: string; walk: number; run: number
   presencia: { name: 'La Presencia', walk: 1.1, run: 1.4, sight: 7, dark: 3, hear: 1, ghostly: true, dmg: 0, life: 70 },
   alto: { name: 'El Verdugo', walk: 1.1, run: 2.6, sight: 10, dark: 3, hear: 0.8, ghostly: false, dmg: 34, life: 95 },
   reptante: { name: 'El Sabueso', walk: 1.5, run: 3.9, sight: 0, dark: 0, hear: 1.7, ghostly: false, dmg: 25, life: 85 },
-  cornudo: { name: 'El Cornudo', walk: 1.4, run: 3.3, sight: 8, dark: 3, hear: 1, ghostly: false, dmg: 30, life: 90 },
+  cornudo: { name: 'El Destructor', walk: 1.4, run: 3.3, sight: 8, dark: 3, hear: 1, ghostly: false, dmg: 30, life: 90 },
   imitador: { name: 'El Brujo', walk: 1.2, run: 3, sight: 7, dark: 2.5, hear: 1, ghostly: false, dmg: 25, life: 100 },
   sinrostro: { name: 'Sin Rostro', walk: 1.1, run: 2.2, sight: 6, dark: 3.5, hear: 1, ghostly: true, dmg: 20, life: 80 },
   estatua: { name: 'La Estatua', walk: 0, run: 3.1, sight: 9, dark: 9, hear: 0, ghostly: false, dmg: 40, life: Infinity },
