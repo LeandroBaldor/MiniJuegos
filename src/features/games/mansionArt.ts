@@ -715,8 +715,9 @@ function floorLayer(g: Game, f: Floor) {
   return c;
 }
 let darkCanvas: HTMLCanvasElement | null = null;
-let lightning = 0;
-export function flashLightning(g: Game) { if (!g.opts.reduce) lightning = 0.3; }
+let lightning = 0, boltDur = 0.3;
+// Relámpago: por un instante se ilumina toda la pantalla (no con «reducir parpadeos y destellos»).
+export function flashLightning(g: Game, dur = 0.3) { if (!g.opts.reduce) { lightning = dur; boltDur = dur; } }
 
 // ── Un cuadro completo. W × H en píxeles del juego.
 export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
@@ -793,7 +794,8 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   if (darkCanvas.width !== W || darkCanvas.height !== H) { darkCanvas.width = W; darkCanvas.height = H; }
   const d = darkCanvas.getContext('2d')!;
   d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
-  d.fillStyle = g.flags.has('portal_cerrado') ? 'rgba(0,0,0,0.55)' : 'rgba(1,0,3,0.988)'; d.fillRect(0, 0, W, H);
+  const bolt = lightning > 0 ? Math.min(1, (lightning / boltDur) * 1.6) * 0.85 : 0;
+  d.fillStyle = g.flags.has('portal_cerrado') ? 'rgba(0,0,0,0.55)' : `rgba(1,0,3,${(0.988 * (1 - bolt)).toFixed(3)})`; d.fillRect(0, 0, W, H);
   d.globalCompositeOperation = 'destination-out';
   const light = (lx: number, ly: number, r: number, strength: number, dir?: number, half?: number) => {
     if (r <= 0) return;
@@ -815,6 +817,7 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   for (const pj of g.projs) if (pj.kind === 'orb') light(pj.x, pj.y, 1.5, 0.7);
   for (const fu of f.furn) if (fu.kind === 'window' && Math.abs(fu.x - p.x) < 14 && Math.abs(fu.y - p.y) < 10) light(fu.x + 0.5, fu.y + 1.5, 1.6 + (lightning > 0 ? 4 : 0), lightning > 0 ? 0.8 : 0.22); // la luna (y los relámpagos) por las ventanas
   c.drawImage(darkCanvas, 0, 0);
+  if (bolt > 0) { c.fillStyle = `rgba(200,215,255,${(0.16 * bolt).toFixed(3)})`; c.fillRect(0, 0, W, H); }
   // Lo que se ve aunque esté oscuro: los ojos de lo que acecha, las apariciones pálidas.
   for (const t of g.threats) {
     if (t.gone || t.floor !== g.floor || t.kind === 'estatua') continue;

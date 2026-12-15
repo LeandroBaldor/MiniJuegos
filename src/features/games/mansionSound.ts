@@ -31,7 +31,7 @@ let samplesAsked = false;
 function loadSamples() {
   if (samplesAsked || !ctx || typeof fetch === 'undefined') return;
   samplesAsked = true;
-  for (const n of ['recolectar', 'pasos', 'fantasma-mujer', 'fantasma-hombre', 'seleccion', 'puerta-abierta', 'puerta-cerrada']) {
+  for (const n of ['demonio', 'recolectar', 'pasos', 'fantasma-mujer', 'fantasma-hombre', 'seleccion', 'puerta-abierta', 'puerta-cerrada']) {
     const url = fileUrl(n); if (!url) continue;
     void fetch(url).then(r => r.arrayBuffer()).then(b => ctx!.decodeAudioData(b)).then(buf => { samples.set(n, buf); }).catch(() => { /* sin el archivo: queda el sonido sintetizado */ });
   }
@@ -161,6 +161,11 @@ export function sfx(name: string, pan = 0, gain = 1, muffle = false) {
     return;
   }
   if (name === 'select' && playSample('seleccion', o, { gain: 0.8 })) return;
+  if (name === 'demon') { // un gruñido de demonio (un pedazo de 2,5 a 4 s de demonio.mp3)
+    const buf = samples.get('demonio');
+    if (buf) { const dur = 2.5 + Math.random() * 1.5; playSample('demonio', o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.25, gain: 1.1, rate: 0.92 + Math.random() * 0.16 }); }
+    return;
+  }
   if (name === 'collect' && playSample('recolectar', o, { gain: 1 })) return;
   if ((name === 'door' || name === 'doorcreak') && playSample('puerta-abierta', o, { gain: 0.9 })) return;
   if (name === 'locked' && playSample('puerta-cerrada', o, { gain: 0.75 })) return;
