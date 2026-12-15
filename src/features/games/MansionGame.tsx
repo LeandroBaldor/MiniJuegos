@@ -153,8 +153,8 @@ export function Mansion() {
         switch (e.type) {
           case 'step': stepMat = e.mat; if (!hasSample('pasos')) sfx(`step:${e.mat}`, 0, e.run ? 0.9 : 0.55); break;
           case 'select': sfx('select'); break;
-          case 'pickup': sfx(ITEMS[e.item]?.cat === 'llave' ? 'key' : 'pickup'); break;
-          case 'doc': sfx('doc'); break;
+          case 'pickup': if (hasSample('recolectar')) sfx('collect'); else sfx(ITEMS[e.item]?.cat === 'llave' ? 'key' : 'pickup'); break;
+          case 'doc': sfx(hasSample('recolectar') ? 'collect' : 'doc'); break;
           case 'door': at(e.x, e.y, e.slam ? 'slam' : 'door'); break;
           case 'locked': sfx('locked'); break;
           case 'unlock': sfx('unlock'); break;

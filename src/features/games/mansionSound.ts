@@ -31,7 +31,7 @@ let samplesAsked = false;
 function loadSamples() {
   if (samplesAsked || !ctx || typeof fetch === 'undefined') return;
   samplesAsked = true;
-  for (const n of ['pasos', 'fantasma-mujer', 'fantasma-hombre', 'seleccion', 'puerta-abierta', 'puerta-cerrada']) {
+  for (const n of ['recolectar', 'pasos', 'fantasma-mujer', 'fantasma-hombre', 'seleccion', 'puerta-abierta', 'puerta-cerrada']) {
     const url = fileUrl(n); if (!url) continue;
     void fetch(url).then(r => r.arrayBuffer()).then(b => ctx!.decodeAudioData(b)).then(buf => { samples.set(n, buf); }).catch(() => { /* sin el archivo: queda el sonido sintetizado */ });
   }
@@ -139,8 +139,9 @@ export function setAmbient(s: { on: boolean; outdoor: number; deep: boolean; ten
   musicPhase = (s.t % 170);
   const music = musicPhase < 70 ? Math.sin(Math.PI * musicPhase / 70) : 0;
   amb.drone.gain.setTargetAtTime(on * (0.012 + s.tense * 0.06 + (s.deep ? 0.03 : 0)), t, 0.8);
-  amb.rain.gain.setTargetAtTime(on * 0.05 * s.outdoor, t, 1);
-  amb.wind.gain.setTargetAtTime(on * (s.deep ? 0.015 : 0.06), t, 1);
+  // Sin lluvia ni viento sintetizados: sonaban como un ruido blanco constante (la lluvia y los truenos son del mp3).
+  amb.rain.gain.setTargetAtTime(0, t, 0.3);
+  amb.wind.gain.setTargetAtTime(0, t, 0.3);
   amb.music.gain.setTargetAtTime(on * 0 * music, t, 2); // la música ahora es la de los mp3
   amb.breath.gain.setTargetAtTime(on && s.breath ? 0.05 : 0, t, 0.5);
 }
@@ -160,6 +161,7 @@ export function sfx(name: string, pan = 0, gain = 1, muffle = false) {
     return;
   }
   if (name === 'select' && playSample('seleccion', o, { gain: 0.8 })) return;
+  if (name === 'collect' && playSample('recolectar', o, { gain: 1 })) return;
   if ((name === 'door' || name === 'doorcreak') && playSample('puerta-abierta', o, { gain: 0.9 })) return;
   if (name === 'locked' && playSample('puerta-cerrada', o, { gain: 0.75 })) return;
   if (name === 'doorclose' && playSample('puerta-cerrada', o, { gain: 0.85 })) return;
