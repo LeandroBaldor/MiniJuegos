@@ -375,7 +375,6 @@ export function Mansion() {
             <p className="mn-intro">No sabés quién sos ni cómo llegaste. Estás atrapado en una mansión a oscuras. Resolvé los acertijos para descubrir qué pasó y poder salir.</p>
             {oldSave && <p className="mn-note">La mansión cambió: la partida de Mansión Umbral no se puede seguir. Empezá una nueva.</p>}
             <p className="runner-keys"><kbd>WASD</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>E</kbd> usar, hablar, esconderse · <kbd>F</kbd> prender/apagar la luz · <kbd>L</kbd> cambiar de luz · <kbd>Espacio</kbd> crucifijo · <kbd>Q</kbd> agua bendita · <kbd>T</kbd> té · <kbd>Esc</kbd> pausa</p>
-            <p className="mn-clockinfo">🕰 El reloj corre: a las 3:33 todo termina (unas 3 horas de juego).</p>
             <label className="mn-check"><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reducir parpadeos y destellos</label>
             <div className="mn-actions">
               {hasSave && <button type="button" autoFocus onClick={() => begin('continue')}>Continuar partida</button>}
