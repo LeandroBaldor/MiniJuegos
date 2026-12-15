@@ -39,7 +39,8 @@ export interface Game {
 }
 
 export const SPEED = 3.4, RUN_SPEED = 5.6, MAX_HP = 100;
-export const CLOCK_RATE = 2 / 60; // minutos del juego por segundo (2 por cada minuto de verdad)
+export const SALIDA_OPEN = 10; // segundos que tarda en abrirse la puerta de SALIDA (con los demonios encima)
+export const CLOCK_RATE = 1.5 / 60; // minutos del juego por segundo (1,5 por cada minuto de verdad: unas 3 horas)
 export const ECLIPSE = 273; // de 23:00 a 3:33
 export const DEATH_MINUTES = 15;
 export const clockText = (m: number) => { const t = Math.floor(23 * 60 + Math.min(m, ECLIPSE)); return `${Math.floor(t / 60) % 24}:${String(t % 60).padStart(2, '0')}`; };
@@ -227,12 +228,15 @@ function apply(g: Game, e: Effect) {
   else if (sp === 'open_secret') { const d = g.world.doors.find(x => x.lock && 'secret' in x.lock); if (d) { g.flags.add(`abierta_${d.idx}`); setDoor(g, d, true); g.shake = 0.5; g.events.push({ type: 'door', x: d.tiles[0][0], y: d.tiles[0][1], slam: true }); } }
   else if (sp === 'puzzle_wrong') { g.events.push({ type: 'wrong' }); g.dir.tension += 25; }
   else if (sp === 'close_portal') { // el portal se cierra y aparece la puerta de SALIDA, que se abre sola
-    g.flags.add('portal_cerrado'); g.flags.add('final'); g.salidaT = 0; g.flash = 1; g.shake = 1.2; g.dir.hunt = false;
-    for (const t of g.threats) if (t.kind !== 'estatua') { t.state = 'retreat'; t.stateT = 6; }
+    g.flags.add('portal_cerrado'); g.flags.add('final'); g.salidaT = 0; g.flash = 1; g.shake = 1.4; g.dir.hunt = false;
     const th = curFloor(g).things.find(x => x.kind === 'portal');
+    for (const t of g.threats) if (t.kind === 'velado') { t.gone = true; for (let k = 0; k < 30; k++) g.puffs.push({ kind: 'smoke', x: t.x, y: t.y - 1, vx: ((th?.x ?? t.x) - t.x) * 2 + (Math.random() - 0.5) * 3, vy: ((th?.y ?? t.y) - t.y) * 2 + (Math.random() - 0.5) * 3, t: 0, life: 1.2 }); }
     if (th) for (let k = 0; k < 40; k++) g.puffs.push({ kind: 'soul', x: th.x + 0.5, y: th.y, vx: (Math.random() - 0.5) * 5, vy: -1 - Math.random() * 4, t: 0, life: 1.6 });
+    // Los demonios no se fueron con él: vienen todos mientras la puerta de SALIDA se abre.
+    for (const k of ['cornudo', 'consumido', 'reptante', 'alto'] as const) { const t = spawnThreat(g, k, null); if (t) { t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; } }
     g.events.push({ type: 'boss' }, { type: 'save' });
   }
+  else if (sp === 'velado_ataca') { closeDialog(g); for (const t of g.threats) if (t.kind === 'velado') { t.state = 'chase'; t.shot = 2.5; } g.shake = 0.8; g.events.push({ type: 'boss' }); }
   else if (sp === 'boss') { closeDialog(g); g.flags.add('jefe'); for (const s of ['sello_1', 'sello_2', 'sello_3']) g.flags.add(`usado_${s}`); spawnThreat(g, 'velado', [g.p.x, g.p.y - 3.5]); g.events.push({ type: 'boss' }); g.shake = 1; }
   else if (sp?.startsWith('end:')) { finish(g, sp.slice(4) as Ending); }
   updateProgress(g);
@@ -333,16 +337,10 @@ export function attack(g: Game) {
   if (any) g.events.push({ type: 'repel' });
 }
 export function repel(g: Game, t: Threat, dmg: number) {
-  if (t.kind === 'velado') { t.hp = (t.hp ?? 0) - dmg; t.hurt = 0.25; if ((t.hp ?? 0) <= 0) bossDown(g, t); return; }
+  if (t.kind === 'velado') { t.hp = (t.hp ?? 0) - dmg; t.hurt = 0.25; if ((t.hp ?? 0) <= 0) { t.hp = t.max; t.stun = 3; say(g, 'El Velado retrocede... pero no se va. ¡Al portal!', 3); } return; }
   if (t.kind === 'presencia') return;
   t.stun = 1.4; t.state = 'retreat'; t.stateT = 0; t.path = []; t.hurt = 0.25;
   for (let k = 0; k < 8; k++) g.puffs.push({ kind: 'spark', x: t.x, y: t.y - 0.6, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.8) * 4, t: 0, life: 0.5 });
-}
-function bossDown(g: Game, t: Threat) {
-  t.gone = true;
-  for (let k = 0; k < 40; k++) g.puffs.push({ kind: 'soul', x: t.x, y: t.y - 1, vx: (Math.random() - 0.5) * 5, vy: -1 - Math.random() * 4, t: 0, life: 1.6 });
-  g.flags.add('portal_cerrado'); g.flash = 1; g.shake = 1.2;
-  g.endT = 2.5;
 }
 export function throwWater(g: Game) {
   const p = g.p;
@@ -392,6 +390,14 @@ function enterRoom(g: Game) {
   const r = g.world.rooms[ri];
   if (!g.explored.has(ri)) { g.explored.add(ri); }
   g.flags.add(`en_${r.id}`); g.flags.add(`en_${r.floor}`);
+  // La cámara del ritual: al entrar, el círculo te muestra aquella noche (la visión ya no se puede saltear).
+  if (r.id === 'rit:T' && !g.flags.has('rec_vision') && g.phase === 'play') { g.checkpoint = { floor: g.floor, x: g.p.x, y: g.p.y }; startDialog(g, 'vision_ritual', 'vision_forzada'); }
+  // La cámara del portal: aparece el Velado (Edmundo). La primera vez habla; si volvés, ataca directo.
+  if (r.id === 'rit:P' && !g.flags.has('portal_cerrado') && g.phase === 'play' && !g.threats.some(t => t.kind === 'velado' && !t.gone)) {
+    const th = f.things.find(x => x.kind === 'portal'), at: [number, number] = th ? [th.x + 0.5, th.y + 1.2] : [g.p.x, g.p.y - 4];
+    const v = spawnThreat(g, 'velado', at, true);
+    if (v) { if (!g.flags.has('velado_hablo')) { v.state = 'frozen'; g.flags.add('velado_hablo'); startDialog(g, 'velado'); } else { v.state = 'chase'; v.shot = 2; } }
+  }
   if (r.id === 'pb:A' && !g.flags.has('archivo_encontrado')) { g.flags.add('archivo_encontrado'); note(g, 'Entré al archivo secreto de la Orden.'); }
   updateProgress(g);
 }
@@ -407,9 +413,10 @@ export function step(g: Game, input: Input, dt: number) {
   // La puerta de SALIDA: aparece donde estaba el portal y se abre sola; al cruzarla, Demian sale y termina el juego.
   if (g.flags.has('portal_cerrado')) {
     const was = g.salidaT; g.salidaT += dt;
-    if (was < 2.2 && g.salidaT >= 2.2) { const th = curFloor(g).things.find(x => x.kind === 'portal'); if (th) g.events.push({ type: 'door', x: th.x + 0.5, y: th.y + 0.5 }); say(g, 'La puerta que dice SALIDA se abrió sola.', 5); }
+    if (was < 0.5 && g.salidaT >= 0.5) say(g, '¡La puerta SALIDA se está abriendo! Aguantá... ¡vienen los demonios!', 6);
+    if (was < SALIDA_OPEN && g.salidaT >= SALIDA_OPEN) { g.flags.add('salida_lista'); const th = curFloor(g).things.find(x => x.kind === 'portal'); if (th) g.events.push({ type: 'door', x: th.x + 0.5, y: th.y + 0.5 }); say(g, '¡La puerta se abrió! ¡Corré!', 5); }
     const th = g.floor === 'rit' ? curFloor(g).things.find(x => x.kind === 'portal') : undefined;
-    if (th && g.salidaT >= 2.2 && Math.hypot(th.x + 0.5 - g.p.x, th.y + 0.3 - g.p.y) < 0.75 && !g.p.hidden) { finish(g, 'salida'); return; }
+    if (th && g.salidaT >= SALIDA_OPEN && Math.hypot(th.x + 0.5 - g.p.x, th.y + 0.3 - g.p.y) < 0.75 && !g.p.hidden) { finish(g, 'salida'); return; }
   }
   g.time += dt;
   if (g.mode === 'normal' && !g.flags.has('final')) {
@@ -586,7 +593,7 @@ export function fromSave(s: Save, reduce = false): Game {
   if (g.flags.has('jefe') && !g.flags.has('portal_cerrado')) { g.flags.delete('jefe'); for (const x of ['sello_1', 'sello_2', 'sello_3']) g.flags.delete(`usado_${x}`); }
   // Se retoma justo donde se guardó (salvo en medio de la pelea final: ahí, desde el último lugar seguro).
   if (s.pos && !s.flags.includes('jefe') && g.world.floors[s.pos.floor]) { g.floor = s.pos.floor; g.p.x = s.pos.x; g.p.y = s.pos.y; g.p.face = s.pos.face ?? 'down'; }
-  g.threats = []; placeStatues(g); g.salidaT = 99;
+  g.threats = []; placeStatues(g); g.salidaT = 99; if (g.flags.has('portal_cerrado')) g.flags.add('salida_lista');
   g.events = []; g.room = -1; g.phase = 'play'; enterRoom(g); g.events = [];
   return g;
 }

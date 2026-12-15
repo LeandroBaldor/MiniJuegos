@@ -362,7 +362,7 @@ export function Mansion() {
             {oldSave && <p className="mn-note">La mansión cambió: la partida de Mansión Umbral no se puede seguir. Empezá una nueva.</p>}
             <p className="runner-keys"><kbd>WASD</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>E</kbd> usar, hablar, esconderse · <kbd>F</kbd> prender/apagar la luz · <kbd>L</kbd> cambiar de luz · <kbd>Espacio</kbd> crucifijo · <kbd>Q</kbd> agua bendita · <kbd>T</kbd> té · <kbd>Esc</kbd> pausa</p>
             <div className="mn-modes" role="group" aria-label="Modo">
-              <button type="button" aria-pressed={mode === 'normal'} className={mode === 'normal' ? 'mn-on' : ''} onClick={() => setMode('normal')}><b>🕰 Con reloj</b><small>A las 3:33 todo termina (unas 2 horas de juego)</small></button>
+              <button type="button" aria-pressed={mode === 'normal'} className={mode === 'normal' ? 'mn-on' : ''} onClick={() => setMode('normal')}><b>🕰 Con reloj</b><small>A las 3:33 todo termina (unas 3 horas de juego)</small></button>
               <button type="button" aria-pressed={mode === 'tranquilo'} className={mode === 'tranquilo' ? 'mn-on' : ''} onClick={() => setMode('tranquilo')}><b>🕯 Sin reloj</b><small>Explorá a tu ritmo</small></button>
             </div>
             <label className="mn-check"><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reducir parpadeos y destellos</label>

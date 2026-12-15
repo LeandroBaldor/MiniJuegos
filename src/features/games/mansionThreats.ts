@@ -5,7 +5,8 @@
 // escondite, ni a la vista.
 import { DOOR, FLOOR, findPath, lineOfSight, type Floor } from './mansionWorld';
 import { isLit, lightFrac } from './mansionLight';
-import { curFloor, doorAt, hurtPlayer, lightRadius, playerLit, say, setDoor, type Game } from './mansion';
+import { curFloor, doorAt, hurtPlayer, lightRadius, note, playerLit, say, setDoor, type Game } from './mansion';
+import { DEMON_LORE } from './mansionStory';
 import type { FloorId } from './mansionData';
 
 export type ThreatKind = 'presencia' | 'alto' | 'reptante' | 'cornudo' | 'imitador' | 'sinrostro' | 'estatua' | 'consumido' | 'espectro' | 'velado' | 'gargola' | 'ojo';
@@ -27,14 +28,14 @@ export const STATS: Record<ThreatKind, { name: string; walk: number; run: number
   alto: { name: 'El Verdugo', walk: 1.1, run: 2.6, sight: 10, dark: 3, hear: 0.8, ghostly: false, dmg: 34, life: 95 },
   reptante: { name: 'El Sabueso', walk: 1.5, run: 3.9, sight: 0, dark: 0, hear: 1.7, ghostly: false, dmg: 25, life: 85 },
   cornudo: { name: 'El Cornudo', walk: 1.4, run: 3.3, sight: 8, dark: 3, hear: 1, ghostly: false, dmg: 30, life: 90 },
-  imitador: { name: 'El Imitador', walk: 1.2, run: 3, sight: 7, dark: 2.5, hear: 1, ghostly: false, dmg: 25, life: 100 },
+  imitador: { name: 'El Brujo', walk: 1.2, run: 3, sight: 7, dark: 2.5, hear: 1, ghostly: false, dmg: 25, life: 100 },
   sinrostro: { name: 'Sin Rostro', walk: 1.1, run: 2.2, sight: 6, dark: 3.5, hear: 1, ghostly: true, dmg: 20, life: 80 },
   estatua: { name: 'La Estatua', walk: 0, run: 3.1, sight: 9, dark: 9, hear: 0, ghostly: false, dmg: 40, life: Infinity },
   consumido: { name: 'El Consumido', walk: 1.6, run: 3.1, sight: 9, dark: 9, hear: 1.2, ghostly: false, dmg: 30, life: 60 },
   espectro: { name: 'La Alada', walk: 0.9, run: 2, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
   gargola: { name: 'La Gárgola', walk: 1.3, run: 3.5, sight: 9, dark: 3, hear: 1, ghostly: false, dmg: 22, life: 75 },
   ojo: { name: 'El Ojo', walk: 0.7, run: 1.6, sight: 12, dark: 5, hear: 0.6, ghostly: true, dmg: 18, life: 80 },
-  velado: { name: 'El Velado', walk: 1.3, run: 1.6, sight: 40, dark: 40, hear: 1, ghostly: false, dmg: 22, life: Infinity },
+  velado: { name: 'El Velado', walk: 1.3, run: 1.6, sight: 40, dark: 40, hear: 1, ghostly: false, dmg: 16, life: Infinity },
 };
 // Qué amenazas viven en cada piso (y desde qué capítulo: 0 = I).
 const BY_FLOOR: Record<FloorId, [ThreatKind, number][]> = {
@@ -165,7 +166,7 @@ export function updateThreats(g: Game, dt: number) {
       if (d < 0.8 && p.inv <= 0) { hurtPlayer(g, s.dmg, (p.x - t.x) / (d || 1), (p.y - t.y) / (d || 1)); t.stun = 25; say(g, 'La estatua... se movió.', 2.5); }
       continue;
     }
-    if (t.kind === 'velado') { boss(g, t, dt, d); continue; }
+    if (t.kind === 'velado') { if (t.state !== 'frozen') boss(g, t, dt, d); continue; }
     // ── Sin Rostro se come la luz si está cerca.
     if (t.kind === 'sinrostro' && d < 5 && g.light.type && g.light.on) { g.light.left = Math.max(0, g.light.left - dt * 2.5); if (Math.random() < dt * 0.8) g.light.gutter = 0.25; }
     // ── El Imitador llama con voces de otros.
@@ -178,7 +179,7 @@ export function updateThreats(g: Game, dt: number) {
     }
     // ── Ver.
     const seen = sees(g, t);
-    if (seen) { t.lastSeen = [p.x, p.y]; t.seenT = 0; if (t.state !== 'chase' && t.state !== 'retreat') { t.state = 'chase'; t.stateT = 0; if (!t.scripted) g.events.push({ type: 'spotted' }); } } else t.seenT += dt;
+    if (seen) { t.lastSeen = [p.x, p.y]; t.seenT = 0; if (t.state !== 'chase' && t.state !== 'retreat') { t.state = 'chase'; t.stateT = 0; if (!t.scripted) g.events.push({ type: 'spotted' }); if (!g.flags.has(`visto_${t.kind}`) && DEMON_LORE[t.kind]) { g.flags.add(`visto_${t.kind}`); say(g, DEMON_LORE[t.kind], 6); note(g, DEMON_LORE[t.kind]); } } } else t.seenT += dt;
     if (t.life <= 0 && t.state !== 'chase' && t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
     // ── Estados.
     switch (t.state) {

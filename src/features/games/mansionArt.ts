@@ -3,7 +3,7 @@
 // en cada cuadro se copia el pedazo que se ve y encima van las puertas, las escaleras, los personajes, los
 // efectos y la oscuridad, que tapa todo salvo lo que alumbran las luces (y las luces no atraviesan paredes).
 import { CELL, DOOR, FLOOR, VOID, WALL, lightPolygon, type Door, type Floor, type Furn, type Room, type Stair, type Thing } from './mansionWorld';
-import { curFloor, faceAngle, lightRadius, nearThing, npcVisible, playerLit, type Game } from './mansion';
+import { SALIDA_OPEN, curFloor, faceAngle, lightRadius, nearThing, npcVisible, playerLit, type Game } from './mansion';
 import { ITEMS, NPCS, type NpcLook } from './mansionStory';
 import { LIGHTS, isLit } from './mansionLight';
 import type { ThreatKind } from './mansionThreats';
@@ -540,7 +540,7 @@ function miniText(c: C2, text: string, x: number, y: number, col: string) {
   [...text].forEach((ch, i) => (MINI[ch] ?? []).forEach((row, ry) => [...row].forEach((b, rx) => { if (b === '1') R(c, col, x + i * 4 + rx, y + ry); })));
 }
 function drawExitDoor(c: C2, x: number, y: number, g: Game) {
-  const t = g.salidaT, appear = Math.min(1, t / 1.2), open = Math.max(0, Math.min(1, (t - 1.2) / 1.2));
+  const t = g.salidaT, appear = Math.min(1, t / 1.2), open = Math.max(0, Math.min(1, (t - 1.2) / (SALIDA_OPEN - 1.2))) ** 2;
   const L = Math.round(x - 10), top = Math.round(y - 20), W = 20, H = 32;
   c.save(); c.globalAlpha = appear;
   if (open > 0) { c.globalCompositeOperation = 'lighter'; glow(c, x, y - 2, 40 + open * 20, `rgba(255,240,200,${0.35 * open})`); c.globalCompositeOperation = 'source-over'; }
@@ -653,7 +653,7 @@ function threatSprite(kind: ThreatKind, t: number): { img: HTMLCanvasElement; ox
     case 'estatua': return { img: sprite(ESTATUA, {}, 'estatua'), ox: 8, oy: 23, scale: 1 };
     case 'consumido': return { img: sprite(CONSUMIDO, { T: '#8a8278', t: '#a8a094' }, 'consumido'), ox: 8, oy: 17, scale: 1 };
     case 'espectro': return { img: sprite(GHOST_CULTIST, { ...GHOST_PAL, e: '#ff3a2a', i: '#c8d0dc' }, 'espectro'), ox: 8, oy: 15, scale: 1 };
-    case 'velado': return { img: sprite(VELADO, { d: '#08060c', i: '#d8dce4', I: '#5a6070' }, 'velado'), ox: 32, oy: 62, scale: 2 };
+    case 'velado': return { img: sprite(VELADO, { d: '#08060c', i: '#d8dce4', I: '#5a6070' }, 'velado'), ox: 16, oy: 31, scale: 2 };
   }
   void t;
 }
@@ -810,7 +810,7 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   else if (L.type === 'linterna' && isLit(L)) { light(p.x, ly, pr, 1, faceAngle(g), LIGHTS.linterna.cone); light(p.x, ly, 1.3, 0.85); }
   else light(p.x, ly, pr, isLit(L) ? 1 : 0.7);
   for (const cd of g.candles) if (cd.floor === g.floor) light(cd.x + 0.5, cd.y + 0.2, 3.8 * Math.min(1, cd.t / 15 + 0.4), 0.95);
-  for (const th of f.things) if (th.kind === 'portal') { if (!g.flags.has('portal_cerrado')) light(th.x + 0.5, th.y - 0.2, 5.5, 0.85); else light(th.x + 0.5, th.y - 0.2, 2 + Math.min(1, Math.max(0, (g.salidaT - 1.2) / 1.2)) * 4, 0.95); }
+  for (const th of f.things) if (th.kind === 'portal') { if (!g.flags.has('portal_cerrado')) light(th.x + 0.5, th.y - 0.2, 5.5, 0.85); else light(th.x + 0.5, th.y - 0.2, 2 + Math.min(1, Math.max(0, (g.salidaT - 1.2) / (SALIDA_OPEN - 1.2))) * 4, 0.95); }
   for (const n of g.npcs) if (!n.gone && n.floor === g.floor && NPCS[n.id].ghost && npcVisible(g, n)) light(n.x, n.y - 1, 1.9, 0.6);
   for (const pj of g.projs) if (pj.kind === 'orb') light(pj.x, pj.y, 1.5, 0.7);
   for (const fu of f.furn) if (fu.kind === 'window' && Math.abs(fu.x - p.x) < 14 && Math.abs(fu.y - p.y) < 10) light(fu.x + 0.5, fu.y + 1.5, 1.6 + (lightning > 0 ? 4 : 0), lightning > 0 ? 0.8 : 0.22); // la luna (y los relámpagos) por las ventanas
@@ -822,7 +822,7 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
     if (dd < pr * 0.85 || dd > 12 || ex < -10 || ey < -10 || ex > W + 10 || ey > H + 10) continue;
     if (Math.floor(t.t * 1.3 + t.id) % 6 === 0) continue;
     const art = THREAT_ART[t.kind], aim = art ? artImg(art.name) : null;
-    const oy = aim && art ? art.eye - aim.height + 1 : t.kind === 'velado' ? -96 : t.kind === 'alto' ? -29 : t.kind === 'reptante' ? -6 : t.kind === 'consumido' ? -15 : -13;
+    const oy = aim && art ? art.eye - aim.height + 1 : t.kind === 'velado' ? -52 : t.kind === 'alto' ? -29 : t.kind === 'reptante' ? -6 : t.kind === 'consumido' ? -15 : -13;
     const col = aim ? (t.kind === 'cornudo' ? '#ffb020' : '#ff2a1a') : t.kind === 'sinrostro' || t.kind === 'presencia' ? 'rgba(200,200,220,0.5)' : t.kind === 'espectro' ? '#ff3a2a' : '#e8e8d0';
     R(c, col, Math.round(ex - 3), Math.round(ey + oy), 2, 1); R(c, col, Math.round(ex + 2), Math.round(ey + oy), 2, 1);
   }

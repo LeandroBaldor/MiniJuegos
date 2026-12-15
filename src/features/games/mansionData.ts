@@ -238,7 +238,7 @@ export const PLACES: Place[] = [
   { ...at('pb:D', 0.2, 0.8), doc: 'menu_ultima_cena' }, { ...at('pb:V', 0.15, 0.7), doc: 'placa_entrada' }, { ...at('pb:V', 0.85, 0.7), item: 'fosforo', n: 3 },
   { ...at('pb:1', 0.5, 0.5), item: 'vela_peq' }, { ...at('pb:2', 0.5, 0.5), doc: 'diario_criada' }, { ...at('pb:t', 0.5, 0.5), item: 'aceite' },
   { ...at('pb:3', 0.3, 0.5), item: 'linterna' }, { ...at('pb:3', 0.7, 0.5), item: 'pilas' }, { ...at('pb:3', 0.5, 0.8), item: 'llave_11' },
-  { ...at('pb:L', 0.15, 0.85), doc: 'tratado_ajedrez' }, { ...at('pb:L', 0.85, 0.2), item: 'vela_grande' },
+  { ...at('pb:L', 0.15, 0.85), doc: 'tratado_ajedrez' }, { ...at('pb:L', 0.5, 0.85), doc: 'bestiario' }, { ...at('pb:L', 0.85, 0.2), item: 'vela_grande' },
   { ...at('pb:A', 0.7, 0.4), doc: 'registro_orden' }, { ...at('pb:A', 0.5, 0.8), doc: 'manuscrito_copia' },
   { ...at('pb:d', 0.5, 0.5), item: 'fosforo', n: 4 }, { ...at('pb:e', 0.5, 0.5), item: 'agua', n: 2 }, { ...at('pb:Z', 0.9, 0.85), doc: 'carnet_baile' },
   { ...at('pb:N', 0.8, 0.7), item: 'aceite' }, { ...at('pb:N', 0.2, 0.3), item: 'te' }, { ...at('pb:M', 0.85, 0.8), item: 'vela_peq' },
