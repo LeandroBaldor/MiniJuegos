@@ -223,3 +223,5 @@
 .mansion .mn-sources small{font-size:.88rem}
 .mansion .mn-docs{font-size:1rem;gap:.3rem}
 .mansion .mn-item-desc{font-size:1rem}
+.mansion .runner-overlay .mn-paper p.mn-paper-warn{margin-top:.9rem;color:#6a0a12;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+@media (max-width:700px){.mansion .runner-overlay>div.mn-paper-wrap{gap:.4rem}.mansion .mn-paper-wrap .mn-paper{font-size:clamp(.72rem,min(3.4vw,2.3vh),1rem);padding:.7rem .9rem .8rem}.mansion .runner-overlay .mn-paper p{line-height:1.18;margin-bottom:.15rem}.mansion .runner-overlay .mn-paper p.mn-paper-warn{margin-top:.35rem}}

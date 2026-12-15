@@ -16,6 +16,8 @@ test('Mansión: Otro Mundo: se despierta a oscuras, se prende la vela, se sale d
   // El cartel del principio, en una hoja vieja.
   await expect(page.getByTestId('mn-paper')).toContainText('Demian se despertó en una mansión');
   await expect(page.getByTestId('mn-paper')).toContainText('Sabe que no está solo');
+  await expect(page.getByTestId('mn-paper')).toContainText('hasta las 3:33');
+  await expect(page.getByTestId('mn-paper')).toContainText('encerrado en la mansión para siempre');
   await page.getByRole('button', { name: 'Comenzar' }).click();
   await expect(page.getByTestId('mn-room')).toContainText('Habitación 7');
   await expect(page.getByTestId('mn-light')).toContainText('Sin luz');

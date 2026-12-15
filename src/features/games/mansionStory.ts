@@ -570,7 +570,7 @@ export const currentChapter = (v: View) => CHAPTERS.find(c => !chapterDone(v, c)
 export type Ending = 'salida' | 'eclipse';
 export const ENDINGS: Record<Ending, { title: string; text: string; good: boolean }> = {
   salida: { title: 'La salida', good: true, text: 'Demian se tiró por la puerta un segundo antes de que una garra le rozara la espalda. La puerta se cerró de un golpe detrás suyo... y desapareció.\n\nAfuera clareaba. Olía a pasto mojado y se oían pájaros. Sentados en el pasto, pálidos, estaban Inés, el doctor Funes y Matilde, sin recordar cómo habían salido. Matilde tarareaba la canción de cuna de Elena.\n\nAdentro de la mansión vacía, algo golpeó la puerta principal una vez. Después, nada.\n\nFuiste la Voz que abrió la puerta. Y fuiste la Voz que la cerró.' },
-  eclipse: { title: 'Se acabó el tiempo', good: false, text: 'El reloj de la casa dio las 3:33 y la puerta de abajo se abrió del todo. La oscuridad subió por las escaleras, cuarto por cuarto, hasta llegar a vos.\n\nMañana despertarás otra vez en la habitación 7, sin recordar nada.' },
+  eclipse: { title: 'Se acabó el tiempo', good: false, text: 'El reloj de la casa dio las 3:33 y la puerta de abajo se abrió del todo. La oscuridad subió por las escaleras, cuarto por cuarto, hasta llegar a vos.\n\nNo llegaste a salir. Ahora sos parte de la casa: vas a quedar encerrado en la mansión para siempre.' },
 };
 export const SOULS = ['alma_lieder', 'alma_leonor', 'alma_rawson', 'alma_ofelia'];
 export const MEMORIES = ['rec_foto', 'rec_grabacion', 'rec_retrato', 'rec_vision'];

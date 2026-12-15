@@ -389,6 +389,7 @@ export function Mansion() {
               <p>Todo está a oscuras y en silencio.</p>
               <p>Pero se oyen cosas. Sabe que no está solo.</p>
               <p>Necesita saber qué pasó.</p>
+              <p className="mn-paper-warn">Tiene tiempo hasta las 3:33. Si a esa hora no logró salir, quedará encerrado en la mansión para siempre.</p>
             </article>
             <button type="button" autoFocus onClick={() => setStatus('playing')}>Comenzar</button>
           </div>}
