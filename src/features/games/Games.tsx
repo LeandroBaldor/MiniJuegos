@@ -273,7 +273,7 @@ export function Games() {
             <span className="game-card-win"><b>Cómo se gana:</b> Resolvé los acertijos, descubrí qué pasó y encontrá la forma de salir.</span>
           </span>
           <span className="game-card-foot">
-            {mansion.escapes > 0 && <small><b>Récord</b>🚪 {mansion.endings.length}/5 finales{mansion.best ? ` · ${formatMansionTime(mansion.best)}` : ''}</small>}
+            {mansion.escapes > 0 && <small><b>Récord</b>🚪 {mansion.best ? `salió en ${formatMansionTime(mansion.best)}` : `${mansion.escapes} salidas`}</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
           </span>
         </Link>

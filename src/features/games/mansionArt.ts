@@ -531,8 +531,29 @@ function drawThing(c: C2, th: Thing, g: Game) {
     case 'portal': drawPortal(c, x + 8, y - 4, g); break;
   }
 }
+// La puerta de SALIDA que aparece donde estaba el portal: se materializa, y después se abre sola hacia la luz.
+const MINI: Record<string, string[]> = {
+  S: ['111', '100', '111', '001', '111'], A: ['010', '101', '111', '101', '101'], L: ['100', '100', '100', '100', '111'],
+  I: ['111', '010', '010', '010', '111'], D: ['110', '101', '101', '101', '110'],
+};
+function miniText(c: C2, text: string, x: number, y: number, col: string) {
+  [...text].forEach((ch, i) => (MINI[ch] ?? []).forEach((row, ry) => [...row].forEach((b, rx) => { if (b === '1') R(c, col, x + i * 4 + rx, y + ry); })));
+}
+function drawExitDoor(c: C2, x: number, y: number, g: Game) {
+  const t = g.salidaT, appear = Math.min(1, t / 1.2), open = Math.max(0, Math.min(1, (t - 1.2) / 1.2));
+  const L = Math.round(x - 10), top = Math.round(y - 20), W = 20, H = 32;
+  c.save(); c.globalAlpha = appear;
+  if (open > 0) { c.globalCompositeOperation = 'lighter'; glow(c, x, y - 2, 40 + open * 20, `rgba(255,240,200,${0.35 * open})`); c.globalCompositeOperation = 'source-over'; }
+  R(c, K, L - 3, top - 9, W + 6, H + 10); R(c, '#5a3a20', L - 2, top - 8, W + 4, H + 8); R(c, '#3a2414', L - 1, top - 1, W + 2, H + 1); // marco
+  R(c, '#1a120a', L - 1, top - 8, W + 2, 7); miniText(c, 'SALIDA', L - 1 + Math.round((W + 2 - 23) / 2), top - 7, '#e8d8a0'); // cartel
+  R(c, `rgb(${Math.round(255 * open)},${Math.round(240 * open)},${Math.round(200 * open)})`, L, top, W, H); // el hueco (luz cuando se abre)
+  const leaf = Math.round(W * (1 - open * 0.85));
+  R(c, '#6a4426', L, top, leaf, H); for (let k = 3; k < H; k += 8) R(c, '#4e301a', L + 1, top + k, Math.max(0, leaf - 2), 1);
+  R(c, K, L + leaf - 1, top, 1, H); if (leaf > 6) R(c, '#d8b048', L + leaf - 4, top + 16, 2, 2); // picaporte
+  c.restore();
+}
 function drawPortal(c: C2, x: number, y: number, g: Game) {
-  if (g.flags.has('portal_cerrado') || g.flags.has('final')) { R(c, '#1a1014', x - 10, y - 2, 20, 4); return; }
+  if (g.flags.has('portal_cerrado')) { drawExitDoor(c, x, y, g); return; }
   const t = g.time;
   c.save(); c.globalCompositeOperation = 'lighter'; glow(c, x, y, 70, 'rgba(120,40,160,0.35)'); c.restore();
   for (let a = 0; a < Math.PI * 2; a += 0.04) {
@@ -789,7 +810,7 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   else if (L.type === 'linterna' && isLit(L)) { light(p.x, ly, pr, 1, faceAngle(g), LIGHTS.linterna.cone); light(p.x, ly, 1.3, 0.85); }
   else light(p.x, ly, pr, isLit(L) ? 1 : 0.7);
   for (const cd of g.candles) if (cd.floor === g.floor) light(cd.x + 0.5, cd.y + 0.2, 3.8 * Math.min(1, cd.t / 15 + 0.4), 0.95);
-  for (const th of f.things) if (th.kind === 'portal' && !g.flags.has('portal_cerrado')) light(th.x + 0.5, th.y - 0.2, 5.5, 0.85);
+  for (const th of f.things) if (th.kind === 'portal') { if (!g.flags.has('portal_cerrado')) light(th.x + 0.5, th.y - 0.2, 5.5, 0.85); else light(th.x + 0.5, th.y - 0.2, 2 + Math.min(1, Math.max(0, (g.salidaT - 1.2) / 1.2)) * 4, 0.95); }
   for (const n of g.npcs) if (!n.gone && n.floor === g.floor && NPCS[n.id].ghost && npcVisible(g, n)) light(n.x, n.y - 1, 1.9, 0.6);
   for (const pj of g.projs) if (pj.kind === 'orb') light(pj.x, pj.y, 1.5, 0.7);
   for (const fu of f.furn) if (fu.kind === 'window' && Math.abs(fu.x - p.x) < 14 && Math.abs(fu.y - p.y) < 10) light(fu.x + 0.5, fu.y + 1.5, 1.6 + (lightning > 0 ? 4 : 0), lightning > 0 ? 0.8 : 0.22); // la luna (y los relámpagos) por las ventanas
@@ -830,7 +851,7 @@ export function drawPrompt(c: C2, g: Game, cam: { camX: number; camY: number }, 
   let label: string, tx: number, ty: number;
   const p = g.p;
   if (near.kind === 'npc') { label = `Hablar con ${NPCS[near.npc.id].name}`; tx = near.npc.x; ty = near.npc.y - 1.6; }
-  else if (near.kind === 'thing') { label = ({ carving: 'Mirar el símbolo', portraits: 'Los retratos', phonograph: 'El fonógrafo', shelf: 'El estante', piano: 'Tocar el piano', chess: 'La partida de ajedrez', statues: 'Las estatuas', body: 'Revisar', riddle: 'Leer el acertijo', tomb: 'La tumba', portal: 'El portal', covered: 'El retrato cubierto', circle: 'El círculo de velas' } as Record<string, string>)[near.thing.kind] ?? 'Mirar'; tx = near.thing.x + 0.5; ty = near.thing.y - 1.3; }
+  else if (near.kind === 'thing') { label = ({ carving: 'Mirar el símbolo', portraits: 'Los retratos', phonograph: 'El fonógrafo', shelf: 'El estante', piano: 'Tocar el piano', chess: 'La partida de ajedrez', statues: 'Las estatuas', body: 'Revisar', riddle: 'Leer el acertijo', tomb: 'La tumba', portal: g.flags.has('portal_cerrado') ? 'Salir por la puerta' : 'El portal', covered: 'El retrato cubierto', circle: 'El círculo de velas' } as Record<string, string>)[near.thing.kind] ?? 'Mirar'; tx = near.thing.x + 0.5; ty = near.thing.y - 1.3; }
   else if (near.kind === 'door') { label = near.door.exit ? 'Puerta principal' : near.door.lock && 'secret' in near.door.lock ? 'El estante' : 'Abrir la puerta'; tx = near.door.tiles[0][0] + 1; ty = near.door.tiles[0][1] - 1.4; }
   else if (near.kind === 'hide') { label = ({ armario: 'Esconderse en el armario', cama: 'Esconderse debajo de la cama', cortina: 'Esconderse detrás de la cortina', confesionario: 'Esconderse en el confesionario', baul: 'Esconderse en el baúl', biombo: 'Esconderse detrás del biombo' } as Record<string, string>)[near.furn.hide!]; tx = near.furn.x + near.furn.w / 2; ty = near.furn.y - 1.2; }
   else if (near.kind === 'candle') { label = g.inv.fosforo ? 'Prender el candelabro' : 'Candelabro apagado'; tx = near.x + 0.5; ty = near.y - 1.4; }

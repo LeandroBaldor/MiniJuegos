@@ -26,6 +26,7 @@ export function readMansionRecord(): { escapes: number; best: number | null; end
 }
 function saveRecord(time: number, ending: Ending) {
   const r = readMansionRecord();
+  if (ending !== 'salida') return; // solo cuenta salir de la mansión
   try { localStorage.setItem(RECORD_KEY, JSON.stringify({ escapes: r.escapes + 1, best: r.best === null ? Math.round(time) : Math.min(r.best, Math.round(time)), endings: [...new Set([...r.endings, ending])] })); } catch { /* sin almacenamiento */ }
 }
 function readSave(): Save | null { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); return s?.v === 2 ? s : null; } catch { return null; } }
@@ -53,7 +54,7 @@ function hudOf(g: Game): Hud {
   return {
     hp: Math.ceil(g.p.hp), phase: g.phase, msg: g.msg?.text ?? null, dialog: g.dialog, touched: g.seq.retratos ?? [], who, title: n ? (n.who === 'cosa' ? null : n.title ?? NPCS[n.who as NpcId].role) : null,
     text: g.dialog ? dialogText(g) : '', options: g.dialog ? dialogOptions(g).map(o => o.label) : [], reading: g.reading, ending: g.ending,
-    clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 40, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Decidiste.',
+    clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 40, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Saliste.',
     room: g.world.rooms[g.room]?.name ?? '', floor: g.floor, floorName: curFloor(g).name,
     light: { type: L.type, left: Math.ceil(L.left), frac: lightFrac(L), on: L.on, lit: isLit(L) },
     sources: available(g.inv, L).map(t => ({ type: t, label: (t === 'lampara' || t === 'linterna') ? `${formatMansionTime(L.type === t ? L.left : L.tank[t])}` : `×${g.inv[t] ?? 0}${L.type === t ? ' + la prendida' : ''}` })),
@@ -65,7 +66,7 @@ function hudOf(g: Game): Hud {
 }
 const FLOOR_NAME = Object.fromEntries(FLOORS.map(f => [f.id, f.name])) as Record<FloorId, string>;
 const FLOOR_SHORT = Object.fromEntries(FLOORS.map(f => [f.id, f.short])) as Record<FloorId, string>;
-const ENDING_SFX: Record<Ending, string> = { redencion: 'endgood', secreto: 'endgood', sacrificio: 'endgood', egoista: 'endbad', oscuro: 'endbad', eclipse: 'endbad' };
+const ENDING_SFX: Record<Ending, string> = { salida: 'endgood', eclipse: 'endbad' };
 
 export function Mansion() {
   const fit = useFitScreen();
@@ -351,7 +352,6 @@ export function Mansion() {
             <h2 id="mn-title" className={ENDINGS[hud.ending].good ? 'mn-gold' : 'mn-red'}>{ENDINGS[hud.ending].title}</h2>
             {ENDINGS[hud.ending].text.split('\n').map((l, i) => l ? <p key={i}>{l}</p> : null)}
             <ul className="mn-stats"><li>Tiempo <strong>{formatMansionTime(hud.time)}</strong></li><li>Historia <strong>{hud.docs.length}/{DOC_TOTAL}</strong></li><li>Almas <strong>{hud.souls}/4</strong></li><li>Recuerdos <strong>{hud.memories}/4</strong></li><li>Desmayos <strong>{hud.deaths}</strong></li></ul>
-            <p className="mn-record">Finales descubiertos: {record.endings.length}/5</p>
             <div className="mn-actions"><button type="button" autoFocus onClick={() => setStatus('ready')}>Volver al menú</button></div>
           </div>
         </div>}
@@ -370,7 +370,7 @@ export function Mansion() {
               {hasSave && <button type="button" autoFocus onClick={() => begin('continue')}>Continuar partida</button>}
               <button type="button" className={hasSave ? 'mn-secondary' : ''} autoFocus={!hasSave} onClick={() => begin('new')}>Nueva partida</button>
             </div>
-            {record.escapes > 0 && <p className="mn-record">🏆 {record.escapes} {record.escapes === 1 ? 'final' : 'finales'} jugados · descubiertos {record.endings.length}/5{record.best ? ` · mejor tiempo ${formatMansionTime(record.best)}` : ''}</p>}
+            {record.escapes > 0 && <p className="mn-record">🚪 Saliste de la mansión {record.escapes} {record.escapes === 1 ? 'vez' : 'veces'}{record.best ? ` · mejor tiempo ${formatMansionTime(record.best)}` : ''}</p>}
           </div>}
           {status === 'intro' && <div className="mn-paper-wrap">
             <article className="mn-paper" data-testid="mn-paper" aria-label="Comienzo">

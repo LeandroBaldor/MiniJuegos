@@ -3,7 +3,7 @@ import { FLOORS, PLACES, DOORS, type FloorId } from './mansionData';
 import { DOOR, FLOOR, buildWorld } from './mansionWorld';
 import { CHAPTERS, DIALOG, DOCS, ENTRY, ITEMS, currentChapter } from './mansionStory';
 import {
-  choose, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, repel, startDialog, step, toSave, tryDoor, view, finish,
+  choose, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, startDialog, step, toSave, tryDoor, view, finish,
   type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
@@ -38,6 +38,11 @@ function goTo(g: Game, fl: FloorId, x: number, y: number, what: string) {
   g.p.hidden = null; g.p.hideAt = null;
   g.floor = fl; g.p.x = Math.floor(x) + 0.5; g.p.y = Math.floor(y) + 0.5; g.room = -1;
   step(g, idle, 0.016); if (g.phase === 'doc') closeDoc(g);
+}
+function goRoom(g: Game, id: string) {
+  const r = g.world.roomById[id], can = reachable(g);
+  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (can(r.floor, x, y)) { goTo(g, r.floor, x, y, id); return; }
+  throw new Error(`no se llega a ${id}`);
 }
 function grab(g: Game, id: string) {
   const it = g.items.find(i => (i.item === id || i.doc === id) && !i.taken)!;
@@ -122,7 +127,7 @@ describe('Mansión: Otro Mundo', () => {
     for (const p of PLACES) if (p.doc) expect(DOCS[p.doc], p.doc).toBeTruthy(); else expect(ITEMS[p.item!], p.item).toBeTruthy();
   });
 
-  it('la historia completa se puede jugar caminando de verdad, capítulo por capítulo (final de redención)', () => {
+  it('la historia completa se puede jugar caminando de verdad, capítulo por capítulo (hasta salir por la puerta)', () => {
     const g = newGame('tranquilo');
     // Capítulo I.
     grab(g, 'vela_peq'); grab(g, 'llave_7'); grab(g, 'nota_inicial');
@@ -165,39 +170,50 @@ describe('Mansión: Otro Mundo', () => {
     expect(g.flags.has('rec_foto')).toBe(true); expect(g.inv.fotografia).toBe(1);
     useThing(g, 'fonografo', 'Darle cuerda', '...');
     expect(currentChapter(view(g))?.id).toBe('c6');
-    // Capítulo VI.
+    // Capítulo VI: el Libro del Velo, en la tumba vacía de Edmundo.
+    grab(g, 'llave_capilla'); open(g, 'pb:p', 'pb:C'); talk(g, 'ignacio', '¿Y las almas'); grab(g, 'llave_sotano');
+    grab(g, 'llave_cripta');
+    goRoom(g, 'sot:S');
+    const cripta = g.world.roomById['cat:Y']; goTo(g, 'cat', (cripta.x0 + cripta.x1) / 2, (cripta.y0 + cripta.y1) / 2, 'catacumbas');
+    open(g, 'cat:c', 'cat:R'); useThing(g, 'tumba', 'Mirar adentro', 'Abrir el libro', 'Guardarlo');
+    expect(g.inv.libro).toBe(1); expect(g.docs.has('libro_velo')).toBe(true);
+    grab(g, 'llave_ceremonial');
+    expect(currentChapter(view(g))?.id).toBe('c7');
+    // Capítulo VII: las tres palabras (agua, juego, piedra).
     open(g, 'pb:p', 'pb:G'); useThing(g, 'estatuas', 'La de la luna', 'La del ojo', 'La de la llave', 'La del velo', 'Tomarlo'); grab(g, 'anillo');
     talk(g, 'leonor', 'Acá está tu anillo');
     useThing(g, 'ajedrez', 'Torre a e8', 'Tomarlo');
-    grab(g, 'llave_capilla'); open(g, 'pb:p', 'pb:C'); grab(g, 'llave_sotano');
-    grab(g, 'llave_cripta');
-    const cripta = g.world.roomById['cat:Y']; goTo(g, 'cat', (cripta.x0 + cripta.x1) / 2, (cripta.y0 + cripta.y1) / 2, 'catacumbas');
-    open(g, 'cat:c', 'cat:R'); useThing(g, 'tumba', 'Mirar adentro', 'Leer'); grab(g, 'llave_ceremonial');
+    goTo(g, 'cat', (cripta.x0 + cripta.x1) / 2, (cripta.y0 + cripta.y1) / 2, 'catacumbas');
     useThing(g, 'acertijo', 'La memoria', 'Bien');
+    expect(view(g).seals).toBe(3);
+    expect(currentChapter(view(g))?.id).toBe('c8');
+    // Capítulo VIII: la cámara del portal, las palabras en orden y la puerta de SALIDA.
     const rit = g.world.roomById['rit:E']; goTo(g, 'rit', (rit.x0 + rit.x1) / 2, rit.y0, 'nivel del ritual');
     open(g, 'rit:T', 'rit:P');
-    expect(view(g).seals).toBe(3); expect(view(g).souls).toBeGreaterThanOrEqual(2);
-    useThing(g, 'portal', 'Cerrar el portal', '¡Resistir');
-    const boss = g.threats.find(t => t.kind === 'velado')!; expect(boss).toBeTruthy();
-    boss.hp = 1; repel(g, boss, 1);
-    for (let k = 0; k < 80 && g.phase === 'play'; k++) step(g, idle, 0.05);
-    expect(g.phase).toBe('end'); expect(g.ending).toBe('redencion');
+    useThing(g, 'portal', 'Decir «VELO»', 'Decir «MEMORIA»', 'Decir «SILENCIO»', '...');
+    expect(g.flags.has('portal_cerrado')).toBe(true); expect(g.phase).toBe('play');
+    for (let k = 0; k < 60; k++) step(g, idle, 0.05); // la puerta se abre sola
+    const door = g.world.floors.rit.things.find(t => t.kind === 'portal')!;
+    goTo(g, 'rit', door.x + 0.5, door.y + 0.3, 'la puerta de salida');
+    g.p.x = door.x + 0.5; g.p.y = door.y + 0.3; step(g, idle, 0.05);
+    expect(g.phase).toBe('end'); expect(g.ending).toBe('salida');
     expect(CHAPTERS.every(c => c.objectives.length > 0)).toBe(true);
   });
 
-  it('los otros finales dependen de lo que se juntó', () => {
+  it('el portal pide el libro, las tres palabras y el orden correcto', () => {
     const g = newGame('tranquilo');
-    const opts = () => { startDialog(g, 'portal'); const l = dialogOptions(g).map(o => o.label); closeDialog(g); return l; };
-    expect(opts()).toEqual(['Alejarse.']);
-    g.inv.sello_1 = 1; expect(opts().some(l => l.startsWith('Usar el sello'))).toBe(true);
-    g.inv.sello_2 = 1; g.inv.sello_3 = 1; expect(opts().some(l => l.startsWith('Cruzar el portal'))).toBe(true);
-    for (const f of ['rec_foto', 'rec_grabacion', 'rec_retrato', 'rec_vision']) g.flags.add(f);
-    expect(opts().some(l => l.startsWith('Leer el manuscrito'))).toBe(true);
-    for (const f of ['alma_lieder', 'alma_leonor', 'alma_rawson', 'alma_ofelia']) g.flags.add(f); g.docs.add('epitafio');
-    expect(opts().some(l => l.startsWith('Llamar a la entidad'))).toBe(true);
-    startDialog(g, 'portal'); pick(g, 'Llamar a la entidad'); pick(g, '...');
-    expect(g.phase).toBe('end'); expect(g.ending).toBe('secreto');
-    const h = newGame('tranquilo'); finish(h, 'sacrificio'); expect(h.ending).toBe('sacrificio');
+    const node = () => { startDialog(g, 'portal'); const n = g.dialog; return n; };
+    expect(node()).toBe('portal_sinlibro'); closeDialog(g);
+    g.inv.libro = 1; g.inv.sello_1 = 1; expect(node()).toBe('portal_faltan'); closeDialog(g);
+    g.inv.sello_2 = 1; g.inv.sello_3 = 1; expect(node()).toBe('portal');
+    pick(g, 'Decir «SILENCIO»'); pick(g, 'Decir «VELO»'); pick(g, 'Decir «MEMORIA»');
+    expect(g.dialog).toBe('cierre_mal'); expect(g.flags.has('portal_cerrado')).toBe(false); closeDialog(g);
+    const hp = g.p.hp; startDialog(g, 'portal'); pick(g, 'Leer el libro tal como está escrito'); expect(g.p.hp).toBeLessThan(hp); closeDialog(g);
+    startDialog(g, 'portal'); pick(g, 'Decir «VELO»'); pick(g, 'Decir «MEMORIA»'); pick(g, 'Decir «SILENCIO»'); pick(g, '...');
+    expect(g.flags.has('portal_cerrado')).toBe(true);
+    startDialog(g, 'portal'); expect(g.dialog).toBe('puerta_salida'); pick(g, 'Salir');
+    expect(g.phase).toBe('end'); expect(g.ending).toBe('salida');
+    const h = newGame('tranquilo'); finish(h, 'eclipse'); expect(h.ending).toBe('eclipse');
   });
 
   it('la luz se gasta, se apaga de a poco y se cambia sola a la próxima fuente', () => {

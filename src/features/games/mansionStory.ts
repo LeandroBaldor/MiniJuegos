@@ -8,6 +8,10 @@
 //   puerta para que ÉL entre», entendieron «para que ELLA vuelva». La última línea la leyó la Voz de la Orden.
 // - Se abrió un portal. Una entidad, el Velado, atrapó las almas y convirtió la casa en una prisión. Se alimenta
 //   de recuerdos y de culpa: por eso todos despertaron sin memoria.
+// - Cómo termina: Demian encuentra el Libro del Velo (en la tumba vacía del Maestro, en la cripta), y en él la
+//   regla para cerrar la puerta: decir tres palabras en orden (VELO, MEMORIA, SILENCIO), que están escondidas en
+//   la fuente del jardín, en la partida de ajedrez y en la losa de las catacumbas. Llega a la cámara del portal,
+//   lo cierra, y en su lugar aparece una puerta que dice SALIDA, que se abre sola. Demian sale. Fin.
 // - Los "perdidos" (Inés, el doctor Funes, Matilde) eran de la Orden. El protagonista también: es Demian Arce, la
 //   Voz, el que pronunció las últimas palabras. La nota del principio la escribió él mismo antes de olvidar.
 // - Secreto: el Velado no vino de afuera. Es Edmundo, que se ofreció como recipiente para traer a su hija.
@@ -30,9 +34,10 @@ export const ITEMS: Record<string, ItemDef> = {
   foto_2: { name: 'Pedazo de foto (centro)', desc: 'Un pedazo del medio de una fotografía: un muchacho con un libro abierto. La cara está rota.', cat: 'objeto', icon: 'foto' },
   foto_3: { name: 'Pedazo de foto (derecha)', desc: 'Un pedazo de una fotografía: una puerta de luz y una nena.', cat: 'objeto', icon: 'foto' },
   fotografia: { name: 'Fotografía del ritual', desc: 'La foto entera. Trece personas con túnicas. El que lee el libro tiene tu cara.', cat: 'objeto', icon: 'fotografia' },
-  sello_1: { name: 'Fragmento del sello (luna)', desc: 'Un tercio de un disco de plata negra.', cat: 'objeto', icon: 'sello' },
-  sello_2: { name: 'Fragmento del sello (ojo)', desc: 'Un tercio de un disco de plata negra.', cat: 'objeto', icon: 'sello' },
-  sello_3: { name: 'Fragmento del sello (velo)', desc: 'Un tercio de un disco de plata negra.', cat: 'objeto', icon: 'sello' },
+  sello_1: { name: 'Palabra: «VELO»', desc: 'Una placa de plata negra que estaba en el fondo de la fuente. Tiene grabada una palabra: VELO. «Lo que cubre.»', cat: 'objeto', icon: 'sello' },
+  sello_2: { name: 'Palabra: «SILENCIO»', desc: 'Una placa de plata negra escondida en la torre de ajedrez. Dice: SILENCIO. «Lo que calla.»', cat: 'objeto', icon: 'sello' },
+  sello_3: { name: 'Palabra: «MEMORIA»', desc: 'Una placa de plata negra que estaba bajo la losa de las catacumbas. Dice: MEMORIA. «Lo que se pierde y se encuentra.»', cat: 'objeto', icon: 'sello' },
+  libro: { name: 'El Libro del Velo', desc: 'El manuscrito original del ritual, encuadernado en cuero negro. La última página explica cómo cerrar la puerta. Tocalo en «Documentos» para leerlo.', cat: 'objeto', icon: 'codice' },
   anillo: { name: 'Anillo de compromiso', desc: 'Un anillo con una piedra roja. Por dentro dice «E. a L., 1872».', cat: 'objeto', icon: 'anillo' },
   llave_ala_este: KEY('Llave del ala este', 'Abre el ala este: en la planta baja, el pasillo este y el salón de juegos; arriba, el dormitorio principal.', 'plata'),
   llave_ala_oeste: KEY('Llave del ala oeste', 'Abre el ala oeste del primer piso.', 'hierro'),
@@ -72,7 +77,8 @@ export const DOCS: Record<string, { title: string; text: string }> = {
   informe_experimentos: { title: 'Informe de los experimentos', text: 'Dr. E. Funes — Procedimiento de olvido.\n\nCon láudano, frío y la palabra correcta, un sujeto puede olvidar una noche entera. Probado en criados. Funciona.\n\nSi el ritual falla, lo aplicaremos a todos los participantes. Empezando por la Voz: es el que más tiene para olvidar.' },
   inscripcion_osario: { title: 'Inscripción del osario', text: '«Los huesos no recuerdan: por eso descansan.\nLos vivos que olvidan no descansan nunca.»' },
   epitafio: { title: 'Epitafio de Edmundo Valdemar', text: 'La tumba está vacía.\n\nEn la tapa, con letras recientes: «Me ofrecí como recipiente para que ella volviera. Ahora me llaman el Velado. Si alguien dice mi nombre, recordaré quién fui.»\n\n— Edmundo' },
-  grabacion: { title: 'Grabación del fonógrafo', text: '(Una voz de hombre, cansada:)\n«Demian... Demian Arce. Si escuchás esto, el doctor ya te hizo olvidar. Fuiste vos quien leyó la última línea. No fue tu culpa... no del todo. Cerrá la puerta, hijo.»' },
+  grabacion: { title: 'Grabación del fonógrafo', text: '(Una voz de hombre, cansada:)\n«Demian... Demian Arce. Si escuchás esto, el doctor ya te hizo olvidar. Fuiste vos quien leyó la última línea. No fue tu culpa... no del todo.\n\nCerrá la puerta, hijo. Para eso necesitás el Libro del Velo: lo enterraron conmigo, en la cripta de la familia, abajo de todo. La llave de la cripta está acá, en mi despacho. Y en el libro vas a encontrar las palabras.»' },
+  libro_velo: { title: 'El Libro del Velo (última página)', text: 'Escrito con otra tinta, más nueva, con la letra temblorosa de Edmundo:\n\n«Para cerrar la puerta, la misma Voz que la abrió tiene que decir tres palabras frente a ella, en este orden:\n\n1. primero, lo que CUBRE;\n2. después, lo que SE PIERDE Y SE ENCUENTRA;\n3. por último, lo que CALLA.\n\nEscondí las tres palabras en la casa, grabadas en plata: una en el AGUA del jardín, una en el JUEGO que dejé sin terminar y una en la PIEDRA de los muertos. La cámara del portal se abre con la llave ceremonial, que dejé en la cripta.\n\nSi la puerta se cierra, la casa te va a dejar ir.»' },
   fotografia: { title: 'La fotografía del ritual', text: 'Las tres partes encajan. Trece personas con túnicas grises alrededor de un círculo. En el medio, un muchacho lee un libro abierto.\n\nEse muchacho sos vos.\n\nAl dorso: «La Voz, Demian Arce. 3/3/1893».' },
   vision: { title: 'Visión en la cámara del ritual', text: 'Las velas se prenden solas. Ves la noche entera: el círculo, el Maestro levantando la mano, tu voz diciendo la última línea... y la puerta abriéndose detrás de la nena, que no vuelve, sino que se va.\n\nRecordás todo.' },
 };
@@ -91,6 +97,8 @@ export const EVIDENCE: Record<string, string> = {
   fotografia: 'La fotografía reconstruida: el que lee el manuscrito sos vos.',
   vision: 'Lo recordaste todo: fuiste vos quien abrió la puerta.',
   epitafio: 'El Velado es Edmundo Valdemar.',
+  libro: 'Encontré el Libro del Velo: para cerrar el portal hay que decir tres palabras en orden (lo que cubre, lo que se pierde y se encuentra, lo que calla).',
+  palabras: 'Tengo las tres palabras: VELO, MEMORIA y SILENCIO.',
 };
 
 export type NpcId = 'ambrosio' | 'bartolome' | 'cornelio' | 'teodoro' | 'ines' | 'funes' | 'matilde' | 'elena' | 'leonor' | 'lieder' | 'ignacio' | 'ofelia' | 'aurora' | 'rawson';
@@ -136,6 +144,7 @@ export const PUZZLES: Record<string, { answer: string[]; ok: string; fail: strin
   piano: { answer: ['MI', 'SOL', 'LA', 'SOL', 'MI', 'RE'], ok: 'piano_ok', fail: 'piano_mal' },
   retratos: { answer: ['edmundo', 'boda', 'elena', 'familia'], ok: 'retratos_ok', fail: 'retratos_mal' },
   estatuas: { answer: ['luna', 'ojo', 'llave', 'velo'], ok: 'estatuas_ok', fail: 'estatuas_mal' },
+  cierre: { answer: ['VELO', 'MEMORIA', 'SILENCIO'], ok: 'cierre_ok', fail: 'cierre_mal' },
 };
 export const NOTES = ['DO', 'RE', 'MI', 'FA', 'SOL', 'LA', 'SI'];
 const seqText = (v: View, id: string) => (v.seq[id] ?? []).join(' · ');
@@ -145,7 +154,10 @@ const ambHint = (v: View) => {
   if (!v.flags.has('piano_ok')) return 'La biblioteca está abajo, en el pasillo oeste. La llave suele quedar en la cocina. Bartolomé cuida los libros: él tiene la llave de servicio.';
   if (!v.flags.has('pasaje_biblioteca') || !v.docs.has('registro_orden')) return 'La biblioteca guarda más de lo que muestra. El señor siempre empezaba sus lecturas por el Infierno.';
   if (v.memories < 2) return 'Los retratos de la galería, la habitación trece, la sala de experimentos... Las fotografías rotas siempre quieren volver a ser una.';
-  return 'Abajo, señor. Siempre abajo: el sótano, las catacumbas. Y lleve luz de sobra: allá no hay ni una ventana.';
+  if (!v.inv.libro) return 'El libro del señor, señor. Lo enterraron con él, en la cripta de la familia, bajo las catacumbas. Para bajar al sótano hace falta la llave que guardaba el Padre Ignacio en la capilla. Y lleve luz de sobra.';
+  if (v.seals < 3) return `Las palabras que dice el libro, señor: en el agua del jardín, en la partida de ajedrez sin terminar y en la piedra de las catacumbas. Tiene ${v.seals} de 3.`;
+  if (!v.flags.has('portal_cerrado')) return 'Ya lo tiene todo. Baje al nivel del ritual y diga las palabras frente a la puerta, en el orden del libro. Y después... váyase, señor. Váyase.';
+  return 'Váyase, señor. La puerta está abierta.';
 };
 
 export const DIALOG: Record<string, DlgNode> = {
@@ -249,7 +261,7 @@ export const DIALOG: Record<string, DlgNode> = {
     ],
   },
   cor_mentira: { who: 'cornelio', text: 'Inés es la culpable de todo, señor: ella abrió el círculo. Y el doctor es un buen hombre. No pierda tiempo con ellos.', do: { flags: ['mentira_cornelio'] }, options: [{ label: 'Ajá.', next: 'cor_menu' }] },
-  cor_salir: { who: 'cornelio', text: 'Muy fácil: cuando encuentre el manuscrito, léalo tal como está escrito, frente a la puerta de abajo. Así la niña vuelve y todos nos vamos a casa. Créame: yo serví esa cena.', do: { flags: ['consejo_cornelio'] }, options: [{ label: 'Lo voy a pensar.' }] },
+  cor_salir: { who: 'cornelio', text: 'Muy fácil: cuando encuentre el libro, léalo tal como está escrito, frente a la puerta de abajo. Así la niña vuelve y todos nos vamos a casa. Créame: yo serví esa cena.', do: { flags: ['consejo_cornelio'] }, options: [{ label: 'Lo voy a pensar.' }] },
 
   // ── Bartolomé: biblioteca. Ayuda.
   bar_hola: {
@@ -292,12 +304,12 @@ export const DIALOG: Record<string, DlgNode> = {
   },
   lieder_otra: { who: 'lieder', text: 'Despacio... seis notas...', options: [{ label: '...' }] },
   ignacio_hola: {
-    who: 'ignacio', text: '(Un cura pálido, de ojos blancos.) Hijo. Abajo, en lo más hondo, la puerta sigue abierta. Para cerrarla hace falta el sello de la Orden entero: tres fragmentos. Uno en el jardín, uno en el juego del señor, uno con sus muertos.',
-    do: { flags: ['hablo_ignacio'], checkpoint: true, journal: 'El Padre Ignacio: para cerrar la puerta hacen falta los tres fragmentos del sello (jardín, juego del señor, cripta).' },
+    who: 'ignacio', text: '(Un cura pálido, de ojos blancos.) Hijo. Abajo, en lo más hondo, la puerta sigue abierta. Para cerrarla hace falta el Libro del Velo, el original: lo enterraron con el señor, en la cripta. Ahí está escrito qué hay que decir. Y la llave del sótano la dejé acá, en mi capilla.',
+    do: { flags: ['hablo_ignacio'], checkpoint: true, journal: 'El Padre Ignacio: para cerrar la puerta hace falta el Libro del Velo, enterrado con Edmundo en la cripta.' },
     options: [{ label: '¿Y las almas atrapadas?', next: 'ignacio_almas' }, { label: 'Gracias, Padre.' }],
   },
-  ignacio_almas: { who: 'ignacio', text: 'Cada alma que ayudes a descansar es una cadena menos. Si cerrás la puerta con las almas libres, se van con la luz. Si no... se quedan.', options: [{ label: 'Entiendo.' }] },
-  ignacio_otra: { who: 'ignacio', text: (v) => `Fragmentos del sello: ${v.seals} de 3. Almas que descansan: ${v.souls} de 4.`, do: { checkpoint: true }, options: [{ label: 'Gracias.' }] },
+  ignacio_almas: { who: 'ignacio', text: 'Cada alma que ayudes a descansar es una cadena menos. Cuando la puerta se cierre, se van a ir con la luz.', options: [{ label: 'Entiendo.' }] },
+  ignacio_otra: { who: 'ignacio', text: (v) => `${v.inv.libro ? 'Ya tenés el libro.' : 'Buscá el libro en la cripta, hijo.'} Palabras para cerrar la puerta: ${v.seals} de 3. Almas que descansan: ${v.souls} de 4.`, do: { checkpoint: true }, options: [{ label: 'Gracias.' }] },
   ofelia_hola: {
     who: 'ofelia', text: '(Una enfermera de cofia blanca, sin pupilas.) El doctor me hacía anotar todo. Usted no vino como paciente esa vez. Vino a mirar cómo olvidaban los demás... y después le tocó a usted.',
     do: { flags: ['hablo_ofelia'], journal: 'La enfermera de la sala de experimentos dice que yo fui ahí "a mirar".' },
@@ -359,14 +371,14 @@ export const DIALOG: Record<string, DlgNode> = {
       { label: 'Dejarlas.', do: { seqReset: 'estatuas' } },
     ],
   },
-  estatuas_ok: { who: 'cosa', title: 'Las cuatro estatuas', text: 'La fuente se vacía con un gorgoteo. En el fondo, entre las hojas podridas, brilla un fragmento de plata negra con una luna.', do: { give: [['sello_1', 1]], flags: ['estatuas_ok'], journal: 'Las estatuas del jardín (luna, ojo, llave, velo) abrieron la fuente: primer fragmento del sello.' }, options: [{ label: 'Tomarlo.' }] },
+  estatuas_ok: { who: 'cosa', title: 'Las cuatro estatuas', text: 'La fuente se vacía con un gorgoteo. En el fondo, entre las hojas podridas, brilla una placa de plata negra con una palabra grabada: VELO.', do: { give: [['sello_1', 1]], flags: ['estatuas_ok'], journal: 'Las estatuas del jardín (luna, ojo, llave, velo) vaciaron la fuente: en el agua estaba la palabra VELO.' }, options: [{ label: 'Tomarlo.' }] },
   estatuas_mal: { who: 'cosa', title: 'Las cuatro estatuas', text: 'Las cuatro estatuas giran la cabeza hacia vos. Despacio.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
   estatuas_hecho: { who: 'cosa', title: 'Las cuatro estatuas', text: 'La fuente está seca. Las estatuas miran un cielo que no se ve.', options: [{ label: 'Seguir.' }] },
   ajedrez: {
     who: 'cosa', title: 'La partida sin terminar', text: 'Un tablero con una partida a medias. Juegan las blancas y dan mate en una jugada. ¿Cuál?',
     options: [{ label: 'Dama a h7', next: 'ajedrez_mal' }, { label: 'Torre a e8', next: 'ajedrez_ok' }, { label: 'Caballo a f7', next: 'ajedrez_mal' }, { label: 'Alfil a b5', next: 'ajedrez_mal' }, { label: 'Dejarlo.' }],
   },
-  ajedrez_ok: { who: 'cosa', title: 'La partida sin terminar', text: 'Movés la torre. El rey negro se cae solo. Adentro de la base hueca de la pieza hay un fragmento de plata negra con un ojo.', do: { give: [['sello_2', 1]], flags: ['ajedrez_ok'], journal: 'Resolví la partida (Torre a e8): segundo fragmento del sello.' }, options: [{ label: 'Tomarlo.' }] },
+  ajedrez_ok: { who: 'cosa', title: 'La partida sin terminar', text: 'Movés la torre. El rey negro se cae solo. Adentro de la base hueca de la torre hay una placa de plata negra con una palabra: SILENCIO.', do: { give: [['sello_2', 1]], flags: ['ajedrez_ok'], journal: 'Resolví la partida del señor (Torre a e8): en la torre estaba la palabra SILENCIO.' }, options: [{ label: 'Tomarlo.' }] },
   ajedrez_mal: { who: 'cosa', title: 'La partida sin terminar', text: 'Las piezas vuelven solas a su lugar, una por una, haciendo clic. Clic. Clic.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
   ajedrez_hecho: { who: 'cosa', title: 'La partida sin terminar', text: 'El rey negro está caído.', options: [{ label: 'Seguir.' }] },
   fonografo: { who: 'cosa', title: 'Un fonógrafo', text: 'Un fonógrafo con un cilindro de cera puesto. La manivela está tibia.', options: [{ label: 'Darle cuerda y escuchar.', next: 'fonografo_escucha' }, { label: 'Dejarlo.' }] },
@@ -378,34 +390,35 @@ export const DIALOG: Record<string, DlgNode> = {
     who: 'cosa', title: 'El acertijo de la losa', text: 'Grabado en la piedra:\n«Todos los que estuvieron esa noche me perdieron. No peso nada, pero hundo. Si me recuperás, te condeno. ¿Qué soy?»',
     options: [{ label: 'El nombre', next: 'acertijo_mal' }, { label: 'El silencio', next: 'acertijo_mal' }, { label: 'La memoria', next: 'acertijo_ok' }, { label: 'La sombra', next: 'acertijo_mal' }, { label: 'Pensarlo.' }],
   },
-  acertijo_ok: { who: 'cosa', title: 'El acertijo de la losa', text: 'La losa se hunde con un ruido de huesos. Una escalera baja hacia una luz roja.', do: { flags: ['acertijo_resuelto'], journal: 'Respuesta del acertijo: la memoria. Se abrió la bajada al nivel del ritual.', checkpoint: true }, options: [{ label: 'Bien.' }] },
+  acertijo_ok: { who: 'cosa', title: 'El acertijo de la losa', text: 'La losa se hunde con un ruido de huesos. Debajo hay una placa de plata negra que dice MEMORIA, y una escalera que baja hacia una luz roja.', do: { give: [['sello_3', 1]], flags: ['acertijo_resuelto'], journal: 'Respuesta del acertijo: la memoria. Bajo la losa estaba la palabra MEMORIA, y se abrió la bajada al nivel del ritual.', checkpoint: true }, options: [{ label: 'Bien.' }] },
   acertijo_mal: { who: 'cosa', title: 'El acertijo de la losa', text: 'Nada se mueve. Detrás tuyo, en el pasillo de huesos, algo se arrastra.', do: { special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
   acertijo_hecho: { who: 'cosa', title: 'El acertijo de la losa', text: 'La losa está hundida.', options: [{ label: 'Seguir.' }] },
   tumba: { who: 'cosa', title: 'La tumba de Edmundo', text: 'La tumba más grande de la cripta. La tapa está corrida.', options: [{ label: 'Mirar adentro.', next: 'tumba_adentro' }, { label: 'Dejarla.' }] },
-  tumba_adentro: { who: 'cosa', title: 'La tumba de Edmundo', text: 'Está vacía. Solo hay un fragmento de plata negra con un velo... y en la tapa, letras recientes.', do: { give: [['sello_3', 1]], doc: 'epitafio', evidence: 'epitafio', flags: ['tumba_vista'], journal: 'La tumba de Edmundo está vacía. El Velado es Edmundo. Tercer fragmento del sello.' }, options: [{ label: 'Leer.' }] },
+  tumba_adentro: { who: 'cosa', title: 'La tumba de Edmundo', text: 'No hay ningún cuerpo. Solo un libro de cuero negro, cerrado con una cinta roja: el Libro del Velo. Y en la tapa de la tumba, letras recientes.', do: { give: [['libro', 1]], doc: 'epitafio', evidence: 'libro', flags: ['tumba_vista'], journal: 'En la tumba vacía de Edmundo encontré el Libro del Velo. La última página dice cómo cerrar la puerta.' }, options: [{ label: 'Abrir el libro en la última página.', next: 'libro_leer' }] },
+  libro_leer: { who: 'cosa', title: 'El Libro del Velo', text: DOCS.libro_velo.text, do: { doc: 'libro_velo' }, options: [{ label: 'Guardarlo.' }] },
   tumba_hecha: { who: 'cosa', title: 'La tumba de Edmundo', text: 'La tumba vacía de Edmundo Valdemar.', options: [{ label: 'Seguir.' }] },
   vision_ritual: { who: 'cosa', title: 'El círculo', text: 'Un círculo de velas apagadas. Al pisarlo, se prenden todas.', options: [{ label: 'Quedarse quieto.', next: 'vision' }, { label: 'Salir del círculo.' }] },
   vision: { who: 'cosa', title: 'Una visión', text: DOCS.vision.text, do: { doc: 'vision', evidence: 'vision', flags: ['rec_vision'], journal: 'En el círculo lo recordé todo.' }, options: [{ label: '...' }] },
   vision_hecha: { who: 'cosa', title: 'El círculo', text: 'Las velas del círculo están apagadas otra vez.', options: [{ label: 'Seguir.' }] },
-  puerta_principal: { who: 'cosa', title: 'La puerta principal', text: (v) => v.flags.has('salida_abierta') ? 'La puerta está abierta. Afuera clarea.' : 'La puerta principal no se mueve. Algo la empuja desde afuera, y del otro lado se oyen voces que dicen tu nombre... un nombre que no recordás.', options: [{ label: 'Alejarse.' }] },
+  puerta_principal: { who: 'cosa', title: 'La puerta principal', text: (v) => v.flags.has('salida_abierta') ? 'La puerta está abierta. Afuera clarea.' : 'La puerta principal no se mueve. Algo la empuja desde afuera, y del otro lado se oyen voces que dicen tu nombre... un nombre que no recordás. Por acá no se sale: mientras la puerta de abajo siga abierta, la casa no te va a dejar ir.', options: [{ label: 'Alejarse.' }] },
 
-  // ── El portal: la decisión final.
+  // ── El portal: se cierra diciendo las tres palabras del libro en orden (VELO, MEMORIA, SILENCIO).
+  portal_sinlibro: { who: 'cosa', title: 'El portal', text: 'Una puerta de luz negra flota sobre el círculo. Del otro lado se mueven figuras: las almas atrapadas. Y algo sin cara te mira.\n\nNo sabés qué hacer. Necesitás el libro del ritual: ahí tiene que estar escrito cómo se cierra.', options: [{ label: 'Alejarse.' }] },
+  portal_faltan: { who: 'cosa', title: 'El portal', text: (v) => `Abrís el Libro del Velo en la última página. Primero lo que cubre, después lo que se pierde y se encuentra, por último lo que calla...\n\nTe faltan palabras: tenés ${v.seals} de 3. Están grabadas en plata, en el agua del jardín, en el juego sin terminar y en la piedra de los muertos.`, options: [{ label: 'Alejarse.' }] },
   portal: {
-    who: 'cosa', title: 'El portal', text: (v) => `Una puerta de luz negra flota sobre el círculo. Del otro lado se mueven figuras: las almas atrapadas. Y algo sin cara te mira.\n\nFragmentos del sello: ${v.seals}/3 · Almas que descansan: ${v.souls}/4 · Recuerdos: ${v.memories}/4`,
+    who: 'cosa', title: 'El portal', text: (v) => `Abrís el Libro del Velo frente a la puerta de luz negra. Las velas del círculo se encienden solas. Algo sin cara se acerca desde el otro lado.\n\n«Primero lo que cubre, después lo que se pierde y se encuentra, por último lo que calla.»\n\nDijiste: ${(v.seq.cierre ?? []).map(w => `«${w}»`).join(' · ') || 'nada todavía'}.`,
     options: [
-      { label: 'Cerrar el portal con el sello y liberar las almas.', next: 'fin_redencion', if: { seals: 3, souls: 2, flags: ['rec_foto'] } },
-      { label: 'Llamar a la entidad por su verdadero nombre: «Edmundo».', next: 'fin_secreto', if: { seals: 3, souls: 4, docs: ['epitafio'] } },
-      { label: 'Cruzar el portal y cerrarlo desde el otro lado.', next: 'fin_sacrificio', if: { seals: 3 } },
-      { label: 'Usar el sello solo para romper la barrera de la salida y huir.', next: 'fin_egoista', if: { seals: 1, not: ['salida_abierta'] } },
-      { label: 'Leer el manuscrito tal como está escrito y terminar el ritual.', next: 'fin_oscuro', if: { memories: 4 } },
-      { label: 'Alejarse.' },
+      { label: 'Decir «SILENCIO»', next: 'portal', do: { seq: ['cierre', 'SILENCIO'] } },
+      { label: 'Decir «VELO»', next: 'portal', do: { seq: ['cierre', 'VELO'] } },
+      { label: 'Decir «MEMORIA»', next: 'portal', do: { seq: ['cierre', 'MEMORIA'] } },
+      { label: 'Leer el libro tal como está escrito (lo que dijo Cornelio)', next: 'portal_cornelio' },
+      { label: 'Alejarse.', do: { seqReset: 'cierre' } },
     ],
   },
-  fin_redencion: { who: 'cosa', title: 'El portal', text: 'Levantás el sello completo. La entidad sin cara se arroja sobre vos para impedirlo: tenés que resistir hasta que el sello se cierre (crucifijo y agua bendita).', options: [{ label: '¡Resistir!', do: { special: 'boss' } }] },
-  fin_secreto: { who: 'cosa', title: 'El portal', text: '«Edmundo.» La cosa sin cara se detiene. Despacio, le vuelve un rostro: un señor de bigote, cansado, que llora.', options: [{ label: '...', do: { special: 'end:secreto' } }] },
-  fin_sacrificio: { who: 'cosa', title: 'El portal', text: 'Das un paso adelante. Del otro lado hace frío y no hay arriba ni abajo.', options: [{ label: 'Cruzar.', do: { special: 'end:sacrificio' } }, { label: 'Retroceder.' }] },
-  fin_egoista: { who: 'cosa', title: 'El portal', text: 'Golpeás el círculo con el fragmento del sello. Arriba, muy lejos, se oye la puerta principal abriéndose de golpe. La entidad grita. Las almas también.', options: [{ label: '¡Correr hacia la salida!', do: { special: 'egoista' } }] },
-  fin_oscuro: { who: 'cosa', title: 'El portal', text: 'Lo recordás todo. Tu voz. La última línea. Lo bien que se sintió. Abrís el manuscrito.', options: [{ label: 'Leer.', do: { special: 'end:oscuro' } }, { label: 'Cerrar el libro.' }] },
+  portal_cornelio: { who: 'cosa', title: 'El portal', text: 'Leés la primera línea del ritual y la puerta se abre un poco más. Una mano helada te empuja hacia atrás. Cornelio te mintió: así no se cierra.\n\n(−25 de vida.)', do: { hurt: 25, special: 'puzzle_wrong', seqReset: 'cierre' }, options: [{ label: 'Alejarse.' }] },
+  cierre_mal: { who: 'cosa', title: 'El portal', text: 'Las palabras salen en el orden equivocado. La puerta ruge, las velas se apagan y algo te araña desde el otro lado. Volvé a leer la última página del libro.\n\n(−15 de vida.)', do: { hurt: 15, special: 'puzzle_wrong' }, options: [{ label: 'Alejarse.' }] },
+  cierre_ok: { who: 'cosa', title: 'El portal', text: '«Velo.» «Memoria.» «Silencio.»\n\nTu voz suena igual que aquella noche, pero esta vez dice lo correcto. La puerta de luz negra tiembla, se encoge y se cierra con un golpe que sacude toda la casa. Las almas pasan a tu lado hacia arriba, como chispas.\n\nY donde estaba el portal aparece una puerta de madera vieja. Arriba, en letras gastadas, dice: SALIDA.', do: { special: 'close_portal', journal: 'Dije las tres palabras en orden (VELO, MEMORIA, SILENCIO) y el portal se cerró. Apareció una puerta que dice SALIDA.' }, options: [{ label: '...' }] },
+  puerta_salida: { who: 'cosa', title: 'Una puerta que dice SALIDA', text: 'La puerta está abierta. Del otro lado hay luz de mañana y se oyen pájaros.', options: [{ label: 'Salir.', do: { special: 'end:salida' } }, { label: 'Todavía no.' }] },
 };
 
 // El primer diálogo que corresponde a cada personaje o cosa.
@@ -432,6 +445,7 @@ export const ENTRY: Record<string, { if?: Cond; node: string }[]> = {
   acertijo: [{ if: { flags: ['acertijo_resuelto'] }, node: 'acertijo_hecho' }, { node: 'acertijo' }],
   tumba: [{ if: { flags: ['tumba_vista'] }, node: 'tumba_hecha' }, { node: 'tumba' }],
   vision_ritual: [{ if: { flags: ['rec_vision'] }, node: 'vision_hecha' }, { node: 'vision_ritual' }],
+  portal: [{ if: { flags: ['portal_cerrado'] }, node: 'puerta_salida' }, { if: { items: ['libro'], seals: 3 }, node: 'portal' }, { if: { items: ['libro'] }, node: 'portal_faltan' }, { node: 'portal_sinlibro' }],
 };
 export function entryNode(v: View, who: string) { return (ENTRY[who] ?? [{ node: who }]).find(e => check(v, e.if))!.node; }
 
@@ -489,14 +503,29 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: 'c6', title: 'Capítulo VI · El inframundo', where: 'Sótano, catacumbas y nivel del ritual',
+    id: 'c6', title: 'Capítulo VI · El Libro del Velo', where: 'Capilla, sótano y catacumbas',
     objectives: [
-      { label: v => `Juntar los fragmentos del sello (${v.seals}/3)`, done: v => v.seals >= 3 },
       { label: 'Bajar al sótano', done: F('en_sot') },
-      { label: 'Abrir la cripta familiar', done: F('en_cat:R') },
-      { label: 'Resolver el acertijo de las catacumbas', done: F('acertijo_resuelto') },
-      { label: 'Llegar a la cámara del portal', done: F('en_rit:P') },
-      { label: 'Decidir qué hacer con el portal', done: F('final') },
+      { label: 'Llegar a las catacumbas', done: F('en_cat') },
+      { label: 'Abrir la cripta de la familia', done: F('en_cat:R') },
+      { label: 'Encontrar el Libro del Velo', done: I('libro') },
+    ],
+  },
+  {
+    id: 'c7', title: 'Capítulo VII · Las palabras', where: 'Jardín, salón de juegos y catacumbas',
+    objectives: [
+      { label: 'Leer cómo se cierra la puerta', done: D('libro_velo') },
+      { label: 'La palabra del agua (fuente del jardín)', done: I('sello_1') },
+      { label: 'La palabra del juego (partida de ajedrez)', done: I('sello_2') },
+      { label: 'La palabra de la piedra (losa de las catacumbas)', done: I('sello_3') },
+    ],
+  },
+  {
+    id: 'c8', title: 'Capítulo VIII · La puerta', where: 'Nivel del ritual',
+    objectives: [
+      { label: 'Encontrar la cámara del portal', done: F('en_rit:P') },
+      { label: 'Cerrar el portal con las tres palabras', done: F('portal_cerrado') },
+      { label: 'Salir por la puerta', done: F('salio') },
     ],
   },
 ];
@@ -510,13 +539,9 @@ export const SIDE_QUESTS: { title: string; hint: string; done: (v: View) => bool
 export const chapterDone = (v: View, c: Chapter) => c.objectives.every(o => o.done(v));
 export const currentChapter = (v: View) => CHAPTERS.find(c => !chapterDone(v, c)) ?? null;
 
-export type Ending = 'redencion' | 'sacrificio' | 'egoista' | 'oscuro' | 'secreto' | 'eclipse';
+export type Ending = 'salida' | 'eclipse';
 export const ENDINGS: Record<Ending, { title: string; text: string; good: boolean }> = {
-  redencion: { title: 'Final de redención', good: true, text: 'El sello se cerró sobre la puerta y la entidad cayó del otro lado con un grito que sonó, al final, como un llanto. Las almas pasaron a tu lado, una por una, hacia una luz que no era la de las velas.\n\nSaliste por la puerta principal con las primeras luces del día. Te llamás Demian Arce. Leíste la última línea. Y cerraste la puerta.' },
-  sacrificio: { title: 'Final de sacrificio', good: true, text: 'Cruzaste. Desde el otro lado, apoyaste el sello contra la puerta y la cerraste para siempre.\n\nArriba, la mansión amaneció en silencio. Inés, el doctor y Matilde salieron por la puerta principal sin recordar por qué lloraban. Vos te quedaste del lado de la oscuridad, sosteniendo la puerta.' },
-  egoista: { title: 'Final egoísta', good: false, text: 'Corriste sin mirar atrás. La puerta principal se cerró detrás tuyo con un golpe y la mansión quedó en silencio... con todos los demás adentro.\n\nAfuera llueve. Todavía no recordás tu nombre. Pero cada noche, a medianoche, escuchás un canto que viene de muy lejos.' },
-  oscuro: { title: 'Final oscuro', good: false, text: 'Leíste la última línea otra vez, ahora sabiendo exactamente lo que hacías. La puerta se abrió del todo, y la entidad se inclinó ante vos.\n\nLa Orden del Velo tiene una nueva cabeza. Se llama Demian Arce, y tiene una voz que hasta los muertos escuchan.' },
-  secreto: { title: 'Final secreto', good: true, text: 'Al escuchar su nombre, Edmundo Valdemar recordó quién había sido. Soltó a las almas, soltó la casa, soltó el odio. Del otro lado de la puerta, una nena con vestido antiguo le tendió la mano.\n\n«Gracias, Demian», dijo, y la puerta se apagó como una vela. La maldición se rompió para siempre. Esta vez todos recordaron... y todos pudieron irse.' },
+  salida: { title: 'La salida', good: true, text: 'La puerta se abrió sola, despacio, sin hacer ruido. Del otro lado había luz de mañana.\n\nDemian cruzó el umbral sin mirar atrás. Afuera olía a pasto mojado y se oían pájaros. Detrás suyo, la puerta se cerró y desapareció, y la mansión quedó en silencio, por fin vacía.\n\nTe llamás Demian Arce. Leíste la última línea aquella noche. Y esta noche cerraste la puerta.' },
   eclipse: { title: 'Se acabó el tiempo', good: false, text: 'El reloj de la casa dio las 3:33 y la puerta de abajo se abrió del todo. La oscuridad subió por las escaleras, cuarto por cuarto, hasta llegar a vos.\n\nMañana despertarás otra vez en la habitación 7, sin recordar nada.' },
 };
 export const SOULS = ['alma_lieder', 'alma_leonor', 'alma_rawson', 'alma_ofelia'];

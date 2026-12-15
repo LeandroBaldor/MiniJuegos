@@ -35,7 +35,7 @@ export interface Game {
   time: number; clock: number; phase: Phase; dialog: string | null; dialogWho: string | null; reading: string | null; ending: Ending | null;
   checkpoint: { floor: FloorId; x: number; y: number }; explored: Set<number>; room: number; seq: Record<string, string[]>;
   msg: { text: string; t: number } | null; events: Ev[]; nextId: number; stairCd: number; flash: number; shake: number; deaths: number;
-  dir: Director; chapter: number; lowT: number; endT: number;
+  dir: Director; chapter: number; lowT: number; endT: number; salidaT: number;
 }
 
 export const SPEED = 3.4, RUN_SPEED = 5.6, MAX_HP = 100;
@@ -83,7 +83,7 @@ export function newGame(mode: Mode = 'normal', reduce = false): Game {
     light: newLight(), candles: [], items, npcs, threats: [], projs: [], puffs: [], noise: [], apparitions: [], env: [],
     time: 0, clock: 0, phase: 'play', dialog: null, dialogWho: null, reading: null, ending: null,
     checkpoint: { floor: world.start.floor, x: world.start.x, y: world.start.y }, explored: new Set(), room: -1, seq: {},
-    msg: null, events: [], nextId: 1, stairCd: 0, flash: 0, shake: 0, deaths: 0, dir: newDirector(), chapter: 0, lowT: 0, endT: 0,
+    msg: null, events: [], nextId: 1, stairCd: 0, flash: 0, shake: 0, deaths: 0, dir: newDirector(), chapter: 0, lowT: 0, endT: 0, salidaT: 0,
   };
   placeStatues(g);
   enterRoom(g);
@@ -226,13 +226,19 @@ function apply(g: Game, e: Effect) {
   else if (sp === 'open_ines') { g.flags.add('ines_abre'); const d = g.world.doors.find(x => g.world.rooms[x.b]?.id === 'p1:c'); if (d) { g.flags.add(`abierta_${d.idx}`); setDoor(g, d, true); g.events.push({ type: 'door', x: d.tiles[0][0], y: d.tiles[0][1] }); } closeDialog(g); }
   else if (sp === 'open_secret') { const d = g.world.doors.find(x => x.lock && 'secret' in x.lock); if (d) { g.flags.add(`abierta_${d.idx}`); setDoor(g, d, true); g.shake = 0.5; g.events.push({ type: 'door', x: d.tiles[0][0], y: d.tiles[0][1], slam: true }); } }
   else if (sp === 'puzzle_wrong') { g.events.push({ type: 'wrong' }); g.dir.tension += 25; }
+  else if (sp === 'close_portal') { // el portal se cierra y aparece la puerta de SALIDA, que se abre sola
+    g.flags.add('portal_cerrado'); g.flags.add('final'); g.salidaT = 0; g.flash = 1; g.shake = 1.2; g.dir.hunt = false;
+    for (const t of g.threats) if (t.kind !== 'estatua') { t.state = 'retreat'; t.stateT = 6; }
+    const th = curFloor(g).things.find(x => x.kind === 'portal');
+    if (th) for (let k = 0; k < 40; k++) g.puffs.push({ kind: 'soul', x: th.x + 0.5, y: th.y, vx: (Math.random() - 0.5) * 5, vy: -1 - Math.random() * 4, t: 0, life: 1.6 });
+    g.events.push({ type: 'boss' }, { type: 'save' });
+  }
   else if (sp === 'boss') { closeDialog(g); g.flags.add('jefe'); for (const s of ['sello_1', 'sello_2', 'sello_3']) g.flags.add(`usado_${s}`); spawnThreat(g, 'velado', [g.p.x, g.p.y - 3.5]); g.events.push({ type: 'boss' }); g.shake = 1; }
-  else if (sp === 'egoista') { closeDialog(g); g.flags.add('salida_abierta'); g.flags.add('egoista'); g.flags.add('final'); const ex = g.world.doors.find(d => d.exit)!; g.flags.add(`abierta_${ex.idx}`); setDoor(g, ex, true); say(g, '¡La puerta principal se abrió! Corré hacia el vestíbulo. Algo viene detrás tuyo.', 6); g.dir.hunt = true; g.events.push({ type: 'save' }); }
   else if (sp?.startsWith('end:')) { finish(g, sp.slice(4) as Ending); }
   updateProgress(g);
 }
 export function finish(g: Game, ending: Ending) {
-  g.flags.add('final'); g.phase = 'end'; g.ending = ending; g.dialog = null; g.events.push({ type: 'end' });
+  g.flags.add('final'); if (ending === 'salida') g.flags.add('salio'); g.phase = 'end'; g.ending = ending; g.dialog = null; g.events.push({ type: 'end' });
 }
 
 // Lo que se arma solo: la fotografía, los capítulos.
@@ -242,6 +248,7 @@ function updateProgress(g: Game) {
     g.inv.fotografia = 1; g.flags.add('rec_foto'); addEvidence(g, 'fotografia'); addDoc(g, 'fotografia', g.phase === 'play');
     note(g, 'Reconstruí la fotografía del ritual. El que lee el manuscrito soy yo.');
   }
+  if (['sello_1', 'sello_2', 'sello_3'].every(x => g.inv[x])) addEvidence(g, 'palabras');
   const v = view(g), c = currentChapter(v), i = c ? CHAPTERS.indexOf(c) : CHAPTERS.length;
   if (i > g.chapter) {
     for (let k = g.chapter; k < i; k++) g.flags.add(`cap${k + 1}`);
@@ -396,7 +403,14 @@ export function step(g: Game, input: Input, dt: number) {
   for (const f of g.puffs) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.kind === 'soul' || f.kind === 'ember' ? -1 : 5) * dt; }
   g.puffs = g.puffs.filter(f => f.t < f.life);
   if (g.phase !== 'play') return;
-  if (g.endT > 0) { g.endT -= dt; if (g.endT <= 0) { finish(g, 'redencion'); return; } }
+  if (g.endT > 0) { g.endT -= dt; if (g.endT <= 0) { finish(g, 'salida'); return; } }
+  // La puerta de SALIDA: aparece donde estaba el portal y se abre sola; al cruzarla, Demian sale y termina el juego.
+  if (g.flags.has('portal_cerrado')) {
+    const was = g.salidaT; g.salidaT += dt;
+    if (was < 2.2 && g.salidaT >= 2.2) { const th = curFloor(g).things.find(x => x.kind === 'portal'); if (th) g.events.push({ type: 'door', x: th.x + 0.5, y: th.y + 0.5 }); say(g, 'La puerta que dice SALIDA se abrió sola.', 5); }
+    const th = g.floor === 'rit' ? curFloor(g).things.find(x => x.kind === 'portal') : undefined;
+    if (th && g.salidaT >= 2.2 && Math.hypot(th.x + 0.5 - g.p.x, th.y + 0.3 - g.p.y) < 0.75 && !g.p.hidden) { finish(g, 'salida'); return; }
+  }
   g.time += dt;
   if (g.mode === 'normal' && !g.flags.has('final')) {
     g.clock += dt * CLOCK_RATE;
@@ -446,7 +460,7 @@ export function step(g: Game, input: Input, dt: number) {
   }
   // Salir por la puerta principal.
   const ex = g.world.doors.find(d => d.exit)!;
-  if (g.floor === 'pb' && ex.open && p.y > ex.tiles[0][1] + 0.3) { finish(g, g.flags.has('egoista') ? 'egoista' : 'redencion'); return; }
+  if (g.floor === 'pb' && ex.open && p.y > ex.tiles[0][1] + 0.3) { finish(g, 'salida'); return; }
   // Escaleras.
   if (!p.hidden && g.stairCd <= 0) for (const s of f.stairs) if (Math.hypot(s.x + 0.5 - p.x, s.y + 0.5 - p.y) < 0.75) { takeStairs(g, s); break; }
   // Juntar cosas.
@@ -572,7 +586,7 @@ export function fromSave(s: Save, reduce = false): Game {
   if (g.flags.has('jefe') && !g.flags.has('portal_cerrado')) { g.flags.delete('jefe'); for (const x of ['sello_1', 'sello_2', 'sello_3']) g.flags.delete(`usado_${x}`); }
   // Se retoma justo donde se guardó (salvo en medio de la pelea final: ahí, desde el último lugar seguro).
   if (s.pos && !s.flags.includes('jefe') && g.world.floors[s.pos.floor]) { g.floor = s.pos.floor; g.p.x = s.pos.x; g.p.y = s.pos.y; g.p.face = s.pos.face ?? 'down'; }
-  g.threats = []; placeStatues(g);
+  g.threats = []; placeStatues(g); g.salidaT = 99;
   g.events = []; g.room = -1; g.phase = 'play'; enterRoom(g); g.events = [];
   return g;
 }
