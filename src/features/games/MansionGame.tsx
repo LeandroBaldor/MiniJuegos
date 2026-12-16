@@ -386,7 +386,7 @@ export function Mansion() {
           {status === 'intro' && <div className="mn-paper-wrap">
             <article className="mn-paper" data-testid="mn-paper" aria-label="Comienzo">
               <p>Demian se despertó en una mansión a la que no sabe cómo llegó.</p>
-              <p>Todo está a oscuras y en silencio.</p>
+              <p>Todo está a oscuras y desolado.</p>
               <p>Pero se oyen cosas. Sabe que no está solo.</p>
               <p>Necesita saber qué pasó.</p>
               <p className="mn-paper-warn">Tiene tiempo hasta las 3:33. Si a esa hora no logró salir, quedará encerrado en la mansión para siempre.</p>
