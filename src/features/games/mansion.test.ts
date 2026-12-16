@@ -283,6 +283,18 @@ describe('Mansión: Otro Mundo', () => {
     expect(g.threats.includes(t)).toBe(false); // al minuto, se fue
   });
 
+  it('con la luz apagada y quieto, ni fantasmas ni demonios te hacen daño', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 3;
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    g.inv.vela_grande = 1; g.light.type = 'vela_grande'; g.light.left = 300; g.light.on = false; g.p.moving = false;
+    g.threats = (['cornudo', 'reptante', 'fantasma', 'consumido'] as const).map((k, i) => { const t = makeThreat(g, k, 'p1', g.p.x + 0.6 + i * 0.3, g.p.y); t.alpha = 1; t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; return t; });
+    for (let k = 0; k < 15 * 20; k++) { g.p.moving = false; updateThreats(g, 0.05); }
+    expect(g.p.hp).toBe(100);
+    g.light.on = true; g.p.moving = true;
+    for (let k = 0; k < 10 * 20 && g.p.hp === 100; k++) updateThreats(g, 0.05);
+    expect(g.p.hp).toBeLessThan(100); // con luz y caminando, sí
+  });
+
   it('los fantasmas atacan si caminás; con la luz apagada y quieto no te ven', () => {
     const g = newGame('tranquilo'); g.phase = 'play';
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;

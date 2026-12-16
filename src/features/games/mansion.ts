@@ -543,8 +543,11 @@ export function banish(g: Game, t: Threat) {
   t.gone = true;
   for (let k = 0; k < 16; k++) g.puffs.push({ kind: 'smoke', x: t.x, y: t.y - 0.6, vx: (Math.random() - 0.5) * 3, vy: -0.5 - Math.random() * 2, t: 0, life: 1 + Math.random() });
 }
+// Con la luz apagada y quieto, nada te puede hacer daño: ni fantasmas ni demonios te ven ni te lastiman.
+export const darkStill = (g: Game) => !g.p.hidden && !g.p.moving && !playerLit(g);
 export function hurtPlayer(g: Game, n: number, dx: number, dy: number) {
   const p = g.p;
+  if (darkStill(g)) return;
   p.hp = Math.max(0, p.hp - n); p.inv = 2; p.kx = dx * 6; p.ky = dy * 6; g.flash = 0.6; g.shake = Math.max(g.shake, 0.45);
   g.events.push({ type: 'hurt' });
   if (p.hp <= 0) { g.phase = 'dead'; g.deaths++; g.events.push({ type: 'dead' }); }

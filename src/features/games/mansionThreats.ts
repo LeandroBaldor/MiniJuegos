@@ -5,7 +5,7 @@
 // escondite, ni a la vista.
 import { DOOR, FLOOR, findPath, lineOfSight, type Floor } from './mansionWorld';
 import { isLit, lightFrac } from './mansionLight';
-import { curFloor, doorAt, hurtPlayer, lightRadius, note, playerLit, say, setDoor, type Game } from './mansion';
+import { curFloor, darkStill, doorAt, hurtPlayer, lightRadius, note, playerLit, say, setDoor, type Game } from './mansion';
 import { DEMON_LORE } from './mansionStory';
 import type { FloorId } from './mansionData';
 
@@ -138,8 +138,8 @@ function sees(g: Game, t: Threat) {
   const s = STATS[t.kind], d = Math.hypot(p.x - t.x, p.y - t.y);
   // Los fantasmas cazan por el movimiento: si caminás te encuentran (aunque haya paredes); si apagás la luz y te
   // quedás quieto no te ven ni de cerca. Escondido, tampoco.
+  if (!p.moving && !playerLit(g)) return false; // luz apagada y quieto: nadie te ve (ni fantasmas ni demonios)
   if (t.ghostly) {
-    if (!p.moving && !playerLit(g)) return false;
     if (p.moving && d < (p.running ? 13 : 10)) return true;
   }
   let range = playerLit(g) ? s.sight : s.dark;
@@ -253,6 +253,8 @@ function facingTo(g: Game, x: number, y: number) {
 }
 function catchPlayer(g: Game, t: Threat, fromHide: boolean) {
   const p = g.p, s = STATS[t.kind];
+  // A oscuras y quieto no te puede tocar: pasa de largo y te sigue buscando por ahí.
+  if (darkStill(g)) { t.state = 'search'; t.stateT = 0; t.path = []; t.stun = 1.5; t.sawHide = false; return; }
   if (t.kind === 'presencia') {
     if (g.flags.has('escondido')) return;
     hurtPlayer(g, 12, (p.x - t.x) / (Math.hypot(p.x - t.x, p.y - t.y) || 1), (p.y - t.y) / (Math.hypot(p.x - t.x, p.y - t.y) || 1));
