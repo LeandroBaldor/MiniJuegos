@@ -7,7 +7,7 @@ import {
   type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
-import { makeThreat, updateThreats } from './mansionThreats';
+import { makeThreat, updateDirector, updateThreats } from './mansionThreats';
 
 const idle = { up: false, down: false, left: false, right: false, run: false };
 
@@ -243,6 +243,21 @@ describe('Mansión: Otro Mundo', () => {
     const r = g.world.roomById['p1:x']; g.p.x = (r.x0 + r.x1) / 2; g.p.y = (r.y0 + r.y1) / 2;
     const k = fromSave(JSON.parse(JSON.stringify(toSave(g))));
     expect([k.floor, k.p.x, k.p.y]).toEqual(['p1', g.p.x, g.p.y]);
+  });
+
+  it('cada ~5 minutos un fantasma sale a buscarte (no en el tutorial)', () => {
+    const g = newGame('tranquilo'); g.phase = 'play';
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    g.dir.nextT = 1e9; g.dir.envT = 1e9;
+    for (let k = 0; k < 400 * 4; k++) updateDirector(g, 0.25);
+    expect(g.threats.some(t => t.kind === 'fantasma')).toBe(false); // capítulo I: todavía no
+    g.chapter = 2; g.dir.ghostT = 150; let first = -1, second = -1;
+    for (let k = 0; k < 700 * 4; k++) {
+      updateDirector(g, 0.25);
+      if (g.threats.some(t => t.kind === 'fantasma' && !t.gone)) { if (first < 0) first = k / 4; else if (second < 0 && k / 4 - first > 60) second = k / 4; g.threats = []; }
+    }
+    expect(first).toBeGreaterThan(140); expect(first).toBeLessThan(170);
+    expect(second - first).toBeGreaterThan(260); expect(second - first).toBeLessThan(340);
   });
 
   it('los fantasmas atacan si caminás; con la luz apagada y quieto no te ven', () => {

@@ -644,6 +644,7 @@ function threatSprite(kind: ThreatKind, t: number): { img: HTMLCanvasElement; ox
   if (im) return { img: im, ox: Math.floor(im.width / 2), oy: im.height - 1, scale: 1 };
   switch (kind) {
     case 'gargola': return { img: sprite(CORNUDO, {}, 'cornudo'), ox: 8, oy: 19, scale: 1 };
+    case 'fantasma': return { img: lookSprite('ghost_lady'), ox: 8, oy: 15, scale: 1 };
     case 'ojo': return { img: sprite(SINROSTRO, { d: '#06040a' }, 'sinrostro'), ox: 8, oy: 19, scale: 1 };
     case 'alto': return { img: sprite(ALTO, {}, 'alto'), ox: 8, oy: 31, scale: 1 };
     case 'reptante': return { img: sprite(REPTANTE, { i: '#c8c0b8', I: '#8a8078', d: '#141014' }, 'reptante'), ox: 12, oy: 11, scale: 1 };
@@ -769,7 +770,8 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   }
   for (const a of g.apparitions) if (a.floor === g.floor) list.push({ y: a.y, draw: () => { const ga = ghostArt(a.look); if (ga) blit(c, ga.img, a.x * T - ga.ox, a.y * T - ga.oy - 2 + Math.round(Math.sin(g.time) * 1.5), a.dir < 0, Math.max(0, 0.6 * (1 - a.fade))); else blit(c, lookSprite(a.look), a.x * T - 8, a.y * T - 17 + Math.round(Math.sin(g.time) * 1), a.dir < 0, Math.max(0, 0.55 * (1 - a.fade))); } });
   for (const t of g.threats) if (!t.gone && t.floor === g.floor && inView(t.x, t.y, 4)) list.push({ y: t.y, draw: () => {
-    const s = threatSprite(t.kind, g.time), walkBob = Math.hypot(t.vx, t.vy) > 0.2 ? Math.round(Math.sin(t.t * 9)) : 0;
+    const ga = t.kind === 'fantasma' ? ghostArt(t.id % 2 ? 'ghost_musician' : 'ghost_lady') : null;
+    const s = ga ? { img: ga.img, ox: ga.ox, oy: ga.oy, scale: 1 } : threatSprite(t.kind, g.time), walkBob = Math.hypot(t.vx, t.vy) > 0.2 ? Math.round(Math.sin(t.t * 9)) : 0;
     const ghostly = t.ghostly;
     if (!ghostly) shadow(c, t.x * T, t.y * T, t.kind === 'velado' ? 40 : t.kind === 'reptante' || t.kind === 'alto' || t.kind === 'consumido' || t.kind === 'cornudo' ? 18 : 12);
     const alpha = (ghostly ? 0.8 : 1) * t.alpha * (t.kind === 'presencia' ? 0.75 : 1);
@@ -825,8 +827,8 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
     if (dd < pr * 0.85 || dd > 12 || ex < -10 || ey < -10 || ex > W + 10 || ey > H + 10) continue;
     if (Math.floor(t.t * 1.3 + t.id) % 6 === 0) continue;
     const art = THREAT_ART[t.kind], aim = art ? artImg(art.name) : null;
-    const oy = aim && art ? art.eye - aim.height + 1 : t.kind === 'velado' ? -52 : t.kind === 'alto' ? -29 : t.kind === 'reptante' ? -6 : t.kind === 'consumido' ? -15 : -13;
-    const col = aim ? (t.kind === 'cornudo' ? '#ffb020' : '#ff2a1a') : t.kind === 'sinrostro' || t.kind === 'presencia' ? 'rgba(200,200,220,0.5)' : t.kind === 'espectro' ? '#ff3a2a' : '#e8e8d0';
+    const oy = t.kind === 'fantasma' ? 7 - 29 : aim && art ? art.eye - aim.height + 1 : t.kind === 'velado' ? -52 : t.kind === 'alto' ? -29 : t.kind === 'reptante' ? -6 : t.kind === 'consumido' ? -15 : -13;
+    const col = t.kind === 'fantasma' ? '#ff2a1a' : aim ? (t.kind === 'cornudo' ? '#ffb020' : '#ff2a1a') : t.kind === 'sinrostro' || t.kind === 'presencia' ? 'rgba(200,200,220,0.5)' : t.kind === 'espectro' ? '#ff3a2a' : '#e8e8d0';
     R(c, col, Math.round(ex - 3), Math.round(ey + oy), 2, 1); R(c, col, Math.round(ex + 2), Math.round(ey + oy), 2, 1);
   }
   // Calor de la llama.

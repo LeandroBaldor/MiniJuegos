@@ -176,7 +176,7 @@ export function Mansion() {
           case 'dead': sfx('dead'); break;
           case 'boss': sfx('boss'); break;
           case 'note': sfx(`note:${e.note}`); break;
-          case 'spotted': { const t = g.threats.filter(x => !x.gone && x.floor === g.floor && x.kind !== 'presencia' && x.kind !== 'estatua').sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; if (t && (whisperAt.get(`t-${t.id}`) ?? 0) <= g.time) { whisperAt.set(`t-${t.id}`, g.time + 4); at(t.x, t.y, 'demon', 1.3); } }
+          case 'spotted': { const t = g.threats.filter(x => !x.gone && x.floor === g.floor && x.kind !== 'presencia' && x.kind !== 'estatua' && x.kind !== 'fantasma').sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; if (t && (whisperAt.get(`t-${t.id}`) ?? 0) <= g.time) { whisperAt.set(`t-${t.id}`, g.time + 4); at(t.x, t.y, 'demon', 1.3); } }
             sfx('spotted', 0, 0.8); break;
           case 'wrong': sfx('wrong'); break;
           case 'sfx': at(e.x, e.y, e.name); break;
@@ -208,13 +208,14 @@ export function Mansion() {
         for (const n of g.npcs) if (!n.gone && n.floor === g.floor && NPCS[n.id].ghost && npcVisible(g, n)) near.push({ key: `n-${n.id}`, x: n.x, y: n.y, female: FEMALE_LOOKS.has(NPCS[n.id].look) });
         // Los demonios gruñen (demonio.mp3) cuando te persiguen o andan cerca.
         for (const t of g.threats) {
-          if (t.gone || t.floor !== g.floor || t.kind === 'presencia' || t.kind === 'estatua' || t.alpha < 0.5) continue;
+          if (t.gone || t.floor !== g.floor || t.kind === 'presencia' || t.kind === 'estatua' || t.kind === 'fantasma' || t.alpha < 0.5) continue;
           const dd = Math.hypot(t.x - p.x, t.y - p.y), key = `t-${t.id}`;
           if (dd > (t.state === 'chase' ? 14 : 8) || (whisperAt.get(key) ?? 0) > g.time) continue;
           whisperAt.set(key, g.time + (t.state === 'chase' ? 4 + Math.random() * 3 : 9 + Math.random() * 8));
           at(t.x, t.y, 'demon', 1.2);
           break;
         }
+        for (const t of g.threats) if (!t.gone && t.kind === 'fantasma' && t.floor === g.floor) near.push({ key: `f-${t.id}`, x: t.x, y: t.y, female: t.id % 2 === 0 });
         g.apparitions.forEach((a, i) => { if (a.floor === g.floor) near.push({ key: `a-${i}-${a.look}`, x: a.x, y: a.y, female: FEMALE_LOOKS.has(a.look) }); });
         for (const w of near) {
           if (Math.hypot(w.x - p.x, w.y - p.y) > 10 || (whisperAt.get(w.key) ?? 0) > g.time) continue;

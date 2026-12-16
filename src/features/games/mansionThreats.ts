@@ -9,7 +9,7 @@ import { curFloor, doorAt, hurtPlayer, lightRadius, note, playerLit, say, setDoo
 import { DEMON_LORE } from './mansionStory';
 import type { FloorId } from './mansionData';
 
-export type ThreatKind = 'presencia' | 'alto' | 'reptante' | 'cornudo' | 'imitador' | 'sinrostro' | 'estatua' | 'consumido' | 'espectro' | 'velado' | 'gargola' | 'ojo';
+export type ThreatKind = 'presencia' | 'alto' | 'reptante' | 'cornudo' | 'imitador' | 'sinrostro' | 'estatua' | 'consumido' | 'espectro' | 'velado' | 'gargola' | 'ojo' | 'fantasma';
 export type ThreatState = 'patrol' | 'suspicious' | 'search' | 'chase' | 'retreat' | 'frozen';
 export interface Threat {
   id: number; kind: ThreatKind; floor: FloorId; x: number; y: number; hx: number; hy: number; state: ThreatState; stateT: number; t: number; life: number;
@@ -18,8 +18,8 @@ export interface Threat {
 }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
-export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; hunt: boolean; consumidoT: number; spawned: number }
-export const newDirector = (): Director => ({ tension: 0, nextT: 35, envT: 25, lastEnv: '', envCount: {}, appT: 18, hunt: false, consumidoT: 0, spawned: 0 });
+export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number }
+export const newDirector = (): Director => ({ tension: 0, nextT: 35, envT: 25, lastEnv: '', envCount: {}, appT: 18, ghostT: 150, hunt: false, consumidoT: 0, spawned: 0 });
 
 // Cómo es cada amenaza: velocidad patrullando y persiguiendo, cuánto ve con tu luz prendida y apagada,
 // cuánto oye, si atraviesa paredes y cuánto lastima.
@@ -34,6 +34,7 @@ export const STATS: Record<ThreatKind, { name: string; walk: number; run: number
   consumido: { name: 'El Consumido', walk: 1.6, run: 3.1, sight: 9, dark: 9, hear: 1.2, ghostly: false, dmg: 30, life: 60 },
   espectro: { name: 'La Alada', walk: 0.9, run: 2, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
   gargola: { name: 'La Gárgola', walk: 1.3, run: 3.5, sight: 9, dark: 3, hear: 1, ghostly: false, dmg: 22, life: 75 },
+  fantasma: { name: 'Un fantasma', walk: 1.5, run: 2.7, sight: 8, dark: 3, hear: 1, ghostly: true, dmg: 14, life: 50 },
   ojo: { name: 'El Ojo', walk: 0.7, run: 1.6, sight: 12, dark: 5, hear: 0.6, ghostly: true, dmg: 18, life: 80 },
   velado: { name: 'El Velado', walk: 1.3, run: 1.6, sight: 40, dark: 40, hear: 1, ghostly: false, dmg: 16, life: Infinity },
 };
@@ -293,6 +294,21 @@ export function updateDirector(g: Game, dt: number) {
   if (D.hunt && active === 0 && g.time > D.nextT) { spawnThreat(g, g.floor === 'pb' ? 'cornudo' : 'reptante', null); D.nextT = g.time + 25; return; }
   // El Consumido aparece cuando la luz se está acabando.
   if (g.chapter >= 2 && g.lowT > 14 && !g.threats.some(t => t.kind === 'consumido') && D.consumidoT < g.time) { spawnThreat(g, 'consumido', null); D.consumidoT = g.time + 90; say(g, 'Algo se mueve en lo oscuro, justo donde tu luz no llega.', 3); }
+  // Cada ~5 minutos sale un fantasma a buscarte: viene hacia donde estás. Si caminás te encuentra; hay que
+  // apagar la luz y quedarse quieto, o esconderse rápido. (No en el tutorial ni después de cerrar el portal.)
+  D.ghostT -= dt;
+  if (D.ghostT <= 0) {
+    if (g.chapter < 1 || g.flags.has('portal_cerrado') || g.threats.some(t => !t.gone && t.kind === 'fantasma')) D.ghostT = 30;
+    else {
+      const pos = spawnSpot(g, 7, 16), t = pos ? makeThreat(g, 'fantasma', g.floor, pos[0], pos[1]) : null;
+      if (t) {
+        t.state = 'search'; t.stateT = 0; t.lastSeen = [p.x, p.y]; t.path = []; g.threats.push(t);
+        g.events.push({ type: 'sfx', name: t.id % 2 ? 'ghost:m' : 'ghost:f', x: t.x, y: t.y });
+        say(g, 'Un susurro helado... Un fantasma viene a buscarte. Apagá la luz (F) y quedate quieto, o escondete (E).', 6);
+        D.ghostT = rand(270, 330);
+      } else D.ghostT = 20;
+    }
+  }
   // Eventos raros del ambiente (no siempre los mismos).
   D.envT -= dt;
   if (D.envT <= 0 && !p.hidden) { D.envT = rand(28, 55); envEvent(g); }

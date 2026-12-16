@@ -127,6 +127,7 @@ export const NPCS: Record<NpcId, { name: string; role: string; look: NpcLook; gh
 
 // Lo que se anota la primera vez que te cruzás con cada demonio.
 export const DEMON_LORE: Record<string, string> = {
+  fantasma: 'Los fantasmas: si caminás, te encuentran aunque haya paredes. Apagá la luz y quedate quieto, o escondete.',
   presencia: 'La Presencia: si te ve caminar, te sigue. Escondete o apagá la luz y quedate quieto.',
   alto: 'El Verdugo: lento, pero si te ve con luz, corre. Te ve de lejos.',
   reptante: 'El Sabueso: es ciego. Te encuentra por el ruido. No corras.',
