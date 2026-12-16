@@ -767,13 +767,13 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
       if (!ghost) shadow(c, n.x * T, n.y * T, 9);
       if (ghost) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, n.x * T, n.y * T - 8, 14, 'rgba(160,190,230,0.12)'); c.restore(); }
       const ga = ghost ? ghostArt(NPCS[n.id].look) : null;
-      if (ga) blit(c, ga.img, n.x * T - ga.ox * ga.scale, n.y * T - ga.oy * ga.scale + bob, false, 0.83 + Math.sin(g.time * 2 + n.y) * 0.06, ga.scale);
-      else blit(c, img, n.x * T - 8, n.y * T - 15 + bob, false, ghost ? 0.62 + Math.sin(g.time * 2 + n.y) * 0.08 : n.id === 'ambrosio' || NPCS[n.id].look === 'butler' ? 0.9 : 1);
+      if (ga) blit(c, ga.img, n.x * T - ga.ox * ga.scale, n.y * T - ga.oy * ga.scale + bob, false, 1, ga.scale);
+      else blit(c, img, n.x * T - 8, n.y * T - 15 + bob, false, 1); // nada transparente: fantasmas y mayordomos se ven sólidos
     } });
   }
   for (const a of g.apparitions) if (a.floor === g.floor) list.push({ y: a.y, draw: () => {
     const ga = ghostArt(a.look, 'side'), y = a.y * T + hover(g.time, a.y);
-    const alpha = Math.max(0, 0.74 * (1 - a.fade));
+    const alpha = Math.max(0, 1 - a.fade); // sólida (solo se desvanece al irse)
     if (ga) blit(c, ga.img, a.x * T - ga.ox * ga.scale, y - ga.oy * ga.scale, a.dir < 0, alpha, ga.scale);
     else blit(c, lookSprite(a.look), a.x * T - 8, y - 15, a.dir < 0, alpha);
   } });
@@ -786,7 +786,7 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
     const y = t.y * T - s.oy * s.scale + lift;
     const ghostly = t.ghostly;
     if (!ghostly) shadow(c, t.x * T, t.y * T, t.kind === 'velado' ? 40 : t.kind === 'reptante' || t.kind === 'alto' || t.kind === 'consumido' || t.kind === 'cornudo' ? 18 : 12);
-    const alpha = (ghostly ? 0.8 : 1) * t.alpha * (t.kind === 'presencia' ? 0.75 : 1);
+    const alpha = t.alpha; // sólidos: la transparencia solo al aparecer o al desvanecerse
     blit(c, s.img, t.x * T - s.ox * s.scale, y, flip, alpha, s.scale);
     if (t.hurt > 0) { c.save(); c.globalCompositeOperation = 'lighter'; blit(c, s.img, t.x * T - s.ox * s.scale, y, flip, 0.6, s.scale); c.restore(); }
   } });
