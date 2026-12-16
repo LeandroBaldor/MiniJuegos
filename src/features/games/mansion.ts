@@ -317,7 +317,7 @@ export function hide(g: Game, fu: Furn) {
   g.p.hidden = fu; g.p.hideAt = [g.p.x, g.p.y]; g.p.hideT = 0;
   g.p.x = fu.x + fu.w / 2; g.p.y = fu.y + fu.h / 2 + 0.2;
   g.events.push({ type: 'hide' }); makeNoise(g, g.p.x, g.p.y, 1.5);
-  say(g, `${HIDE_TEXT[fu.hide!]} E para salir.`, 2.5);
+  say(g, `${HIDE_TEXT[fu.hide!]} Apretá la tecla E para salir.`, 2.5);
   for (const t of g.threats) if (t.state === 'chase' && t.floor === g.floor && Math.hypot(t.x - g.p.x, t.y - g.p.y) < 5 && (t.ghostly || lineOfSight(curFloor(g), t.x, t.y, g.p.hideAt![0], g.p.hideAt![1]))) t.sawHide = true;
 }
 export function unhide(g: Game) {

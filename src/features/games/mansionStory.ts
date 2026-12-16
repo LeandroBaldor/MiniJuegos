@@ -31,9 +31,9 @@ export const ITEMS: Record<string, ItemDef> = {
   aceite: { name: 'Aceite', desc: 'Recarga la lámpara (+4 minutos). Se usa solo si tenés la lámpara.', cat: 'luz', icon: 'aceite' },
   linterna: { name: 'Linterna', desc: 'Alumbra lejos, pero solo hacia adelante. Unos 10 minutos con pilas.', cat: 'luz', icon: 'linterna' },
   pilas: { name: 'Pilas', desc: 'Cargan la linterna (+5 minutos). Se usan solas si tenés la linterna.', cat: 'luz', icon: 'pilas' },
-  crucifijo: { name: 'Crucifijo', desc: 'ESPACIO: aleja por un momento a lo que tengas muy cerca. Tarda en volver a servir.', cat: 'objeto', icon: 'crucifijo' },
-  agua: { name: 'Agua bendita', desc: 'Q: tirás un frasco hacia donde mirás. Lo que toca se deshace... por un tiempo.', cat: 'objeto', icon: 'agua' },
-  te: { name: 'Té de tilo', desc: 'Calma los nervios: +35 de vida. Tocalo o apretá T.', cat: 'objeto', icon: 'te' },
+  crucifijo: { name: 'Crucifijo', desc: 'Con la tecla ESPACIO aleja por un momento a lo que tengas muy cerca. Tarda en volver a servir.', cat: 'objeto', icon: 'crucifijo' },
+  agua: { name: 'Agua bendita', desc: 'Con la tecla Q tirás un frasco hacia donde mirás. Lo que toca se deshace... por un tiempo.', cat: 'objeto', icon: 'agua' },
+  te: { name: 'Té de tilo', desc: 'Calma los nervios: +35 de vida. Tocalo o apretá la tecla T.', cat: 'objeto', icon: 'te' },
   foto_1: { name: 'Pedazo de foto (izquierda)', desc: 'Un pedazo de una fotografía rota: gente con túnicas grises frente a un círculo.', cat: 'objeto', icon: 'foto' },
   foto_2: { name: 'Pedazo de foto (centro)', desc: 'Un pedazo del medio de una fotografía: un muchacho con un libro abierto. La cara está rota.', cat: 'objeto', icon: 'foto' },
   foto_3: { name: 'Pedazo de foto (derecha)', desc: 'Un pedazo de una fotografía: una puerta de luz y una nena.', cat: 'objeto', icon: 'foto' },
@@ -496,19 +496,19 @@ export const CHAPTERS: Chapter[] = [
     id: 'c1', title: 'Capítulo I · El despertar', where: 'Primer piso, ala este',
     objectives: [
       { label: 'Encontrar una luz', hint: 'En la habitación 7 (donde despertaste) hay una vela. Caminá hasta ella y se prende sola.', done: v => I('vela_peq')(v) || F('salio_7')(v) },
-      { label: 'Salir de la habitación', hint: 'Juntá la llave Nº 7, que también está en la habitación, y apretá E frente a la puerta.', done: F('salio_7') },
-      { label: 'Encontrar a alguien', hint: 'Seguí el pasillo hasta el rellano de la escalera grande: ahí hay un mayordomo. Hablale con E.', done: F('hablo_ambrosio') },
-      { label: 'Escaparle a la Presencia', hint: 'Cuando aparezca: escondete (E junto a un armario, una cama o una cortina) o apagá la luz (F) y quedate quieto unos segundos.', done: F('escondido') },
+      { label: 'Salir de la habitación', hint: 'Juntá la llave Nº 7, que también está en la habitación, y apretá la tecla E frente a la puerta.', done: F('salio_7') },
+      { label: 'Encontrar a alguien', hint: 'Seguí el pasillo hasta el rellano de la escalera grande: ahí hay un mayordomo. Hablale con la tecla E.', done: F('hablo_ambrosio') },
+      { label: 'Escaparle a la Presencia', hint: 'Cuando aparezca: escondete (con la tecla E junto a un armario, una cama o una cortina) o apagá la luz con la tecla F y quedate quieto unos segundos.', done: F('escondido') },
       { label: 'Volver con Ambrosio', hint: 'Volvé al rellano de la escalera grande y hablá con Ambrosio.', done: F('cap1') },
     ],
   },
   {
     id: 'c2', title: 'Capítulo II · Los desconocidos', where: 'Primer piso, ala oeste y pasillo norte',
     objectives: [
-      { label: 'Encontrar a Inés', hint: 'Está encerrada en una habitación de huéspedes del primer piso. Golpeá su puerta (E) y convencela de que abra.', done: F('hablo_ines') },
+      { label: 'Encontrar a Inés', hint: 'Está encerrada en una habitación de huéspedes del primer piso. Golpeá su puerta con la tecla E y convencela de que abra.', done: F('hablo_ines') },
       { label: 'Encontrar al doctor Funes', hint: 'Anda por la galería de cuadros del primer piso.', done: F('hablo_funes') },
       { label: 'Encontrar a Matilde', hint: 'Está en el pasillo norte del primer piso, tarareando.', done: F('hablo_matilde') },
-      { label: v => `Encontrar los símbolos extraños (${count(v, SYMBOLS)}/3)`, hint: 'Están tallados en las paredes de tres habitaciones de huéspedes del primer piso (la 1, la 4 y la 9). Acercate y apretá E.', done: v => count(v, SYMBOLS) === 3 },
+      { label: v => `Encontrar los símbolos extraños (${count(v, SYMBOLS)}/3)`, hint: 'Están tallados en las paredes de tres habitaciones de huéspedes del primer piso (la 1, la 4 y la 9). Acercate y apretá la tecla E.', done: v => count(v, SYMBOLS) === 3 },
     ],
   },
   {
@@ -535,7 +535,7 @@ export const CHAPTERS: Chapter[] = [
     id: 'c5', title: 'Capítulo V · El rostro olvidado', where: 'Segundo piso y despacho',
     objectives: [
       { label: v => `Juntar los pedazos de la fotografía (${v.flags.has('rec_foto') ? 3 : ['foto_1', 'foto_2', 'foto_3'].filter(f => has(v, f)).length}/3)`, hint: 'Uno estaba detrás de los retratos. Otro, en una habitación de huéspedes del segundo piso. El último, en el laboratorio de Funes (te dio la llave).', done: F('rec_foto') },
-      { label: 'Escuchar la grabación del despacho', hint: 'El despacho del señor está en el primer piso. Su llave está en el dormitorio principal. Usá el fonógrafo (E).', done: F('rec_grabacion') },
+      { label: 'Escuchar la grabación del despacho', hint: 'El despacho del señor está en el primer piso. Su llave está en el dormitorio principal. Usá el fonógrafo con la tecla E.', done: F('rec_grabacion') },
     ],
   },
   {

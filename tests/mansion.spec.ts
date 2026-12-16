@@ -46,7 +46,7 @@ test('Mansión: Otro Mundo: se despierta a oscuras, se prende la vela, se sale d
   await expect(page.getByTestId('mn-dialog')).toHaveCount(0);
   expect(await mn(page, `g.threats.some(t => t.kind === 'presencia')`)).toBe(true);
   await mn(page, `(() => { const f = g.world.floors.p1.furn.find(x => x.hide && g.world.rooms[x.room].id === 'p1:g'); g.p.hideAt = [g.p.x, g.p.y]; g.p.hidden = f; g.p.hideT = 0; })()`);
-  await expect(page.getByText('Escondido · E para salir')).toBeVisible();
+  await expect(page.getByText('Escondido · tecla E para salir')).toBeVisible();
   await expect.poll(() => mn(page, `g.flags.has('escondido')`), { timeout: 15_000 }).toBe(true);
   // Las pestañas del menú derecho.
   await page.getByRole('tab', { name: 'Evidencias' }).click();

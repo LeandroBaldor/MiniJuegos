@@ -336,7 +336,7 @@ export function Mansion() {
           {L.type ? <>{L.lit ? '🕯' : '◌'} {LIGHTS[L.type].name}{!L.on && ' (apagada)'} <b>{formatMansionTime(L.left)}</b><i><em style={{ width: `${L.frac * 100}%` }} /></i></> : <>◌ Sin luz <small>(L para elegir otra)</small></>}
         </div>}
         {savedKey > 0 && <div key={savedKey} className="mn-saved" role="status" data-testid="mn-saved">💾 Partida guardada</div>}
-        {playing && hud.hidden && <div className="mn-hidechip" role="status">Escondido · E para salir</div>}
+        {playing && hud.hidden && <div className="mn-hidechip" role="status">Escondido · tecla E para salir</div>}
         {playing && banner && <div key={banner.key} className="mn-banner" role="status">{banner.text}</div>}
         {playing && hud.msg && hud.phase === 'play' && <div className="mn-msg" role="status" data-testid="mn-msg">{hud.msg}</div>}
         {playing && hud.phase === 'dialog' && hud.who !== null && <div className="mn-dialog" role="dialog" aria-label={hud.who} data-testid="mn-dialog">

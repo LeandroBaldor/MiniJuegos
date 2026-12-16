@@ -256,7 +256,7 @@ function catchPlayer(g: Game, t: Threat, fromHide: boolean) {
   if (t.kind === 'presencia') {
     if (g.flags.has('escondido')) return;
     hurtPlayer(g, 12, (p.x - t.x) / (Math.hypot(p.x - t.x, p.y - t.y) || 1), (p.y - t.y) / (Math.hypot(p.x - t.x, p.y - t.y) || 1));
-    p.inv = 3; g.flash = 0.4; g.shake = 0.5; say(g, '¡Te atacó! Escondete (E junto a un armario, una cama o una cortina) o apagá la luz (F) y quedate quieto.', 5);
+    p.inv = 3; g.flash = 0.4; g.shake = 0.5; say(g, '¡Te atacó! Escondete (con la tecla E junto a un armario, una cama o una cortina) o apagá la luz con la tecla F y quedate quieto.', 5);
     t.state = 'retreat'; t.stateT = 0;
     setTimeoutLike(g, t);
     return;
@@ -314,7 +314,7 @@ export function updateDirector(g: Game, dt: number) {
       if (t) {
         t.state = 'search'; t.stateT = 0; t.lastSeen = [p.x, p.y]; t.path = []; g.threats.push(t);
         g.events.push({ type: 'sfx', name: t.id % 2 ? 'ghost:m' : 'ghost:f', x: t.x, y: t.y });
-        say(g, 'Un susurro helado... Un fantasma viene a buscarte. Apagá la luz (F) y quedate quieto, o escondete (E).', 6);
+        say(g, 'Un susurro helado... Un fantasma viene a buscarte. Apagá la luz con la tecla F y quedate quieto, o escondete con la tecla E.', 6);
         D.ghostT = rand(270, 330);
       } else D.ghostT = 20;
     }
