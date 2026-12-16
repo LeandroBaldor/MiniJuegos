@@ -276,9 +276,10 @@ describe('Mansión: Otro Mundo', () => {
   it('el fantasma de la cacería persigue un minuto y desaparece', () => {
     const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 2;
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
-    const t = makeThreat(g, 'fantasma', 'p1', g.p.x + 5, g.p.y); g.threats = [t]; g.p.inv = 999;
-    for (let k = 0; k < 55 * 20; k++) { g.p.moving = true; updateThreats(g, 0.05); g.p.inv = 999; }
-    expect(g.threats.includes(t)).toBe(true); // todavía te persigue
+    const t = makeThreat(g, 'fantasma', 'p1', g.p.x + 5, g.p.y); g.threats = [t];
+    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide)!; // escondido: no lo alcanza, así se ve solo el tiempo
+    for (let k = 0; k < 58 * 20; k++) updateThreats(g, 0.05);
+    expect(g.threats.includes(t)).toBe(true); // a los 58 s todavía está
     for (let k = 0; k < 8 * 20; k++) updateThreats(g, 0.05);
     expect(g.threats.includes(t)).toBe(false); // al minuto, se fue
   });
