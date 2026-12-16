@@ -7,7 +7,7 @@ import { SALIDA_OPEN, itemReady, curFloor, faceAngle, lightRadius, nearThing, np
 import { ITEMS, NPCS, type NpcLook } from './mansionStory';
 import { LIGHTS, isLit } from './mansionLight';
 import type { ThreatKind } from './mansionThreats';
-import { GHOST_ART, THREAT_ART, artImg } from './mansionImages';
+import { GHOST_ART, THREAT_ART, artImg, type View } from './mansionImages';
 import { PORTRAIT_WALL, portraitCanvas } from './mansionPortraits';
 import {
   ALTO, BUTLER, BUTLER_SEWN, CONSUMIDO, CORNUDO, ESTATUA, GHOST_CULTIST, GHOST_GIRL, GHOST_LADY, GHOST_MAN, GHOST_MUSICIAN, GHOST_NURSE, GHOST_PAL,
@@ -612,7 +612,12 @@ function shadow(c: C2, x: number, y: number, w = 10) { c.fillStyle = 'rgba(0,0,0
 function blit(c: C2, img: HTMLCanvasElement, x: number, y: number, flip = false, alpha = 1, scale = 1) {
   c.save(); c.globalAlpha = alpha;
   const w = img.width * scale, h = img.height * scale;
-  if (flip) { c.translate(Math.round(x) + w, Math.round(y)); c.scale(-1, 1); c.drawImage(img, 0, 0, w, h); }
+  if (scale < 1) {
+    c.imageSmoothingEnabled = true;
+    c.translate(x + (flip ? w : 0), y);
+    if (flip) c.scale(-1, 1);
+    c.drawImage(img, 0, 0, w, h);
+  } else if (flip) { c.translate(Math.round(x) + w, Math.round(y)); c.scale(-1, 1); c.drawImage(img, 0, 0, w, h); }
   else c.drawImage(img, Math.round(x), Math.round(y), w, h);
   c.restore();
 }
@@ -633,15 +638,14 @@ export function npcSprite(id: string) {
   const look = NPCS[id as keyof typeof NPCS].look, rows = id === 'teodoro' ? BUTLER_SEWN : LOOK_ROWS[look];
   return sprite(rows, look.startsWith('ghost') ? GHOST_PAL : NPC_SWAP[id] ?? {}, `npc-${id}`);
 }
-// Fantasmas con el dibujo de las referencias (si ya cargó): devuelve el dibujo y cuánto correrlo.
-export function ghostArt(look: string): { img: HTMLCanvasElement; ox: number; oy: number } | null {
-  const name = GHOST_ART[look], im = name ? artImg(name) : null;
-  return im ? { img: im, ox: Math.floor(im.width / 2), oy: im.height - 1 } : null;
+export const ghostArt = (look: string, view: View = 'down') => artImg(GHOST_ART[look], view);
+function hover(time: number, phase: number) {
+  return -5 + 2.2 * Math.sin(time * 1.9 + phase) + 0.65 * Math.sin(time * 3.1 + phase * 2);
 }
 export const lookSprite = (look: string) => sprite(LOOK_ROWS[look as NpcLook] ?? GHOST_LADY, GHOST_PAL, `look-${look}`);
-function threatSprite(kind: ThreatKind, t: number): { img: HTMLCanvasElement; ox: number; oy: number; scale: number } {
-  const art = THREAT_ART[kind], im = art ? artImg(art.name) : null;
-  if (im) return { img: im, ox: Math.floor(im.width / 2), oy: im.height - 1, scale: 1 };
+function threatSprite(kind: ThreatKind, view: View): { img: HTMLCanvasElement; ox: number; oy: number; scale: number } {
+  const art = artImg(THREAT_ART[kind], view);
+  if (art) return art;
   switch (kind) {
     case 'gargola': return { img: sprite(CORNUDO, {}, 'cornudo'), ox: 8, oy: 19, scale: 1 };
     case 'fantasma': return { img: lookSprite('ghost_lady'), ox: 8, oy: 15, scale: 1 };
@@ -656,7 +660,6 @@ function threatSprite(kind: ThreatKind, t: number): { img: HTMLCanvasElement; ox
     case 'espectro': return { img: sprite(GHOST_CULTIST, { ...GHOST_PAL, e: '#ff3a2a', i: '#c8d0dc' }, 'espectro'), ox: 8, oy: 15, scale: 1 };
     case 'velado': return { img: sprite(VELADO, { d: '#08060c', i: '#d8dce4', I: '#5a6070' }, 'velado'), ox: 16, oy: 31, scale: 2 };
   }
-  void t;
 }
 function drawPlayer(c: C2, g: Game, sx: number, sy: number) {
   const p = g.p;
@@ -760,23 +763,32 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   for (const n of g.npcs) if (!n.gone && n.floor === g.floor && npcVisible(g, n) && inView(n.x, n.y)) {
     const ghost = !!NPCS[n.id].ghost, img = npcSprite(n.id);
     list.push({ y: n.y, draw: () => {
-      const bob = ghost ? Math.round(Math.sin(g.time * 1.6 + n.x) * 1.5) - 2 : 0;
+      const bob = ghost ? hover(g.time, n.x) : 0;
       if (!ghost) shadow(c, n.x * T, n.y * T, 9);
       if (ghost) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, n.x * T, n.y * T - 8, 14, 'rgba(160,190,230,0.12)'); c.restore(); }
       const ga = ghost ? ghostArt(NPCS[n.id].look) : null;
-      if (ga) blit(c, ga.img, n.x * T - ga.ox, n.y * T - ga.oy + bob - 2 + Math.round(Math.sin(g.time * 1.6 + n.x) * 1.5), false, 0.72 + Math.sin(g.time * 2 + n.y) * 0.08);
+      if (ga) blit(c, ga.img, n.x * T - ga.ox * ga.scale, n.y * T - ga.oy * ga.scale + bob, false, 0.83 + Math.sin(g.time * 2 + n.y) * 0.06, ga.scale);
       else blit(c, img, n.x * T - 8, n.y * T - 15 + bob, false, ghost ? 0.62 + Math.sin(g.time * 2 + n.y) * 0.08 : n.id === 'ambrosio' || NPCS[n.id].look === 'butler' ? 0.9 : 1);
     } });
   }
-  for (const a of g.apparitions) if (a.floor === g.floor) list.push({ y: a.y, draw: () => { const ga = ghostArt(a.look); if (ga) blit(c, ga.img, a.x * T - ga.ox, a.y * T - ga.oy - 2 + Math.round(Math.sin(g.time) * 1.5), a.dir < 0, Math.max(0, 0.6 * (1 - a.fade))); else blit(c, lookSprite(a.look), a.x * T - 8, a.y * T - 17 + Math.round(Math.sin(g.time) * 1), a.dir < 0, Math.max(0, 0.55 * (1 - a.fade))); } });
+  for (const a of g.apparitions) if (a.floor === g.floor) list.push({ y: a.y, draw: () => {
+    const ga = ghostArt(a.look, 'side'), y = a.y * T + hover(g.time, a.y);
+    const alpha = Math.max(0, 0.74 * (1 - a.fade));
+    if (ga) blit(c, ga.img, a.x * T - ga.ox * ga.scale, y - ga.oy * ga.scale, a.dir < 0, alpha, ga.scale);
+    else blit(c, lookSprite(a.look), a.x * T - 8, y - 15, a.dir < 0, alpha);
+  } });
   for (const t of g.threats) if (!t.gone && t.floor === g.floor && inView(t.x, t.y, 4)) list.push({ y: t.y, draw: () => {
-    const ga = t.kind === 'fantasma' ? ghostArt(t.id % 2 ? 'ghost_musician' : 'ghost_lady') : null;
-    const s = ga ? { img: ga.img, ox: ga.ox, oy: ga.oy, scale: 1 } : threatSprite(t.kind, g.time), walkBob = Math.hypot(t.vx, t.vy) > 0.2 ? Math.round(Math.sin(t.t * 9)) : 0;
+    const view: View = Math.abs(t.vx) > Math.abs(t.vy) ? 'side' : t.vy < 0 ? 'up' : 'down';
+    const flip = view === 'side' && t.vx < 0;
+    const ga = t.kind === 'fantasma' ? ghostArt(t.id % 2 ? 'ghost_musician' : 'ghost_lady', view) : null;
+    const s = ga ?? threatSprite(t.kind, view);
+    const lift = t.kind === 'estatua' && t.state === 'frozen' ? 0 : hover(g.time, t.id * 2.4);
+    const y = t.y * T - s.oy * s.scale + lift;
     const ghostly = t.ghostly;
     if (!ghostly) shadow(c, t.x * T, t.y * T, t.kind === 'velado' ? 40 : t.kind === 'reptante' || t.kind === 'alto' || t.kind === 'consumido' || t.kind === 'cornudo' ? 18 : 12);
     const alpha = (ghostly ? 0.8 : 1) * t.alpha * (t.kind === 'presencia' ? 0.75 : 1);
-    blit(c, s.img, t.x * T - s.ox * s.scale, t.y * T - s.oy * s.scale + (ghostly ? Math.round(Math.sin(t.t * 2) * 2) : walkBob), t.face < 0 && t.kind !== 'velado', alpha, s.scale);
-    if (t.hurt > 0) { c.save(); c.globalCompositeOperation = 'lighter'; blit(c, s.img, t.x * T - s.ox * s.scale, t.y * T - s.oy * s.scale, t.face < 0 && t.kind !== 'velado', 0.6, s.scale); c.restore(); }
+    blit(c, s.img, t.x * T - s.ox * s.scale, y, flip, alpha, s.scale);
+    if (t.hurt > 0) { c.save(); c.globalCompositeOperation = 'lighter'; blit(c, s.img, t.x * T - s.ox * s.scale, y, flip, 0.6, s.scale); c.restore(); }
   } });
   list.push({ y: p.y, draw: () => drawPlayer(c, g, p.x * T, p.y * T) });
   list.sort((a, b) => a.y - b.y);

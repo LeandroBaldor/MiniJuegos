@@ -1,31 +1,68 @@
-// Mansión: Otro Mundo — los fantasmas y los demonios dibujados a partir de las referencias (PNG chicos en
-// assets/mansion). Se cargan una vez; mientras no llegan se usa el dibujo en texto de siempre.
+import side from './mansionCriaturasPerfil.png';
+import up from './mansionCriaturasEspalda.png';
+import down from './mansionCriaturas.png';
 import type { ThreatKind } from './mansionThreats';
 
-const URLS = import.meta.glob('./assets/mansion/*.png', { eager: true, import: 'default', query: '?url' }) as Record<string, string>;
-const cache = new Map<string, HTMLCanvasElement | null>();
-
-export function artImg(name: string): HTMLCanvasElement | null {
-  if (cache.has(name)) return cache.get(name)!;
-  cache.set(name, null);
-  const url = URLS[`./assets/mansion/${name}.png`];
-  if (!url || typeof Image === 'undefined' || typeof document === 'undefined') return null;
-  const im = new Image();
-  im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d')?.drawImage(im, 0, 0); cache.set(name, c); };
-  im.src = url;
-  return null;
-}
-
-// Qué dibujo usa cada fantasma (por su aspecto) y cada amenaza. eye = fila de los ojos (para el brillo en la oscuridad).
-export const GHOST_ART: Record<string, string> = {
-  ghost_girl: 'fantasma-nina', ghost_lady: 'fantasma-mujer', ghost_nurse: 'fantasma-enfermera', ghost_cultist: 'fantasma-acolita',
-  ghost_musician: 'fantasma-hombre', ghost_priest: 'fantasma-cura', ghost_guest: 'fantasma-huesped', ghost_man: 'fantasma-hombre',
+// Columna, fila y altura en p?xeles del mundo.
+type Cell = [number, number, number];
+export const THREAT_ART: Partial<Record<ThreatKind, Cell>> = {
+  cornudo: [0, 0, 36], imitador: [1, 0, 34], alto: [2, 0, 40], reptante: [3, 0, 29],
+  presencia: [0, 1, 38], espectro: [1, 1, 36], consumido: [2, 1, 32], sinrostro: [3, 1, 35],
+  gargola: [0, 2, 32], ojo: [1, 2, 29], velado: [2, 2, 64], estatua: [3, 2, 34],
+};
+export const GHOST_ART: Record<string, Cell> = {
+  ghost_girl: [0, 3, 25], ghost_lady: [1, 3, 34], ghost_nurse: [2, 3, 34], ghost_cultist: [3, 3, 34],
+  ghost_musician: [0, 4, 35], ghost_priest: [1, 4, 35], ghost_guest: [2, 4, 35], ghost_man: [3, 4, 35],
 };
 export const FEMALE_LOOKS = new Set(['ghost_girl', 'ghost_lady', 'ghost_nurse', 'ghost_cultist']);
-export const THREAT_ART: Partial<Record<ThreatKind, { name: string; eye: number }>> = {
-  cornudo: { name: 'demonio-bruto', eye: 9 }, imitador: { name: 'demonio-brujo', eye: 9 }, alto: { name: 'demonio-caballero', eye: 9 },
-  reptante: { name: 'demonio-sabueso', eye: 8 }, presencia: { name: 'demonio-espectro', eye: 7 }, espectro: { name: 'demonio-alada', eye: 8 },
-  consumido: { name: 'demonio-carne', eye: 5 }, sinrostro: { name: 'demonio-tentaculos', eye: 7 }, gargola: { name: 'demonio-gargola', eye: 10 },
-  ojo: { name: 'demonio-ojo', eye: 12 },
-};
-export function preloadArt() { for (const n of Object.values(GHOST_ART)) artImg(n); for (const v of Object.values(THREAT_ART)) if (v) artImg(v.name); }
+const sheets = { down, side, up };
+export type View = keyof typeof sheets;
+const cache = new Map<Cell, Partial<Record<View, HTMLCanvasElement>>>();
+const loading = new Set<View>();
+export function preloadArt() {
+  if (typeof Image === 'undefined') return;
+  for (const view of Object.keys(sheets) as View[]) loadView(view);
+}
+
+function loadView(view: View) {
+  if (loading.has(view)) return;
+  loading.add(view);
+  const image = new Image();
+  image.onload = () => {
+    const w = image.width / 4;
+    // Separaciones entre filas de cada l?mina, medidas en la imagen original.
+    const rows = {
+      down: [0, 281, 555, 828, 1090, 1402],
+      side: [0, 277, 545, 826, 1097, 1402],
+      up: [0, 278, 550, 814, 1092, 1402],
+    }[view].map(y => y * image.height / 1402);
+    for (const cell of [...Object.values(THREAT_ART), ...Object.values(GHOST_ART)]) {
+      const [col, row, size] = cell;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size * 4;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) continue;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(image, col * w + 2, rows[row] + 2, w - 4, rows[row + 1] - rows[row] - 4, 0, 0, canvas.width, canvas.height);
+      // Desvanecer la neblina antes de los bordes de cada aparici?n.
+      if (row >= 3) {
+        const r = canvas.width / 2;
+        const mask = ctx.createRadialGradient(r, r, r * 0.74, r, r, r * 1.02);
+        mask.addColorStop(0, '#fff');
+        mask.addColorStop(1, 'transparent');
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.fillStyle = mask;
+        ctx.fillRect(0, 0, r * 2, r * 2);
+      }
+      cache.set(cell, { ...cache.get(cell), [view]: canvas });
+    }
+  };
+  image.onerror = () => { loading.delete(view); };
+  image.src = sheets[view];
+}
+
+export function artImg(cell?: Cell, view: View = 'down') {
+  const frames = cell && cache.get(cell);
+  const img = frames?.[view] ?? frames?.down;
+  return img ? { img, ox: img.width / 2, oy: img.height, scale: 0.25 } : null;
+}

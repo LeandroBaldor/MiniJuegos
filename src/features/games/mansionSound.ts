@@ -163,7 +163,7 @@ export function sfx(name: string, pan = 0, gain = 1, muffle = false) {
   if (name === 'select' && playSample('seleccion', o, { gain: 0.8 })) return;
   if (name === 'demon') { // un gruñido de demonio (un pedazo de 2,5 a 4 s de demonio.mp3)
     const buf = samples.get('demonio');
-    if (buf) { const dur = 2.5 + Math.random() * 1.5; playSample('demonio', o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.25, gain: 1.1, rate: 0.92 + Math.random() * 0.16 }); }
+    if (buf) { const dur = 2.5 + Math.random() * 1.5; playSample('demonio', o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.25, gain: 1.265, rate: 0.92 + Math.random() * 0.16 }); }
     return;
   }
   if (name === 'collect' && playSample('recolectar', o, { gain: 1 })) return;

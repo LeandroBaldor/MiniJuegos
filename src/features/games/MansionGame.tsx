@@ -70,7 +70,7 @@ const ENDING_SFX: Record<Ending, string> = { salida: 'endgood', eclipse: 'endbad
 
 export function Mansion() {
   const fit = useFitScreen();
-  const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), miniRef = useRef<HTMLCanvasElement>(null), lowRef = useRef<HTMLCanvasElement | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), miniRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null), liveRef = useRef(false);
   const input = useRef<Input>({ up: false, down: false, left: false, right: false, run: false });
   const [status, setStatus] = useState<Status>('ready');
@@ -96,11 +96,12 @@ export function Mansion() {
     const k = Math.max(1, Math.round(ch / (12.5 * T)));
     const W = Math.ceil(cw / k), H = Math.ceil(ch / k);
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-    if (!lowRef.current) lowRef.current = document.createElement('canvas');
-    const low = lowRef.current; if (low.width !== W || low.height !== H) { low.width = W; low.height = H; }
-    const lc = low.getContext('2d'), ctx = canvas.getContext('2d'); if (!lc || !ctx) return;
-    const cam = drawGame(lc, g, W, H, dt);
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(low, 0, 0, W * k, H * k);
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
+    // Escala entera para el escenario, con resoluci?n nativa para las apariciones.
+    ctx.save();
+    ctx.scale(k, k);
+    const cam = drawGame(ctx, g, W, H, dt);
+    ctx.restore();
     if (statusRef.current === 'playing') drawPrompt(ctx, g, cam, k, dpr, W);
     const mini = miniRef.current;
     if (mini) { const fl = mapFloorRef.current ?? g.floor, sz = minimapSize(g, fl); if (mini.width !== sz.w || mini.height !== sz.h) { mini.width = sz.w; mini.height = sz.h; } const mc = mini.getContext('2d'); if (mc) drawMinimap(mc, g, fl); }
