@@ -820,17 +820,8 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   for (const fu of f.furn) if (fu.kind === 'window' && Math.abs(fu.x - p.x) < 14 && Math.abs(fu.y - p.y) < 10) light(fu.x + 0.5, fu.y + 1.5, 1.6 + (lightning > 0 ? 4 : 0), lightning > 0 ? 0.8 : 0.22); // la luna (y los relámpagos) por las ventanas
   c.drawImage(darkCanvas, 0, 0);
   if (bolt > 0) { c.fillStyle = `rgba(200,215,255,${(0.16 * bolt).toFixed(3)})`; c.fillRect(0, 0, W, H); }
-  // Lo que se ve aunque esté oscuro: los ojos de lo que acecha, las apariciones pálidas.
-  for (const t of g.threats) {
-    if (t.gone || t.floor !== g.floor || t.kind === 'estatua') continue;
-    const ex = t.x * T - camX, ey = t.y * T - camY, dd = Math.hypot(t.x - p.x, t.y - p.y);
-    if (dd < pr * 0.85 || dd > 12 || ex < -10 || ey < -10 || ex > W + 10 || ey > H + 10) continue;
-    if (Math.floor(t.t * 1.3 + t.id) % 6 === 0) continue;
-    const art = THREAT_ART[t.kind], aim = art ? artImg(art.name) : null;
-    const oy = t.kind === 'fantasma' ? 7 - 29 : aim && art ? art.eye - aim.height + 1 : t.kind === 'velado' ? -52 : t.kind === 'alto' ? -29 : t.kind === 'reptante' ? -6 : t.kind === 'consumido' ? -15 : -13;
-    const col = t.kind === 'fantasma' ? '#ff2a1a' : aim ? (t.kind === 'cornudo' ? '#ffb020' : '#ff2a1a') : t.kind === 'sinrostro' || t.kind === 'presencia' ? 'rgba(200,200,220,0.5)' : t.kind === 'espectro' ? '#ff3a2a' : '#e8e8d0';
-    R(c, col, Math.round(ex - 3), Math.round(ey + oy), 2, 1); R(c, col, Math.round(ex + 2), Math.round(ey + oy), 2, 1);
-  }
+  // Sin ojos que brillen en la oscuridad: lo que acecha solo se ve con tu luz, con un relámpago, o se oye.
+
   // Calor de la llama.
   if (isLit(L) && !p.hidden && L.type !== 'linterna') { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, p.x * T - camX, ly * T - camY, pr * T * 0.9, `rgba(${LIGHTS[L.type!].color},0.11)`); c.restore(); }
   // Escondido: se ve por una rendija.
