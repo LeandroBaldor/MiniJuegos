@@ -56,7 +56,7 @@ function rand(a: number, b: number) { return a + Math.random() * (b - a); }
 export function makeThreat(g: Game, kind: ThreatKind, floor: FloorId, x: number, y: number): Threat {
   const s = STATS[kind];
   return {
-    id: g.nextId++, kind, floor, x, y, hx: x, hy: y, state: kind === 'estatua' ? 'frozen' : 'patrol', stateT: 0, t: Math.random() * 9, life: s.life,
+    id: g.nextId++, kind, floor, x, y, hx: x, hy: y, state: kind === 'estatua' ? 'frozen' : 'patrol', stateT: 0, t: kind === 'fantasma' ? 0 : Math.random() * 9, life: s.life,
     path: [], pathT: 0, target: [x, y], lastSeen: null, seenT: 0, stun: 0, face: 1, ghostly: s.ghostly, hurt: 0, shot: 3, voiceT: rand(6, 14), vx: 0, vy: 0, alpha: kind === 'estatua' ? 1 : 0,
   };
 }
@@ -263,6 +263,8 @@ function catchPlayer(g: Game, t: Threat, fromHide: boolean) {
   }
   if (fromHide && p.hidden) { p.x = p.hideAt![0]; p.y = p.hideAt![1]; p.hidden = null; p.hideAt = null; say(g, '¡Te sacó del escondite!', 3); }
   hurtPlayer(g, s.dmg, (p.x - t.x) / (Math.hypot(p.x - t.x, p.y - t.y) || 1), (p.y - t.y) / (Math.hypot(p.x - t.x, p.y - t.y) || 1));
+  // El fantasma de la cacería no se va al lastimarte: sigue buscándote hasta que se cumple su minuto.
+  if (t.kind === 'fantasma') { t.state = 'search'; t.stateT = 0; t.lastSeen = [p.x, p.y]; t.path = []; t.sawHide = false; t.stun = 2; return; }
   t.state = 'retreat'; t.stateT = 0; t.path = []; t.sawHide = false;
   g.dir.tension = 0; g.dir.nextT = g.time + rand(40, 70);
 }
