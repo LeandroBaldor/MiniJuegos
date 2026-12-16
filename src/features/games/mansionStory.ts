@@ -476,7 +476,15 @@ export const ENTRY: Record<string, { if?: Cond; node: string }[]> = {
 export function entryNode(v: View, who: string) { return (ENTRY[who] ?? [{ node: who }]).find(e => check(v, e.if))!.node; }
 
 // ── Capítulos (en orden) y misiones secundarias.
-export interface Objective { label: string | ((v: View) => string); done: (v: View) => boolean }
+export interface Objective { label: string | ((v: View) => string); hint?: string; done: (v: View) => boolean }
+// Qué se habilita en cada capítulo (índice desde 0): antes de ese capítulo la cosa no se puede usar, el objeto
+// no aparece y la persona no está. Así nada de un capítulo posterior se puede hacer antes.
+export const GATE = {
+  items: { llave_biblioteca: 2, llave_despacho: 4, foto_2: 4, foto_3: 4, llave_capilla: 5, llave_sotano: 5, llave_cripta: 5, llave_ceremonial: 5 } as Record<string, number>,
+  docs: { partitura: 2, dibujo_elena: 2, tratado_ajedrez: 3, apuntes_ajedrez: 3, registro_orden: 3, manuscrito_copia: 3 } as Record<string, number>,
+  things: { simbolo_1: 1, simbolo_2: 1, simbolo_3: 1, piano: 2, estatuas: 2, estante: 3, retratos: 3, ajedrez: 3, fonografo: 4, tumba: 5, acertijo: 6, vision_ritual: 7, portal: 7 } as Record<string, number>,
+  npcs: { ines: 1, funes: 1, matilde: 1, bartolome: 2, lieder: 2, ignacio: 5 } as Record<string, number>,
+};
 export interface Chapter { id: string; title: string; where: string; objectives: Objective[] }
 const F = (f: string) => (v: View) => v.flags.has(f);
 const I = (i: string) => (v: View) => has(v, i);
@@ -487,74 +495,74 @@ export const CHAPTERS: Chapter[] = [
   {
     id: 'c1', title: 'Capítulo I · El despertar', where: 'Primer piso, ala este',
     objectives: [
-      { label: 'Encontrar una luz', done: v => I('vela_peq')(v) || F('salio_7')(v) },
-      { label: 'Salir de la habitación', done: F('salio_7') },
-      { label: 'Encontrar a alguien', done: F('hablo_ambrosio') },
-      { label: 'Esconderse de la Presencia', done: F('escondido') },
-      { label: 'Volver con Ambrosio', done: F('cap1') },
+      { label: 'Encontrar una luz', hint: 'En la habitación 7 (donde despertaste) hay una vela. Caminá hasta ella y se prende sola.', done: v => I('vela_peq')(v) || F('salio_7')(v) },
+      { label: 'Salir de la habitación', hint: 'Juntá la llave Nº 7, que también está en la habitación, y apretá E frente a la puerta.', done: F('salio_7') },
+      { label: 'Encontrar a alguien', hint: 'Seguí el pasillo hasta el rellano de la escalera grande: ahí hay un mayordomo. Hablale con E.', done: F('hablo_ambrosio') },
+      { label: 'Escaparle a la Presencia', hint: 'Cuando aparezca: escondete (E junto a un armario, una cama o una cortina) o apagá la luz (F) y quedate quieto unos segundos.', done: F('escondido') },
+      { label: 'Volver con Ambrosio', hint: 'Volvé al rellano de la escalera grande y hablá con Ambrosio.', done: F('cap1') },
     ],
   },
   {
     id: 'c2', title: 'Capítulo II · Los desconocidos', where: 'Primer piso, ala oeste y pasillo norte',
     objectives: [
-      { label: 'Encontrar a Inés', done: F('hablo_ines') },
-      { label: 'Encontrar al doctor Funes', done: F('hablo_funes') },
-      { label: 'Encontrar a Matilde', done: F('hablo_matilde') },
-      { label: v => `Encontrar los símbolos extraños (${count(v, SYMBOLS)}/3)`, done: v => count(v, SYMBOLS) === 3 },
+      { label: 'Encontrar a Inés', hint: 'Está encerrada en una habitación de huéspedes del primer piso. Golpeá su puerta (E) y convencela de que abra.', done: F('hablo_ines') },
+      { label: 'Encontrar al doctor Funes', hint: 'Anda por la galería de cuadros del primer piso.', done: F('hablo_funes') },
+      { label: 'Encontrar a Matilde', hint: 'Está en el pasillo norte del primer piso, tarareando.', done: F('hablo_matilde') },
+      { label: v => `Encontrar los símbolos extraños (${count(v, SYMBOLS)}/3)`, hint: 'Están tallados en las paredes de tres habitaciones de huéspedes del primer piso (la 1, la 4 y la 9). Acercate y apretá E.', done: v => count(v, SYMBOLS) === 3 },
     ],
   },
   {
     id: 'c3', title: 'Capítulo III · Los habitantes de la oscuridad', where: 'Planta baja y segundo piso',
     objectives: [
-      { label: 'Entrar en la biblioteca', done: F('en_pb:L') },
-      { label: 'Hablar con Bartolomé', done: F('hablo_bartolome') },
-      { label: 'Encontrar la partitura de la canción de cuna', done: D('partitura') },
-      { label: 'Tocar la canción en el piano', done: F('piano_ok') },
-      { label: 'Saludar a las estatuas del jardín como Elena', done: F('estatuas_ok') },
+      { label: 'Entrar en la biblioteca', hint: 'Bajá a la planta baja por la escalera de servicio. La llave de la biblioteca está en la cocina.', done: F('en_pb:L') },
+      { label: 'Hablar con Bartolomé', hint: 'El mayordomo de la biblioteca. Preguntale todo.', done: F('hablo_bartolome') },
+      { label: 'Encontrar la partitura de la canción de cuna', hint: 'Subí al desván, en el segundo piso. Ahí también hay un dibujo de Elena.', done: D('partitura') },
+      { label: 'Tocar la canción en el piano', hint: 'En la sala de música (planta baja). Tocá las notas de la partitura en orden.', done: F('piano_ok') },
+      { label: 'Saludar a las estatuas del jardín como Elena', hint: 'El piano te da la llave del jardín. El dibujo de Elena dice en qué orden tocar las estatuas.', done: F('estatuas_ok') },
     ],
   },
   {
     id: 'c4', title: 'Capítulo IV · La Orden del Velo', where: 'Biblioteca y galería I',
     objectives: [
-      { label: 'Descubrir la entrada secreta de la biblioteca', done: F('pasaje_biblioteca') },
-      { label: 'Leer el registro de los participantes', done: D('registro_orden') },
-      { label: 'Ordenar los retratos de la familia', done: F('retratos_ok') },
-      { label: 'Terminar la partida de ajedrez del señor', done: F('ajedrez_ok') },
-      { label: 'Enfrentar al doctor Funes', done: F('funes_confeso') },
+      { label: 'Descubrir la entrada secreta de la biblioteca', hint: 'Bartolomé dijo que el señor «siempre empezaba por el Infierno». Revisá el estante grande de la biblioteca.', done: F('pasaje_biblioteca') },
+      { label: 'Leer el registro de los participantes', hint: 'Está en el archivo secreto, detrás del estante.', done: D('registro_orden') },
+      { label: 'Ordenar los retratos de la familia', hint: 'En la galería de cuadros del primer piso. Tocalos del año más viejo al más nuevo (mirá las placas).', done: F('retratos_ok') },
+      { label: 'Terminar la partida de ajedrez del señor', hint: 'En el salón de juegos (planta baja). Las pistas: los apuntes de ajedrez de ese salón y el tratado de la biblioteca.', done: F('ajedrez_ok') },
+      { label: 'Enfrentar al doctor Funes', hint: 'Con el registro leído, hablale a Funes en la galería: está en la lista.', done: F('funes_confeso') },
     ],
   },
   {
     id: 'c5', title: 'Capítulo V · El rostro olvidado', where: 'Segundo piso y despacho',
     objectives: [
-      { label: v => `Juntar los pedazos de la fotografía (${v.flags.has('rec_foto') ? 3 : ['foto_1', 'foto_2', 'foto_3'].filter(f => has(v, f)).length}/3)`, done: F('rec_foto') },
-      { label: 'Escuchar la grabación del despacho', done: F('rec_grabacion') },
+      { label: v => `Juntar los pedazos de la fotografía (${v.flags.has('rec_foto') ? 3 : ['foto_1', 'foto_2', 'foto_3'].filter(f => has(v, f)).length}/3)`, hint: 'Uno estaba detrás de los retratos. Otro, en una habitación de huéspedes del segundo piso. El último, en el laboratorio de Funes (te dio la llave).', done: F('rec_foto') },
+      { label: 'Escuchar la grabación del despacho', hint: 'El despacho del señor está en el primer piso. Su llave está en el dormitorio principal. Usá el fonógrafo (E).', done: F('rec_grabacion') },
     ],
   },
   {
     id: 'c6', title: 'Capítulo VI · El Libro del Velo', where: 'Capilla, sótano y catacumbas',
     objectives: [
-      { label: 'Bajar al sótano', done: F('en_sot') },
-      { label: 'Llegar a las catacumbas', done: F('en_cat') },
-      { label: 'Abrir la cripta de la familia', done: F('en_cat:R') },
-      { label: 'Encontrar el Libro del Velo', done: I('libro') },
+      { label: 'Bajar al sótano', hint: 'La llave de la capilla está en el dormitorio principal. En la capilla (planta baja), el Padre Ignacio guarda la llave del sótano.', done: F('en_sot') },
+      { label: 'Llegar a las catacumbas', hint: 'Desde el sótano hay una escalera que baja más.', done: F('en_cat') },
+      { label: 'Abrir la cripta de la familia', hint: 'La llave de la cripta estaba en el despacho del señor, junto al fonógrafo.', done: F('en_cat:R') },
+      { label: 'Encontrar el Libro del Velo', hint: 'Mirá adentro de la tumba del señor, en la cripta.', done: I('libro') },
     ],
   },
   {
     id: 'c7', title: 'Capítulo VII · Las palabras', where: 'Catacumbas',
     objectives: [
-      { label: 'Leer cómo se cierra la puerta', done: D('libro_velo') },
-      { label: 'La palabra del agua (la placa de la fuente)', done: I('sello_1') },
-      { label: 'La palabra del juego (la placa del ajedrez)', done: I('sello_2') },
-      { label: 'La palabra de la piedra (la losa de las catacumbas)', done: I('sello_3') },
+      { label: 'Leer cómo se cierra la puerta', hint: 'Abrí el Libro del Velo en «Notas» y leé la última página.', done: D('libro_velo') },
+      { label: 'La palabra del agua (la placa de la fuente)', hint: 'La placa que salió de la fuente del jardín.', done: I('sello_1') },
+      { label: 'La palabra del juego (la placa del ajedrez)', hint: 'La placa que estaba en la torre de ajedrez.', done: I('sello_2') },
+      { label: 'La palabra de la piedra (la losa de las catacumbas)', hint: 'En las catacumbas hay una losa con un acertijo. Pensá en lo que perdiste al despertar.', done: I('sello_3') },
     ],
   },
   {
     id: 'c8', title: 'Capítulo VIII · La puerta', where: 'Nivel del ritual',
     objectives: [
-      { label: 'Recordar aquella noche', done: F('rec_vision') },
-      { label: 'Encontrar la cámara del portal', done: F('en_rit:P') },
-      { label: 'Enfrentar al Velado y cerrar el portal', done: F('portal_cerrado') },
-      { label: 'Salir por la puerta', done: F('salio') },
+      { label: 'Recordar aquella noche', hint: 'Bajá por la escalera que se abrió bajo la losa y entrá a la cámara del ritual.', done: F('rec_vision') },
+      { label: 'Encontrar la cámara del portal', hint: 'La puerta de la cámara se abre con la llave ceremonial, que estaba en la cripta.', done: F('en_rit:P') },
+      { label: 'Enfrentar al Velado y cerrar el portal', hint: 'Llegá al portal y decí las tres palabras en el orden del libro. El crucifijo y el agua bendita frenan al Velado.', done: F('portal_cerrado') },
+      { label: 'Salir por la puerta', hint: 'Aguantá hasta que la puerta SALIDA se abra del todo y entrá.', done: F('salio') },
     ],
   },
 ];

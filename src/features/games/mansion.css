@@ -225,3 +225,6 @@
 .mansion .mn-item-desc{font-size:1rem}
 .mansion .runner-overlay .mn-paper p.mn-paper-warn{margin-top:.9rem;color:#6a0a12;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 @media (max-width:700px){.mansion .runner-overlay>div.mn-paper-wrap{gap:.4rem}.mansion .mn-paper-wrap .mn-paper{font-size:clamp(.72rem,min(3.4vw,2.3vh),1rem);padding:.7rem .9rem .8rem}.mansion .runner-overlay .mn-paper p{line-height:1.18;margin-bottom:.15rem}.mansion .runner-overlay .mn-paper p.mn-paper-warn{margin-top:.35rem}}
+/* Cómo cumplir cada tarea (la pista de la submisión). */
+.mansion .mn-mission-hint{margin:.25rem 0 0;font:.88rem/1.3 Georgia,serif;color:#cbbc9e}
+.mansion .mn-obj-hint{display:block;margin:.1rem 0 .35rem 1.1rem;font:.8rem/1.3 Georgia,serif;color:#a8987c}

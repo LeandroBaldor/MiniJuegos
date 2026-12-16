@@ -3,7 +3,7 @@
 // en cada cuadro se copia el pedazo que se ve y encima van las puertas, las escaleras, los personajes, los
 // efectos y la oscuridad, que tapa todo salvo lo que alumbran las luces (y las luces no atraviesan paredes).
 import { CELL, DOOR, FLOOR, VOID, WALL, lightPolygon, type Door, type Floor, type Furn, type Room, type Stair, type Thing } from './mansionWorld';
-import { SALIDA_OPEN, curFloor, faceAngle, lightRadius, nearThing, npcVisible, playerLit, type Game } from './mansion';
+import { SALIDA_OPEN, itemReady, curFloor, faceAngle, lightRadius, nearThing, npcVisible, playerLit, type Game } from './mansion';
 import { ITEMS, NPCS, type NpcLook } from './mansionStory';
 import { LIGHTS, isLit } from './mansionLight';
 import type { ThreatKind } from './mansionThreats';
@@ -748,7 +748,7 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   for (const [x, y] of f.candles) if (inView(x, y)) { const lit = g.candles.some(cc => cc.floor === g.floor && cc.x === x && cc.y === y); drawFurnBase(c, { kind: 'candelabra', x, y, w: 1, h: 1, solid: false, v: 0, room: 0 }, ''); if (!lit) { R(c, '#3a3a3a', x * T + 3, y * T - 7, 2, 2); R(c, '#3a3a3a', x * T + 7, y * T - 7, 2, 2); R(c, '#3a3a3a', x * T + 11, y * T - 7, 2, 2); } }
   // Objetos en el piso.
   for (const it of g.items) {
-    if (it.taken || it.floor !== g.floor || !inView(it.x, it.y)) continue;
+    if (it.taken || it.floor !== g.floor || !itemReady(g, it) || !inView(it.x, it.y)) continue;
     const icon = it.doc ? 'doc' : ITEMS[it.item!].icon, bob = Math.round(Math.sin(g.time * 3 + it.i) * 1.5);
     shadow(c, it.x * T, it.y * T + 4, 8);
     c.drawImage(iconFor(icon), Math.round(it.x * T - 8), Math.round(it.y * T - 12 + bob));

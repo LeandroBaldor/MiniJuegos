@@ -2,7 +2,7 @@
 // los diálogos, los capítulos y la partida guardada. La luz está en mansionLight.ts, la arquitectura en
 // mansionWorld.ts, las amenazas y el director de terror en mansionThreats.ts.
 import { type FloorId, type Lock } from './mansionData';
-import {
+import { GATE,
   CHAPTERS, DIALOG, DOCS, ENDINGS, EVIDENCE, ITEMS, MEMORIES, PUZZLES, SOULS, check, currentChapter, entryNode, NPCS,
   type DlgNode, type Effect, type Ending, type NpcId, type Option, type View,
 } from './mansionStory';
@@ -274,7 +274,7 @@ export function nearThing(g: Game): Near {
   for (const n of g.npcs) { if (n.gone || n.floor !== g.floor || !npcVisible(g, n)) continue; const d = Math.hypot(n.x - p.x, n.y - p.y); if (d < bd) { bd = d; best = { kind: 'npc', npc: n }; } }
   if (best) return best;
   bd = 1.6;
-  for (const t of f.things) { if (t.kind === 'exitdoor') continue; const d = Math.hypot(t.x + 0.5 - p.x, t.y + 0.5 - p.y); if (d < bd) { bd = d; best = { kind: 'thing', thing: t }; } }
+  for (const t of f.things) { if (t.kind === 'exitdoor' || !thingReady(g, t.id)) continue; const d = Math.hypot(t.x + 0.5 - p.x, t.y + 0.5 - p.y); if (d < bd) { bd = d; best = { kind: 'thing', thing: t }; } }
   if (best) return best;
   const [fx, fy] = FACE[p.face];
   const d = doorAt(g, f, p.x + fx * 0.9, p.y + fy * 0.9 - 0.1);
@@ -289,7 +289,10 @@ export function nearThing(g: Game): Near {
   for (const [x, y] of f.candles) if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < 1.5 && !g.candles.some(c => c.floor === g.floor && c.x === x && c.y === y)) return { kind: 'candle', x, y };
   return null;
 }
-export const npcVisible = (g: Game, n: Npc) => { const s = NPCS[n.id].showIf; return !s || g.flags.has(s); };
+export const npcVisible = (g: Game, n: Npc) => { const s = NPCS[n.id].showIf; return (!s || g.flags.has(s)) && g.chapter >= (GATE.npcs[n.id] ?? 0); };
+// ¿Ya se habilitó en este capítulo?
+export const itemReady = (g: Game, it: ItemSpot) => g.chapter >= ((it.item ? GATE.items[it.item] : it.doc ? GATE.docs[it.doc] : 0) ?? 0);
+export const thingReady = (g: Game, id: string) => g.chapter >= (GATE.things[id] ?? 0);
 export function interact(g: Game) {
   if (g.phase !== 'play') return;
   const n = nearThing(g);
@@ -405,6 +408,8 @@ function enterRoom(g: Game) {
 // ── Un paso del juego.
 export function step(g: Game, input: Input, dt: number) {
   if (g.msg) { g.msg.t -= dt; if (g.msg.t <= 0) g.msg = null; }
+  // Las tareas se tildan solas: se revisa el avance siempre (no solo al juntar algo o cerrar un diálogo).
+  if (g.phase === 'play') updateProgress(g);
   g.shake = Math.max(0, g.shake - dt); g.flash = Math.max(0, g.flash - dt);
   for (const f of g.puffs) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.kind === 'soul' || f.kind === 'ember' ? -1 : 5) * dt; }
   g.puffs = g.puffs.filter(f => f.t < f.life);
@@ -472,7 +477,7 @@ export function step(g: Game, input: Input, dt: number) {
   if (!p.hidden && g.stairCd <= 0) for (const s of f.stairs) if (Math.hypot(s.x + 0.5 - p.x, s.y + 0.5 - p.y) < 0.75) { takeStairs(g, s); break; }
   // Juntar cosas.
   for (const it of g.items) {
-    if (it.taken || it.floor !== g.floor || p.hidden || Math.hypot(it.x - p.x, it.y - p.y) > 0.75) continue;
+    if (it.taken || it.floor !== g.floor || p.hidden || !itemReady(g, it) || Math.hypot(it.x - p.x, it.y - p.y) > 0.75) continue;
     it.taken = true;
     if (it.doc) addDoc(g, it.doc);
     else if (it.item) { giveItem(g, it.item, it.n); say(g, `Encontraste: ${ITEMS[it.item].name}${it.n > 1 ? ` ×${it.n}` : ''}`, 2.6); g.events.push({ type: 'pickup', item: it.item }); }

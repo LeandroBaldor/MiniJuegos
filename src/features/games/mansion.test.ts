@@ -3,7 +3,7 @@ import { FLOORS, PLACES, DOORS, type FloorId } from './mansionData';
 import { DOOR, FLOOR, buildWorld } from './mansionWorld';
 import { CHAPTERS, DIALOG, DOCS, ENTRY, ITEMS, currentChapter } from './mansionStory';
 import {
-  choose, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, startDialog, step, toSave, tryDoor, view, finish,
+  choose, nearThing, npcVisible, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, startDialog, step, toSave, tryDoor, view, finish,
   type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
@@ -47,6 +47,7 @@ function goRoom(g: Game, id: string) {
 function grab(g: Game, id: string) {
   const it = g.items.find(i => (i.item === id || i.doc === id) && !i.taken)!;
   expect(it, id).toBeTruthy();
+  step(g, idle, 0.016); // que el juego registre el capítulo actual
   goTo(g, it.floor, it.x, it.y, id);
   expect(it.taken, id).toBe(true);
 }
@@ -161,7 +162,6 @@ describe('Mansión: Otro Mundo', () => {
     expect(currentChapter(view(g))?.id).toBe('c4');
     // Capítulo IV.
     useThing(g, 'estante', '«La Divina Comedia: Infierno»', 'Bien'); grab(g, 'registro_orden'); grab(g, 'manuscrito_copia');
-    grab(g, 'llave_despacho'); open(g, 'p1:n', 'p1:O'); grab(g, 'arbol_genealogico');
     useThing(g, 'retratos', 'Edmundo', 'Leonor', 'Elena', 'La familia', 'Tomarlo'); expect(g.inv.foto_1).toBe(1);
     talk(g, 'funes', 'Usted está en el registro'); expect(g.inv.llave_laboratorio).toBe(1);
     grab(g, 'bestiario'); useThing(g, 'ajedrez', 'Torre a e8', 'Tomarlo'); expect(g.inv.sello_2).toBe(1);
@@ -170,6 +170,7 @@ describe('Mansión: Otro Mundo', () => {
     open(g, 'pb:s', 'pb:3'); grab(g, 'llave_11'); open(g, 'p2:w', 'p2:a'); grab(g, 'llave_12'); open(g, 'p2:w', 'p2:b'); grab(g, 'llave_13'); open(g, 'p2:w', 'p2:c'); grab(g, 'foto_2');
     open(g, 'p2:n', 'p2:X'); grab(g, 'foto_3');
     expect(g.flags.has('rec_foto')).toBe(true); expect(g.inv.fotografia).toBe(1);
+    grab(g, 'llave_despacho'); open(g, 'p1:n', 'p1:O'); grab(g, 'arbol_genealogico');
     useThing(g, 'fonografo', 'Darle cuerda', '...');
     expect(currentChapter(view(g))?.id).toBe('c6');
     // Capítulo VI: el Libro del Velo, en la tumba vacía de Edmundo.
@@ -245,6 +246,18 @@ describe('Mansión: Otro Mundo', () => {
     expect([k.floor, k.p.x, k.p.y]).toEqual(['p1', g.p.x, g.p.y]);
   });
 
+  it('nada de un capítulo posterior se puede hacer antes', () => {
+    const g = newGame('tranquilo'); g.phase = 'play';
+    const spot = (id: string) => g.items.find(i => i.item === id || i.doc === id)!;
+    const it = spot('llave_capilla'); g.floor = it.floor; g.p.x = it.x; g.p.y = it.y; step(g, idle, 0.05);
+    expect(g.inv.llave_capilla ?? 0).toBe(0); // capítulo I: no aparece
+    const th = g.world.floors.pb.things.find(t => t.id === 'piano')!; g.floor = 'pb'; g.p.x = th.x + 0.5; g.p.y = th.y + 1.2;
+    expect(nearThing(g)?.kind === 'thing' && nearThing(g)?.kind === 'thing' ? (nearThing(g) as { thing: { id: string } }).thing.id : null).not.toBe('piano');
+    expect(npcVisible(g, g.npcs.find(n => n.id === 'ines')!)).toBe(false);
+    g.chapter = 5; g.floor = it.floor; g.p.x = it.x; g.p.y = it.y; step(g, idle, 0.05);
+    expect(g.inv.llave_capilla).toBe(1);
+  });
+
   it('cada ~5 minutos un fantasma sale a buscarte (no en el tutorial)', () => {
     const g = newGame('tranquilo'); g.phase = 'play';
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
@@ -258,6 +271,16 @@ describe('Mansión: Otro Mundo', () => {
     }
     expect(first).toBeGreaterThan(140); expect(first).toBeLessThan(170);
     expect(second - first).toBeGreaterThan(260); expect(second - first).toBeLessThan(340);
+  });
+
+  it('el fantasma de la cacería persigue un minuto y desaparece', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 2;
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    const t = makeThreat(g, 'fantasma', 'p1', g.p.x + 5, g.p.y); g.threats = [t]; g.p.inv = 999;
+    for (let k = 0; k < 55 * 20; k++) { g.p.moving = true; updateThreats(g, 0.05); g.p.inv = 999; }
+    expect(g.threats.includes(t)).toBe(true); // todavía te persigue
+    for (let k = 0; k < 8 * 20; k++) updateThreats(g, 0.05);
+    expect(g.threats.includes(t)).toBe(false); // al minuto, se fue
   });
 
   it('los fantasmas atacan si caminás; con la luz apagada y quieto no te ven', () => {

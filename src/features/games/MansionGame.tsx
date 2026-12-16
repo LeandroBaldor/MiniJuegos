@@ -43,18 +43,18 @@ interface Hud {
   hp: number; phase: Game['phase']; msg: string | null; dialog: string | null; touched: string[]; who: string | null; title: string | null; text: string; options: string[];
   reading: string | null; ending: Ending | null; clock: string; late: boolean; chapter: number; objective: string; room: string; floor: FloorId; floorName: string;
   light: { type: LightType | null; left: number; frac: number; on: boolean; lit: boolean }; sources: { type: LightType; label: string }[];
-  inv: [string, number][]; docs: string[]; evidence: string[]; journal: Game['journal']; chapters: { title: string; done: boolean; current: boolean; objectives: { label: string; done: boolean }[] }[];
+  inv: [string, number][]; docs: string[]; evidence: string[]; journal: Game['journal']; chapters: { title: string; done: boolean; current: boolean; objectives: { label: string; hint: string; done: boolean }[] }[]; hint: string;
   side: { title: string; hint: string; done: boolean }[]; hidden: boolean; cross: number; time: number; deaths: number; floors: FloorId[]; mode: Mode; started: boolean; souls: number; memories: number; seals: number;
 }
 function hudOf(g: Game): Hud {
   const v = view(g), L = g.light, n = dialogNode(g);
-  const chapters = CHAPTERS.map((c, i) => ({ title: c.title, done: chapterDone(v, c), current: i === g.chapter, objectives: c.objectives.map(o => ({ label: typeof o.label === 'function' ? o.label(v) : o.label, done: o.done(v) })) }));
+  const chapters = CHAPTERS.map((c, i) => ({ title: c.title, done: chapterDone(v, c), current: i === g.chapter, objectives: c.objectives.map(o => ({ label: typeof o.label === 'function' ? o.label(v) : o.label, hint: o.hint ?? '', done: o.done(v) })) }));
   const cur = chapters[g.chapter], next = cur?.objectives.find(o => !o.done);
   const who = n ? (n.who === 'cosa' ? n.title ?? '' : NPCS[n.who as NpcId].name) : null;
   return {
     hp: Math.ceil(g.p.hp), phase: g.phase, msg: g.msg?.text ?? null, dialog: g.dialog, touched: g.seq.retratos ?? [], who, title: n ? (n.who === 'cosa' ? null : n.title ?? NPCS[n.who as NpcId].role) : null,
     text: g.dialog ? dialogText(g) : '', options: g.dialog ? dialogOptions(g).map(o => o.label) : [], reading: g.reading, ending: g.ending,
-    clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 40, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Saliste.',
+    clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 40, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Saliste.', hint: next?.hint ?? '',
     room: g.world.rooms[g.room]?.name ?? '', floor: g.floor, floorName: curFloor(g).name,
     light: { type: L.type, left: Math.ceil(L.left), frac: lightFrac(L), on: L.on, lit: isLit(L) },
     sources: available(g.inv, L).map(t => ({ type: t, label: (t === 'lampara' || t === 'linterna') ? `${formatMansionTime(L.type === t ? L.left : L.tank[t])}` : `×${g.inv[t] ?? 0}${L.type === t ? ' + la prendida' : ''}` })),
@@ -406,6 +406,7 @@ export function Mansion() {
         <section className="mn-box mn-now">
           <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Mansión: Otro Mundo'}</h3>
           <p className="mn-mission-title" data-testid="mn-objective">{hud ? (hud.objective || '—') : 'Empezá una partida.'}</p>
+          {hud?.hint && <p className="mn-mission-hint" data-testid="mn-hint">💡 {hud.hint}</p>}
         </section>
         <nav className="mn-tabs" role="tablist" aria-label="Categorías">
           {TABS.map(([id, icon, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'mn-on' : ''} title={label} onClick={() => setTab(id)}><span aria-hidden="true">{icon}</span><small>{label}</small></button>)}
@@ -424,7 +425,7 @@ export function Mansion() {
             <ul className="mn-docs">{DOC_ORDER.map(d => hud?.docs.includes(d) ? <li key={d}><button type="button" onClick={() => readDoc(d)}>📜 {DOCS[d].title}</button></li> : <li key={d} className="mn-missing">· · ·</li>)}</ul></>}
           {tab === 'misiones' && <><h3>Misiones</h3>
             <ul className="mn-chapters">{(hud?.chapters ?? CHAPTERS.map(c => ({ title: c.title, done: false, current: false, objectives: [] }))).map((c, i) => (c.done || c.current) ? <li key={i} className={c.done ? 'mn-done' : 'mn-cur'}><strong>{c.done ? '✓ ' : ''}{c.title}</strong>
-              {c.current && <ul className="mn-objectives">{c.objectives.map((o, j) => <li key={j} className={o.done ? 'mn-done' : ''}>{o.done ? '✓' : '○'} {o.label}</li>)}</ul>}</li> : <li key={i} className="mn-missing">· · ·</li>)}</ul>
+              {c.current && <ul className="mn-objectives">{c.objectives.map((o, j) => <li key={j} className={o.done ? 'mn-done' : ''}>{o.done ? '✓' : '○'} {o.label}{!o.done && o.hint && <small className="mn-obj-hint">{o.hint}</small>}</li>)}</ul>}</li> : <li key={i} className="mn-missing">· · ·</li>)}</ul>
             {(hud?.side.length ?? 0) > 0 && <><h3 className="mn-h3b">Secundarias</h3><ul className="mn-objectives">{hud!.side.map(s => <li key={s.title} className={s.done ? 'mn-done' : ''} title={s.hint}>{s.done ? '✓' : '○'} {s.title}<small>{s.hint}</small></li>)}</ul></>}
           </>}
           {tab === 'pistas' && <><h3>Evidencias</h3>

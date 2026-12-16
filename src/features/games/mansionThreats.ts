@@ -15,10 +15,12 @@ export interface Threat {
   id: number; kind: ThreatKind; floor: FloorId; x: number; y: number; hx: number; hy: number; state: ThreatState; stateT: number; t: number; life: number;
   path: [number, number][]; pathT: number; target: [number, number]; lastSeen: [number, number] | null; seenT: number; stun: number; face: number;
   ghostly: boolean; scripted?: boolean; sawHide?: boolean; gone?: boolean; hp?: number; max?: number; hurt: number; shot: number; voiceT: number; vx: number; vy: number; alpha: number;
-}
+ safe?: number }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
 export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number }
+// Cuánto dura un fantasma de la cacería (segundos): un minuto y desaparece.
+export const FANTASMA_TIME = 60;
 export const newDirector = (): Director => ({ tension: 0, nextT: 35, envT: 25, lastEnv: '', envCount: {}, appT: 18, ghostT: 150, hunt: false, consumidoT: 0, spawned: 0 });
 
 // Cómo es cada amenaza: velocidad patrullando y persiguiendo, cuánto ve con tu luz prendida y apagada,
@@ -34,7 +36,7 @@ export const STATS: Record<ThreatKind, { name: string; walk: number; run: number
   consumido: { name: 'El Consumido', walk: 1.6, run: 3.1, sight: 9, dark: 9, hear: 1.2, ghostly: false, dmg: 30, life: 60 },
   espectro: { name: 'La Alada', walk: 0.9, run: 2, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
   gargola: { name: 'La Gárgola', walk: 1.3, run: 3.5, sight: 9, dark: 3, hear: 1, ghostly: false, dmg: 22, life: 75 },
-  fantasma: { name: 'Un fantasma', walk: 1.5, run: 2.7, sight: 8, dark: 3, hear: 1, ghostly: true, dmg: 14, life: 50 },
+  fantasma: { name: 'Un fantasma', walk: 1.5, run: 2.7, sight: 8, dark: 3, hear: 1, ghostly: true, dmg: 14, life: 999 },
   ojo: { name: 'El Ojo', walk: 0.7, run: 1.6, sight: 12, dark: 5, hear: 0.6, ghostly: true, dmg: 18, life: 80 },
   velado: { name: 'El Velado', walk: 1.3, run: 1.6, sight: 40, dark: 40, hear: 1, ghostly: false, dmg: 16, life: Infinity },
 };
@@ -229,9 +231,17 @@ export function updateThreats(g: Game, dt: number) {
       }
       default: break;
     }
-    // La Presencia del principio: te encuentra y te asusta, pero no te lastima. Si te escondés, se va.
+    // El fantasma de la cacería: te busca y te persigue un minuto, y después se desvanece.
+    if (t.kind === 'fantasma' && t.t > FANTASMA_TIME) {
+      if (t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
+      t.stun = 9; t.vx = t.vy = 0; t.alpha = Math.max(0, 1 - (t.t - FANTASMA_TIME) / 1.5);
+      if (t.alpha <= 0) { t.gone = true; if (d < 14) say(g, 'El fantasma se desvanece... por ahora.', 3); }
+    }
+    // La Presencia del principio: si te escondés, o apagás la luz y te quedás quieto unos segundos, pasa de largo y se va.
     if (t.kind === 'presencia') {
-      if (p.hidden && p.hideT > 2.5 && d > 1.5 && !g.flags.has('escondido') && t.stateT > 2) { g.flags.add('escondido'); t.state = 'retreat'; t.stateT = 0; say(g, 'La Presencia pasa de largo... y se va. Volvé con Ambrosio.', 5); g.events.push({ type: 'save' }); }
+      const safe = p.hidden || (!playerLit(g) && !p.moving);
+      t.safe = safe && d > 1.2 && t.t > 1.5 ? (t.safe ?? 0) + dt : 0;
+      if (t.safe > 2.5 && !g.flags.has('escondido')) { g.flags.add('escondido'); t.state = 'retreat'; t.stateT = 0; say(g, 'La Presencia no te encontró: pasa de largo... y se va. Volvé con Ambrosio.', 5); g.events.push({ type: 'save' }); }
       if (t.stateT > 60 && t.state !== 'retreat') { t.state = 'suspicious'; t.stateT = 0; goTo(g, t, p.x, p.y); }
     }
   }
