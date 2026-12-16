@@ -16,7 +16,7 @@ import { lineOfSight } from './mansionWorld';
 import { FLOORS, type FloorId } from './mansionData';
 import { THUNDER_HITS, hasSample, mansionAudio, setAmbient, setMusicDeep, setSteps, sfx, startAmbient, startMusic, stopAmbient, stopMusic, thunderTime } from './mansionSound';
 import { FEMALE_LOOKS, preloadArt } from './mansionImages';
-import { PORTRAIT_NAME, PORTRAIT_WALL, PORTRAIT_YEAR, portraitUrl } from './mansionPortraits';
+import { PORTRAIT_NAME, PORTRAIT_WALL, PORTRAIT_YEAR } from './mansionPortraits';
 import './mansion.css';
 
 const RECORD_KEY = 'escritorio-personal-juegos:mansion-record';
@@ -312,7 +312,7 @@ export function Mansion() {
       <img src={iconUrl(ITEMS[id].icon)} alt="" width={48} height={48} draggable={false} /><span className="mn-inv-name">{ITEMS[id].name}</span>{n > 1 && <b>×{n}</b>}
     </button></li>)}
   </ul>;
-  const desc = picked && hud?.inv.some(([id]) => id === picked) ? <div className="mn-item-desc"><strong>{ITEMS[picked].name}</strong><p>{ITEMS[picked].desc}</p>{picked === 'te' && <button type="button" onClick={() => act('tea')}>Tomar el té</button>}</div> : null;
+  const desc = picked && hud?.inv.some(([id]) => id === picked) ? <div className="mn-item-desc"><strong>{ITEMS[picked].name}</strong><MansionPhoto id={picked} /><p>{ITEMS[picked].desc}</p>{picked === 'te' && <button type="button" onClick={() => act('tea')}>Tomar el té</button>}</div> : null;
   const L = hud?.light;
 
   return <section className="runner mansion" style={fit} aria-label="Mansión: Otro Mundo">
@@ -341,10 +341,11 @@ export function Mansion() {
         {playing && hud.msg && hud.phase === 'play' && <div className="mn-msg" role="status" data-testid="mn-msg">{hud.msg}</div>}
         {playing && hud.phase === 'dialog' && hud.who !== null && <div className="mn-dialog" role="dialog" aria-label={hud.who} data-testid="mn-dialog">
           <div className="mn-dialog-who"><strong>{hud.who}</strong>{hud.title && <small>{hud.title}</small>}</div>
+          <MansionPhoto id={hud.dialog} />
           <p className="mn-dialog-text">{hud.text}</p>
           {hud.dialog === 'retratos' && <div className="mn-portraits" data-testid="mn-portraits">
             {PORTRAIT_WALL.map((id, i) => { const at = hud.touched.indexOf(id); return <button type="button" key={id} className={at >= 0 ? 'mn-touched' : ''} onClick={() => pickOption(i)}>
-              <img src={portraitUrl(id)} alt={PORTRAIT_NAME[id]} /><span className="mn-plaque">{PORTRAIT_YEAR[id]}</span><small>{PORTRAIT_NAME[id]}</small>{at >= 0 && <b className="mn-order">{at + 1}</b>}
+              <MansionPhoto id={id} /><span className="mn-plaque">{PORTRAIT_YEAR[id]}</span><small>{PORTRAIT_NAME[id]}</small>{at >= 0 && <b className="mn-order">{at + 1}</b>}
             </button>; })}
           </div>}
           <ol className={`mn-dialog-options${hud.options.length > 5 ? ' mn-grid' : ''}`}>
@@ -354,6 +355,7 @@ export function Mansion() {
         {playing && hud.phase === 'doc' && hud.reading && <div className="mn-doc-wrap" role="dialog" aria-label={DOCS[hud.reading].title} data-testid="mn-doc" onClick={shutDoc}>
           <article className="mn-doc mn-paper" onClick={e => e.stopPropagation()}>
             <h2>{DOCS[hud.reading].title}</h2>
+            <MansionPhoto id={hud.reading} />
             {DOCS[hud.reading].text.split('\n').map((l, i) => <p key={i}>{l || ' '}</p>)}
             <button type="button" onClick={shutDoc} autoFocus>Cerrar <kbd>E</kbd></button>
           </article>
@@ -429,7 +431,7 @@ export function Mansion() {
             {(hud?.side.length ?? 0) > 0 && <><h3 className="mn-h3b">Secundarias</h3><ul className="mn-objectives">{hud!.side.map(s => <li key={s.title} className={s.done ? 'mn-done' : ''} title={s.hint}>{s.done ? '✓' : '○'} {s.title}<small>{s.hint}</small></li>)}</ul></>}
           </>}
           {tab === 'pistas' && <><h3>Evidencias</h3>
-            {(hud?.evidence.length ?? 0) === 0 ? <p className="mn-empty">Todavía nada.</p> : <ul className="mn-evidence">{hud!.evidence.map(e => <li key={e}>🔍 {EVIDENCE[e]}</li>)}</ul>}
+            {(hud?.evidence.length ?? 0) === 0 ? <p className="mn-empty">Todavía nada.</p> : <ul className="mn-evidence">{hud!.evidence.map(e => <li key={e}>🔍 {EVIDENCE[e]}<MansionPhoto id={e === 'retrato_cubierto' ? 'retrato_destapado' : e} /></li>)}</ul>}
             <h3 className="mn-h3b">Diario de investigación</h3>
             <ul className="mn-journal" data-testid="mn-journal">{(hud?.journal ?? []).map((j, i) => <li key={i}><small>{j.at}</small> {j.text}</li>)}</ul></>}
           {tab === 'mapa' && <><h3>Mapa · {FLOOR_NAME[mapFloor ?? hud?.floor ?? 'p1']}</h3>
@@ -443,4 +445,27 @@ export function Mansion() {
     <GamePad action={{ hold: tap('use'), label: 'E', aria: 'Usar o hablar' }} actionLabel="E" extra={extraBtns('use')}
       dirs={{ up: { hold: hold('up'), aria: 'Arriba' }, down: { hold: hold('down'), aria: 'Abajo' }, left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' } }} />
   </section>;
+}
+
+// Column and row in the photographic plate. The ritual spans the last row.
+const photos: Record<string, [number, number, string]> = {
+  edmundo: [0, 0, PORTRAIT_NAME.edmundo],
+  boda: [1, 0, PORTRAIT_NAME.boda],
+  elena: [2, 0, PORTRAIT_NAME.elena],
+  familia: [0, 1, PORTRAIT_NAME.familia],
+  retrato_destapado: [1, 1, 'La Voz con el manuscrito abierto'],
+  retrato_cubierto: [2, 1, 'Un retrato bajo una tela negra'],
+  foto_1: [0, 2, ITEMS.foto_1.desc],
+  foto_2: [1, 2, ITEMS.foto_2.desc],
+  foto_3: [2, 2, ITEMS.foto_3.desc],
+  fotografia: [0, 2, ITEMS.fotografia.desc],
+};
+
+function MansionPhoto({ id }: { id: string | null }) {
+  if (!id) return null;
+  const photo = photos[id === 'placa_retrato' ? 'familia' : id === 'retratos_ok' ? 'foto_1' : id];
+  if (!photo) return null;
+  const [x, y, alt] = photo;
+  return <span role="img" aria-label={alt} className="mn-photo" data-photo={id}
+    style={{ backgroundPosition: (x * 50) + '% ' + (y * 50) + '%' }} />;
 }

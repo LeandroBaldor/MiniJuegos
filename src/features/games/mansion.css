@@ -228,3 +228,25 @@
 /* Cómo cumplir cada tarea (la pista de la submisión). */
 .mansion .mn-mission-hint{margin:.25rem 0 0;font:.88rem/1.3 Georgia,serif;color:#cbbc9e}
 .mansion .mn-obj-hint{display:block;margin:.1rem 0 .35rem 1.1rem;font:.8rem/1.3 Georgia,serif;color:#a8987c}
+
+.mansion .mn-photo {
+  display:block;
+  width:min(100%, 32vh, 320px);
+  aspect-ratio:1;
+  margin:.6rem auto;
+  background:url('./mansionFotos.png') no-repeat;
+  background-size:300% 300%;
+  box-shadow:0 0 0 2px #5c4734,0 3px 9px #0009;
+  filter:grayscale(1);
+}
+.mansion .mn-photo[data-photo="fotografia"] {
+  width:100%;
+  aspect-ratio:3;
+  background-size:100% 300%;
+}
+.mansion .mn-portraits button { min-width:0 }
+.mansion .mn-portraits .mn-photo { width:100%; max-width:145px; margin:0 }
+.mansion .mn-photo[data-photo="foto_2"] {
+  clip-path:polygon(0 0,39% 0,43% 7%,37% 13%,44% 17%,40% 22%,48% 21%,56% 24%,61% 18%,58% 13%,64% 8%,60% 0,100% 0,100% 100%,0 100%);
+}
+.mansion .mn-dialog:has(.mn-photo) { max-height:94% }
