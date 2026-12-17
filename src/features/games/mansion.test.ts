@@ -198,7 +198,7 @@ describe('Mansión: Otro Mundo', () => {
     useThing(g, 'portal', 'Decir «VELO»', 'Decir «MEMORIA»', 'Decir «SILENCIO»', '...');
     expect(g.flags.has('portal_cerrado')).toBe(true); expect(g.phase).toBe('play');
     expect(g.threats.some(t => t.kind === 'velado' && !t.gone)).toBe(false);
-    expect(g.threats.filter(t => !t.gone && t.kind !== 'estatua').length).toBeGreaterThanOrEqual(2); // vienen los demonios
+    expect(g.threats.filter(t => !t.gone && t.kind !== 'estatua').length).toBe(1); // de a uno: El Destructor
     for (let k = 0; k < 220; k++) { step(g, idle, 0.05); g.p.inv = 999; } // la puerta se abre sola
     const door = g.world.floors.rit.things.find(t => t.kind === 'portal')!;
     goTo(g, 'rit', door.x + 0.5, door.y + 0.3, 'la puerta de salida');
@@ -258,19 +258,39 @@ describe('Mansión: Otro Mundo', () => {
     expect(g.inv.llave_capilla).toBe(1);
   });
 
+  it('aparecen de a uno, con aviso antes, y van variando', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 4;
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    g.dir.envT = 1e9; g.p.inv = 1e9; const kinds: string[] = []; let maxActive = 0, warned = 0;
+    for (let k = 0; k < 30 * 60 * 4; k++) {
+      g.dir.tension = 90; g.time += 0.25; const before = g.dir.pending; updateDirector(g, 0.25); updateThreats(g, 0.25);
+      if (!before && g.dir.pending) { warned++; expect(g.msg?.text.length).toBeGreaterThan(30); }
+      const act = g.threats.filter(t => !t.gone && t.kind !== 'estatua');
+      maxActive = Math.max(maxActive, act.length);
+      for (const t of act) if (!kinds.length || kinds[kinds.length - 1] !== `${t.id}`) { if (!kinds.includes(`${t.id}`)) kinds.push(`${t.id}`, t.kind); }
+      g.p.hp = 100; if (g.phase !== 'play') g.phase = 'play';
+    }
+    const ks = kinds.filter((_, i) => i % 2 === 1);
+    expect(maxActive).toBe(1); // nunca dos a la vez
+    expect(warned).toBe(ks.length); // cada uno con su aviso
+    expect(ks.length).toBeGreaterThan(5);
+    for (let i = 1; i < ks.length; i++) if (ks[i] !== 'fantasma' && ks[i] !== 'consumido') expect(ks[i]).not.toBe(ks[i - 1]); // no se repite el mismo seguido
+    expect(new Set(ks).size).toBeGreaterThan(2);
+  });
+
   it('cada ~5 minutos un fantasma sale a buscarte (no en el tutorial)', () => {
     const g = newGame('tranquilo'); g.phase = 'play';
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
     g.dir.nextT = 1e9; g.dir.envT = 1e9;
-    for (let k = 0; k < 400 * 4; k++) updateDirector(g, 0.25);
+    for (let k = 0; k < 400 * 4; k++) { g.time += 0.25; updateDirector(g, 0.25); }
     expect(g.threats.some(t => t.kind === 'fantasma')).toBe(false); // capítulo I: todavía no
-    g.chapter = 2; g.dir.ghostT = 150; let first = -1, second = -1;
+    g.chapter = 2; g.dir.ghostT = 150; g.dir.nextT = 0; g.lowT = 0; g.dir.consumidoT = 1e9; let first = -1, second = -1;
     for (let k = 0; k < 700 * 4; k++) {
-      updateDirector(g, 0.25);
+      g.time += 0.25; g.dir.tension = 0; updateDirector(g, 0.25);
       if (g.threats.some(t => t.kind === 'fantasma' && !t.gone)) { if (first < 0) first = k / 4; else if (second < 0 && k / 4 - first > 60) second = k / 4; g.threats = []; }
     }
-    expect(first).toBeGreaterThan(140); expect(first).toBeLessThan(170);
-    expect(second - first).toBeGreaterThan(260); expect(second - first).toBeLessThan(340);
+    expect(first).toBeGreaterThan(140); expect(first).toBeLessThan(200);
+    expect(second - first).toBeGreaterThan(250); expect(second - first).toBeLessThan(370);
   });
 
   it('al desmayarse se conserva lo que juntaste y la pista se actualiza', () => {

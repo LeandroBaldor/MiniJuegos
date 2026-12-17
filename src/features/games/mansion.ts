@@ -233,7 +233,7 @@ function apply(g: Game, e: Effect) {
     for (const t of g.threats) if (t.kind === 'velado') { t.gone = true; for (let k = 0; k < 30; k++) g.puffs.push({ kind: 'smoke', x: t.x, y: t.y - 1, vx: ((th?.x ?? t.x) - t.x) * 2 + (Math.random() - 0.5) * 3, vy: ((th?.y ?? t.y) - t.y) * 2 + (Math.random() - 0.5) * 3, t: 0, life: 1.2 }); }
     if (th) for (let k = 0; k < 40; k++) g.puffs.push({ kind: 'soul', x: th.x + 0.5, y: th.y, vx: (Math.random() - 0.5) * 5, vy: -1 - Math.random() * 4, t: 0, life: 1.6 });
     // Los demonios no se fueron con él: vienen todos mientras la puerta de SALIDA se abre.
-    for (const k of ['cornudo', 'consumido', 'reptante', 'alto'] as const) { const t = spawnThreat(g, k, null); if (t) { t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; } }
+    { const t = spawnThreat(g, 'cornudo', null); if (t) { t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; } } // de a uno: El Destructor
     g.events.push({ type: 'boss' }, { type: 'save' });
   }
   else if (sp === 'velado_ataca') { closeDialog(g); for (const t of g.threats) if (t.kind === 'velado') { t.state = 'chase'; t.shot = 2.5; } g.shake = 0.8; g.events.push({ type: 'boss' }); }
@@ -418,7 +418,7 @@ export function step(g: Game, input: Input, dt: number) {
   // La puerta de SALIDA: aparece donde estaba el portal y se abre sola; al cruzarla, Demian sale y termina el juego.
   if (g.flags.has('portal_cerrado')) {
     const was = g.salidaT; g.salidaT += dt;
-    if (was < 0.5 && g.salidaT >= 0.5) say(g, '¡La puerta SALIDA se está abriendo! Aguantá... ¡vienen los demonios!', 6);
+    if (was < 0.5 && g.salidaT >= 0.5) say(g, '¡La puerta SALIDA se está abriendo! Aguantá... ¡viene El Destructor!', 6);
     if (was < SALIDA_OPEN && g.salidaT >= SALIDA_OPEN) { g.flags.add('salida_lista'); const th = curFloor(g).things.find(x => x.kind === 'portal'); if (th) g.events.push({ type: 'door', x: th.x + 0.5, y: th.y + 0.5 }); say(g, '¡La puerta se abrió! ¡Corré!', 5); }
     const th = g.floor === 'rit' ? curFloor(g).things.find(x => x.kind === 'portal') : undefined;
     if (th && g.salidaT >= SALIDA_OPEN && Math.hypot(th.x + 0.5 - g.p.x, th.y + 0.3 - g.p.y) < 0.75 && !g.p.hidden) { finish(g, 'salida'); return; }

@@ -18,7 +18,7 @@ export interface Threat {
  safe?: number; age?: number; darkT?: number; leaving?: number }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
-export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number }
+export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number; pending?: { kind: ThreatKind; at: number; pos: [number, number] | null } | null; lastKind?: ThreatKind; busy?: boolean }
 // Cuánto dura un fantasma de la cacería (segundos): un minuto y desaparece.
 export const FANTASMA_TIME = 60;
 // Segundos quieto y a oscuras para que se vayan antes.
@@ -313,40 +313,57 @@ export function updateDirector(g: Game, dt: number) {
   for (const e of g.env) e.t += dt;
   g.env = g.env.filter(e => e.t < e.dur);
   if (g.phase !== 'play') return;
-  const active = g.threats.filter(t => !t.gone && t.kind !== 'estatua' && !t.scripted).length;
-  // Huida del final egoísta: algo te persigue siempre.
-  if (D.hunt && active === 0 && g.time > D.nextT) { spawnThreat(g, g.floor === 'pb' ? 'cornudo' : 'reptante', null); D.nextT = g.time + 25; return; }
-  // El Consumido aparece cuando la luz se está acabando.
-  if (g.chapter >= 2 && g.lowT > 14 && !g.threats.some(t => t.kind === 'consumido') && D.consumidoT < g.time) { spawnThreat(g, 'consumido', null); D.consumidoT = g.time + 90; say(g, 'Algo se mueve en lo oscuro, justo donde tu luz no llega.', 3); }
-  // Cada ~5 minutos sale un fantasma a buscarte: viene hacia donde estás. Si caminás te encuentra; hay que
-  // apagar la luz y quedarse quieto, o esconderse rápido. (No en el tutorial ni después de cerrar el portal.)
-  D.ghostT -= dt;
-  if (D.ghostT <= 0) {
-    if (g.chapter < 1 || g.flags.has('portal_cerrado') || g.threats.some(t => !t.gone && t.kind === 'fantasma')) D.ghostT = 30;
-    else {
-      const pos = spawnSpot(g, 7, 16), t = pos ? makeThreat(g, 'fantasma', g.floor, pos[0], pos[1]) : null;
-      if (t) {
-        t.state = 'search'; t.stateT = 0; t.lastSeen = [p.x, p.y]; t.path = []; g.threats.push(t);
-        g.events.push({ type: 'sfx', name: t.id % 2 ? 'ghost:m' : 'ghost:f', x: t.x, y: t.y });
-        say(g, 'Un susurro helado... Un fantasma viene a buscarte. Apagá la luz con la tecla F y quedate quieto, o escondete con la tecla E.', 6);
-        D.ghostT = rand(270, 330);
-      } else D.ghostT = 20;
+  // De a uno: nunca dos fantasmas o demonios a la vez. Antes de cada uno salta un aviso (lo que se siente, se oye o
+  // se huele) y unos segundos después aparece y viene a buscarte. Entre uno y otro, un respiro.
+  const active = g.threats.filter(t => !t.gone && t.kind !== 'estatua').length;
+  if (active > 0) D.busy = true;
+  else if (D.busy) { D.busy = false; D.nextT = Math.max(D.nextT, g.time + rand(45, 90)); }
+  if (D.pending && g.time >= D.pending.at) {
+    const pd = D.pending; D.pending = null;
+    if (active === 0 && !g.flags.has('portal_cerrado')) {
+      const t = spawnThreat(g, pd.kind, pd.pos && Math.hypot(pd.pos[0] - p.x, pd.pos[1] - p.y) > 5 ? pd.pos : spawnSpot(g, 6, 20));
+      if (t) { t.state = 'search'; t.stateT = 0; t.lastSeen = [p.x, p.y]; t.path = []; D.lastKind = pd.kind; }
+      else if (pd.kind === 'fantasma') D.ghostT = 3; // no hubo lugar: se reintenta enseguida
     }
+  }
+  D.ghostT -= dt;
+  if (active === 0 && !D.pending && !g.flags.has('portal_cerrado') && g.chapter >= 1 && g.time >= D.nextT) {
+    let kind: ThreatKind | null = null;
+    if (g.chapter >= 2 && g.lowT > 14 && D.consumidoT < g.time) { kind = 'consumido'; D.consumidoT = g.time + 120; } // se te acaba la luz
+    else if (D.ghostT <= 0) { kind = 'fantasma'; D.ghostT = rand(270, 330); } // la cacería de fantasmas, cada ~5 minutos
+    else if (D.tension > 70) {
+      const pool = BY_FLOOR[g.floor].filter(([, from]) => g.chapter >= from).map(([k]) => k as ThreatKind).filter(k => k !== D.lastKind);
+      if (pool.length) kind = pool[Math.floor(Math.random() * pool.length)];
+    }
+    if (kind) { announce(g, kind); D.tension = 10; return; }
   }
   // Eventos raros del ambiente (no siempre los mismos).
   D.envT -= dt;
   if (D.envT <= 0 && !p.hidden) { D.envT = rand(28, 55); envEvent(g); }
-  if (g.time < D.nextT || active > 0) return;
-  const ch = g.chapter, r = Math.random();
-  if (D.tension > 70 && ch >= 1) {
-    const pool = BY_FLOOR[g.floor].filter(([, from]) => ch >= from).map(([k]) => k);
-    if (pool.length && (ch >= 2 || r < 0.35)) {
-      const kind = pool[Math.floor(Math.random() * pool.length)];
-      if (spawnThreat(g, kind, null)) { D.tension = 10; D.nextT = g.time + rand(70, 120) * (1 - ch * 0.05); return; }
-    }
-  }
+  if (g.time < D.nextT || active > 0 || D.pending) return;
+  const r = Math.random();
   if (D.tension > 35 || r < 0.3) { apparition(g); D.tension -= 12; D.nextT = g.time + rand(22, 45); return; }
   omen(g); D.tension -= 4; D.nextT = g.time + rand(16, 34);
+}
+// El aviso antes de que aparezca cada uno: qué se siente, qué se oye o qué se huele.
+const OMENS: Partial<Record<ThreatKind, string[]>> = {
+  fantasma: ['Un susurro helado te roza la nuca... y se te pone la piel de gallina. Un fantasma viene a buscarte.', 'Se te empaña el aliento de golpe: el aire se volvió frío como en una tumba. Un fantasma anda cerca.'],
+  alto: ['Se oye un metal que se arrastra por el piso... y pasos pesados de armadura. El Verdugo viene con su hacha.', 'Un golpe seco contra la madera, y otro, y otro: alguien prueba el filo de un hacha. El Verdugo está cerca.'],
+  reptante: ['Un olfateo húmedo, muy cerca. Algo que no ve te busca por el ruido: el Sabueso.', 'Uñas que rasguñan el piso, rápido, de un cuarto a otro. El Sabueso olió algo.'],
+  cornudo: ['El piso tiembla y un bramido sacude las paredes. Algo enorme viene rompiendo todo: El Destructor.', 'Se oye madera que estalla y un resoplido de animal. El Destructor anda suelto.'],
+  imitador: ['Huele a azufre y a cera quemada... y una voz conocida te llama desde otro cuarto. Es el Brujo.', 'Ves el resplandor de una llama donde no hay ninguna vela. El Brujo está cerca.'],
+  sinrostro: ['La llama de tu luz se inclina hacia un lado, como si algo la aspirara. Sin Rostro viene a comerse tu luz.', 'Tu luz parpadea y se achica sin motivo. Sin Rostro anda cerca.'],
+  consumido: ['Te estás quedando sin luz... y algo respira justo donde no llega. Huele a carne podrida: el Consumido.', 'En la penumbra se oyen cadenas que se arrastran y un gemido. El Consumido viene a la oscuridad.'],
+  espectro: ['Un aleteo enorme pasa por encima del techo. Algo atraviesa las paredes: la Alada.', 'Una risa de mujer, aguda, que viene de adentro de la pared. La Alada te encontró.'],
+  gargola: ['Arriba cruje piedra contra piedra. Unas alas de piedra se abren en la oscuridad: la Gárgola.', 'Cae polvo del techo y se oye un chillido. La Gárgola baja a cazar.'],
+  ojo: ['Sentís que te miran desde todas partes. Un ojo enorme se abre en algún lugar de la oscuridad.', 'Un zumbido grave, como de muchos dientes que se frotan. El Ojo anda flotando cerca.'],
+};
+function announce(g: Game, kind: ThreatKind) {
+  const pos = spawnSpot(g, 9, 18), list = OMENS[kind] ?? ['Algo se mueve en la oscuridad.'];
+  g.dir.pending = { kind, at: g.time + 4, pos };
+  say(g, `${list[Math.floor(Math.random() * list.length)]} Apagá la luz con la tecla F y quedate quieto, o escondete con la tecla E.`, 8);
+  const [x, y] = pos ?? [g.p.x + 6, g.p.y];
+  g.events.push({ type: 'sfx', name: kind === 'fantasma' ? (Math.random() < 0.5 ? 'ghost:m' : 'ghost:f') : 'demon', x, y });
 }
 // Un ruido: detrás de una puerta, pasos, un susurro, una puerta que se abre sola.
 function omen(g: Game) {
