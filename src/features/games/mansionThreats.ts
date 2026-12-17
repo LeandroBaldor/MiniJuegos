@@ -15,12 +15,14 @@ export interface Threat {
   id: number; kind: ThreatKind; floor: FloorId; x: number; y: number; hx: number; hy: number; state: ThreatState; stateT: number; t: number; life: number;
   path: [number, number][]; pathT: number; target: [number, number]; lastSeen: [number, number] | null; seenT: number; stun: number; face: number;
   ghostly: boolean; scripted?: boolean; sawHide?: boolean; gone?: boolean; hp?: number; max?: number; hurt: number; shot: number; voiceT: number; vx: number; vy: number; alpha: number;
- safe?: number }
+ safe?: number; age?: number; darkT?: number; leaving?: number }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
 export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number }
 // Cuánto dura un fantasma de la cacería (segundos): un minuto y desaparece.
 export const FANTASMA_TIME = 60;
+// Segundos quieto y a oscuras para que se vayan antes.
+export const LEAVE_DARK = 5;
 export const newDirector = (): Director => ({ tension: 0, nextT: 35, envT: 25, lastEnv: '', envCount: {}, appT: 18, ghostT: 150, hunt: false, consumidoT: 0, spawned: 0 });
 
 // Cómo es cada amenaza: velocidad patrullando y persiguiendo, cuánto ve con tu luz prendida y apagada,
@@ -232,10 +234,18 @@ export function updateThreats(g: Game, dt: number) {
       default: break;
     }
     // El fantasma de la cacería: te busca y te persigue un minuto, y después se desvanece.
-    if (t.kind === 'fantasma' && t.t > FANTASMA_TIME) {
-      if (t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
-      t.stun = 9; t.vx = t.vy = 0; t.alpha = Math.max(0, 1 - (t.t - FANTASMA_TIME) / 1.5);
-      if (t.alpha <= 0) { t.gone = true; if (d < 14) say(g, 'El fantasma se desvanece... por ahora.', 3); }
+    // Fantasmas y demonios rondan un minuto y se van. Y si te quedás quieto con la luz apagada unos segundos,
+    // se cansan de buscarte y se van antes. (No la estatua ni el Velado del final.)
+    {
+      t.age = (t.age ?? 0) + dt;
+      t.darkT = darkStill(g) && t.floor === g.floor ? (t.darkT ?? 0) + dt : 0;
+      if (!t.leaving && (t.age > FANTASMA_TIME || t.darkT > LEAVE_DARK)) t.leaving = 0.001;
+      if (t.leaving) {
+        if (t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
+        t.leaving += dt; t.stun = 9; t.vx = t.vy = 0; t.alpha = Math.max(0, 1 - t.leaving / 1.5);
+        if (t.alpha <= 0) { t.gone = true; if (d < 14) say(g, t.ghostly ? `${STATS[t.kind].name} se desvanece... por ahora.` : `${STATS[t.kind].name} se pierde en la oscuridad.`, 3); }
+        continue;
+      }
     }
     // La Presencia del principio: si te escondés, o apagás la luz y te quedás quieto unos segundos, pasa de largo y se va.
     if (t.kind === 'presencia') {

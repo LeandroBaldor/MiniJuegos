@@ -3,7 +3,7 @@ import { FLOORS, PLACES, DOORS, type FloorId } from './mansionData';
 import { DOOR, FLOOR, buildWorld } from './mansionWorld';
 import { CHAPTERS, DIALOG, DOCS, ENTRY, ITEMS, currentChapter } from './mansionStory';
 import {
-  choose, nearThing, npcVisible, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, startDialog, step, toSave, tryDoor, view, finish,
+  choose, nearThing, npcVisible, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, respawn, startDialog, step, toSave, tryDoor, view, finish,
   type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
@@ -273,6 +273,26 @@ describe('Mansión: Otro Mundo', () => {
     expect(second - first).toBeGreaterThan(260); expect(second - first).toBeLessThan(340);
   });
 
+  it('al desmayarse se conserva lo que juntaste y la pista se actualiza', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 2;
+    const it = g.items.find(i => i.item === 'llave_biblioteca')!; g.floor = it.floor; g.p.x = it.x; g.p.y = it.y; step(g, idle, 0.05);
+    expect(g.inv.llave_biblioteca).toBe(1);
+    g.p.hp = 0; g.phase = 'dead'; respawn(g);
+    expect(g.inv.llave_biblioteca).toBe(1); expect(it.taken).toBe(true);
+    const ob = CHAPTERS[2].objectives[0]; expect(typeof ob.hint === 'function' ? ob.hint(view(g)) : ob.hint).toContain('Ya tenés la llave');
+  });
+
+  it('los demonios también rondan un minuto y se van', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 3;
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    const far = g.world.roomById['p1:j'], t = makeThreat(g, 'cornudo', 'p1', (far.x0 + far.x1) / 2, (far.y0 + far.y1) / 2); t.life = 999; g.threats = [t];
+    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide && g.world.rooms[f.room].id === 'p1:n') ?? g.world.floors.p1.furn.find(f => f.hide)!; // no lo encuentra: solo cuenta el tiempo
+    for (let k = 0; k < 58 * 20; k++) updateThreats(g, 0.05);
+    expect(g.threats.includes(t)).toBe(true);
+    for (let k = 0; k < 4 * 20; k++) updateThreats(g, 0.05);
+    expect(g.threats.includes(t)).toBe(false);
+  });
+
   it('el fantasma de la cacería persigue un minuto y desaparece', () => {
     const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 2;
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
@@ -288,8 +308,11 @@ describe('Mansión: Otro Mundo', () => {
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
     g.inv.vela_grande = 1; g.light.type = 'vela_grande'; g.light.left = 300; g.light.on = false; g.p.moving = false;
     g.threats = (['cornudo', 'reptante', 'fantasma', 'consumido'] as const).map((k, i) => { const t = makeThreat(g, k, 'p1', g.p.x + 0.6 + i * 0.3, g.p.y); t.alpha = 1; t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; return t; });
-    for (let k = 0; k < 15 * 20; k++) { g.p.moving = false; updateThreats(g, 0.05); }
-    expect(g.p.hp).toBe(100);
+    for (let k = 0; k < 4 * 20; k++) { g.p.moving = false; updateThreats(g, 0.05); }
+    expect(g.p.hp).toBe(100); expect(g.threats.length).toBe(4);
+    for (let k = 0; k < 4 * 20; k++) { g.p.moving = false; updateThreats(g, 0.05); }
+    expect(g.p.hp).toBe(100); expect(g.threats.length).toBe(0); // quieto y a oscuras unos segundos: se van
+    g.threats = (['cornudo', 'consumido'] as const).map((k, i) => { const t = makeThreat(g, k, 'p1', g.p.x + 0.6 + i * 0.3, g.p.y); t.alpha = 1; t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; return t; });
     g.light.on = true; g.p.moving = true;
     for (let k = 0; k < 10 * 20 && g.p.hp === 100; k++) updateThreats(g, 0.05);
     expect(g.p.hp).toBeLessThan(100); // con luz y caminando, sí

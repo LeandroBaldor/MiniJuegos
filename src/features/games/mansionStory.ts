@@ -476,7 +476,7 @@ export const ENTRY: Record<string, { if?: Cond; node: string }[]> = {
 export function entryNode(v: View, who: string) { return (ENTRY[who] ?? [{ node: who }]).find(e => check(v, e.if))!.node; }
 
 // ── Capítulos (en orden) y misiones secundarias.
-export interface Objective { label: string | ((v: View) => string); hint?: string; done: (v: View) => boolean }
+export interface Objective { label: string | ((v: View) => string); hint?: string | ((v: View) => string); done: (v: View) => boolean }
 // Qué se habilita en cada capítulo (índice desde 0): antes de ese capítulo la cosa no se puede usar, el objeto
 // no aparece y la persona no está. Así nada de un capítulo posterior se puede hacer antes.
 export const GATE = {
@@ -496,7 +496,7 @@ export const CHAPTERS: Chapter[] = [
     id: 'c1', title: 'Capítulo I · El despertar', where: 'Primer piso, ala este',
     objectives: [
       { label: 'Encontrar una luz', hint: 'En la habitación 7 (donde despertaste) hay una vela. Caminá hasta ella y se prende sola.', done: v => I('vela_peq')(v) || F('salio_7')(v) },
-      { label: 'Salir de la habitación', hint: 'Juntá la llave Nº 7, que también está en la habitación, y apretá la tecla E frente a la puerta.', done: F('salio_7') },
+      { label: 'Salir de la habitación', hint: v => has(v, 'llave_7') ? 'Ya tenés la llave Nº 7: andá a la puerta de la habitación y apretá la tecla E.' : 'Juntá la llave Nº 7, que también está en la habitación, y apretá la tecla E frente a la puerta.', done: F('salio_7') },
       { label: 'Encontrar a alguien', hint: 'Seguí el pasillo hasta el rellano de la escalera grande: ahí hay un mayordomo. Hablale con la tecla E.', done: F('hablo_ambrosio') },
       { label: 'Escaparle a la Presencia', hint: 'Cuando aparezca: escondete (con la tecla E junto a un armario, una cama o una cortina) o apagá la luz con la tecla F y quedate quieto unos segundos.', done: F('escondido') },
       { label: 'Volver con Ambrosio', hint: 'Volvé al rellano de la escalera grande y hablá con Ambrosio.', done: F('cap1') },
@@ -514,11 +514,11 @@ export const CHAPTERS: Chapter[] = [
   {
     id: 'c3', title: 'Capítulo III · Los habitantes de la oscuridad', where: 'Planta baja y segundo piso',
     objectives: [
-      { label: 'Entrar en la biblioteca', hint: 'Bajá a la planta baja por la escalera de servicio. La llave de la biblioteca está en la cocina.', done: F('en_pb:L') },
+      { label: 'Entrar en la biblioteca', hint: v => has(v, 'llave_biblioteca') ? 'Ya tenés la llave de la biblioteca: andá a la puerta de la biblioteca (planta baja) y apretá la tecla E.' : 'Bajá a la planta baja por la escalera de servicio. La llave de la biblioteca está en la cocina.', done: F('en_pb:L') },
       { label: 'Hablar con Bartolomé', hint: 'El mayordomo de la biblioteca. Preguntale todo.', done: F('hablo_bartolome') },
       { label: 'Encontrar la partitura de la canción de cuna', hint: 'Subí al desván, en el segundo piso. Ahí también hay un dibujo de Elena.', done: D('partitura') },
       { label: 'Tocar la canción en el piano', hint: 'En la sala de música (planta baja). Tocá las notas de la partitura en orden.', done: F('piano_ok') },
-      { label: 'Saludar a las estatuas del jardín como Elena', hint: 'El piano te da la llave del jardín. El dibujo de Elena dice en qué orden tocar las estatuas.', done: F('estatuas_ok') },
+      { label: 'Saludar a las estatuas del jardín como Elena', hint: v => has(v, 'llave_jardin') ? 'Ya tenés la llave del jardín: entrá y tocá las estatuas en el orden del dibujo de Elena (está en Notas).' : 'El piano te da la llave del jardín. El dibujo de Elena dice en qué orden tocar las estatuas.', done: F('estatuas_ok') },
     ],
   },
   {
@@ -535,15 +535,15 @@ export const CHAPTERS: Chapter[] = [
     id: 'c5', title: 'Capítulo V · El rostro olvidado', where: 'Segundo piso y despacho',
     objectives: [
       { label: v => `Juntar los pedazos de la fotografía (${v.flags.has('rec_foto') ? 3 : ['foto_1', 'foto_2', 'foto_3'].filter(f => has(v, f)).length}/3)`, hint: 'Uno estaba detrás de los retratos. Otro, en una habitación de huéspedes del segundo piso. El último, en el laboratorio de Funes (te dio la llave).', done: F('rec_foto') },
-      { label: 'Escuchar la grabación del despacho', hint: 'El despacho del señor está en el primer piso. Su llave está en el dormitorio principal. Usá el fonógrafo con la tecla E.', done: F('rec_grabacion') },
+      { label: 'Escuchar la grabación del despacho', hint: v => has(v, 'llave_despacho') ? 'Ya tenés la llave del despacho (primer piso): entrá y usá el fonógrafo con la tecla E.' : 'El despacho del señor está en el primer piso. Su llave está en el dormitorio principal. Usá el fonógrafo con la tecla E.', done: F('rec_grabacion') },
     ],
   },
   {
     id: 'c6', title: 'Capítulo VI · El Libro del Velo', where: 'Capilla, sótano y catacumbas',
     objectives: [
-      { label: 'Bajar al sótano', hint: 'La llave de la capilla está en el dormitorio principal. En la capilla (planta baja), el Padre Ignacio guarda la llave del sótano.', done: F('en_sot') },
+      { label: 'Bajar al sótano', hint: v => has(v, 'llave_sotano') ? 'Ya tenés la llave del sótano: la escalera al sótano está en la planta baja; apretá la tecla E frente a ella.' : has(v, 'llave_capilla') ? 'Ya tenés la llave de la capilla (planta baja): adentro, el Padre Ignacio guarda la llave del sótano.' : 'La llave de la capilla está en el dormitorio principal. En la capilla (planta baja), el Padre Ignacio guarda la llave del sótano.', done: F('en_sot') },
       { label: 'Llegar a las catacumbas', hint: 'Desde el sótano hay una escalera que baja más.', done: F('en_cat') },
-      { label: 'Abrir la cripta de la familia', hint: 'La llave de la cripta estaba en el despacho del señor, junto al fonógrafo.', done: F('en_cat:R') },
+      { label: 'Abrir la cripta de la familia', hint: v => has(v, 'llave_cripta') ? 'Ya tenés la llave de la cripta: está en las catacumbas; apretá la tecla E frente a su puerta.' : 'La llave de la cripta está en el despacho del señor, junto al fonógrafo.', done: F('en_cat:R') },
       { label: 'Encontrar el Libro del Velo', hint: 'Mirá adentro de la tumba del señor, en la cripta.', done: I('libro') },
     ],
   },
@@ -560,7 +560,7 @@ export const CHAPTERS: Chapter[] = [
     id: 'c8', title: 'Capítulo VIII · La puerta', where: 'Nivel del ritual',
     objectives: [
       { label: 'Recordar aquella noche', hint: 'Bajá por la escalera que se abrió bajo la losa y entrá a la cámara del ritual.', done: F('rec_vision') },
-      { label: 'Encontrar la cámara del portal', hint: 'La puerta de la cámara se abre con la llave ceremonial, que estaba en la cripta.', done: F('en_rit:P') },
+      { label: 'Encontrar la cámara del portal', hint: v => has(v, 'llave_ceremonial') ? 'Ya tenés la llave ceremonial: abrí la puerta de la cámara del portal con la tecla E.' : 'La puerta de la cámara se abre con la llave ceremonial, que está en la cripta.', done: F('en_rit:P') },
       { label: 'Enfrentar al Velado y cerrar el portal', hint: 'Llegá al portal y decí las tres palabras en el orden del libro. El crucifijo y el agua bendita frenan al Velado.', done: F('portal_cerrado') },
       { label: 'Salir por la puerta', hint: 'Aguantá hasta que la puerta SALIDA se abra del todo y entrá.', done: F('salio') },
     ],

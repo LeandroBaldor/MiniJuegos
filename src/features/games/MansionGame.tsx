@@ -48,7 +48,7 @@ interface Hud {
 }
 function hudOf(g: Game): Hud {
   const v = view(g), L = g.light, n = dialogNode(g);
-  const chapters = CHAPTERS.map((c, i) => ({ title: c.title, done: chapterDone(v, c), current: i === g.chapter, objectives: c.objectives.map(o => ({ label: typeof o.label === 'function' ? o.label(v) : o.label, hint: o.hint ?? '', done: o.done(v) })) }));
+  const chapters = CHAPTERS.map((c, i) => ({ title: c.title, done: chapterDone(v, c), current: i === g.chapter, objectives: c.objectives.map(o => ({ label: typeof o.label === 'function' ? o.label(v) : o.label, hint: typeof o.hint === 'function' ? o.hint(v) : o.hint ?? '', done: o.done(v) })) }));
   const cur = chapters[g.chapter], next = cur?.objectives.find(o => !o.done);
   const who = n ? (n.who === 'cosa' ? n.title ?? '' : NPCS[n.who as NpcId].name) : null;
   return {
