@@ -15,7 +15,7 @@ export interface Threat {
   id: number; kind: ThreatKind; floor: FloorId; x: number; y: number; hx: number; hy: number; state: ThreatState; stateT: number; t: number; life: number;
   path: [number, number][]; pathT: number; target: [number, number]; lastSeen: [number, number] | null; seenT: number; stun: number; face: number;
   ghostly: boolean; scripted?: boolean; sawHide?: boolean; gone?: boolean; hp?: number; max?: number; hurt: number; shot: number; voiceT: number; vx: number; vy: number; alpha: number;
- safe?: number; age?: number; darkT?: number; leaving?: number; bye?: boolean }
+ safe?: number; age?: number; darkT?: number; leaving?: number; bye?: boolean; pickT?: number }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
 export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number; pending?: { kind: ThreatKind; at: number; pos: [number, number] | null } | null; presT?: number; lastKind?: ThreatKind; busy?: boolean }
@@ -89,6 +89,7 @@ function spawnSpot(g: Game, minD: number, maxD: number): [number, number] | null
   }
   return null;
 }
+export const PRIMER_AVISO = 'Si apagás la luz y te quedás quieto, no te verá';
 export function spawnThreat(g: Game, kind: ThreatKind, at: [number, number] | null, scripted = false) {
   const pos = at ?? spawnSpot(g, kind === 'presencia' ? 9 : 12, kind === 'presencia' ? 20 : 30);
   if (!pos) return null;
@@ -98,6 +99,11 @@ export function spawnThreat(g: Game, kind: ThreatKind, at: [number, number] | nu
   if (kind === 'presencia') { t.state = 'suspicious'; t.target = [g.p.x, g.p.y]; }
   g.threats.push(t);
   g.dir.spawned++;
+  // La primera vez que aparece un fantasma (o un demonio), la regla para sobrevivir.
+  if (kind !== 'presencia' && kind !== 'estatua' && kind !== 'velado' && !g.flags.has('aviso_primer_fantasma')) {
+    g.flags.add('aviso_primer_fantasma');
+    say(g, PRIMER_AVISO, 7);
+  }
   // Antes: una puerta que se abre sola cerca de donde aparece.
   g.events.push({ type: 'sfx', name: kind === 'reptante' ? 'scrape' : 'doorcreak', x: pos[0], y: pos[1] });
   return t;
@@ -124,7 +130,7 @@ function walk(g: Game, t: Threat, speed: number, dt: number) {
   if (d < 0.05) { t.vx = t.vy = 0; return true; }
   const s = Math.min(d, speed * dt);
   t.vx = dx / d * speed; t.vy = dy / d * speed;
-  if (Math.abs(dx) > 0.05) t.face = dx > 0 ? 1 : -1;
+  if (Math.abs(dx) > 0.15 && Math.abs(dx) > Math.abs(dy) * 0.35) t.face = dx > 0 ? 1 : -1; // sin dar vuelta por movimientos mínimos
   if (t.ghostly) { t.x += dx / d * s; t.y += dy / d * s; }
   else {
     const nx = t.x + dx / d * s, ny = t.y + dy / d * s;
@@ -155,7 +161,7 @@ export function updateThreats(g: Game, dt: number) {
   const p = g.p, f = curFloor(g);
   for (const t of g.threats) {
     if (t.gone) continue;
-    t.t += dt; t.stateT += dt; t.hurt = Math.max(0, t.hurt - dt);
+    t.t += dt; t.stateT += dt; t.hurt = Math.max(0, t.hurt - dt); t.pickT = Math.max(0, (t.pickT ?? 0) - dt);
     if (t.kind !== 'estatua') { t.alpha = Math.min(1, t.alpha + dt * 1.5); t.life -= dt; }
     if (t.floor !== g.floor) { if (t.kind !== 'estatua') t.gone = true; continue; }
     const s = STATS[t.kind], d = Math.hypot(p.x - t.x, p.y - t.y);
@@ -184,12 +190,13 @@ export function updateThreats(g: Game, dt: number) {
     }
     // ── Ver.
     const seen = sees(g, t);
-    if (seen) { t.lastSeen = [p.x, p.y]; t.seenT = 0; if (t.state !== 'chase' && t.state !== 'retreat') { t.state = 'chase'; t.stateT = 0; if (!t.scripted) g.events.push({ type: 'spotted' }); if (!g.flags.has(`visto_${t.kind}`) && DEMON_LORE[t.kind]) { g.flags.add(`visto_${t.kind}`); say(g, DEMON_LORE[t.kind], 6); note(g, DEMON_LORE[t.kind]); } } } else t.seenT += dt;
+    if (seen) { t.lastSeen = [p.x, p.y]; t.seenT = 0; if (t.state !== 'chase' && t.state !== 'retreat') { t.state = 'chase'; t.stateT = 0; if (!t.scripted) g.events.push({ type: 'spotted' }); if (!g.flags.has(`visto_${t.kind}`) && DEMON_LORE[t.kind]) { g.flags.add(`visto_${t.kind}`); if (g.msg?.text !== PRIMER_AVISO) say(g, DEMON_LORE[t.kind], 6); note(g, DEMON_LORE[t.kind]); } } } else t.seenT += dt;
     if (t.life <= 0 && t.state !== 'chase' && t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
     // ── Estados.
     switch (t.state) {
       case 'patrol': {
-        if (!t.path.length && (t.ghostly ? Math.hypot(t.target[0] - t.x, t.target[1] - t.y) < 0.3 : true)) {
+        if (t.pickT <= 0 && !t.path.length && (t.ghostly ? Math.hypot(t.target[0] - t.x, t.target[1] - t.y) < 0.3 : true)) {
+          t.pickT = 0.8; // no elegir un destino nuevo en cada cuadro (temblaba de un lado al otro)
           // Patrulla cerca de donde estás (el director lo mandó a buscarte).
           const ang = Math.random() * Math.PI * 2, r = rand(2, 9);
           let tx = p.x + Math.cos(ang) * r, ty = p.y + Math.sin(ang) * r;
@@ -204,7 +211,10 @@ export function updateThreats(g: Game, dt: number) {
         break;
       }
       case 'search': {
-        if (!t.path.length || t.stateT % 2.5 < dt) { const [cx, cy] = t.lastSeen ?? t.target; const a = Math.random() * Math.PI * 2; const tx = cx + Math.cos(a) * 3, ty = cy + Math.sin(a) * 3; if (f.tiles[Math.floor(ty) * f.w + Math.floor(tx)] === FLOOR) goTo(g, t, tx, ty); }
+        // Elige un lugar nuevo cuando llegó (o cada 2,5 s), nunca en cada cuadro: los fantasmas no usan camino
+        // y antes cambiaban de destino todo el tiempo, temblando de derecha a izquierda.
+        const there = t.ghostly ? Math.hypot(t.target[0] - t.x, t.target[1] - t.y) < 0.4 : !t.path.length;
+        if (t.pickT <= 0 && (there || t.stateT % 2.5 < dt)) { t.pickT = 0.8; const [cx, cy] = t.lastSeen ?? t.target; const a = Math.random() * Math.PI * 2; const tx = cx + Math.cos(a) * 3, ty = cy + Math.sin(a) * 3; if (f.tiles[Math.floor(ty) * f.w + Math.floor(tx)] === FLOOR) goTo(g, t, tx, ty); }
         walk(g, t, s.walk, dt);
         if (t.stateT > 8) { t.state = t.scripted || t.life <= 0 ? 'retreat' : 'patrol'; t.stateT = 0; t.path = []; }
         break;

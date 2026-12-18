@@ -34,7 +34,7 @@ export interface Game {
   items: ItemSpot[]; npcs: Npc[]; threats: Threat[]; projs: Proj[]; puffs: Puff[]; noise: Noise[]; apparitions: Apparition[]; env: EnvFx[];
   time: number; clock: number; phase: Phase; dialog: string | null; dialogWho: string | null; reading: string | null; ending: Ending | null;
   checkpoint: { floor: FloorId; x: number; y: number }; explored: Set<number>; room: number; seq: Record<string, string[]>;
-  msg: { text: string; t: number } | null; events: Ev[]; nextId: number; stairCd: number; flash: number; shake: number; deaths: number;
+  msg: { text: string; t: number } | null; events: Ev[]; nextId: number; stairCd: number; stairFx: { up: boolean; t: number } | null; flash: number; shake: number; deaths: number;
   dir: Director; chapter: number; lowT: number; endT: number; salidaT: number;
 }
 
@@ -86,7 +86,7 @@ export function newGame(mode: Mode = 'normal', reduce = false): Game {
     light: newLight(), candles: [], items, npcs, threats: [], projs: [], puffs: [], noise: [], apparitions: [], env: [],
     time: 0, clock: 0, phase: 'play', dialog: null, dialogWho: null, reading: null, ending: null,
     checkpoint: { floor: world.start.floor, x: world.start.x, y: world.start.y }, explored: new Set(), room: -1, seq: {},
-    msg: null, events: [], nextId: 1, stairCd: 0, flash: 0, shake: 0, deaths: 0, dir: newDirector(), chapter: 0, lowT: 0, endT: 0, salidaT: 0,
+    msg: null, events: [], nextId: 1, stairCd: 0, stairFx: null, flash: 0, shake: 0, deaths: 0, dir: newDirector(), chapter: 0, lowT: 0, endT: 0, salidaT: 0,
   };
   placeStatues(g);
   enterRoom(g);
@@ -94,6 +94,8 @@ export function newGame(mode: Mode = 'normal', reduce = false): Game {
   return g;
 }
 
+// Duración del efecto de la escalera (segundos) y cuánto dura tapando la pantalla antes de mostrar el piso nuevo.
+export const STAIR_FX = 1.6, STAIR_FX_HOLD = 0.95;
 export function say(g: Game, text: string, t = 3.8) { g.msg = { text, t }; }
 export function note(g: Game, text: string) { g.journal.unshift({ at: g.mode === 'normal' ? clockText(g.clock).slice(0, 5) : `${Math.floor(g.time / 60)} min`, text }); if (g.journal.length > 80) g.journal.pop(); }
 export function makeNoise(g: Game, x: number, y: number, r: number) { g.noise.push({ floor: g.floor, x, y, r, t: 0.35 }); }
@@ -432,6 +434,9 @@ export function step(g: Game, input: Input, dt: number) {
   }
   const p = g.p, f = curFloor(g);
   p.inv = Math.max(0, p.inv - dt); p.cd = Math.max(0, p.cd - dt); p.cross = Math.max(0, p.cross - dt); g.stairCd = Math.max(0, g.stairCd - dt);
+  // Efecto de subir o bajar la escalera: un momento sin moverse mientras se ven los escalones.
+  if (g.stairFx) { g.stairFx.t += dt; if (g.stairFx.t >= STAIR_FX) g.stairFx = null; }
+  const climbing = !!g.stairFx && g.stairFx.t < STAIR_FX_HOLD;
   // La luz se gasta.
   const L = g.light;
   L.gutter = Math.max(0, L.gutter - dt);
@@ -452,6 +457,7 @@ export function step(g: Game, input: Input, dt: number) {
   g.lowT = frac < 0.15 ? g.lowT + dt : 0;
   // Escondido: no se mueve.
   if (p.hidden) { p.hideT += dt; p.moving = false; }
+  else if (climbing) { p.moving = false; p.walk = 0; }
   else {
     let mx = (input.right ? 1 : 0) - (input.left ? 1 : 0), my = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     const m = Math.hypot(mx, my);
@@ -497,7 +503,8 @@ function takeStairs(g: Game, s: Stair) {
   const here = g.world.rooms[roomAt(curFloor(g), g.p.x, g.p.y)]?.id;
   if (s.lock && !lockOk(g, s.lock, here)) { if (!g.msg || g.msg.text !== lockText(s.lock)) { say(g, lockText(s.lock)); g.events.push({ type: 'locked' }); } g.stairCd = 1.2; return; }
   const to = g.world.floors[s.to.floor];
-  g.floor = s.to.floor; g.stairCd = 1.3;
+  g.floor = s.to.floor; g.stairCd = 1.3 + STAIR_FX_HOLD;
+  g.stairFx = s.kind === 'ladder' ? null : { up: s.up, t: 0 };
   // Llegar al lado de la escalera, no encima.
   let best: [number, number] = [s.to.x + 0.5, s.to.y + 0.5];
   for (const [dx, dy] of [[0, -1.3], [0, 1.3], [1.3, 0], [-1.3, 0], [0, -2], [0, 2]] as [number, number][]) { const x = s.to.x + 0.5 + dx, y = s.to.y + 0.5 + dy; if (!solidAt(to, x, y) && !solidAt(to, x - 0.3, y) && !solidAt(to, x + 0.3, y)) { best = [x, y]; break; } }

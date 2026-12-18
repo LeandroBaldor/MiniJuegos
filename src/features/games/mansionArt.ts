@@ -3,7 +3,7 @@
 // en cada cuadro se copia el pedazo que se ve y encima van las puertas, las escaleras, los personajes, los
 // efectos y la oscuridad, que tapa todo salvo lo que alumbran las luces (y las luces no atraviesan paredes).
 import { CELL, DOOR, FLOOR, VOID, WALL, lightPolygon, type Door, type Floor, type Furn, type Room, type Stair, type Thing } from './mansionWorld';
-import { SALIDA_OPEN, itemReady, curFloor, faceAngle, lightRadius, nearThing, npcVisible, playerLit, type Game } from './mansion';
+import { SALIDA_OPEN, STAIR_FX, STAIR_FX_HOLD, itemReady, curFloor, faceAngle, lightRadius, nearThing, npcVisible, playerLit, type Game } from './mansion';
 import { ITEMS, NPCS, type NpcLook } from './mansionStory';
 import { LIGHTS, isLit } from './mansionLight';
 import type { ThreatKind } from './mansionThreats';
@@ -600,10 +600,23 @@ function drawStair(c: C2, s: Stair, g: Game) {
   const w = grand ? 48 : 24, sx = x + 8 - w / 2;
   const top = stone ? '#5a5a62' : grand ? '#6a1a24' : '#5a3a22', edge = stone ? '#2a2a30' : grand ? '#c9a040' : '#2e1c0e';
   R(c, K, sx - 1, y - 14, w + 2, 30);
-  for (let k = 0; k < 7; k++) { const shade = s.up ? 7 - k : k; R(c, top, sx, y - 13 + k * 4, w, 4); R(c, edge, sx, y - 13 + k * 4 + 3, w, 1); R(c, `rgba(0,0,0,${shade * 0.08})`, sx, y - 13 + k * 4, w, 4); }
+  // Perspectiva: la que sube tiene los escalones cada vez más angostos y bajos hacia arriba (se alejan) y más claros;
+  // la que baja, cada vez más angostos y oscuros hacia abajo, hasta perderse en lo negro.
+  const HS = s.up ? [3, 3, 4, 4, 4, 5, 5] : [5, 5, 4, 4, 4, 3, 3];
+  let yy = y - 13;
+  for (let k = 0; k < 7; k++) {
+    const far = s.up ? 6 - k : k; // 0 = el escalón más cercano
+    const ww = Math.round(w * (1 - far * 0.07)), xx = sx + Math.round((w - ww) / 2), h = HS[k];
+    R(c, top, xx, yy, ww, h); R(c, edge, xx, yy + h - 1, ww, 1);
+    const dark = s.up ? far * 0.05 : 0.08 + far * 0.12;
+    R(c, `rgba(0,0,0,${dark})`, xx, yy, ww, h);
+    if (s.up && far > 3) R(c, 'rgba(255,230,170,0.06)', xx, yy, ww, h);
+    yy += h;
+  }
   if (grand) { R(c, '#3a1c10', sx - 3, y - 16, 3, 32); R(c, '#3a1c10', sx + w, y - 16, 3, 32); R(c, '#c9a040', sx - 3, y - 17, 3, 2); R(c, '#c9a040', sx + w, y - 17, 3, 2); }
   // Flecha que indica si sube o baja.
-  const ay = s.up ? y - 18 : y + 18; c.fillStyle = 'rgba(216,176,72,0.7)'; c.fillRect(x + 7, ay - 2, 2, 4); c.fillRect(x + 5, ay + (s.up ? -2 : 1), 6, 1);
+  const ay = s.up ? y - 19 : y + 19; c.fillStyle = 'rgba(216,176,72,0.85)';
+  for (let k = 0; k < 4; k++) c.fillRect(x + 8 - k - 1, ay + (s.up ? k : -k) - (s.up ? 1 : -1), 2 * k + 2, 1); // triángulo ▲ / ▼
 }
 
 // ── Personajes.
@@ -849,7 +862,48 @@ export function drawGame(c: C2, g: Game, W: number, H: number, dt: number) {
   if (g.flash > 0 && !g.opts.reduce) { c.fillStyle = g.flags.has('portal_cerrado') ? `rgba(255,255,255,${g.flash * 0.5})` : `rgba(140,0,0,${g.flash * 0.45})`; c.fillRect(0, 0, W, H); }
   if (g.flash > 0 && g.opts.reduce) { c.fillStyle = `rgba(90,0,0,${Math.min(0.2, g.flash * 0.2)})`; c.fillRect(0, 0, W, H); }
   if (p.hp < 35 && g.phase === 'play') { const a = 0.15 + (g.opts.reduce ? 0 : Math.sin(g.time * 5) * 0.08); const v2 = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7); v2.addColorStop(0, 'rgba(120,0,0,0)'); v2.addColorStop(1, `rgba(120,0,0,${a})`); c.fillStyle = v2; c.fillRect(0, 0, W, H); }
+  if (g.stairFx) drawStairFx(c, g.stairFx, W, H, g.opts.reduce);
   return { camX, camY };
+}
+
+// Cambio de piso por la escalera: se ven los escalones pasar. Al subir, empiezan cortos y se van alargando
+// (y aclarando) a medida que llegás arriba; al bajar, al revés: se acortan y se oscurecen. Flechas ▲ / ▼ en el medio.
+function drawStairFx(c: C2, fx: { up: boolean; t: number }, W: number, H: number, reduce: boolean) {
+  const k = Math.min(1, fx.t / STAIR_FX_HOLD);
+  const a = fx.t < STAIR_FX_HOLD ? 1 : Math.max(0, 1 - (fx.t - STAIR_FX_HOLD) / (STAIR_FX - STAIR_FX_HOLD));
+  if (a <= 0) return;
+  c.save(); c.globalAlpha = a;
+  R(c, '#050302', 0, 0, W, H);
+  const grow = fx.up ? k : 1 - k;            // 0 → escalones cortos, 1 → largos
+  const base = Math.round(H * (0.05 + 0.11 * grow));
+  const scroll = reduce ? 0 : (fx.up ? 1 : -1) * fx.t * base * 4.2; // subiendo, los escalones bajan por la pantalla
+  const light = fx.up ? 0.35 + 0.65 * k : 1 - 0.8 * k;
+  // Desde el borde de abajo (cerca) hacia arriba (lejos), cada escalón más chico.
+  let y = H + ((scroll % base) + base) % base, h = base, i = 0;
+  while (y > H * 0.08 && i < 40) {
+    const depth = 1 - (H - y) / H;               // 1 cerca, 0 lejos
+    const ww = W * (0.38 + 0.5 * depth), x = (W - ww) / 2;
+    const shade = Math.max(0, Math.min(1, light * (0.35 + 0.65 * depth)));
+    const col = (r: number, g2: number, b: number) => `rgb(${Math.round(r * shade)},${Math.round(g2 * shade)},${Math.round(b * shade)})`;
+    R(c, col(120, 40, 46), x, y - h, ww, h);                      // huella (alfombra bordó)
+    R(c, col(60, 22, 18), x, y - Math.max(2, h * 0.28), ww, Math.max(2, h * 0.28)); // contrahuella
+    R(c, col(200, 160, 70), x, y - h, ww, 1);                     // borde dorado
+    R(c, col(70, 40, 22), x - 4, y - h, 4, h); R(c, col(70, 40, 22), x + ww, y - h, 4, h); // baranda
+    y -= h; h = Math.max(3, h * 0.86); i++;
+  }
+  // Oscuridad: arriba se pierde (subir) o abajo es un pozo (bajar).
+  const gr = c.createLinearGradient(0, 0, 0, H);
+  if (fx.up) { gr.addColorStop(0, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.45, 'rgba(0,0,0,0)'); }
+  else { gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, `rgba(0,0,0,${0.3 + 0.6 * k})`); }
+  c.fillStyle = gr; c.fillRect(0, 0, W, H);
+  // Flechas grandes que se mueven hacia donde vas.
+  const cx = Math.round(W / 2), off = reduce ? 0 : Math.round(((fx.t * 40) % 12)) * (fx.up ? -1 : 1);
+  c.fillStyle = 'rgba(232,196,96,0.9)';
+  for (let n = 0; n < 3; n++) {
+    const cy = Math.round(H / 2 + (n - 1) * 14 * (fx.up ? 1 : -1) + off);
+    for (let r = 0; r < 6; r++) { const yy = fx.up ? cy + r : cy - r; c.fillRect(cx - r - 1, yy, 2 * r + 2, 1); }
+  }
+  c.restore();
 }
 
 // El cartelito de lo que se puede hacer al lado (hablar, abrir, esconderse). Se dibuja en el lienzo grande.

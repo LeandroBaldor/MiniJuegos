@@ -7,7 +7,7 @@ import {
   type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
-import { makeThreat, updateDirector, updateThreats } from './mansionThreats';
+import { PRIMER_AVISO, makeThreat, spawnThreat, updateDirector, updateThreats } from './mansionThreats';
 
 const idle = { up: false, down: false, left: false, right: false, run: false };
 
@@ -293,6 +293,37 @@ describe('Otros Mundos: La Mansión Embrujada', () => {
     for (let k = 0; k < 10 * 20 && g.threats.some(t => t.kind === 'fantasma'); k++) { g.time += 0.05; updateThreats(g, 0.05); }
     expect(g.threats.some(t => t.kind === 'fantasma')).toBe(false);
     expect(g.msg?.text).toMatch(/fantasma/i); // el cartel de que se fue
+  });
+
+  it('los fantasmas que buscan no tiemblan: no cambian de destino en cada cuadro ni se dan vuelta todo el tiempo', () => {
+    const g = newGame('tranquilo'); g.phase = 'play';
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 4.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    const t = makeThreat(g, 'fantasma', 'p1', g.p.x + 2, g.p.y); g.threats = [t];
+    t.state = 'search'; t.stateT = 0.3; t.lastSeen = [g.p.x, g.p.y]; t.target = [t.x, t.y];
+    let changes = 0, flips = 0, lastT = t.target.join(), lastF = t.face;
+    for (let k = 0; k < 60; k++) { g.time += 1 / 60; updateThreats(g, 1 / 60); if (t.target.join() !== lastT) changes++; if (t.face !== lastF) flips++; lastT = t.target.join(); lastF = t.face; }
+    expect(changes).toBeLessThanOrEqual(2);
+    expect(flips).toBeLessThanOrEqual(2);
+  });
+
+  it('el primer fantasma muestra la regla, y la escalera tiene su efecto de subir o bajar', () => {
+    const g = newGame('tranquilo'); g.phase = 'play';
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    expect(spawnThreat(g, 'fantasma', [g.p.x + 6, g.p.y])).toBeTruthy();
+    expect(g.msg?.text).toBe(PRIMER_AVISO);
+    expect(PRIMER_AVISO).toBe('Si apagás la luz y te quedás quieto, no te verá');
+    g.msg = null; spawnThreat(g, 'alto', [g.p.x + 6, g.p.y]);
+    expect((g.msg as { text: string } | null)?.text ?? '').not.toBe(PRIMER_AVISO); // solo la primera vez
+    // Subir la gran escalera: aparece el efecto, y por un momento no se puede caminar.
+    const s = g.world.floors.pb.stairs.find(x => x.id === 'gran:a')!;
+    g.threats = []; g.floor = 'pb'; g.p.x = s.x + 0.5; g.p.y = s.y + 0.6;
+    step(g, idle, 0.016);
+    expect(g.floor).toBe('p1'); expect(g.stairFx?.up).toBe(true);
+    const [x0, y0] = [g.p.x, g.p.y];
+    for (let k = 0; k < 20; k++) step(g, { ...idle, down: true }, 0.016);
+    expect([g.p.x, g.p.y]).toEqual([x0, y0]);
+    for (let k = 0; k < 120; k++) step(g, idle, 0.016);
+    expect(g.stairFx).toBeNull();
   });
 
   it('la misión de la Presencia siempre se puede completar (vuelve si se fue sin que te escondieras)', () => {
