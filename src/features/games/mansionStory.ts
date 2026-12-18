@@ -1,4 +1,4 @@
-// Mansión: Otro Mundo — «El ritual olvidado». La historia, los objetos, los documentos, las evidencias, los
+// Otros Mundos: La Mansión embrujada — «El ritual olvidado». La historia, los objetos, los documentos, las evidencias, los
 // personajes, los diálogos, los acertijos, los capítulos y los finales. Todo son datos: mansion.ts los ejecuta.
 //
 // Lo que pasó (el jugador lo descubre de a poco; nunca se dice al principio):

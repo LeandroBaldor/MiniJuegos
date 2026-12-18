@@ -82,7 +82,7 @@ function open(g: Game, a: string, b: string) {
   throw new Error(`sin lugar al lado de ${a}-${b}`);
 }
 
-describe('Mansión: Otro Mundo', () => {
+describe('Otros Mundos: La Mansión embrujada', () => {
   it('la mansión tiene 6 pisos y todos los lugares pedidos', () => {
     const w = buildWorld();
     expect(Object.keys(w.floors)).toEqual(['pb', 'p1', 'p2', 'sot', 'cat', 'rit']);

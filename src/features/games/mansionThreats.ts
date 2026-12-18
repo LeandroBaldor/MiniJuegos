@@ -1,4 +1,4 @@
-// Mansión: Otro Mundo — las amenazas y el director de terror. Las amenazas no aparecen todo el tiempo: un
+// Otros Mundos: La Mansión embrujada — las amenazas y el director de terror. Las amenazas no aparecen todo el tiempo: un
 // "director" mide la tensión y decide cuándo toca un ruido detrás de una puerta, una aparición que se esfuma,
 // un evento raro (un cuadro que mira, una silla que se movió, una puerta que se cierra sola) o, cada tanto, un
 // demonio que patrulla, sospecha, busca, persigue y se retira. Nunca aparecen encima del jugador ni en su

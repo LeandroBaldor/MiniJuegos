@@ -1,4 +1,4 @@
-// Mansión: Otro Mundo — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
+// Otros Mundos: La Mansión embrujada — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
 // los diálogos, los capítulos y la partida guardada. La luz está en mansionLight.ts, la arquitectura en
 // mansionWorld.ts, las amenazas y el director de terror en mansionThreats.ts.
 import { type FloorId, type Lock } from './mansionData';
@@ -40,10 +40,12 @@ export interface Game {
 
 export const SPEED = 3.4, RUN_SPEED = 5.6, MAX_HP = 100;
 export const SALIDA_OPEN = 10; // segundos que tarda en abrirse la puerta de SALIDA (con los demonios encima)
-export const CLOCK_RATE = 1.5 / 60; // minutos del juego por segundo (1,5 por cada minuto de verdad: unas 3 horas)
-export const ECLIPSE = 273; // de 23:00 a 3:33
+export const CLOCK_RATE = 1.85 / 60; // minutos del juego por segundo (1,85 por cada minuto de verdad: unas 3 horas)
+export const ECLIPSE = 333; // de 22:00 a 3:33
+export const CLOCK_START = 22; // el reloj arranca a las 22 h
 export const DEATH_MINUTES = 15;
-export const clockText = (m: number) => { const t = Math.floor(23 * 60 + Math.min(m, ECLIPSE)); return `${Math.floor(t / 60) % 24}:${String(t % 60).padStart(2, '0')}`; };
+// Con segundero: 22:00:00 … 03:33:00.
+export const clockText = (m: number) => { const s = Math.floor((CLOCK_START * 60 + Math.min(m, ECLIPSE)) * 60), two = (n: number) => String(n).padStart(2, '0'); return `${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
 export const FLOOR_ORDER: FloorId[] = ['p2', 'p1', 'pb', 'sot', 'cat', 'rit'];
 
 let cachedWorld: World | null = null;
@@ -93,7 +95,7 @@ export function newGame(mode: Mode = 'normal', reduce = false): Game {
 }
 
 export function say(g: Game, text: string, t = 3.8) { g.msg = { text, t }; }
-export function note(g: Game, text: string) { g.journal.unshift({ at: g.mode === 'normal' ? clockText(g.clock) : `${Math.floor(g.time / 60)} min`, text }); if (g.journal.length > 80) g.journal.pop(); }
+export function note(g: Game, text: string) { g.journal.unshift({ at: g.mode === 'normal' ? clockText(g.clock).slice(0, 5) : `${Math.floor(g.time / 60)} min`, text }); if (g.journal.length > 80) g.journal.pop(); }
 export function makeNoise(g: Game, x: number, y: number, r: number) { g.noise.push({ floor: g.floor, x, y, r, t: 0.35 }); }
 const idx = (f: Floor, x: number, y: number) => y * f.w + x;
 export const solidAt = (f: Floor, x: number, y: number) => { const tx = Math.floor(x), ty = Math.floor(y); if (tx < 0 || ty < 0 || tx >= f.w || ty >= f.h) return true; return f.tiles[ty * f.w + tx] !== FLOOR; };
@@ -577,14 +579,14 @@ export const SAVE_KEY = 'escritorio-personal-juegos:mansion-partida-2';
 export const OLD_SAVE_KEY = 'escritorio-personal-juegos:mansion-partida';
 export interface Save {
   v: 2; mode: Mode; floor: FloorId; flags: string[]; docs: string[]; inv: Record<string, number>; taken: number[]; doors: number[];
-  cp: { floor: FloorId; x: number; y: number }; clock: number; time: number; hp: number; light: LightState; candles: Game['candles'];
+  cp: { floor: FloorId; x: number; y: number }; clock: number; cb?: number; time: number; hp: number; light: LightState; candles: Game['candles'];
   explored: number[]; evidence: string[]; journal: Game['journal']; deaths: number; chapter: number; npcGone: string[];
   pos?: { floor: FloorId; x: number; y: number; face: Game['p']['face'] };
 }
 export function toSave(g: Game): Save {
   return {
     v: 2, pos: { floor: g.floor, x: g.p.hideAt?.[0] ?? g.p.x, y: g.p.hideAt?.[1] ?? g.p.y, face: g.p.face }, mode: g.mode, floor: g.checkpoint.floor, flags: [...g.flags], docs: [...g.docs], inv: { ...g.inv }, taken: g.items.filter(i => i.taken).map(i => i.i),
-    doors: g.world.doors.filter(d => d.open).map(d => d.idx), cp: g.checkpoint, clock: g.clock, time: g.time, hp: g.p.hp,
+    doors: g.world.doors.filter(d => d.open).map(d => d.idx), cp: g.checkpoint, clock: g.clock, cb: CLOCK_START, time: g.time, hp: g.p.hp,
     light: JSON.parse(JSON.stringify(g.light)), candles: g.candles, explored: [...g.explored], evidence: g.evidence, journal: g.journal.slice(0, 60),
     deaths: g.deaths, chapter: g.chapter, npcGone: g.npcs.filter(n => n.gone).map(n => n.id),
   };
@@ -594,7 +596,7 @@ export function fromSave(s: Save, reduce = false): Game {
   g.flags = new Set(s.flags); g.docs = new Set(s.docs); g.inv = { ...s.inv }; g.evidence = s.evidence ?? []; g.journal = s.journal ?? [];
   for (const i of s.taken) if (g.items[i]) g.items[i].taken = true;
   for (const d of g.world.doors) if (s.doors.includes(d.idx) !== d.open) setDoor(g, d, s.doors.includes(d.idx));
-  g.floor = s.cp.floor; g.p.x = s.cp.x; g.p.y = s.cp.y; g.checkpoint = s.cp; g.clock = s.clock; g.time = s.time; g.p.hp = Math.max(40, s.hp);
+  g.floor = s.cp.floor; g.p.x = s.cp.x; g.p.y = s.cp.y; g.checkpoint = s.cp; g.clock = s.clock + (s.cb === undefined ? (CLOCK_START === 22 ? 60 : 0) : (s.cb - CLOCK_START) * 60); g.time = s.time; // las partidas viejas contaban desde las 23 h g.p.hp = Math.max(40, s.hp);
   g.light = { ...s.light, gutter: 0 }; g.candles = s.candles ?? [];
   g.explored = new Set(s.explored); g.deaths = s.deaths; g.chapter = s.chapter;
   for (const id of s.npcGone ?? []) { const n = g.npcs.find(c => c.id === id); if (n) n.gone = true; }

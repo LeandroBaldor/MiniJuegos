@@ -41,7 +41,7 @@ type Tab = 'luz' | 'llaves' | 'objetos' | 'docs' | 'misiones' | 'pistas' | 'mapa
 const TABS: [Tab, string, string][] = [['luz', '🕯', 'Luz'], ['llaves', '🗝', 'Llaves'], ['objetos', '🎒', 'Objetos'], ['docs', '📜', 'Notas'], ['misiones', '📖', 'Misiones'], ['pistas', '🔍', 'Evidencias'], ['mapa', '🗺', 'Mapa']];
 interface Hud {
   hp: number; phase: Game['phase']; msg: string | null; dialog: string | null; touched: string[]; who: string | null; title: string | null; text: string; options: string[];
-  reading: string | null; ending: Ending | null; clock: string; late: boolean; chapter: number; objective: string; room: string; floor: FloorId; floorName: string;
+  reading: string | null; ending: Ending | null; clock: string; late: boolean; urgent: boolean; chapter: number; objective: string; room: string; floor: FloorId; floorName: string;
   light: { type: LightType | null; left: number; frac: number; on: boolean; lit: boolean }; sources: { type: LightType; label: string }[];
   inv: [string, number][]; docs: string[]; evidence: string[]; journal: Game['journal']; chapters: { title: string; done: boolean; current: boolean; objectives: { label: string; hint: string; done: boolean }[] }[]; hint: string;
   side: { title: string; hint: string; done: boolean }[]; hidden: boolean; cross: number; time: number; deaths: number; floors: FloorId[]; mode: Mode; started: boolean; souls: number; memories: number; seals: number;
@@ -54,7 +54,7 @@ function hudOf(g: Game): Hud {
   return {
     hp: Math.ceil(g.p.hp), phase: g.phase, msg: g.msg?.text ?? null, dialog: g.dialog, touched: g.seq.retratos ?? [], who, title: n ? (n.who === 'cosa' ? null : n.title ?? NPCS[n.who as NpcId].role) : null,
     text: g.dialog ? dialogText(g) : '', options: g.dialog ? dialogOptions(g).map(o => o.label) : [], reading: g.reading, ending: g.ending,
-    clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 40, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Saliste.', hint: next?.hint ?? '',
+    clock: g.mode === 'normal' && !g.flags.has('final') ? clockText(g.clock) : '', late: g.clock > ECLIPSE - 45, urgent: g.clock > ECLIPSE - 15, chapter: g.chapter, objective: next ? next.label : cur ? '' : 'Saliste.', hint: next?.hint ?? '',
     room: g.world.rooms[g.room]?.name ?? '', floor: g.floor, floorName: curFloor(g).name,
     light: { type: L.type, left: Math.ceil(L.left), frac: lightFrac(L), on: L.on, lit: isLit(L) },
     sources: available(g.inv, L).map(t => ({ type: t, label: (t === 'lampara' || t === 'linterna') ? `${formatMansionTime(L.type === t ? L.left : L.tank[t])}` : `×${g.inv[t] ?? 0}${L.type === t ? ' + la prendida' : ''}` })),
@@ -316,13 +316,13 @@ export function Mansion() {
   const desc = picked && hud?.inv.some(([id]) => id === picked) ? <div className="mn-item-desc"><strong>{ITEMS[picked].name}</strong><MansionPhoto id={picked} /><p>{ITEMS[picked].desc}</p>{picked === 'te' && <button type="button" onClick={() => act('tea')}>Tomar el té</button>}</div> : null;
   const L = hud?.light;
 
-  return <section className="runner mansion" style={fit} aria-label="Mansión: Otro Mundo">
+  return <section className="runner mansion" style={fit} aria-label="Otros Mundos: La Mansión embrujada">
     <TouchGrips actionLabel="✝" extra={extraBtns('attack')} />
     <div className="runner-bar">
       <Link className="runner-back" to="/juegos">‹ Juegos</Link>
-      <h1>Mansión: Otro Mundo</h1>
+      <h1>Otros Mundos: La Mansión embrujada</h1>
       {playing && <div className="runner-scores">
-        {hud.clock && <span className={hud.late ? 'mn-late' : ''}>🕰 <strong data-testid="mn-clock">{hud.clock}</strong></span>}
+        {hud.clock && <span className={hud.urgent ? 'mn-late mn-urgent' : hud.late ? 'mn-late' : ''}>🕰 <strong data-testid="mn-clock">{hud.clock}</strong></span>}
         <span>Cap. <strong data-testid="mn-chapter">{Math.min(hud.chapter + 1, CHAPTERS.length)}/{CHAPTERS.length}</strong></span>
         <span>📜 <strong data-testid="mn-story">{hud.docs.length}/{DOC_TOTAL}</strong></span>
       </div>}
@@ -375,7 +375,7 @@ export function Mansion() {
         </div>}
         {status !== 'playing' && <div className="runner-overlay mn-over" role="dialog" aria-labelledby="mn-title">
           {status === 'ready' && <div className="mn-start">
-            <h2 id="mn-title" className="mn-logo">Mansión: Otro Mundo</h2>
+            <h2 id="mn-title" className="mn-logo">Otros Mundos: La Mansión embrujada</h2>
             <p className="mn-intro">No sabés quién sos ni cómo llegaste. Estás atrapado en una mansión a oscuras. Resolvé los acertijos para descubrir qué pasó y poder salir.</p>
             {oldSave && <p className="mn-note">La mansión cambió: la partida de Mansión Umbral no se puede seguir. Empezá una nueva.</p>}
             <p className="runner-keys"><kbd>WASD</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>E</kbd> usar, hablar, esconderse · <kbd>F</kbd> prender/apagar la luz · <kbd>L</kbd> cambiar de luz · <kbd>Espacio</kbd> crucifijo · <kbd>Q</kbd> agua bendita · <kbd>T</kbd> té · <kbd>Esc</kbd> pausa</p>
@@ -388,11 +388,12 @@ export function Mansion() {
           </div>}
           {status === 'intro' && <div className="mn-paper-wrap">
             <article className="mn-paper" data-testid="mn-paper" aria-label="Comienzo">
-              <p>Demian se despertó en una mansión a la que no sabe cómo llegó.</p>
-              <p>Todo está a oscuras y desolado.</p>
-              <p>Pero se oyen cosas. Sabe que no está solo.</p>
-              <p>Necesita saber qué pasó.</p>
-              <p className="mn-paper-warn">Tiene tiempo hasta las 3:33. Si a esa hora no logró salir, quedará encerrado en la mansión para siempre.</p>
+              <p>Demian despertó en una mansión desconocida, sin recordar cómo había llegado allí.</p>
+              <p>Todo estaba sumido en la oscuridad. Los pasillos parecían abandonados y un silencio inquietante invadía cada habitación. Sin embargo, extraños sonidos resonaban entre las paredes.</p>
+              <p>Algo se ocultaba en las sombras. Demian sabía que no estaba solo.</p>
+              <p>Para escapar, deberá descubrir qué ocurrió en aquel lugar y desentrañar los oscuros secretos que esconde la mansión.</p>
+              <p>Pero el tiempo corre y hay algo que debe saber:</p>
+              <p className="mn-paper-warn">Tiene hasta las 3:33 de la madrugada. Si no logra escapar antes de esa hora, quedará atrapado en la mansión para toda la eternidad.</p>
             </article>
             <button type="button" autoFocus onClick={() => setStatus('playing')}>Comenzar</button>
           </div>}
@@ -407,7 +408,7 @@ export function Mansion() {
           <div className="mn-bar mn-bar--wax" aria-label="Luz"><span>🕯 {L?.type ? LIGHTS[L.type].name : 'Sin luz'}</span><i style={{ width: `${(L?.frac ?? 0) * 100}%` }} /><b>{L?.type ? formatMansionTime(L.left) : '—'}</b></div>
         </div>
         <section className="mn-box mn-now">
-          <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Mansión: Otro Mundo'}</h3>
+          <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Otros Mundos: La Mansión embrujada'}</h3>
           <p className="mn-mission-title" data-testid="mn-objective">{hud ? (hud.objective || '—') : 'Empezá una partida.'}</p>
           {hud?.hint && <p className="mn-mission-hint" data-testid="mn-hint">💡 {hud.hint}</p>}
         </section>
