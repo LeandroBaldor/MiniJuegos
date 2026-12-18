@@ -339,7 +339,7 @@ export function Mansion() {
         </div>}
         {savedKey > 0 && <div key={savedKey} className="mn-saved" role="status" data-testid="mn-saved">💾 Partida guardada</div>}
         {playing && hud.hidden && <div className="mn-hidechip" role="status">Escondido · tecla E para salir</div>}
-        {playing && banner && <div key={banner.key} className="mn-banner" role="status">{banner.text}</div>}
+        {playing && banner && <div key={banner.key} className="mn-banner" role="status">{banner.text.split(' · ').map((part, i) => <span key={i}>{part}</span>)}</div>}
         {playing && hud.msg && hud.phase === 'play' && <div className="mn-msg" role="status" data-testid="mn-msg">{hud.msg}</div>}
         {playing && hud.phase === 'dialog' && hud.who !== null && <div className="mn-dialog" role="dialog" aria-label={hud.who} data-testid="mn-dialog">
           <div className="mn-dialog-who"><strong>{hud.who}</strong>{hud.title && <small>{hud.title}</small>}</div>
