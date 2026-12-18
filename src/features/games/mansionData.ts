@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión Embrujada — la arquitectura fija de la mansión. Nada es al azar: cada piso es una grilla de
+// Otros Mundos 1: La Mansión Embrujada — la arquitectura fija de la mansión. Nada es al azar: cada piso es una grilla de
 // "celdas" de 6 × 6 casilleros; cada letra es un cuarto (las celdas con la misma letra forman un solo cuarto)
 // y '#' es macizo (afuera, o el hueco del jardín en los pisos de arriba). Los pasillos son angostos: se cavan
 // de 3 casilleros de ancho por el medio de sus celdas.

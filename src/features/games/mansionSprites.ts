@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión Embrujada — los dibujos en pixel art (16 × 16; el jefe 32 × 32), escritos como texto: cada letra es un
+// Otros Mundos 1: La Mansión Embrujada — los dibujos en pixel art (16 × 16; el jefe 32 × 32), escritos como texto: cada letra es un
 // color de la paleta y el punto es transparente. Se arman una sola vez en lienzos chiquitos.
 
 export const PAL: Record<string, string> = {

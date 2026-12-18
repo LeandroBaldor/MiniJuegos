@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión Embrujada — el dibujo. Pixel art de verdad: todo se dibuja en un lienzo chico (casilleros de 16
+// Otros Mundos 1: La Mansión Embrujada — el dibujo. Pixel art de verdad: todo se dibuja en un lienzo chico (casilleros de 16
 // píxeles) que después se agranda sin suavizar. Cada piso se dibuja una vez entero (pisos, paredes, muebles);
 // en cada cuadro se copia el pedazo que se ve y encima van las puertas, las escaleras, los personajes, los
 // efectos y la oscuridad, que tapa todo salvo lo que alumbran las luces (y las luces no atraviesan paredes).

@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión Embrujada — el sonido. Los pasos, los susurros de los fantasmas, las puertas, la selección en los
+// Otros Mundos 1: La Mansión Embrujada — el sonido. Los pasos, los susurros de los fantasmas, las puertas, la selección en los
 // diálogos y la música de ambiente (ambiente-1 … 6, en orden y en ronda) son archivos mp3; el resto se genera
 // con Web Audio. Los sonidos que vienen de un
 // lugar (una puerta, los pasos de algo, un susurro) se ubican a izquierda o derecha y se apagan con la

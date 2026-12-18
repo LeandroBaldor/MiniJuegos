@@ -1,4 +1,4 @@
-/* Otros Mundos: La Mansión Embrujada: pixel art de terror gótico. Los títulos con la letra pixelada; los textos largos con una serif fácil de leer. */
+/* Otros Mundos 1: La Mansión Embrujada: pixel art de terror gótico. Los títulos con la letra pixelada; los textos largos con una serif fácil de leer. */
 .mansion{background:#08050c;color:#e8dcc8;--mn-gold:#d8b048;--mn-red:#e0302a;--mn-ink:#120a16;--mn-px:"Press Start 2P","Courier New",monospace}
 .mansion .runner-back{color:#d8b048}
 .mansion .runner-bar h1{font-family:var(--mn-px);font-weight:400;font-size:clamp(.8rem,1.6vw,1.1rem);color:#e8dcc8;text-shadow:2px 2px 0 #5a0a14;letter-spacing:.04em}

@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión Embrujada — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
+// Otros Mundos 1: La Mansión Embrujada — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
 // los diálogos, los capítulos y la partida guardada. La luz está en mansionLight.ts, la arquitectura en
 // mansionWorld.ts, las amenazas y el director de terror en mansionThreats.ts.
 import { type FloorId, type Lock } from './mansionData';
