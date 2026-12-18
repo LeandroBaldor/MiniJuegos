@@ -15,7 +15,7 @@ export interface Threat {
   id: number; kind: ThreatKind; floor: FloorId; x: number; y: number; hx: number; hy: number; state: ThreatState; stateT: number; t: number; life: number;
   path: [number, number][]; pathT: number; target: [number, number]; lastSeen: [number, number] | null; seenT: number; stun: number; face: number;
   ghostly: boolean; scripted?: boolean; sawHide?: boolean; gone?: boolean; hp?: number; max?: number; hurt: number; shot: number; voiceT: number; vx: number; vy: number; alpha: number;
- safe?: number; age?: number; darkT?: number; leaving?: number }
+ safe?: number; age?: number; darkT?: number; leaving?: number; bye?: boolean }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
 export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number; pending?: { kind: ThreatKind; at: number; pos: [number, number] | null } | null; lastKind?: ThreatKind; busy?: boolean }
@@ -175,7 +175,7 @@ export function updateThreats(g: Game, dt: number) {
     // ── Sin Rostro se come la luz si está cerca.
     if (t.kind === 'sinrostro' && d < 5 && g.light.type && g.light.on) { g.light.left = Math.max(0, g.light.left - dt * 2.5); if (Math.random() < dt * 0.8) g.light.gutter = 0.25; }
     // ── El Imitador llama con voces de otros.
-    if (t.kind === 'imitador') { t.voiceT -= dt; if (t.voiceT <= 0 && d < 16 && t.state !== 'chase') { t.voiceT = rand(9, 16); g.events.push({ type: 'sfx', name: 'mimic', x: t.x, y: t.y }); if (d > 6) say(g, ['«¿Hay alguien ahí? Soy Inés...»', '«Señor... por aquí, señor...»', '«Demian... vení...»', '«¡Ayuda! ¡Estoy atrapada!»'][Math.floor(Math.random() * 4)], 3); } }
+    if (t.kind === 'imitador') { t.voiceT -= dt; if (t.voiceT <= 0 && d < 16 && t.state !== 'chase') { t.voiceT = rand(9, 16); g.events.push({ type: 'sfx', name: 'mimic', x: t.x, y: t.y }); if (d > 6) say(g, ['¿Hay alguien ahí? Soy Inés...', 'Señor... por aquí, señor...', 'Demian... vení...', '¡Ayuda! ¡Estoy atrapada!'][Math.floor(Math.random() * 4)], 3); } }
     // ── Oír ruidos.
     for (const n of g.noise) {
       if (n.floor !== t.floor || s.hear <= 0) continue;
@@ -243,7 +243,7 @@ export function updateThreats(g: Game, dt: number) {
       if (t.leaving) {
         if (t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
         t.leaving += dt; t.stun = 9; t.vx = t.vy = 0; t.alpha = Math.max(0, 1 - t.leaving / 1.5);
-        if (t.alpha <= 0) { t.gone = true; if (d < 14) say(g, t.ghostly ? `${STATS[t.kind].name} se desvanece... por ahora.` : `${STATS[t.kind].name} se pierde en la oscuridad.`, 3); }
+        if (t.alpha <= 0) t.gone = true;
         continue;
       }
     }
@@ -255,6 +255,8 @@ export function updateThreats(g: Game, dt: number) {
       if (t.stateT > 60 && t.state !== 'retreat') { t.state = 'suspicious'; t.stateT = 0; goTo(g, t, p.x, p.y); }
     }
   }
+  // Cada vez que uno se va, un cartel lo dice.
+  for (const t of g.threats) if (t.gone && !t.bye) { t.bye = true; farewell(g, t); }
   g.threats = g.threats.filter(t => !t.gone);
 }
 function facingTo(g: Game, x: number, y: number) {
@@ -345,6 +347,23 @@ export function updateDirector(g: Game, dt: number) {
   if (D.tension > 35 || r < 0.3) { apparition(g); D.tension -= 12; D.nextT = g.time + rand(22, 45); return; }
   omen(g); D.tension -= 4; D.nextT = g.time + rand(16, 34);
 }
+// El cartel cuando se va: siempre, para saber que por ahora pasó el peligro.
+const FAREWELLS: Partial<Record<ThreatKind, string[]>> = {
+  fantasma: ['El frío se retira de golpe. El fantasma se deshace en el aire como humo de vela... por ahora.', 'Un último susurro, cada vez más lejos. El fantasma se fue a buscar a otro.'],
+  alto: ['El arrastre del hacha se aleja por los pasillos hasta perderse. El Verdugo se fue.', 'Los pasos de armadura se apagan en la oscuridad. Por ahora, el Verdugo no te busca.'],
+  reptante: ['El olfateo se aleja, rasguñando el piso. El Sabueso perdió tu rastro.', 'Un gruñido lejano y después nada. El Sabueso se fue.'],
+  cornudo: ['El piso deja de temblar. El Destructor se aleja rompiendo puertas en otro lado.', 'Un último bramido, lejos. El Destructor se perdió en la oscuridad.'],
+  imitador: ['La voz que te llamaba se calla de golpe. El olor a azufre se va con el Brujo.', 'La llama sin vela se apaga. El Brujo se fue.'],
+  sinrostro: ['Tu luz vuelve a quedarse quieta. Sin Rostro se fue a otra parte.', 'La oscuridad deja de tirar de tu llama. Sin Rostro se alejó.'],
+  consumido: ['Las cadenas se arrastran lejos hasta que no se oyen más. El Consumido se fue.', 'El olor a carne podrida se disuelve. El Consumido volvió a la oscuridad.'],
+  espectro: ['Un aleteo enorme se aleja por adentro de las paredes. La Alada se fue.', 'La risa de mujer se pierde lejos. La Alada se fue.'],
+  gargola: ['La piedra vuelve a crujir, arriba, y se queda quieta. La Gárgola volvió a su lugar.', 'Un chillido lejano. La Gárgola se fue volando.'],
+  ojo: ['Dejás de sentir que te miran. El Ojo se cerró en la oscuridad.', 'El zumbido de dientes se apaga. El Ojo se fue.'],
+};
+function farewell(g: Game, t: Threat) {
+  const list = FAREWELLS[t.kind]; if (!list || g.phase === 'end') return;
+  say(g, list[Math.floor(Math.random() * list.length)], 6);
+}
 // El aviso antes de que aparezca cada uno: qué se siente, qué se oye o qué se huele.
 const OMENS: Partial<Record<ThreatKind, string[]>> = {
   fantasma: ['Un susurro helado te roza la nuca... y se te pone la piel de gallina. Un fantasma viene a buscarte.', 'Se te empaña el aliento de golpe: el aire se volvió frío como en una tumba. Un fantasma anda cerca.'],
@@ -360,7 +379,7 @@ const OMENS: Partial<Record<ThreatKind, string[]>> = {
 };
 function announce(g: Game, kind: ThreatKind) {
   const pos = spawnSpot(g, 9, 18), list = OMENS[kind] ?? ['Algo se mueve en la oscuridad.'];
-  g.dir.pending = { kind, at: g.time + 4, pos };
+  g.dir.pending = { kind, at: g.time + 5, pos }; // el aviso sale unos 5 segundos antes
   say(g, `${list[Math.floor(Math.random() * list.length)]} Apagá la luz con la tecla F y quedate quieto, o escondete con la tecla E.`, 8);
   const [x, y] = pos ?? [g.p.x + 6, g.p.y];
   g.events.push({ type: 'sfx', name: kind === 'fantasma' ? (Math.random() < 0.5 ? 'ghost:m' : 'ghost:f') : 'demon', x, y });

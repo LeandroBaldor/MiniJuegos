@@ -397,7 +397,7 @@ export function Mansion() {
             </article>
             <button type="button" autoFocus onClick={() => setStatus('playing')}>Comenzar</button>
           </div>}
-          {status === 'paused' && <div><h2 id="mn-title">Pausa</h2><p>Guardá la partida para retomarla después desde «Continuar partida». También se guarda sola cada tanto.</p>
+          {status === 'paused' && <div><h2 id="mn-title">Pausa</h2><p>Guardá la partida para retomarla después desde Continuar partida. También se guarda sola cada tanto.</p>
             <label className="mn-check"><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reducir parpadeos y destellos</label>
             <div className="mn-actions"><button type="button" autoFocus onClick={() => setStatus('playing')}>Seguir</button><button type="button" className="mn-secondary" onClick={saveNow}>💾 Guardar partida</button><Link className="mn-link" to="/juegos">Salir</Link></div></div>}
         </div>}

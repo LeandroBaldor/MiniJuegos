@@ -62,7 +62,7 @@ function talk(g: Game, who: string, ...labels: string[]) {
 }
 function pick(g: Game, label: string) {
   const i = dialogOptions(g).findIndex(o => o.label.startsWith(label));
-  expect(i, `opción «${label}» en ${g.dialog}`).toBeGreaterThanOrEqual(0);
+  expect(i, `opción ${label} en ${g.dialog}`).toBeGreaterThanOrEqual(0);
   choose(g, i);
   if (g.phase === 'doc') closeDoc(g);
 }
@@ -161,7 +161,7 @@ describe('Otros Mundos: La Mansión embrujada', () => {
     grab(g, 'dibujo_elena'); open(g, 'pb:p', 'pb:G'); useThing(g, 'estatuas', 'La de la luna', 'La del ojo', 'La de la llave', 'La del velo', 'Tomarlo'); expect(g.inv.sello_1).toBe(1);
     expect(currentChapter(view(g))?.id).toBe('c4');
     // Capítulo IV.
-    useThing(g, 'estante', '«La Divina Comedia: Infierno»', 'Bien'); grab(g, 'registro_orden'); grab(g, 'manuscrito_copia');
+    useThing(g, 'estante', 'La Divina Comedia: Infierno', 'Bien'); grab(g, 'registro_orden'); grab(g, 'manuscrito_copia');
     useThing(g, 'retratos', 'Edmundo', 'Leonor', 'Elena', 'La familia', 'Tomarlo'); expect(g.inv.foto_1).toBe(1);
     talk(g, 'funes', 'Usted está en el registro'); expect(g.inv.llave_laboratorio).toBe(1);
     grab(g, 'bestiario'); useThing(g, 'ajedrez', 'Torre a e8', 'Tomarlo'); expect(g.inv.sello_2).toBe(1);
@@ -195,7 +195,7 @@ describe('Otros Mundos: La Mansión embrujada', () => {
     goRoom(g, 'rit:P'); expect(g.dialog).toBe('velado_habla'); pick(g, 'Ella no va a volver'); pick(g, '¡Correr');
     expect(g.threats.some(t => t.kind === 'velado' && t.state === 'chase')).toBe(true);
     g.p.inv = 999; // en la prueba no lo lastiman
-    useThing(g, 'portal', 'Decir «VELO»', 'Decir «MEMORIA»', 'Decir «SILENCIO»', '...');
+    useThing(g, 'portal', 'Decir VELO', 'Decir MEMORIA', 'Decir SILENCIO', '...');
     expect(g.flags.has('portal_cerrado')).toBe(true); expect(g.phase).toBe('play');
     expect(g.threats.some(t => t.kind === 'velado' && !t.gone)).toBe(false);
     expect(g.threats.filter(t => !t.gone && t.kind !== 'estatua').length).toBe(1); // de a uno: El Destructor
@@ -213,10 +213,10 @@ describe('Otros Mundos: La Mansión embrujada', () => {
     expect(node()).toBe('portal_sinlibro'); closeDialog(g);
     g.inv.libro = 1; g.inv.sello_1 = 1; expect(node()).toBe('portal_faltan'); closeDialog(g);
     g.inv.sello_2 = 1; g.inv.sello_3 = 1; expect(node()).toBe('portal');
-    pick(g, 'Decir «SILENCIO»'); pick(g, 'Decir «VELO»'); pick(g, 'Decir «MEMORIA»');
+    pick(g, 'Decir SILENCIO'); pick(g, 'Decir VELO'); pick(g, 'Decir MEMORIA');
     expect(g.dialog).toBe('cierre_mal'); expect(g.flags.has('portal_cerrado')).toBe(false); closeDialog(g);
     const hp = g.p.hp; startDialog(g, 'portal'); pick(g, 'Leer el libro tal como está escrito'); expect(g.p.hp).toBeLessThan(hp); closeDialog(g);
-    startDialog(g, 'portal'); pick(g, 'Decir «VELO»'); pick(g, 'Decir «MEMORIA»'); pick(g, 'Decir «SILENCIO»'); pick(g, '...');
+    startDialog(g, 'portal'); pick(g, 'Decir VELO'); pick(g, 'Decir MEMORIA'); pick(g, 'Decir SILENCIO'); pick(g, '...');
     expect(g.flags.has('portal_cerrado')).toBe(true);
     startDialog(g, 'portal'); expect(g.dialog).toBe('puerta_abriendose'); closeDialog(g);
     for (let k = 0; k < 220; k++) { step(g, idle, 0.05); g.p.inv = 999; }
@@ -276,6 +276,23 @@ describe('Otros Mundos: La Mansión embrujada', () => {
     expect(ks.length).toBeGreaterThan(5);
     for (let i = 1; i < ks.length; i++) if (ks[i] !== 'fantasma' && ks[i] !== 'consumido') expect(ks[i]).not.toBe(ks[i - 1]); // no se repite el mismo seguido
     expect(new Set(ks).size).toBeGreaterThan(2);
+  });
+
+  it('el aviso sale 5 segundos antes y siempre hay un cartel cuando se va', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 3;
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    g.dir.envT = 1e9; g.dir.nextT = 0; g.dir.ghostT = 0; g.p.inv = 1e9;
+    let t0 = -1, spawnAt = -1;
+    for (let k = 0; k < 20 * 4 && spawnAt < 0; k++) {
+      g.time += 0.25; updateDirector(g, 0.25);
+      if (t0 < 0 && g.dir.pending) t0 = g.time;
+      if (g.threats.some(t => t.kind === 'fantasma')) spawnAt = g.time;
+    }
+    expect(spawnAt - t0).toBeGreaterThanOrEqual(5);
+    g.light.on = false; g.p.moving = false;
+    for (let k = 0; k < 10 * 20 && g.threats.some(t => t.kind === 'fantasma'); k++) { g.time += 0.05; updateThreats(g, 0.05); }
+    expect(g.threats.some(t => t.kind === 'fantasma')).toBe(false);
+    expect(g.msg?.text).toMatch(/fantasma/i); // el cartel de que se fue
   });
 
   it('cada ~5 minutos un fantasma sale a buscarte (no en el tutorial)', () => {

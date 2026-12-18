@@ -204,7 +204,7 @@ export function addDoc(g: Game, d: string, open = true) {
   if (g.docs.has(d)) return;
   g.docs.add(d); g.events.push({ type: 'doc' });
   if (open) { g.reading = d; if (g.phase === 'play') g.phase = 'doc'; }
-  note(g, `Encontré un documento: «${DOCS[d].title}».`);
+  note(g, `Encontré un documento: ${DOCS[d].title}.`);
   if (d === 'manuscrito_copia') addEvidence(g, 'error_manuscrito');
 }
 export function addEvidence(g: Game, e: string) {
@@ -561,7 +561,7 @@ export function respawn(g: Game) {
   if (p.hidden) unhide(g);
   g.floor = g.checkpoint.floor; p.x = g.checkpoint.x; p.y = g.checkpoint.y; p.hp = MAX_HP; p.inv = 2; p.kx = p.ky = 0;
   if (g.mode === 'normal' && !g.flags.has('final')) g.clock = Math.min(ECLIPSE - 5, g.clock + DEATH_MINUTES);
-  for (const t of g.threats) if (t.kind !== 'estatua') t.gone = true;
+  for (const t of g.threats) if (t.kind !== 'estatua') { t.gone = true; t.bye = true; }
   g.threats = g.threats.filter(t => !t.gone);
   if (g.flags.has('jefe') && !g.flags.has('portal_cerrado')) { g.flags.delete('jefe'); for (const s of ['sello_1', 'sello_2', 'sello_3']) g.flags.delete(`usado_${s}`); }
   if (!(g.light.type && g.light.left > 0) && !available(g.inv, g.light).length) { g.inv.vela_peq = 1; autoLight(g, true); }

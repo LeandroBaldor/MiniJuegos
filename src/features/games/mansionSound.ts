@@ -83,7 +83,7 @@ export function startMusic() { musicOn = true; playTrack(); }
 export function stopMusic() { musicOn = false; track?.pause(); thunderEl?.pause(); }
 export const musicPlaying = () => !!track && !track.paused;
 // Bajo tierra los truenos se oyen menos (pero se oyen).
-export function setMusicDeep(deep: boolean) { if (thunderEl) thunderEl.volume = deep ? 0.45 : 1; }
+export function setMusicDeep(deep: boolean) { if (thunderEl) thunderEl.volume = deep ? 0.54 : 1; }
 export const thunderTime = () => thunderEl && !thunderEl.paused ? thunderEl.currentTime : -1;
 export const ambientTrack = () => trackIdx + 1;
 const now = () => ctx!.currentTime;
@@ -156,14 +156,14 @@ export function sfx(name: string, pan = 0, gain = 1, muffle = false) {
   // Los que vienen de archivo.
   if (name === 'ghost:f' || name === 'ghost:m') {
     const n = name === 'ghost:f' ? 'fantasma-mujer' : 'fantasma-hombre', buf = samples.get(n);
-    if (buf) { const dur = Math.min(buf.duration, 3.5 + Math.random() * 3); playSample(n, o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.6, gain: 0.9 }); }
+    if (buf) { const dur = Math.min(buf.duration, 3.5 + Math.random() * 3); playSample(n, o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.6, gain: 1.08 /* +20% */ }); }
     else hiss(o, 'bandpass', 2200, t, 1.2, 0.05, 0.3, 3400, 4);
     return;
   }
   if (name === 'select' && playSample('seleccion', o, { gain: 0.8 })) return;
   if (name === 'demon') { // un gruñido de demonio (un pedazo de 2,5 a 4 s de demonio.mp3)
     const buf = samples.get('demonio');
-    if (buf) { const dur = 2.5 + Math.random() * 1.5; playSample('demonio', o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.25, gain: 1.265, rate: 0.92 + Math.random() * 0.16 }); }
+    if (buf) { const dur = 2.5 + Math.random() * 1.5; playSample('demonio', o, { offset: Math.random() * Math.max(0, buf.duration - dur), dur, fade: 0.25, gain: 1.518, /* +20% */ rate: 0.92 + Math.random() * 0.16 }); }
     return;
   }
   if (name === 'collect' && playSample('recolectar', o, { gain: 1 })) return;
