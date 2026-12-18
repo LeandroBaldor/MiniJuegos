@@ -18,6 +18,7 @@ import { THUNDER_HITS, hasSample, mansionAudio, setAmbient, setMusicDeep, setSte
 import { FEMALE_LOOKS, preloadArt } from './mansionImages';
 import { PORTRAIT_NAME, PORTRAIT_WALL, PORTRAIT_YEAR } from './mansionPortraits';
 import './mansion.css';
+import valdemar from './mansionValdemar.png';
 
 const RECORD_KEY = 'escritorio-personal-juegos:mansion-record';
 const OPTS_KEY = 'escritorio-personal-juegos:mansion-opciones';
@@ -387,14 +388,20 @@ export function Mansion() {
             {record.escapes > 0 && <p className="mn-record">🚪 Saliste de la mansión {record.escapes} {record.escapes === 1 ? 'vez' : 'veces'}{record.best ? ` · mejor tiempo ${formatMansionTime(record.best)}` : ''}</p>}
           </div>}
           {status === 'intro' && <div className="mn-paper-wrap">
-            <article className="mn-paper" data-testid="mn-paper" aria-label="Comienzo">
-              <p>Demian despertó en una mansión desconocida, sin recordar cómo había llegado allí.</p>
-              <p>Todo estaba sumido en la oscuridad. Los pasillos parecían abandonados y un silencio inquietante invadía cada habitación. Sin embargo, extraños sonidos resonaban entre las paredes.</p>
-              <p>Algo se ocultaba en las sombras. Demian sabía que no estaba solo.</p>
-              <p>Para escapar, deberá descubrir qué ocurrió en aquel lugar y desentrañar los oscuros secretos que esconde la mansión.</p>
-              <p>Pero el tiempo corre y hay algo que debe saber:</p>
-              <p className="mn-paper-warn">Tiene hasta las 3:33 de la madrugada. Si no logra escapar antes de esa hora, quedará atrapado en la mansión para toda la eternidad.</p>
-            </article>
+            <div className="mn-prologue">
+              <article className="mn-paper" data-testid="mn-paper" aria-label="Comienzo">
+                <p>Demian despertó en una mansión desconocida, sin recordar cómo había llegado allí.</p>
+                <p>Todo estaba sumido en la oscuridad. Los pasillos parecían abandonados y un silencio inquietante invadía cada habitación. Sin embargo, extraños sonidos resonaban entre las paredes.</p>
+                <p>Algo se ocultaba en las sombras. Demian sabía que no estaba solo.</p>
+                <p>Para escapar, deberá descubrir qué ocurrió en aquel lugar y desentrañar los oscuros secretos que esconde la mansión.</p>
+                <p>Pero el tiempo corre y hay algo que debe saber:</p>
+                <p className="mn-paper-warn">Tiene hasta las 3:33 de la madrugada. Si no logra escapar antes de esa hora, quedará atrapado en la mansión para toda la eternidad.</p>
+              </article>
+              <figure className="mn-valdemar">
+                <img src={valdemar} alt="La fachada gótica de la mansión bajo los rayos de una tormenta" />
+                <figcaption>Mansión Valdemar</figcaption>
+              </figure>
+            </div>
             <button type="button" autoFocus onClick={() => setStatus('playing')}>Comenzar</button>
           </div>}
           {status === 'paused' && <div><h2 id="mn-title">Pausa</h2><p>Guardá la partida para retomarla después desde Continuar partida. También se guarda sola cada tanto.</p>

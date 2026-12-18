@@ -264,3 +264,54 @@
 .mansion .runner-overlay .mn-paper-wrap .mn-paper p.mn-paper-warn{margin-top:.5rem;padding-left:1.2rem}
 @media (max-width:700px){.mansion .mn-paper-wrap .mn-paper{font-size:clamp(.6rem,min(3vw,1.75vh),.95rem);padding:.6rem .8rem .7rem}.mansion .runner-overlay .mn-paper-wrap .mn-paper p{line-height:1.15;margin-bottom:.15rem}.mansion .runner-overlay .mn-paper-wrap .mn-paper p.mn-paper-warn{padding-left:.4rem}}
 @media (min-width:701px) and (min-height:600px){.mansion .mn-paper-wrap .mn-paper{font-size:clamp(.66rem,min(2.1vw,2.9vh),1.45rem)}}
+
+.mansion .runner-overlay>div.mn-paper-wrap {
+  width:95%;
+  max-width:61rem;
+  container-type:inline-size;
+}
+.mn-prologue {
+  display:grid;
+  width:96%;
+  grid-template-columns:minmax(0, 1.46fr) minmax(0, 1fr);
+  align-items:center;
+  gap:3%;
+  padding:1rem 0;
+}
+.mansion .mn-prologue .mn-paper {
+  font-size:clamp(1rem,min(2.45cqw,2.7vh),1.4rem);
+  padding:2cqw 2.4cqw;
+}
+.mn-valdemar {
+  margin:0;
+  background:linear-gradient(125deg,#eee7d6,#d2c6af);
+  padding:1cqw;
+  transform:rotate(2.5deg);
+  box-shadow:0 5px 18px #000b,inset 0 0 12px #70462344;
+}
+.mn-valdemar img { display:block; width:100%; aspect-ratio:1; filter:grayscale(1) }
+.mn-valdemar figcaption {
+  color:#251e18;
+  font:700 clamp(1rem,3cqw,1.75rem)/1.3 "Mansion Mano",cursive;
+  text-align:center;
+  margin-top:.5cqw;
+}
+@container (max-width:520px) {
+  .mn-prologue { grid-template-columns:1fr; gap:.6rem; padding:.5rem 0 }
+  .mn-valdemar { width:min(52%,18vh); justify-self:center; padding:5px }
+  .mansion .mn-prologue .mn-paper { font-size:clamp(.81rem,min(4.7cqw,1.92vh),1.05rem) }
+}
+@media (orientation:portrait), (max-width:900px) {
+  .mansion:has(.mn-prologue) :is(.mn-panel,.gpad) { display:none }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  .mn-prologue { padding:.25rem 0 }
+  .mn-valdemar { width:min(95%,48vh); justify-self:center }
+  .mansion .mn-prologue .mn-paper { padding:1rem; font-size:clamp(.88rem,4.3vh,1.2rem) }
+  .mansion .runner-overlay .mn-prologue .mn-paper p { line-height:1.15; margin-bottom:.15rem }
+}
+@media (orientation:portrait) { .runner.mansion:has(.mn-prologue) { padding-bottom:0 } }
+@media (orientation:portrait) and (max-height:640px) {
+  .mn-valdemar figcaption { font-size:.8rem; white-space:nowrap }
+  .mn-prologue { gap:.35rem; padding:.25rem 0 }
+}
