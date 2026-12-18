@@ -268,7 +268,7 @@ export function Games() {
         <Link onClick={playStart} className="game-card game-card--mansion" to="/juegos/mansion">
           <span className="game-card-cover"><Cover src={mansionCover} /></span>
           <span className="game-card-text">
-            <strong>Otros Mundos: La Mansión embrujada</strong>
+            <strong>Otros Mundos: La Mansión Embrujada</strong>
             <span>🕯️ Despertás en una mansión a oscuras sin saber quién sos ni cómo llegaste. No estás solo.</span>
             <span className="game-card-win"><b>Cómo se gana:</b> Resolvé los acertijos, descubrí qué pasó y encontrá la forma de salir.</span>
           </span>

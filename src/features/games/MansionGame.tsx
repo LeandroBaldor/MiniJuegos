@@ -316,11 +316,11 @@ export function Mansion() {
   const desc = picked && hud?.inv.some(([id]) => id === picked) ? <div className="mn-item-desc"><strong>{ITEMS[picked].name}</strong><MansionPhoto id={picked} /><p>{ITEMS[picked].desc}</p>{picked === 'te' && <button type="button" onClick={() => act('tea')}>Tomar el té</button>}</div> : null;
   const L = hud?.light;
 
-  return <section className="runner mansion" style={fit} aria-label="Otros Mundos: La Mansión embrujada">
+  return <section className="runner mansion" style={fit} aria-label="Otros Mundos: La Mansión Embrujada">
     <TouchGrips actionLabel="✝" extra={extraBtns('attack')} />
     <div className="runner-bar">
       <Link className="runner-back" to="/juegos">‹ Juegos</Link>
-      <h1>Otros Mundos: La Mansión embrujada</h1>
+      <h1>Otros Mundos: La Mansión Embrujada</h1>
       {playing && <div className="runner-scores">
         {hud.clock && <span className={hud.urgent ? 'mn-late mn-urgent' : hud.late ? 'mn-late' : ''}>🕰 <strong data-testid="mn-clock">{hud.clock}</strong></span>}
         <span>Cap. <strong data-testid="mn-chapter">{Math.min(hud.chapter + 1, CHAPTERS.length)}/{CHAPTERS.length}</strong></span>
@@ -375,7 +375,7 @@ export function Mansion() {
         </div>}
         {status !== 'playing' && <div className="runner-overlay mn-over" role="dialog" aria-labelledby="mn-title">
           {status === 'ready' && <div className="mn-start">
-            <h2 id="mn-title" className="mn-logo">Otros Mundos: La Mansión embrujada</h2>
+            <h2 id="mn-title" className="mn-logo">Otros Mundos: La Mansión Embrujada</h2>
             <p className="mn-intro">No sabés quién sos ni cómo llegaste. Estás atrapado en una mansión a oscuras. Resolvé los acertijos para descubrir qué pasó y poder salir.</p>
             {oldSave && <p className="mn-note">La mansión cambió: la partida de Mansión Umbral no se puede seguir. Empezá una nueva.</p>}
             <p className="runner-keys"><kbd>WASD</kbd> caminar · <kbd>Shift</kbd> correr · <kbd>E</kbd> usar, hablar, esconderse · <kbd>F</kbd> prender/apagar la luz · <kbd>L</kbd> cambiar de luz · <kbd>Espacio</kbd> crucifijo · <kbd>Q</kbd> agua bendita · <kbd>T</kbd> té · <kbd>Esc</kbd> pausa</p>
@@ -408,7 +408,7 @@ export function Mansion() {
           <div className="mn-bar mn-bar--wax" aria-label="Luz"><span>🕯 {L?.type ? LIGHTS[L.type].name : 'Sin luz'}</span><i style={{ width: `${(L?.frac ?? 0) * 100}%` }} /><b>{L?.type ? formatMansionTime(L.left) : '—'}</b></div>
         </div>
         <section className="mn-box mn-now">
-          <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Otros Mundos: La Mansión embrujada'}</h3>
+          <h3>{hud ? CHAPTERS[Math.min(hud.chapter, CHAPTERS.length - 1)].title : 'Otros Mundos: La Mansión Embrujada'}</h3>
           <p className="mn-mission-title" data-testid="mn-objective">{hud ? (hud.objective || '—') : 'Empezá una partida.'}</p>
           {hud?.hint && <p className="mn-mission-hint" data-testid="mn-hint">💡 {hud.hint}</p>}
         </section>

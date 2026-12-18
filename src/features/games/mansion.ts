@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión embrujada — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
+// Otros Mundos: La Mansión Embrujada — la lógica central: el jugador, las puertas, las escaleras, los escondites, los objetos,
 // los diálogos, los capítulos y la partida guardada. La luz está en mansionLight.ts, la arquitectura en
 // mansionWorld.ts, las amenazas y el director de terror en mansionThreats.ts.
 import { type FloorId, type Lock } from './mansionData';
@@ -40,11 +40,11 @@ export interface Game {
 
 export const SPEED = 3.4, RUN_SPEED = 5.6, MAX_HP = 100;
 export const SALIDA_OPEN = 10; // segundos que tarda en abrirse la puerta de SALIDA (con los demonios encima)
-export const CLOCK_RATE = 1.85 / 60; // minutos del juego por segundo (1,85 por cada minuto de verdad: unas 3 horas)
-export const ECLIPSE = 333; // de 22:00 a 3:33
-export const CLOCK_START = 22; // el reloj arranca a las 22 h
+export const CLOCK_RATE = 1 / 60; // tiempo real: un minuto del reloj por cada minuto de verdad (4 h 33 min en total)
+export const ECLIPSE = 273; // de 23:00 a 3:33
+export const CLOCK_START = 23; // el reloj arranca a las 23 h
 export const DEATH_MINUTES = 15;
-// Con segundero: 22:00:00 … 03:33:00.
+// Con segundero: 23:00:00 … 03:33:00.
 export const clockText = (m: number) => { const s = Math.floor((CLOCK_START * 60 + Math.min(m, ECLIPSE)) * 60), two = (n: number) => String(n).padStart(2, '0'); return `${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
 export const FLOOR_ORDER: FloorId[] = ['p2', 'p1', 'pb', 'sot', 'cat', 'rit'];
 
@@ -596,7 +596,7 @@ export function fromSave(s: Save, reduce = false): Game {
   g.flags = new Set(s.flags); g.docs = new Set(s.docs); g.inv = { ...s.inv }; g.evidence = s.evidence ?? []; g.journal = s.journal ?? [];
   for (const i of s.taken) if (g.items[i]) g.items[i].taken = true;
   for (const d of g.world.doors) if (s.doors.includes(d.idx) !== d.open) setDoor(g, d, s.doors.includes(d.idx));
-  g.floor = s.cp.floor; g.p.x = s.cp.x; g.p.y = s.cp.y; g.checkpoint = s.cp; g.clock = s.clock + (s.cb === undefined ? (CLOCK_START === 22 ? 60 : 0) : (s.cb - CLOCK_START) * 60); g.time = s.time; // las partidas viejas contaban desde las 23 h g.p.hp = Math.max(40, s.hp);
+  g.floor = s.cp.floor; g.p.x = s.cp.x; g.p.y = s.cp.y; g.checkpoint = s.cp; g.clock = Math.max(0, s.clock + ((s.cb ?? 23) - CLOCK_START) * 60); g.time = s.time; // misma hora del reloj aunque cambie la hora de inicio g.p.hp = Math.max(40, s.hp);
   g.light = { ...s.light, gutter: 0 }; g.candles = s.candles ?? [];
   g.explored = new Set(s.explored); g.deaths = s.deaths; g.chapter = s.chapter;
   for (const id of s.npcGone ?? []) { const n = g.npcs.find(c => c.id === id); if (n) n.gone = true; }

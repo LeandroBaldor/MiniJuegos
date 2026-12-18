@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión embrujada — los cuatro retratos de la familia Valdemar (galería I), cada uno con su fecha en una
+// Otros Mundos: La Mansión Embrujada — los cuatro retratos de la familia Valdemar (galería I), cada uno con su fecha en una
 // placa, para el acertijo de ordenarlos del más viejo al más nuevo.
 import { sprite } from './mansionSprites';
 

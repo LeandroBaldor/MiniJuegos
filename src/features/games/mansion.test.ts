@@ -82,7 +82,7 @@ function open(g: Game, a: string, b: string) {
   throw new Error(`sin lugar al lado de ${a}-${b}`);
 }
 
-describe('Otros Mundos: La Mansión embrujada', () => {
+describe('Otros Mundos: La Mansión Embrujada', () => {
   it('la mansión tiene 6 pisos y todos los lugares pedidos', () => {
     const w = buildWorld();
     expect(Object.keys(w.floors)).toEqual(['pb', 'p1', 'p2', 'sot', 'cat', 'rit']);
@@ -293,6 +293,18 @@ describe('Otros Mundos: La Mansión embrujada', () => {
     for (let k = 0; k < 10 * 20 && g.threats.some(t => t.kind === 'fantasma'); k++) { g.time += 0.05; updateThreats(g, 0.05); }
     expect(g.threats.some(t => t.kind === 'fantasma')).toBe(false);
     expect(g.msg?.text).toMatch(/fantasma/i); // el cartel de que se fue
+  });
+
+  it('la misión de la Presencia siempre se puede completar (vuelve si se fue sin que te escondieras)', () => {
+    const g = newGame('tranquilo'); g.phase = 'play'; g.flags.add('tutorial_on');
+    const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
+    g.dir.envT = 1e9; g.threats = g.threats.filter(t => t.kind === 'estatua'); // se fue (por ejemplo, después de desmayarte)
+    for (let k = 0; k < 8 * 4; k++) { g.time += 0.25; updateDirector(g, 0.25); }
+    const pr = g.threats.find(t => t.kind === 'presencia' && !t.gone);
+    expect(pr).toBeTruthy(); // volvió
+    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide)!; g.p.hideAt = [g.p.x, g.p.y];
+    for (let k = 0; k < 6 * 20 && !g.flags.has('escondido'); k++) { g.time += 0.05; updateThreats(g, 0.05); }
+    expect(g.flags.has('escondido')).toBe(true);
   });
 
   it('cada ~5 minutos un fantasma sale a buscarte (no en el tutorial)', () => {

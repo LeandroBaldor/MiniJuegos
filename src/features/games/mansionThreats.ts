@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión embrujada — las amenazas y el director de terror. Las amenazas no aparecen todo el tiempo: un
+// Otros Mundos: La Mansión Embrujada — las amenazas y el director de terror. Las amenazas no aparecen todo el tiempo: un
 // "director" mide la tensión y decide cuándo toca un ruido detrás de una puerta, una aparición que se esfuma,
 // un evento raro (un cuadro que mira, una silla que se movió, una puerta que se cierra sola) o, cada tanto, un
 // demonio que patrulla, sospecha, busca, persigue y se retira. Nunca aparecen encima del jugador ni en su
@@ -18,7 +18,7 @@ export interface Threat {
  safe?: number; age?: number; darkT?: number; leaving?: number; bye?: boolean }
 export interface Apparition { floor: FloorId; x: number; y: number; look: string; t: number; fade: number; dir: number }
 export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock'; floor: FloorId; x: number; y: number; t: number; dur: number; vx?: number; furn?: number }
-export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number; pending?: { kind: ThreatKind; at: number; pos: [number, number] | null } | null; lastKind?: ThreatKind; busy?: boolean }
+export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number; pending?: { kind: ThreatKind; at: number; pos: [number, number] | null } | null; presT?: number; lastKind?: ThreatKind; busy?: boolean }
 // Cuánto dura un fantasma de la cacería (segundos): un minuto y desaparece.
 export const FANTASMA_TIME = 60;
 // Segundos quieto y a oscuras para que se vayan antes.
@@ -235,8 +235,8 @@ export function updateThreats(g: Game, dt: number) {
     }
     // El fantasma de la cacería: te busca y te persigue un minuto, y después se desvanece.
     // Fantasmas y demonios rondan un minuto y se van. Y si te quedás quieto con la luz apagada unos segundos,
-    // se cansan de buscarte y se van antes. (No la estatua ni el Velado del final.)
-    {
+    // se cansan de buscarte y se van antes. (No la estatua, el Velado del final ni la Presencia del tutorial.)
+    if (t.kind !== 'presencia') {
       t.age = (t.age ?? 0) + dt;
       t.darkT = darkStill(g) && t.floor === g.floor ? (t.darkT ?? 0) + dt : 0;
       if (!t.leaving && (t.age > FANTASMA_TIME || t.darkT > LEAVE_DARK)) t.leaving = 0.001;
@@ -255,6 +255,8 @@ export function updateThreats(g: Game, dt: number) {
       if (t.stateT > 60 && t.state !== 'retreat') { t.state = 'suspicious'; t.stateT = 0; goTo(g, t, p.x, p.y); }
     }
   }
+  // Si la Presencia del tutorial se va mientras estás escondido o quieto a oscuras, cuenta igual.
+  for (const t of g.threats) if (t.gone && t.kind === 'presencia' && !g.flags.has('escondido') && (p.hidden || darkStill(g))) { g.flags.add('escondido'); say(g, 'La Presencia no te encontró: pasa de largo... y se va. Volvé con Ambrosio.', 5); g.events.push({ type: 'save' }); }
   // Cada vez que uno se va, un cartel lo dice.
   for (const t of g.threats) if (t.gone && !t.bye) { t.bye = true; farewell(g, t); }
   g.threats = g.threats.filter(t => !t.gone);
@@ -328,6 +330,15 @@ export function updateDirector(g: Game, dt: number) {
       else if (pd.kind === 'fantasma') D.ghostT = 3; // no hubo lugar: se reintenta enseguida
     }
   }
+  // Tutorial: si la Presencia se fue (te alcanzó, te desmayaste, cambiaste de piso...) sin que te escondieras,
+  // vuelve a buscarte, así la misión siempre se puede completar.
+  if (g.flags.has('tutorial_on') && !g.flags.has('escondido') && !g.threats.some(t => !t.gone && t.kind === 'presencia')) {
+    D.presT = (D.presT ?? 6) - dt;
+    if (D.presT <= 0) {
+      D.presT = 6;
+      if (spawnThreat(g, 'presencia', null, true)) say(g, 'La Presencia vuelve a buscarte... Escondete con la tecla E o apagá la luz con la tecla F y quedate quieto.', 7);
+    }
+  } else D.presT = 6;
   D.ghostT -= dt;
   if (active === 0 && !D.pending && !g.flags.has('portal_cerrado') && g.chapter >= 1 && g.time >= D.nextT) {
     let kind: ThreatKind | null = null;

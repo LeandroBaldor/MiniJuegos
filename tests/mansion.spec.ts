@@ -1,16 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Otros Mundos: La Mansión embrujada — tarjeta, inicio, la habitación 7 a oscuras, la vela, la puerta con llave, Ambrosio,
+// Otros Mundos: La Mansión Embrujada — tarjeta, inicio, la habitación 7 a oscuras, la vela, la puerta con llave, Ambrosio,
 // esconderse de la Presencia y el menú de la derecha. En desarrollo existe window.__mn() (devuelve el juego).
 const BASE = '/MiniJuegos/';
 const mn = (page: Page, f: string) => page.evaluate(`(() => { const g = window.__mn(); return ${f}; })()`);
 const goToItem = (page: Page, id: string) => mn(page, `(() => { const it = g.items.find(i => (i.item === '${id}' || i.doc === '${id}') && !i.taken); g.floor = it.floor; g.p.x = it.x; g.p.y = it.y; })()`);
 
-test('Otros Mundos: La Mansión embrujada: se despierta a oscuras, se prende la vela, se sale de la habitación y se habla con Ambrosio', async ({ page }) => {
+test('Otros Mundos: La Mansión Embrujada: se despierta a oscuras, se prende la vela, se sale de la habitación y se habla con Ambrosio', async ({ page }) => {
   await page.goto(BASE + '#/juegos');
   await page.evaluate(() => { localStorage.removeItem('escritorio-personal-juegos:mansion-partida-2'); localStorage.setItem('escritorio-personal-juegos:mansion-partida', '{}'); });
-  await page.getByRole('link', { name: /Otros Mundos: La Mansión embrujada/ }).click();
-  await expect(page.getByRole('heading', { name: 'Otros Mundos: La Mansión embrujada', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: /Otros Mundos: La Mansión Embrujada/ }).click();
+  await expect(page.getByRole('heading', { name: 'Otros Mundos: La Mansión Embrujada', level: 1 })).toBeVisible();
   await expect(page.getByText('La mansión cambió')).toBeVisible();
   await page.getByRole('button', { name: 'Nueva partida' }).click();
   // El cartel del principio, en una hoja vieja.
@@ -20,7 +20,7 @@ test('Otros Mundos: La Mansión embrujada: se despierta a oscuras, se prende la 
   await expect(page.getByTestId('mn-paper')).toContainText('atrapado en la mansión para toda la eternidad');
   await page.getByRole('button', { name: 'Comenzar' }).click();
   await expect(page.getByTestId('mn-room')).toContainText('Habitación 7');
-  await expect(page.getByTestId('mn-clock')).toHaveText(/^22:0\d:\d\d$/); // arranca a las 22 h, con segundero
+  await expect(page.getByTestId('mn-clock')).toHaveText(/^23:0\d:\d\d$/); // arranca a las 23 h, con segundero
   await expect(page.getByTestId('mn-light')).toContainText('Sin luz');
   await expect(page.getByTestId('mn-objective')).toHaveText('Encontrar una luz');
   // La vela: se prende sola y el cartel muestra cuánto le queda.
@@ -56,7 +56,7 @@ test('Otros Mundos: La Mansión embrujada: se despierta a oscuras, se prende la 
   await expect(page.getByTestId('mn-tab-mapa')).toContainText('Primer piso');
 });
 
-test('Otros Mundos: La Mansión embrujada: la partida se guarda y se puede continuar', async ({ page }) => {
+test('Otros Mundos: La Mansión Embrujada: la partida se guarda y se puede continuar', async ({ page }) => {
   await page.goto(BASE + '#/juegos/mansion');
   await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:mansion-partida-2'));
   await page.reload();
@@ -72,11 +72,11 @@ test('Otros Mundos: La Mansión embrujada: la partida se guarda y se puede conti
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '💾 Guardar partida' }).click();
   await page.getByRole('link', { name: 'Salir' }).click();
-  await page.getByRole('link', { name: /Otros Mundos: La Mansión embrujada/ }).click();
+  await page.getByRole('link', { name: /Otros Mundos: La Mansión Embrujada/ }).click();
   await page.getByRole('button', { name: 'Continuar partida' }).click();
   await expect.poll(() => mn(page, 'g.inv.fosforo || 0')).toBeGreaterThan(0);
   await page.getByRole('link', { name: '‹ Juegos' }).click();
-  await page.getByRole('link', { name: /Otros Mundos: La Mansión embrujada/ }).click();
+  await page.getByRole('link', { name: /Otros Mundos: La Mansión Embrujada/ }).click();
   await page.getByRole('button', { name: 'Continuar partida' }).click();
   await expect.poll(() => mn(page, 'g.inv.fosforo || 0')).toBeGreaterThan(0);
 });

@@ -1,4 +1,4 @@
-// Otros Mundos: La Mansión embrujada — arma los pisos a partir de mansionData (siempre igual): casilleros, cuartos, puertas,
+// Otros Mundos: La Mansión Embrujada — arma los pisos a partir de mansionData (siempre igual): casilleros, cuartos, puertas,
 // escaleras, muebles, escondites y cosas para usar. También tiene la navegación (caminos) y el cálculo de lo
 // que alumbra una luz (los rayos se cortan en las paredes, las puertas cerradas y los muebles altos).
 import { CANDELABRAS, DOORS, FLOORS, NPC_PLACES, PLACES, STAIRS, START, THINGS, type FloorId, type Lock, type RoomKind } from './mansionData';
