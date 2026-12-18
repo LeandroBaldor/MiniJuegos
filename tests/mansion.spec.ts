@@ -80,3 +80,18 @@ test('Otros Mundos: La Mansión Embrujada: la partida se guarda y se puede conti
   await page.getByRole('button', { name: 'Continuar partida' }).click();
   await expect.poll(() => mn(page, 'g.inv.fosforo || 0')).toBeGreaterThan(0);
 });
+
+test('Otros Mundos: La Mansión Embrujada: al salir por la puerta aparece la carta de Ambrosio y después ¿FIN?', async ({ page }) => {
+  await page.goto(`${BASE}#/juegos/mansion`);
+  await page.evaluate(() => localStorage.removeItem('escritorio-personal-juegos:mansion-partida-2'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Nueva partida' }).click();
+  await page.getByRole('button', { name: 'Comenzar' }).click();
+  await mn(page, `(() => { g.phase = 'end'; g.ending = 'salida'; g.events.push({ type: 'end' }); })()`);
+  await expect(page.getByTestId('mn-carta')).toContainText('Ambrosio, primer mayordomo');
+  await expect(page.getByTestId('mn-carta')).toContainText('Desapareció');
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(page.getByTestId('mn-fin')).toHaveText('¿FIN?');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByRole('button', { name: 'Volver al menú' })).toBeVisible();
+});

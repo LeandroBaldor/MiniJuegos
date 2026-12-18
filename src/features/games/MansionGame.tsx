@@ -38,6 +38,17 @@ function readReduce() { try { return localStorage.getItem(OPTS_KEY) === 'reduce'
 export const formatMansionTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 type Status = 'ready' | 'intro' | 'playing' | 'paused';
+
+// La carta que aparece después de salir por la puerta, firmada por Ambrosio (las dos últimas líneas son la firma).
+const CARTA_AMBROSIO = [
+  'Mansión Valdemar, marzo.',
+  'Con el correr de los días, las cosas fueron volviendo a la normalidad en la mansión. Esa misma mañana las puertas de afuera se abrieron solas y los relojes volvieron a andar.',
+  'Los invitados fueron recuperando algunos recuerdos, pero muy pocos. La señora Matilde ya no le habla a la pared. La señora Inés duerme con la luz prendida. El doctor Funes dice que no recuerda nada, y que lo prefiere así. Casi todo lo de aquella noche quedó en el olvido. Quizás sea mejor.',
+  'El interrogante más grande de todos es el señor Demian. Nunca lo encontramos. Lo buscamos en cada habitación, en el jardín, en el sótano y en las catacumbas, pero la puerta por la que salió ya no está. No se supo nada de él en todos estos días. Desapareció.',
+  'Su habitación, la número 7, sigue preparada, con una vela nueva sobre la mesa. Esperamos volver a verlo.',
+  'Siempre a su servicio,',
+  'Ambrosio, primer mayordomo',
+];
 type Tab = 'luz' | 'llaves' | 'objetos' | 'docs' | 'misiones' | 'pistas' | 'mapa';
 const TABS: [Tab, string, string][] = [['luz', '🕯', 'Luz'], ['llaves', '🗝', 'Llaves'], ['objetos', '🎒', 'Objetos'], ['docs', '📜', 'Notas'], ['misiones', '📖', 'Misiones'], ['pistas', '🔍', 'Evidencias'], ['mapa', '🗺', 'Mapa']];
 interface Hud {
@@ -86,6 +97,8 @@ export function Mansion() {
   const [mapFloor, setMapFloor] = useState<FloorId | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
+  // Después de salir por la puerta: 0 = carta de Ambrosio, 1 = ¿FIN?, 2 = resultados.
+  const [epilogo, setEpilogo] = useState(0);
   const [runToggle, setRunToggle] = useState(false); const runRef = useRef(false); useEffect(() => { runRef.current = runToggle; }, [runToggle]);
   const statusRef = useRef(status); useEffect(() => { statusRef.current = status; }, [status]);
   const mapFloorRef = useRef(mapFloor); useEffect(() => { mapFloorRef.current = mapFloor; }, [mapFloor]);
@@ -182,7 +195,7 @@ export function Mansion() {
             sfx('spotted', 0, 0.8); break;
           case 'wrong': sfx('wrong'); break;
           case 'sfx': at(e.x, e.y, e.name); break;
-          case 'end': if (g.ending) { sfx(ENDING_SFX[g.ending]); saveRecord(g.time, g.ending); setRecord(readMansionRecord()); clearSave(); liveRef.current = false; setHasSave(false); } break;
+          case 'end': if (g.ending) { setEpilogo(0); sfx(ENDING_SFX[g.ending]); saveRecord(g.time, g.ending); setRecord(readMansionRecord()); clearSave(); liveRef.current = false; setHasSave(false); } break;
           case 'save': writeSave(g); break;
         }
       }
@@ -339,7 +352,7 @@ export function Mansion() {
         </div>}
         {savedKey > 0 && <div key={savedKey} className="mn-saved" role="status" data-testid="mn-saved">💾 Partida guardada</div>}
         {playing && hud.hidden && <div className="mn-hidechip" role="status">Escondido · tecla E para salir</div>}
-        {playing && banner && <div key={banner.key} className="mn-banner" role="status">{banner.text.split(' · ').map((part, i) => <span key={i}>{part}</span>)}</div>}
+        {playing && banner && hud?.phase !== 'end' && <div key={banner.key} className="mn-banner" role="status">{banner.text.split(' · ').map((part, i) => <span key={i}>{part}</span>)}</div>}
         {playing && hud.msg && hud.phase === 'play' && <div className="mn-msg" role="status" data-testid="mn-msg">{hud.msg}</div>}
         {playing && hud.phase === 'dialog' && hud.who !== null && <div className="mn-dialog" role="dialog" aria-label={hud.who} data-testid="mn-dialog">
           <div className="mn-dialog-who"><strong>{hud.who}</strong>{hud.title && <small>{hud.title}</small>}</div>
@@ -366,7 +379,18 @@ export function Mansion() {
           <div><h2 id="mn-title" className="mn-red">Te desmayaste…</h2><p>Algo te arrastró de vuelta a un lugar seguro.{hud.mode === 'normal' ? ' Pero el reloj siguió andando.' : ''}</p>
             <button type="button" autoFocus onClick={() => { const game = gameRef.current; if (game) { respawn(game); sync(); } }}>Despertar</button></div>
         </div>}
-        {playing && hud.phase === 'end' && hud.ending && <div className="runner-overlay mn-over" role="dialog" aria-labelledby="mn-title">
+        {playing && hud.phase === 'end' && hud.ending === 'salida' && epilogo === 0 && <div className="runner-overlay mn-over mn-epi-full" role="dialog" aria-label="Carta de Ambrosio">
+          <div className="mn-paper-wrap mn-epilogo">
+            <article className="mn-paper mn-carta" data-testid="mn-carta">
+              {CARTA_AMBROSIO.map((l, i) => <p key={i} className={i >= CARTA_AMBROSIO.length - 2 ? 'mn-firma' : undefined}>{l}</p>)}
+            </article>
+            <button type="button" autoFocus onClick={() => setEpilogo(1)}>Siguiente</button>
+          </div>
+        </div>}
+        {playing && hud.phase === 'end' && hud.ending === 'salida' && epilogo === 1 && <div className="runner-overlay mn-over mn-fin-wrap mn-epi-full" role="dialog" aria-label="¿Fin?">
+          <div className="mn-fin"><p className="mn-fin-text" data-testid="mn-fin">¿FIN?</p><button type="button" autoFocus onClick={() => setEpilogo(2)}>Continuar</button></div>
+        </div>}
+        {playing && hud.phase === 'end' && hud.ending && (hud.ending !== 'salida' || epilogo >= 2) && <div className="runner-overlay mn-over" role="dialog" aria-labelledby="mn-title">
           <div>
             <h2 id="mn-title" className={ENDINGS[hud.ending].good ? 'mn-gold' : 'mn-red'}>{ENDINGS[hud.ending].title}</h2>
             {ENDINGS[hud.ending].text.split('\n').map((l, i) => l ? <p key={i}>{l}</p> : null)}

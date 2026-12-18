@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FLOORS, PLACES, DOORS, type FloorId } from './mansionData';
 import { DOOR, FLOOR, buildWorld } from './mansionWorld';
-import { CHAPTERS, DIALOG, DOCS, ENTRY, ITEMS, currentChapter } from './mansionStory';
+import { CHAPTERS, DIALOG, DOCS, ENTRY, EVIDENCE, ITEMS, currentChapter } from './mansionStory';
 import {
   choose, nearThing, npcVisible, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, respawn, startDialog, step, toSave, tryDoor, view, finish,
   type Game,
@@ -134,7 +134,7 @@ describe('Otros Mundos: La Mansión Embrujada', () => {
     grab(g, 'vela_peq'); grab(g, 'llave_7'); grab(g, 'nota_inicial');
     expect(g.light.type).toBe('vela_peq');
     open(g, 'p1:g', 'p1:x');
-    talk(g, 'ambrosio', '¿Qué noche?', '¿Qué hago?', 'Voy.');
+    talk(g, 'ambrosio', '¿Desde cuándo?', '¿Qué hago?', 'Voy.');
     expect(g.threats.some(t => t.kind === 'presencia')).toBe(true);
     const wardrobe = g.world.floors.p1.furn.find(f => f.hide && g.world.rooms[f.room].id === 'p1:g')!;
     const can = reachable(g); let spotH: [number, number] | null = null;
@@ -205,6 +205,33 @@ describe('Otros Mundos: La Mansión Embrujada', () => {
     g.p.x = door.x + 0.5; g.p.y = door.y + 0.3; step(g, idle, 0.05);
     expect(g.phase).toBe('end'); expect(g.ending).toBe('salida');
     expect(CHAPTERS.every(c => c.objectives.length > 0)).toBe(true);
+  });
+
+  it('nada dice que Demian es la Voz antes de la visión del final (y después sí)', () => {
+    const SPOIL = /Arce|eras vos|sos vos|fuiste vos|Fuiste vos|tu cara|tu propia cara|Era usted|Lo vi a usted|D\. A\./;
+    const AFTER = new Set(['vision', 'velado_habla', 'velado_furia', 'cierre_ok']);
+    const g = newGame('tranquilo');
+    // Todo lo que se puede saber antes de la visión: todas las notas, todos los objetos y banderas, menos el recuerdo final.
+    for (const d of Object.keys(DOCS)) if (d !== 'vision') g.docs.add(d);
+    for (const f of ['rec_grabacion', 'rec_foto', 'rec_retrato', 'funes_confeso', 'piano_ok', 'estatuas_ok', 'pasaje_biblioteca', 'cuerpo_hallado', 'mentira_cornelio', 'tumba_vista']) g.flags.add(f);
+    g.inv.libro = 1;
+    const v = view(g), text = (n: { text: unknown }) => typeof n.text === 'function' ? n.text(v) : String(n.text);
+    for (const [id, n] of Object.entries(DIALOG)) if (!AFTER.has(id)) expect(text(n), id).not.toMatch(SPOIL);
+    for (const [id, d] of Object.entries(DOCS)) if (id !== 'vision') expect(d.text, id).not.toMatch(SPOIL);
+    for (const [id, t] of Object.entries(EVIDENCE)) if (id !== 'vision') expect(t, id).not.toMatch(SPOIL);
+    // Después de recordar, las personas lo dicen.
+    g.flags.add('rec_vision'); const v2 = view(g);
+    expect((DIALOG.amb_quien.text as (x: typeof v2) => string)(v2)).toMatch(/Arce/);
+    expect((DIALOG.aurora_voz.text as (x: typeof v2) => string)(v2)).toMatch(/fuiste vos/);
+  });
+
+  it('cada persona tiene 3 preguntas para hacer, y se puede volver a las otras', () => {
+    for (const hub of ['amb_menu', 'ines_hola', 'ines_despues', 'funes_hola', 'funes_menu', 'matilde_hola', 'matilde_despues', 'cor_menu', 'bar_hola', 'bar_despues', 'teo_hola', 'teo_despues', 'elena_hola', 'elena_menu', 'leonor_hola', 'leonor_otra', 'lieder_hola', 'lieder_otra', 'ignacio_hola', 'ignacio_otra', 'ofelia_hola', 'ofelia_otra', 'aurora_hola', 'aurora_menu', 'rawson_hola', 'rawson_menu']) {
+      const g = newGame('tranquilo'); g.phase = 'dialog'; g.dialog = hub;
+      const qs = dialogOptions(g).filter(o => o.next && !/^(Acá está|Leí el informe|Descanse|Me quedé sin luz)/.test(o.label));
+      expect(qs.length, hub).toBe(3);
+      for (const q of qs) expect(DIALOG[q.next!].options.some(o => o.next === hub || o.label === 'Irse.' || o.next?.endsWith('_menu')), `${hub} → ${q.next}`).toBe(true);
+    }
   });
 
   it('el portal pide el libro, las tres palabras y el orden correcto', () => {

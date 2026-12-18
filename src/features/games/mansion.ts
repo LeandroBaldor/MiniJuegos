@@ -97,7 +97,8 @@ export function newGame(mode: Mode = 'normal', reduce = false): Game {
 // Duración del efecto de la escalera (segundos) y cuánto dura tapando la pantalla antes de mostrar el piso nuevo.
 export const STAIR_FX = 1.6, STAIR_FX_HOLD = 0.95;
 export function say(g: Game, text: string, t = 3.8) { g.msg = { text, t }; }
-export function note(g: Game, text: string) { g.journal.unshift({ at: g.mode === 'normal' ? clockText(g.clock).slice(0, 5) : `${Math.floor(g.time / 60)} min`, text }); if (g.journal.length > 80) g.journal.pop(); }
+export function note(g: Game, text: string) { if (g.journal.some(j => j.text === text)) return; // sin repetir lo que ya está anotado
+  g.journal.unshift({ at: g.mode === 'normal' ? clockText(g.clock).slice(0, 5) : `${Math.floor(g.time / 60)} min`, text }); if (g.journal.length > 80) g.journal.pop(); }
 export function makeNoise(g: Game, x: number, y: number, r: number) { g.noise.push({ floor: g.floor, x, y, r, t: 0.35 }); }
 const idx = (f: Floor, x: number, y: number) => y * f.w + x;
 export const solidAt = (f: Floor, x: number, y: number) => { const tx = Math.floor(x), ty = Math.floor(y); if (tx < 0 || ty < 0 || tx >= f.w || ty >= f.h) return true; return f.tiles[ty * f.w + tx] !== FLOOR; };
