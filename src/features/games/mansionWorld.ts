@@ -9,7 +9,7 @@ export const FLOOR = 0, WALL = 1, FURN = 2, DOOR = 3, VOID = 4;
 export interface Room { idx: number; id: string; floor: FloorId; ch: string; name: string; kind: RoomKind; n?: number; cells: [number, number][]; x0: number; y0: number; x1: number; y1: number }
 export interface Door { idx: number; floor: FloorId; tiles: [number, number][]; horiz: boolean; a: number; b: number; lock?: Lock; open: boolean; exit?: boolean }
 export interface Stair { id: string; floor: FloorId; x: number; y: number; to: { floor: FloorId; x: number; y: number }; kind: string; lock?: Lock; label: string; up: boolean }
-export type HideKind = 'armario' | 'cama' | 'cortina' | 'confesionario' | 'baul' | 'biombo';
+export type HideKind = 'armario' | 'cama' | 'cortina' | 'confesionario' | 'baul' | 'biombo' | 'escritorio';
 export interface Furn { kind: string; x: number; y: number; w: number; h: number; solid: boolean; wall?: boolean; v: number; hide?: HideKind; tall?: boolean; room: number }
 export interface Thing { id: string; kind: string; floor: FloorId; x: number; y: number; dialog: string; room: number }
 export interface Floor {
@@ -175,7 +175,7 @@ const TOP: Partial<Record<RoomKind, Piece[]>> = {
   corridor: [['console', 2, 1], ['armor', 1, 1], ['clock', 1, 1]],
 };
 const SIDE: Partial<Record<RoomKind, Piece[]>> = {
-  guest: [['nightstand', 1, 1], ['chair', 1, 1], ['plant', 1, 1], ['desk', 1, 1], ['biombo', 1, 1, 'biombo']],
+  guest: [['nightstand', 1, 1], ['chair', 1, 1], ['plant', 1, 1], ['desk', 1, 1, 'escritorio'], ['biombo', 1, 1, 'biombo']],
   bath: [['toilet', 1, 1], ['sink', 1, 1], ['towel', 1, 1]],
   music: [['chair', 1, 1], ['stand', 1, 1], ['curtain', 1, 1, 'cortina'], ['candelabra', 1, 1]],
   ballroom: [['chair', 1, 1], ['curtain', 1, 1, 'cortina'], ['candelabra', 1, 1], ['chair', 1, 1]],

@@ -317,7 +317,7 @@ export function interact(g: Game) {
     g.candles.push({ floor: g.floor, x: n.x, y: n.y, t: CANDELABRA_TIME }); g.events.push({ type: 'match' }); say(g, 'Prendiste el candelabro con un fósforo.', 2);
   }
 }
-const HIDE_TEXT: Record<string, string> = { armario: 'Te metiste en el armario.', cama: 'Te metiste debajo de la cama.', cortina: 'Te escondiste detrás de la cortina.', confesionario: 'Te escondiste en el confesionario.', baul: 'Te metiste en el baúl.', biombo: 'Te escondiste detrás del biombo.' };
+const HIDE_TEXT: Record<string, string> = { armario: 'Te metiste en el armario.', cama: 'Te metiste debajo de la cama.', cortina: 'Te escondiste detrás de la cortina.', confesionario: 'Te escondiste en el confesionario.', baul: 'Te metiste en el baúl.', biombo: 'Te escondiste detrás del biombo.', escritorio: 'Te metiste debajo del escritorio.' };
 export function hide(g: Game, fu: Furn) {
   g.p.hidden = fu; g.p.hideAt = [g.p.x, g.p.y]; g.p.hideT = 0;
   g.p.x = fu.x + fu.w / 2; g.p.y = fu.y + fu.h / 2 + 0.2;
@@ -553,11 +553,11 @@ export function banish(g: Game, t: Threat) {
   t.gone = true;
   for (let k = 0; k < 16; k++) g.puffs.push({ kind: 'smoke', x: t.x, y: t.y - 0.6, vx: (Math.random() - 0.5) * 3, vy: -0.5 - Math.random() * 2, t: 0, life: 1 + Math.random() });
 }
-// Con la luz apagada y quieto, nada te puede hacer daño: ni fantasmas ni demonios te ven ni te lastiman.
-export const darkStill = (g: Game) => !g.p.hidden && !g.p.moving && !playerLit(g);
+// La única forma de estar a salvo es esconderse (debajo de una cama, en un armario, detrás de una cortina,
+// bajo un escritorio...): escondido, ni fantasmas ni demonios te ven ni te lastiman. A oscuras y quieto, sí.
 export function hurtPlayer(g: Game, n: number, dx: number, dy: number) {
   const p = g.p;
-  if (darkStill(g)) return;
+  if (p.hidden) return;
   p.hp = Math.max(0, p.hp - n); p.inv = 2; p.kx = dx * 6; p.ky = dy * 6; g.flash = 0.6; g.shake = Math.max(g.shake, 0.45);
   g.events.push({ type: 'hurt' });
   if (p.hp <= 0) { g.phase = 'dead'; g.deaths++; g.events.push({ type: 'dead' }); }

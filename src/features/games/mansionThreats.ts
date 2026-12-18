@@ -5,7 +5,7 @@
 // escondite, ni a la vista.
 import { DOOR, FLOOR, findPath, lineOfSight, type Floor } from './mansionWorld';
 import { isLit, lightFrac } from './mansionLight';
-import { curFloor, darkStill, doorAt, hurtPlayer, lightRadius, note, playerLit, say, setDoor, type Game } from './mansion';
+import { curFloor, doorAt, hurtPlayer, lightRadius, note, playerLit, say, setDoor, type Game } from './mansion';
 import { DEMON_LORE } from './mansionStory';
 import type { FloorId } from './mansionData';
 
@@ -21,25 +21,25 @@ export interface EnvFx { kind: 'eyes' | 'mirror' | 'curtain' | 'shadow' | 'clock
 export interface Director { tension: number; nextT: number; envT: number; lastEnv: string; envCount: Record<string, number>; appT: number; ghostT: number; hunt: boolean; consumidoT: number; spawned: number; pending?: { kind: ThreatKind; at: number; pos: [number, number] | null } | null; presT?: number; lastKind?: ThreatKind; busy?: boolean }
 // Cuánto dura un fantasma de la cacería (segundos): un minuto y desaparece.
 export const FANTASMA_TIME = 60;
-// Segundos quieto y a oscuras para que se vayan antes.
+// Segundos escondido para que se cansen de buscarte y se vayan antes.
 export const LEAVE_DARK = 5;
 export const newDirector = (): Director => ({ tension: 0, nextT: 35, envT: 25, lastEnv: '', envCount: {}, appT: 18, ghostT: 150, hunt: false, consumidoT: 0, spawned: 0 });
 
-// Cómo es cada amenaza: velocidad patrullando y persiguiendo, cuánto ve con tu luz prendida y apagada,
+// Cómo es cada amenaza (todas más lentas que vos, para que llegues a esconderte): velocidad patrullando y persiguiendo, cuánto ve con tu luz prendida y apagada,
 // cuánto oye, si atraviesa paredes y cuánto lastima.
 export const STATS: Record<ThreatKind, { name: string; walk: number; run: number; sight: number; dark: number; hear: number; ghostly: boolean; dmg: number; life: number }> = {
-  presencia: { name: 'La Presencia', walk: 1.1, run: 1.4, sight: 7, dark: 3, hear: 1, ghostly: true, dmg: 0, life: 70 },
-  alto: { name: 'El Verdugo', walk: 1.1, run: 2.6, sight: 10, dark: 3, hear: 0.8, ghostly: false, dmg: 34, life: 95 },
-  reptante: { name: 'El Sabueso', walk: 1.5, run: 3.9, sight: 0, dark: 0, hear: 1.7, ghostly: false, dmg: 25, life: 85 },
-  cornudo: { name: 'El Destructor', walk: 1.4, run: 3.3, sight: 8, dark: 3, hear: 1, ghostly: false, dmg: 30, life: 90 },
-  imitador: { name: 'El Brujo', walk: 1.2, run: 3, sight: 7, dark: 2.5, hear: 1, ghostly: false, dmg: 25, life: 100 },
-  sinrostro: { name: 'Sin Rostro', walk: 1.1, run: 2.2, sight: 6, dark: 3.5, hear: 1, ghostly: true, dmg: 20, life: 80 },
-  estatua: { name: 'La Estatua', walk: 0, run: 3.1, sight: 9, dark: 9, hear: 0, ghostly: false, dmg: 40, life: Infinity },
-  consumido: { name: 'El Consumido', walk: 1.6, run: 3.1, sight: 9, dark: 9, hear: 1.2, ghostly: false, dmg: 30, life: 60 },
-  espectro: { name: 'La Alada', walk: 0.9, run: 2, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
-  gargola: { name: 'La Gárgola', walk: 1.3, run: 3.5, sight: 9, dark: 3, hear: 1, ghostly: false, dmg: 22, life: 75 },
-  fantasma: { name: 'Un fantasma', walk: 1.5, run: 2.7, sight: 8, dark: 3, hear: 1, ghostly: true, dmg: 14, life: 999 },
-  ojo: { name: 'El Ojo', walk: 0.7, run: 1.6, sight: 12, dark: 5, hear: 0.6, ghostly: true, dmg: 18, life: 80 },
+  presencia: { name: 'La Presencia', walk: 0.83, run: 0.98, sight: 7, dark: 3, hear: 1, ghostly: true, dmg: 0, life: 70 },
+  alto: { name: 'El Verdugo', walk: 0.83, run: 1.82, sight: 10, dark: 3, hear: 0.8, ghostly: false, dmg: 34, life: 95 },
+  reptante: { name: 'El Sabueso', walk: 1.12, run: 2.73, sight: 0, dark: 0, hear: 1.7, ghostly: false, dmg: 25, life: 85 },
+  cornudo: { name: 'El Destructor', walk: 1.05, run: 2.31, sight: 8, dark: 3, hear: 1, ghostly: false, dmg: 30, life: 90 },
+  imitador: { name: 'El Brujo', walk: 0.9, run: 2.1, sight: 7, dark: 2.5, hear: 1, ghostly: false, dmg: 25, life: 100 },
+  sinrostro: { name: 'Sin Rostro', walk: 0.83, run: 1.54, sight: 6, dark: 3.5, hear: 1, ghostly: true, dmg: 20, life: 80 },
+  estatua: { name: 'La Estatua', walk: 0.0, run: 2.17, sight: 9, dark: 9, hear: 0, ghostly: false, dmg: 40, life: Infinity },
+  consumido: { name: 'El Consumido', walk: 1.2, run: 2.17, sight: 9, dark: 9, hear: 1.2, ghostly: false, dmg: 30, life: 60 },
+  espectro: { name: 'La Alada', walk: 0.68, run: 1.4, sight: 6, dark: 3, hear: 0.8, ghostly: true, dmg: 15, life: 70 },
+  gargola: { name: 'La Gárgola', walk: 0.98, run: 2.45, sight: 9, dark: 3, hear: 1, ghostly: false, dmg: 22, life: 75 },
+  fantasma: { name: 'Un fantasma', walk: 1.12, run: 1.89, sight: 8, dark: 3, hear: 1, ghostly: true, dmg: 14, life: 999 },
+  ojo: { name: 'El Ojo', walk: 0.52, run: 1.12, sight: 12, dark: 5, hear: 0.6, ghostly: true, dmg: 18, life: 80 },
   velado: { name: 'El Velado', walk: 1.3, run: 1.6, sight: 40, dark: 40, hear: 1, ghostly: false, dmg: 16, life: Infinity },
 };
 // Qué amenazas viven en cada piso (y desde qué capítulo: 0 = I).
@@ -89,7 +89,7 @@ function spawnSpot(g: Game, minD: number, maxD: number): [number, number] | null
   }
   return null;
 }
-export const PRIMER_AVISO = 'Si apagás la luz y te quedás quieto, no te verá';
+export const PRIMER_AVISO = 'Escondete: debajo de una cama, en un armario, detrás de una cortina o bajo un escritorio (tecla E). Ahí no te verá';
 export function spawnThreat(g: Game, kind: ThreatKind, at: [number, number] | null, scripted = false) {
   const pos = at ?? spawnSpot(g, kind === 'presencia' ? 9 : 12, kind === 'presencia' ? 20 : 30);
   if (!pos) return null;
@@ -144,9 +144,8 @@ function sees(g: Game, t: Threat) {
   const p = g.p;
   if (p.hidden || g.phase !== 'play' || t.floor !== g.floor) return false;
   const s = STATS[t.kind], d = Math.hypot(p.x - t.x, p.y - t.y);
-  // Los fantasmas cazan por el movimiento: si caminás te encuentran (aunque haya paredes); si apagás la luz y te
-  // quedás quieto no te ven ni de cerca. Escondido, tampoco.
-  if (!p.moving && !playerLit(g)) return false; // luz apagada y quieto: nadie te ve (ni fantasmas ni demonios)
+  // Los fantasmas cazan por el movimiento: si caminás te encuentran (aunque haya paredes). Con la luz apagada te ven
+  // de más cerca, pero te ven igual. Lo único que sirve es esconderse (arriba ya devolvió false).
   if (t.ghostly) {
     if (p.moving && d < (p.running ? 13 : 10)) return true;
   }
@@ -221,7 +220,6 @@ export function updateThreats(g: Game, dt: number) {
       }
       case 'chase': {
         if (p.hidden) {
-          if (t.sawHide && p.hidden) { goTo(g, t, p.x, p.y + 0.6); if (walk(g, t, s.run, dt) || Math.hypot(p.x - t.x, p.y - t.y) < 1.2) { catchPlayer(g, t, true); } break; }
           t.state = 'search'; t.stateT = 0; t.path = [];
           if (t.kind === 'presencia') { t.state = 'search'; }
           break;
@@ -244,11 +242,11 @@ export function updateThreats(g: Game, dt: number) {
       default: break;
     }
     // El fantasma de la cacería: te busca y te persigue un minuto, y después se desvanece.
-    // Fantasmas y demonios rondan un minuto y se van. Y si te quedás quieto con la luz apagada unos segundos,
+    // Fantasmas y demonios rondan un minuto y se van. Y si te quedás escondido unos segundos,
     // se cansan de buscarte y se van antes. (No la estatua, el Velado del final ni la Presencia del tutorial.)
     if (t.kind !== 'presencia') {
       t.age = (t.age ?? 0) + dt;
-      t.darkT = darkStill(g) && t.floor === g.floor ? (t.darkT ?? 0) + dt : 0;
+      t.darkT = p.hidden && t.floor === g.floor ? (t.darkT ?? 0) + dt : 0;
       if (!t.leaving && (t.age > FANTASMA_TIME || t.darkT > LEAVE_DARK)) t.leaving = 0.001;
       if (t.leaving) {
         if (t.state !== 'retreat') { t.state = 'retreat'; t.stateT = 0; t.path = []; }
@@ -257,16 +255,16 @@ export function updateThreats(g: Game, dt: number) {
         continue;
       }
     }
-    // La Presencia del principio: si te escondés, o apagás la luz y te quedás quieto unos segundos, pasa de largo y se va.
+    // La Presencia del principio: si te escondés unos segundos, pasa de largo y se va.
     if (t.kind === 'presencia') {
-      const safe = p.hidden || (!playerLit(g) && !p.moving);
+      const safe = !!p.hidden;
       t.safe = safe && d > 1.2 && t.t > 1.5 ? (t.safe ?? 0) + dt : 0;
       if (t.safe > 2.5 && !g.flags.has('escondido')) { g.flags.add('escondido'); t.state = 'retreat'; t.stateT = 0; say(g, 'La Presencia no te encontró: pasa de largo... y se va. Volvé con Ambrosio.', 5); g.events.push({ type: 'save' }); }
       if (t.stateT > 60 && t.state !== 'retreat') { t.state = 'suspicious'; t.stateT = 0; goTo(g, t, p.x, p.y); }
     }
   }
-  // Si la Presencia del tutorial se va mientras estás escondido o quieto a oscuras, cuenta igual.
-  for (const t of g.threats) if (t.gone && t.kind === 'presencia' && !g.flags.has('escondido') && (p.hidden || darkStill(g))) { g.flags.add('escondido'); say(g, 'La Presencia no te encontró: pasa de largo... y se va. Volvé con Ambrosio.', 5); g.events.push({ type: 'save' }); }
+  // Si la Presencia del tutorial se va mientras estás escondido, cuenta igual.
+  for (const t of g.threats) if (t.gone && t.kind === 'presencia' && !g.flags.has('escondido') && p.hidden) { g.flags.add('escondido'); say(g, 'La Presencia no te encontró: pasa de largo... y se va. Volvé con Ambrosio.', 5); g.events.push({ type: 'save' }); }
   // Cada vez que uno se va, un cartel lo dice.
   for (const t of g.threats) if (t.gone && !t.bye) { t.bye = true; farewell(g, t); }
   g.threats = g.threats.filter(t => !t.gone);
@@ -277,12 +275,12 @@ function facingTo(g: Game, x: number, y: number) {
 }
 function catchPlayer(g: Game, t: Threat, fromHide: boolean) {
   const p = g.p, s = STATS[t.kind];
-  // A oscuras y quieto no te puede tocar: pasa de largo y te sigue buscando por ahí.
-  if (darkStill(g)) { t.state = 'search'; t.stateT = 0; t.path = []; t.stun = 1.5; t.sawHide = false; return; }
+  // Escondido no te puede tocar: pasa de largo y te sigue buscando por ahí.
+  if (p.hidden) { t.state = 'search'; t.stateT = 0; t.path = []; t.stun = 1.5; t.sawHide = false; return; }
   if (t.kind === 'presencia') {
     if (g.flags.has('escondido')) return;
     hurtPlayer(g, 12, (p.x - t.x) / (Math.hypot(p.x - t.x, p.y - t.y) || 1), (p.y - t.y) / (Math.hypot(p.x - t.x, p.y - t.y) || 1));
-    p.inv = 3; g.flash = 0.4; g.shake = 0.5; say(g, '¡Te atacó! Escondete (con la tecla E junto a un armario, una cama o una cortina) o apagá la luz con la tecla F y quedate quieto.', 5);
+    p.inv = 3; g.flash = 0.4; g.shake = 0.5; say(g, '¡Te atacó! Escondete: con la tecla E junto a un armario, una cama, una cortina o un escritorio.', 5);
     t.state = 'retreat'; t.stateT = 0;
     setTimeoutLike(g, t);
     return;
@@ -346,7 +344,7 @@ export function updateDirector(g: Game, dt: number) {
     D.presT = (D.presT ?? 6) - dt;
     if (D.presT <= 0) {
       D.presT = 6;
-      if (spawnThreat(g, 'presencia', null, true)) say(g, 'La Presencia vuelve a buscarte... Escondete con la tecla E o apagá la luz con la tecla F y quedate quieto.', 7);
+      if (spawnThreat(g, 'presencia', null, true)) say(g, 'La Presencia vuelve a buscarte... Escondete: con la tecla E junto a un armario, una cama, una cortina o un escritorio.', 7);
     }
   } else D.presT = 6;
   D.ghostT -= dt;
@@ -401,7 +399,7 @@ const OMENS: Partial<Record<ThreatKind, string[]>> = {
 function announce(g: Game, kind: ThreatKind) {
   const pos = spawnSpot(g, 9, 18), list = OMENS[kind] ?? ['Algo se mueve en la oscuridad.'];
   g.dir.pending = { kind, at: g.time + 5, pos }; // el aviso sale unos 5 segundos antes
-  say(g, `${list[Math.floor(Math.random() * list.length)]} Apagá la luz con la tecla F y quedate quieto, o escondete con la tecla E.`, 8);
+  say(g, `${list[Math.floor(Math.random() * list.length)]} Escondete: tecla E junto a un armario, una cama, una cortina o un escritorio.`, 8);
   const [x, y] = pos ?? [g.p.x + 6, g.p.y];
   g.events.push({ type: 'sfx', name: kind === 'fantasma' ? (Math.random() < 0.5 ? 'ghost:m' : 'ghost:f') : 'demon', x, y });
 }

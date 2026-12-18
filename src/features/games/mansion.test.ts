@@ -4,10 +4,10 @@ import { DOOR, FLOOR, buildWorld } from './mansionWorld';
 import { CHAPTERS, DIALOG, DOCS, ENTRY, EVIDENCE, ITEMS, currentChapter } from './mansionStory';
 import {
   choose, nearThing, npcVisible, closeDialog, closeDoc, dialogOptions, fromSave, hide, interact, lockOk, newGame, respawn, startDialog, step, toSave, tryDoor, view, finish,
-  type Game,
+  SPEED, type Game,
 } from './mansion';
 import { LIGHTS } from './mansionLight';
-import { PRIMER_AVISO, makeThreat, spawnThreat, updateDirector, updateThreats } from './mansionThreats';
+import { PRIMER_AVISO, STATS, makeThreat, spawnThreat, updateDirector, updateThreats } from './mansionThreats';
 
 const idle = { up: false, down: false, left: false, right: false, run: false };
 
@@ -316,7 +316,7 @@ describe('Otros Mundos 1: La Mansión Embrujada', () => {
       if (g.threats.some(t => t.kind === 'fantasma')) spawnAt = g.time;
     }
     expect(spawnAt - t0).toBeGreaterThanOrEqual(5);
-    g.light.on = false; g.p.moving = false;
+    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide)!; g.p.hideAt = [g.p.x, g.p.y]; // escondido unos segundos: se va
     for (let k = 0; k < 10 * 20 && g.threats.some(t => t.kind === 'fantasma'); k++) { g.time += 0.05; updateThreats(g, 0.05); }
     expect(g.threats.some(t => t.kind === 'fantasma')).toBe(false);
     expect(g.msg?.text).toMatch(/fantasma/i); // el cartel de que se fue
@@ -338,7 +338,7 @@ describe('Otros Mundos 1: La Mansión Embrujada', () => {
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
     expect(spawnThreat(g, 'fantasma', [g.p.x + 6, g.p.y])).toBeTruthy();
     expect(g.msg?.text).toBe(PRIMER_AVISO);
-    expect(PRIMER_AVISO).toBe('Si apagás la luz y te quedás quieto, no te verá');
+    expect(PRIMER_AVISO).toMatch(/^Escondete/);
     g.msg = null; spawnThreat(g, 'alto', [g.p.x + 6, g.p.y]);
     expect((g.msg as { text: string } | null)?.text ?? '').not.toBe(PRIMER_AVISO); // solo la primera vez
     // Subir la gran escalera: aparece el efecto, y por un momento no se puede caminar.
@@ -393,7 +393,7 @@ describe('Otros Mundos 1: La Mansión Embrujada', () => {
     const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 3;
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
     const far = g.world.roomById['p1:j'], t = makeThreat(g, 'cornudo', 'p1', (far.x0 + far.x1) / 2, (far.y0 + far.y1) / 2); t.life = 999; g.threats = [t];
-    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide && g.world.rooms[f.room].id === 'p1:n') ?? g.world.floors.p1.furn.find(f => f.hide)!; // no lo encuentra: solo cuenta el tiempo
+    g.phase = 'dialog'; // mientras leés no te ve: solo cuenta el tiempo
     for (let k = 0; k < 58 * 20; k++) updateThreats(g, 0.05);
     expect(g.threats.includes(t)).toBe(true);
     for (let k = 0; k < 4 * 20; k++) updateThreats(g, 0.05);
@@ -410,30 +410,36 @@ describe('Otros Mundos 1: La Mansión Embrujada', () => {
     expect(g.threats.includes(t)).toBe(false); // al minuto, se fue
   });
 
-  it('con la luz apagada y quieto, ni fantasmas ni demonios te hacen daño', () => {
+  it('a oscuras y quieto igual te lastiman: lo único que sirve es esconderse', () => {
     const g = newGame('tranquilo'); g.phase = 'play'; g.chapter = 3;
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
     g.inv.vela_grande = 1; g.light.type = 'vela_grande'; g.light.left = 300; g.light.on = false; g.p.moving = false;
-    g.threats = (['cornudo', 'reptante', 'fantasma', 'consumido'] as const).map((k, i) => { const t = makeThreat(g, k, 'p1', g.p.x + 0.6 + i * 0.3, g.p.y); t.alpha = 1; t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; return t; });
-    for (let k = 0; k < 4 * 20; k++) { g.p.moving = false; updateThreats(g, 0.05); }
-    expect(g.p.hp).toBe(100); expect(g.threats.length).toBe(4);
-    for (let k = 0; k < 4 * 20; k++) { g.p.moving = false; updateThreats(g, 0.05); }
-    expect(g.p.hp).toBe(100); expect(g.threats.length).toBe(0); // quieto y a oscuras unos segundos: se van
-    g.threats = (['cornudo', 'consumido'] as const).map((k, i) => { const t = makeThreat(g, k, 'p1', g.p.x + 0.6 + i * 0.3, g.p.y); t.alpha = 1; t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; return t; });
-    g.light.on = true; g.p.moving = true;
-    for (let k = 0; k < 10 * 20 && g.p.hp === 100; k++) updateThreats(g, 0.05);
-    expect(g.p.hp).toBeLessThan(100); // con luz y caminando, sí
+    const mk = () => (['cornudo', 'fantasma'] as const).map((k, i) => { const t = makeThreat(g, k, 'p1', g.p.x + 0.6 + i * 0.3, g.p.y); t.alpha = 1; t.state = 'chase'; t.lastSeen = [g.p.x, g.p.y]; return t; });
+    g.threats = mk();
+    for (let k = 0; k < 6 * 20 && g.p.hp === 100; k++) { g.p.moving = false; updateThreats(g, 0.05); }
+    expect(g.p.hp).toBeLessThan(100); // a oscuras y quieto, te lastiman igual
+    g.p.hp = 100; g.p.inv = 0; g.threats = mk();
+    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide)!; g.p.hideAt = [g.p.x, g.p.y];
+    for (let k = 0; k < 4 * 20; k++) updateThreats(g, 0.05);
+    expect(g.p.hp).toBe(100); expect(g.threats.length).toBe(2); // escondido no te tocan...
+    for (let k = 0; k < 4 * 20; k++) updateThreats(g, 0.05);
+    expect(g.p.hp).toBe(100); expect(g.threats.length).toBe(0); // ...y al rato se cansan y se van
   });
 
-  it('los fantasmas atacan si caminás; con la luz apagada y quieto no te ven', () => {
+  it('a oscuras y quieto los fantasmas te encuentran igual; escondido no', () => {
     const g = newGame('tranquilo'); g.phase = 'play';
     const r = g.world.roomById['p1:n']; g.floor = 'p1'; g.p.x = r.x0 + 2.5; g.p.y = Math.floor((r.y0 + r.y1) / 2) + 0.5;
     g.inv.vela_grande = 1; g.light.type = 'vela_grande'; g.light.left = 300; g.light.on = false; g.p.moving = false;
     const t = makeThreat(g, 'espectro', 'p1', g.p.x + 3, g.p.y); t.alpha = 1; g.threats = [t];
     for (let k = 0; k < 10; k++) updateThreats(g, 0.05);
-    expect(t.state).not.toBe('chase');
-    g.p.moving = true; updateThreats(g, 0.05);
     expect(t.state).toBe('chase');
+    g.p.hidden = g.world.floors.p1.furn.find(f => f.hide)!; g.p.hideAt = [g.p.x, g.p.y];
+    updateThreats(g, 0.05);
+    expect(t.state).not.toBe('chase');
+  });
+
+  it('fantasmas y demonios son más lentos que vos (para que llegues a esconderte)', () => {
+    for (const [k, s] of Object.entries(STATS)) if (k !== 'velado') { expect(s.run, k).toBeLessThan(SPEED); expect(s.walk, k).toBeLessThan(SPEED / 2); }
   });
 
   it('las amenazas no aparecen al principio y el director las va soltando de a poco', () => {
