@@ -46,7 +46,9 @@ export const hoopDistance = (s: { x: number; z: number }) => Math.hypot(s.x - HO
 // ---------------------------------------------------------------- La barra de precisión
 // La pelotita va de -1 (izquierda) a 1 (derecha) y rebota en las puntas. Su posición es una función del tiempo real
 // (no de los cuadros dibujados): con el instante exacto de la pulsación se sabe dónde estaba.
-export const BAR_TRAVERSE = 0.575; // segundos de punta a punta en un tiro de 2 (velocidad 1,0x; el doble de rápido desde la corrección 1)
+export const BAR_TRAVERSE = 0.575 / 0.9; // segundos de punta a punta en un tiro de 2 (velocidad 1,0x; el doble de rápido desde la corrección 1; un 10% más lenta desde el 24/12/2026)
+// La máquina se calibró con la barra de 0,575 s: sus errores de tiempo se estiran igual para que acierte lo mismo que antes.
+const AI_TIME_SCALE = BAR_TRAVERSE / 0.575;
 export const BAR_SPEED: Record<Points, number> = { 2: 1, 3: 1.65 }; // velocidades relativas de referencia (cada lugar tiene la suya: Spot.speed)
 export interface Bar { t0: number; p0: number; dir: 1 | -1; speed: number }
 export const barVelocity = (speed: number) => (2 * speed) / BAR_TRAVERSE; // unidades por segundo (la barra mide 2)
@@ -321,8 +323,8 @@ export function aiPressTime(b: Bar, now: number, points: Points, diff: Difficult
   let t = nextCenterCrossing(b, now + wait);
   const extra = rand(); if (extra < 0.3) t += 2 / v; if (extra < 0.08) t += 2 / v; // a veces deja pasar una o dos vueltas
   const form = 0.75 + rand() * 0.55; // el pulso de ese tiro
-  let dt = gauss(rand) * (points === 3 ? prof.sigma3 : prof.sigma2) * form;
-  if (rand() < prof.lapse) dt = (rand() < 0.5 ? -1 : 1) * (0.08 + rand() * 0.11); // se apura o se duerme
+  let dt = gauss(rand) * (points === 3 ? prof.sigma3 : prof.sigma2) * form * AI_TIME_SCALE;
+  if (rand() < prof.lapse) dt = (rand() < 0.5 ? -1 : 1) * (0.08 + rand() * 0.11) * AI_TIME_SCALE; // se apura o se duerme
   return Math.max(now + 0.25, t + dt);
 }
 // El tipo y el lugar: arriesga triples si va perdiendo y quedan pocos; si va ganando, se cuida con dobles.
