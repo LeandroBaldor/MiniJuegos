@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import './vampyium2.css';
 import { waitForRealisticArt } from './vampyium2Sprites';
 import { Vampyium2Decision } from './Vampyium2Decision';
@@ -116,6 +118,7 @@ export function Vampyium2() {
   const statusRef = useRef(status);
   const seenRef = useRef(new Set<VampKind>());
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, () => gameRef.current.phase === 'menu' ? JOY.vampMenu : JOY.vamp);
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), toast.big ? 2600 : 1600); return () => clearTimeout(id); }, [toast]);
 
   const paint = useCallback(() => {

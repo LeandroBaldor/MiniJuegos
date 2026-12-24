@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { drawSharkProp, loadSharkScenery } from './sharkScenery';
 import { loadLavaPhotos } from './lavaPhotos';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -672,6 +674,7 @@ export function SharkCity() {
   const [result, setResult] = useState({ saved: 0, time: 0, reason: 'shark' as LoseReason, newRecord: false });
   const statusRef = useRef(status);
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, JOY.trepar);
 
   const view = useCallback((): View | null => {
     const stage = stageRef.current, g = gameRef.current;

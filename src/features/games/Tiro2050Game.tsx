@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY, aimStep } from './joystickProfiles';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -552,6 +554,19 @@ export function Tiro2050Game() {
       setPaused(true);
     }
   }
+  // Joystick: las palancas llevan la mira y el gatillo (o A) dispara.
+  const joyFire = useRef(false);
+  useJoystick(phase !== 'round' ? phase : paused ? 'paused' : 'playing', JOY.tiro2050, { frame: f => {
+    const [x, y] = aimStep(f), v = (f.down('lt') ? 16 : 52) * f.dt / Math.sqrt(zoom);
+    if (x || y) setCamera(previous => ({ x: clampCamera(previous.x + x * v), y: clampCamera(previous.y + y * v * 1.5) }));
+    if (f.hit('rb')) zoomBy(1.35);
+    if (f.hit('lb')) zoomBy(1 / 1.35);
+    const on = f.down('rt') || f.down('a');
+    if (on === joyFire.current) return;
+    joyFire.current = on;
+    trigger.current = on && weapon.effect === 1 ? performance.now() : null;
+    if (on) fire();
+  } });
   const keyPause = useEffectEvent((event: KeyboardEvent) => {
     if (event.code !== 'KeyP' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, select, textarea'))) return;

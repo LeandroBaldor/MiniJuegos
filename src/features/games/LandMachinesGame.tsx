@@ -2,6 +2,8 @@
 // máquinas de cada lado (cantidad y cuáles) en una grilla de 4 × 4 con la máquina grande al costado, piedra, papel o
 // tijera de Kombat Penales (el que gana empieza), el cuadro del torneo (se arranca abajo y se sube venciendo a cada
 // equipo rival, como en Mortal Kombat) y la partida por turnos, con el menú de la derecha (armas y equipos).
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useFitScreen } from './fitScreen';
@@ -324,6 +326,18 @@ export function LandOfMachines() {
     go('cup');
   };
 
+  // ------------------------------------------------------------- Joystick (la palanca derecha: ángulo y fuerza)
+  const joyAim = useRef({ x: 0, y: 0 });
+  useJoystick(screen, JOY.maquinas, {
+    turn: () => pvpRef.current ? gameRef.current?.turnTeam ?? null : null,
+    frame: f => {
+      joyAim.current = { x: f.rx, y: f.ry };
+      if (f.lx || f.ly || f.rx || f.ry) pointer.current.on = false; // (deja de apuntar el mouse)
+      const g = gameRef.current;
+      if (g && f.hit('y')) for (let k = 1; k < g.ms.length; k++) { const i = (g.active + k) % g.ms.length; if (canSelect(g, i)) { selectMachine(g, i); manual.current = 0; break; } }
+    },
+  });
+
   // ------------------------------------------------------------- VS: dos segundos y arranca
   useEffect(() => { if (screen !== 'vs') return; const id = setTimeout(() => go('playing'), 2300); return () => clearTimeout(id); }, [screen, go]);
 
@@ -380,7 +394,11 @@ export function LandOfMachines() {
         if (act && g.humans[act.team] && g.phase === 'turn') {
           const key = `${g.turns}-${act.i}`;
           if (aimOwner !== key || inp.aimUp || inp.aimDown || aimT === null) { aimOwner = key; aimT = act.aim; powT = act.power; } // (con W / S se apunta con el teclado)
-          if (pointer.current.on && (touch ? aiming.current : !drag.current?.moved)) {
+          const ja = joyAim.current;
+          if (ja.x || ja.y) {
+            aimT = Math.max(AIM_MIN, Math.min(AIM_MAX, aimT - ja.y * 45 * dt)); powT = Math.max(POWER_MIN, Math.min(1, powT + ja.x * 0.5 * dt));
+            inp.aimTo = aimT; inp.aimPower = powT;
+          } else if (pointer.current.on && (touch ? aiming.current : !drag.current?.moved)) {
             const [wx, wy] = screenToWorld(cam.current, w, h, pointer.current.x, pointer.current.y), [mx, my] = muzzleOf(act);
             const [ux] = screenToWorld(cam.current, w, h, pointer.current.x + 100, pointer.current.y), px = 100 / Math.max(1e-6, ux - wx); // píxeles por unidad del mundo
             if (Math.abs(wx - mx) > 24) inp.faceTo = wx > mx ? 1 : -1;

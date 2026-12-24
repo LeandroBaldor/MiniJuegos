@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
 import { GamePad } from './GamePad';
@@ -123,6 +125,7 @@ export function BlockRunner() {
   const [newRecord, setNewRecord] = useState(false);
   const statusRef = useRef(status);
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, JOY.bloques);
 
   const paint = useCallback(() => {
     const stage = stageRef.current, canvas = canvasRef.current, game = gameRef.current;

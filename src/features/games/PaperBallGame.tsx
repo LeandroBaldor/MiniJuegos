@@ -1,9 +1,11 @@
+import { useJoystick } from './joystick';
+import { JOY, aimStep } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
 import { fitScale, pixelRatio, useFitScreen } from './fitScreen';
 import { Link } from 'react-router-dom';
 import {
-  inFlight, launch, newPaper, ORIGIN, preview, QUARTER, quarterLeft, spotOf, STEPS, step, stepValue, takeEvents, throwBall, TOP, W,
+  inFlight, launch, MAX_SPEED, newPaper, ORIGIN, PULL, preview, QUARTER, quarterLeft, spotOf, STEPS, step, stepValue, takeEvents, throwBall, TOP, W,
   type PaperGame,
 } from './paperBall';
 import {
@@ -225,6 +227,16 @@ export function PaperBall() {
     return () => window.removeEventListener('keydown', key);
   }, []);
 
+  // Joystick: la palanca estira la gomera de a poco (queda donde se la deja) y A suelta.
+  const pull = useRef({ x: 0, y: 0 });
+  useJoystick(status, JOY.cesto, { frame: f => {
+    const [x, y] = aimStep(f), p = pull.current, max = MAX_SPEED / PULL;
+    if (f.hit('b')) { p.x = 0; p.y = 0; aimRef.current = null; return; }
+    if (x || y) { p.x += x * 2.6 * f.dt; p.y -= y * 2.6 * f.dt; const d = Math.hypot(p.x, p.y); if (d > max) { p.x *= max / d; p.y *= max / d; } }
+    if (!p.x && !p.y) return;
+    aimRef.current = { sx: ORIGIN.x, sy: ORIGIN.y, x: ORIGIN.x + p.x, y: ORIGIN.y + p.y };
+    if (f.hit('a') || f.hit('rt')) { const { vx, vy } = launch(0, 0, p.x, p.y); throwBall(gameRef.current, vx, vy); }
+  } });
   // El mouse (o el dedo) en coordenadas de la oficina.
   const toWorld = (event: React.PointerEvent) => {
     const v = view(), r = canvasRef.current?.getBoundingClientRect();
@@ -236,6 +248,7 @@ export function PaperBall() {
     const p = toWorld(event);
     if (!p) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    pull.current = { x: 0, y: 0 }; // (manda el mouse)
     aimRef.current = { sx: p.x, sy: p.y, x: p.x, y: p.y };
   };
   const onMove = (event: React.PointerEvent) => {

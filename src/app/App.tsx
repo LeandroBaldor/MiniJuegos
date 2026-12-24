@@ -1,6 +1,7 @@
 import { Vampyium2 } from '../features/games/Vampyium2Game';
 import { FartFactory } from '../features/games/FartFactoryGame';
 import { HashRouter, Route, Routes } from 'react-router-dom';
+import { JoystickHub } from '../features/games/JoystickHub';
 import { Layout } from './Layout';
 import { Games } from '../features/games/Games';
 import { BlockRunner } from '../features/games/BlockRunnerGame';
@@ -23,7 +24,7 @@ import { Mansion } from '../features/games/MansionGame';
 
 // Solo la sección de Juegos: sin cuenta, sin sincronización. Los récords quedan guardados en el navegador.
 export default function App() {
-  return <HashRouter><Routes><Route element={<Layout />}>
+  return <HashRouter><JoystickHub /><Routes><Route element={<Layout />}>
     <Route index element={<Games />} />
     <Route path="juegos" element={<Games />} />
     <Route path="juegos/fabrica" element={<FartFactory />} /><Route path="juegos/bloques" element={<BlockRunner />} />

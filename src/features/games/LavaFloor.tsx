@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { drawLavaFacade, drawLavaPhoto, drawLavaWall, lavaPhoto, loadLavaPhotos } from './lavaPhotos';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
@@ -2004,6 +2006,7 @@ export function LavaFloor() {
   const [toast, setToast] = useState<{ text: string; id: number; big?: boolean } | null>(null);
   const statusRef = useRef(status);
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, JOY.trepar);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 2400);

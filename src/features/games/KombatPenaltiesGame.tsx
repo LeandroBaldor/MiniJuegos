@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
@@ -365,6 +367,9 @@ export function KombatPenalties() {
     });
   }, [setRps, startRps, finishOrder]);
 
+  useJoystick(screen, () => rpsRef.current ? JOY.penalesMano : JOY.penales, {
+    turn: () => { const r = rpsRef.current; return !pvpRef.current ? null : r ? (r.stage === 'order' ? r.winner : r.picker) : aimRef.current?.side ?? null; }, // (entre dos, elige solo el joystick del que le toca)
+  });
   const chooseOrder = useCallback((o: 'first' | 'second') => {
     const r = rpsRef.current; if (!r || r.stage !== 'order' || r.winner === null || r.cpuOrder) return;
     playKfButton(0.7); finishOrder(r.winner, o);
@@ -724,7 +729,7 @@ export function KombatPenalties() {
           {pick === 1 && <button type="button" className="kf-secondary" onClick={() => chooseChar(CHAR_IDS.indexOf(CHAR_IDS.filter(c => c !== p1)[Math.floor(Math.random() * 15)]))}>🎲 Al azar</button>}
           {world
             ? <><button type="button" className="kf-secondary" data-testid="kp-toggle-player" disabled={!players.includes(CHAR_IDS[cursor]) && players.length >= MAX_CUP_PLAYERS} onClick={() => chooseChar(cursor)}>{players.includes(CHAR_IDS[cursor]) ? `Sacar a ${CHARS[CHAR_IDS[cursor]].name}` : `Agregar a ${CHARS[CHAR_IDS[cursor]].name}`}</button>
-              <button type="button" data-testid="kp-start-cup" onClick={startCup}>{players.length > 1 ? `Empezar el mundial (${players.length} jugadores) ▶` : 'Empezar el mundial ▶'}</button></>
+              <button type="button" data-pad-start data-testid="kp-start-cup" onClick={startCup}>{players.length > 1 ? `Empezar el mundial (${players.length} jugadores) ▶` : 'Empezar el mundial ▶'}</button></>
             : <button type="button" onClick={() => chooseChar(cursor)}>Elegir {CHARS[CHAR_IDS[cursor]].name} ▶</button>}
         </div>
         <p className="kf-hint">{world ? 'Flechas para moverte · ENTER agrega o saca al luchador · cada uno juega sus partidos contra la máquina (y entre ustedes desde cuartos)' : 'Flechas para moverte · ENTER para elegir · o tocá la cara (dos veces para elegir)'}</p>

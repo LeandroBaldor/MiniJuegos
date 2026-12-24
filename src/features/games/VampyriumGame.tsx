@@ -1,5 +1,7 @@
 // Vampyrium: el componente (pantalla, teclado, panel de la derecha y carteles). La lógica está en vampyrium.ts
 // y el dibujo en vampyriumArt.ts.
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TouchGrips } from './TouchGrips';
@@ -106,6 +108,7 @@ export function Vampyrium() {
   const statusRef = useRef(status);
   const seenRef = useRef(new Set<VampKind>());
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, () => gameRef.current.phase === 'menu' ? JOY.vampMenu : JOY.vampViejo);
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(null), toast.big ? 2600 : 1600); return () => clearTimeout(id); }, [toast]);
 
   const paint = useCallback(() => {

@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
@@ -179,6 +181,7 @@ export function KombatBasket() {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && fitViewport().w < 700);
   const [vp, setVp] = useState(() => typeof window !== 'undefined' ? fitViewport() : { w: 1280, h: 720 });
   const screenRef = useRef(screen); useEffect(() => { screenRef.current = screen; }, [screen]);
+  useJoystick(screen, JOY.basket, { turn: () => { const f = flowRef.current; return f && f.game.players.filter(p => p.human).length > 1 ? currentShooter(f.game) : null; } });
   const modeRef = useRef(mode); useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { const on = () => { setNarrow(fitViewport().w < 700); setVp(fitViewport()); }; window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   const shoutId = useRef(0);
@@ -659,7 +662,7 @@ export function KombatBasket() {
           {mode === 'cpu' && pick === 1 && <button type="button" className="kf-secondary" onClick={() => chooseChar(CHAR_IDS.indexOf(CHAR_IDS.filter(c => c !== p1)[Math.floor(Math.random() * 15)]))}>🎲 Al azar</button>}
           {world
             ? <><button type="button" className="kf-secondary" data-testid="kb-toggle-player" disabled={!players.includes(CHAR_IDS[cursor]) && players.length >= KB_CUP_PLAYERS} onClick={() => chooseChar(cursor)}>{players.includes(CHAR_IDS[cursor]) ? `Sacar a ${CHARS[CHAR_IDS[cursor]].name}` : `Agregar a ${CHARS[CHAR_IDS[cursor]].name}`}</button>
-              <button type="button" data-testid="kb-start-cup" onClick={startCup}>{players.length > 1 ? `Empezar el mundial (${players.length} jugadores) ▶` : 'Empezar el mundial ▶'}</button></>
+              <button type="button" data-pad-start data-testid="kb-start-cup" onClick={startCup}>{players.length > 1 ? `Empezar el mundial (${players.length} jugadores) ▶` : 'Empezar el mundial ▶'}</button></>
             : <button type="button" data-testid="kb-choose" onClick={() => chooseChar(cursor)}>Elegir {CHARS[CHAR_IDS[cursor]].name} ▶</button>}
         </div>
         <p className="kf-hint">{world ? 'Flechas para moverte · ENTER agrega o saca al luchador · cada uno juega sus partidos contra la máquina (y entre ustedes si se cruzan desde cuartos)' : 'Flechas para moverte · ENTER para elegir · o tocá la cara (dos veces para elegir)'}</p>

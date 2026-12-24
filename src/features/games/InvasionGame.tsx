@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY, aimStep } from './joystickProfiles';
 import { preloadGray } from './invasionGray';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
@@ -524,6 +526,17 @@ export function Invasion() {
     },
     onPointerCancel: (e: React.PointerEvent) => { fingers.current.delete(e.pointerId); if (!fingers.current.size) pinch.current = null; drag.current = null; },
   };
+  // Joystick: las palancas mueven la vista (como el mouse) y el gatillo (o A) dispara.
+  const joyFire = useRef(false);
+  useJoystick(status, JOY.invasion, { frame: f => {
+    const [x, y] = aimStep(f);
+    if (x || y) look(x * 850 * f.dt, y * 850 * f.dt);
+    if (f.hit('rb')) zoomBy(1.35);
+    if (f.hit('lb')) zoomBy(1 / 1.35);
+    const on = f.down('rt') || f.down('a');
+    if (on === joyFire.current) return;
+    joyFire.current = on; trigger.current = on; if (on) fire();
+  } });
   // Botones ◀ ▶ del celular: mientras se mantienen apretados, la vista se mueve.
   const press = useCallback((key: string, on: boolean) => { if (on) keys.current.add(key); else keys.current.delete(key); }, []);
   const recordText = `${invasionRecordPoints(record)} pts`;

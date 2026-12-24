@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
 import { GamePad } from './GamePad';
@@ -62,6 +64,7 @@ export function GravitySwap() {
   const [mission, setMission] = useState<Stats | null>(null);
   const statusRef = useRef(status);
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, JOY.gravedad);
 
   const paint = useCallback(() => {
     const stage = stageRef.current, canvas = canvasRef.current, game = gameRef.current;

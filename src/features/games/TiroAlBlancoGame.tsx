@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY, aimStep } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import './tiroAlBlanco.css';
@@ -205,6 +207,15 @@ export function TiroAlBlanco() {
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, []);
 
+  // Joystick: las palancas llevan la mira y el gatillo (o A) dispara. Al quedarse sin balas, el arma corta se elige como en un menú.
+  useJoystick(status, () => gameRef.current?.needSidearm ? null : JOY.tiro, { frame: f => {
+    const g = gameRef.current; if (!g) return;
+    const [x, y] = aimStep(f), v = (f.down('lt') ? 330 : 1050) * f.dt;
+    if (x || y) aimAt(g, g.aim.x + x * v, g.aim.y + y * v);
+    const on = f.down('rt') || f.down('a');
+    if (on !== joyFire.current) { joyFire.current = on; setTrigger(g, on); }
+  } });
+  const joyFire = useRef(false);
   const toGame = (e: React.PointerEvent) => {
     const c = canvasRef.current, g = gameRef.current;
     if (!c || !g) return;

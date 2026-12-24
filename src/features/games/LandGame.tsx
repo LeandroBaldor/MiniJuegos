@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import {MIN_CAMERA_ZOOM,MAX_CAMERA_ZOOM,selectedInBox} from './landTactics';
 import {LAND_DIFFICULTY} from './landDifficulty';
 import {landWorkCursor} from './landWorkCursor';
@@ -97,6 +99,7 @@ export function LandOfWarriors() {
   const detailImg = useRef<(TerrainRegion & { canvas: HTMLCanvasElement }) | null>(null);
   const screenRef = useRef(screen);
   useEffect(() => { screenRef.current = screen; }, [screen]);
+  useJoystick(screen, JOY.land);
   const mouse = useRef({ x: 0, y: 0, in: false, wx: 0, wy: 0 });
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; pan: boolean; button?:number; id: number; cx: number; cy: number } | null>(null);
   const keys = useRef<Set<string>>(new Set());
@@ -298,7 +301,7 @@ export function LandOfWarriors() {
     setCommandHelp(null);
     if (screenRef.current !== 'playing') return;
     if (e.button === 1) e.preventDefault();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* (la flecha del joystick no es un puntero de verdad) */ }
     const r = e.currentTarget.getBoundingClientRect(), k = r.width / e.currentTarget.clientWidth || 1, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k, w = toWorld(x, y);
     const g = gRef.current!, md = modeRef.current;
     if (e.button === 1) { e.preventDefault(); drag.current = { x0: x, y0: y, x1: x, y1: y, pan: true, id: e.pointerId, cx: camRef.current.x, cy: camRef.current.y }; return; } // (botón del medio: arrastra el mapa, como en Age of Empires)
@@ -362,7 +365,7 @@ export function LandOfWarriors() {
   const onMini = (e: RPointerEvent<HTMLCanvasElement>) => {
     if (screenRef.current !== 'playing') return;
     if (e.buttons === 0 && e.type !== 'pointerdown') return;
-    if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.type === 'pointerdown') try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* (joystick) */ }
     const g = gRef.current; if (!g) return;
     const r = e.currentTarget.getBoundingClientRect(), wx = (e.clientX - r.left) / r.width * g.terrain.w, wy = (e.clientY - r.top) / r.height * g.terrain.h, c = camRef.current;
     if (e.button === 2 && e.type === 'pointerdown') { command(wx, wy); return; }

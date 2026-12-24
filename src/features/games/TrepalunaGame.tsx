@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TouchGrips } from './TouchGrips';
 import { GamePad } from './GamePad';
@@ -1590,6 +1592,7 @@ export function Trepaluna() {
   const [toast, setToast] = useState<{ text: string; id: number; big?: boolean } | null>(null);
   const statusRef = useRef(status);
   useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, JOY.trepar);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), toast.big ? 2600 : 2400);

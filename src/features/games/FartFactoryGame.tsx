@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FACTORIES, FACTORY_HEIGHT, FOODS, factoryCountdownBeat, factoryLevel, factoryPoints, newFactoryGame, stepFactory } from './fartFactory';
@@ -40,6 +42,7 @@ export function FartFactory() {
     game.current = newFactoryGame();
     setHud({ energy: 100, level: 0, food: 0, state: 'ready', reason: '', completed: 0, points: 0, notice: 0, noticeLevel: 0, countdown: 0, deathTime: 0 });
   };
+  useJoystick(hud.state !== 'playing' ? 'menu' : paused ? 'paused' : 'playing', JOY.fabrica);
   const toggleFullscreen = async () => {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { /* The canvas already fills browsers without Fullscreen API. */ }
     canvas.current?.focus();

@@ -1,0 +1,11 @@
+.joy-on :is(button,a,input,select):focus{outline:4px solid #facc15;outline-offset:3px;box-shadow:0 0 0 3px #111}
+.joy-hint{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:.7rem;max-width:min(94vw,64rem);width:max-content;padding:.5rem .9rem;border:2px solid #facc15;border-radius:.8rem;background:#111827f2;color:#fff;font:700 .85rem/1.35 Nunito,system-ui,sans-serif;pointer-events:none}
+.joy-hint--playing{background:#111827cc}
+.joy-hint button,.joy-setup button{pointer-events:auto;flex:none;padding:.4rem .75rem;border:0;border-radius:.5rem;background:#facc15;color:#111;font:800 .82rem/1.2 Nunito,system-ui,sans-serif;cursor:pointer}
+.joy-setup{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:1rem;background:#000c;color:#fff;font-family:Nunito,system-ui,sans-serif}
+.joy-setup>div{width:min(34rem,100%);padding:1.4rem;border:3px solid #facc15;border-radius:1rem;background:#111827;text-align:center}
+.joy-setup h2{margin:0 0 .8rem;color:#fff}
+.joy-setup p{margin:0 0 1.2rem;font-size:1.15rem;color:#fff}
+.joy-setup strong{color:#facc15}
+.joy-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem}
+.joy-cursor{position:fixed;left:0;top:0;z-index:94;width:26px;height:32px;pointer-events:none;background:#facc15;clip-path:polygon(0 0,0 82%,24% 62%,42% 100%,58% 92%,41% 55%,72% 55%);filter:drop-shadow(0 0 2px #000)}

@@ -1,3 +1,5 @@
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TouchGrips } from './TouchGrips';
@@ -101,6 +103,7 @@ export function Mansion() {
   const [epilogo, setEpilogo] = useState(0);
   const [runToggle, setRunToggle] = useState(false); const runRef = useRef(false); useEffect(() => { runRef.current = runToggle; }, [runToggle]);
   const statusRef = useRef(status); useEffect(() => { statusRef.current = status; }, [status]);
+  useJoystick(status, () => { const p = gameRef.current?.phase; return p === 'play' ? JOY.mansion : p === 'dialog' ? JOY.mansionTexto : p === 'doc' ? JOY.mansionNota : null; });
   const mapFloorRef = useRef(mapFloor); useEffect(() => { mapFloorRef.current = mapFloor; }, [mapFloor]);
 
   const paint = useCallback((dt = 0) => {
