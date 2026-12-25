@@ -20,11 +20,11 @@ test('Reloj: se abre tocando el reloj, ocupa toda la pantalla, muestra día, fec
   // La hora, los segundos y el formato entran con aire en el recuadro, también maximizado y con cualquier proporción.
   for (const [w, h] of [[width, height], [1920, 1080], [1920, 950], [1536, 864], [1366, 768], [1366, 650], [1280, 1024], [2560, 1080]]) {
     await page.setViewportSize({ width: w, height: h });
-    const box = (await page.locator('.ck-lcd').boundingBox())!;
-    for (const part of ['.ck-hour', '.ck-side .ck-digits', '.ck-side button']) {
-      const b = (await page.locator(part).boundingBox())!, name = `${part} ${w}x${h}`;
-      expect(b.x - box.x, name).toBeGreaterThan(box.width * .025); expect(box.x + box.width - b.x - b.width, name).toBeGreaterThan(box.width * .025);
-    }
+    // (todo se mide en el mismo instante: en las tablets la página cambia de escala un momento después de girar)
+    await expect.poll(() => page.evaluate(() => {
+      const box = document.querySelector('.ck-lcd')!.getBoundingClientRect();
+      return Math.min(...['.ck-hour', '.ck-side .ck-digits', '.ck-side button'].map(part => { const b = document.querySelector(part)!.getBoundingClientRect(); return Math.min(b.left - box.left, box.right - b.right) / box.width; }));
+    }), { message: `${w}x${h}` }).toBeGreaterThan(.025);
   }
   await page.getByRole('button', { name: 'Volver' }).click();
   await expect(ck).toHaveCount(0);
@@ -59,8 +59,7 @@ test('Reloj: el temporizador avisa al terminar y el cronómetro cuenta y marca v
   for (const [w, h] of [[1366, 650], [1280, 720], [1024, 700], [1920, 950], [view.width, view.height]]) {
     await page.setViewportSize({ width: w, height: h });
     await open('Temporizador');
-    const box = (await timer.boundingBox())!, b = (await timer.getByRole('button', { name: 'Iniciar', exact: true }).boundingBox())!;
-    expect(b.y + b.height, `${w}x${h}`).toBeLessThanOrEqual(box.y + box.height - 4);
+    await expect.poll(() => timer.evaluate(el => el.getBoundingClientRect().bottom - el.querySelector('.ck-actions')!.getBoundingClientRect().bottom), { message: `${w}x${h}` }).toBeGreaterThanOrEqual(4);
   }
   // Cualquier número: 90 minutos se acomodan en 1 hora y 30.
   const minutes = timer.getByLabel('Minutos', { exact: true });
