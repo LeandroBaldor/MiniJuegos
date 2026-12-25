@@ -39,10 +39,11 @@
 .ck-status small{font-size:.6em;text-transform:uppercase}
 
 /* La hora: ocupa todo el ancho y crece hasta llenar el lugar. */
-.ck-lcd{container-type:size;min-height:0;border:3px solid var(--mid);border-radius:clamp(14px,2vw,34px);background:var(--lcd);color:var(--ink)}
+/* Colores del reloj digital que pasó el usuario (solo este recuadro): números verdes encendidos sobre verde casi negro. */
+.ck-lcd{container-type:size;min-height:0;border:3px solid #0a8a4a;border-radius:clamp(14px,2vw,34px);background:linear-gradient(150deg,#014a06,#002d05 45%,#001803);color:#05fc88}
 /* La hora con los segundos mide 4,3 veces su alto (.ck-hour 3,34 + separación 0,2 + .ck-side 0,76): con esa cuenta
    nunca pasa del 91% del recuadro, y si sobra ancho se estira hasta 1,4. */
-.ck-lcd-in{display:flex;height:100%;align-items:center;justify-content:center;gap:.2em;font-size:min(80cqh,calc(91cqw / 4.3));transform:scaleX(clamp(1,tan(atan2(91cqw,344cqh)),1.4))}
+.ck-lcd-in{display:flex;height:100%;align-items:center;justify-content:center;gap:.2em;font-size:min(80cqh,calc(91cqw / 4.3));transform:scaleX(clamp(1,tan(atan2(91cqw,344cqh)),1.4));filter:drop-shadow(0 0 .035em #05fc8880)}
 .ck-digits{display:block;height:1em;width:auto;fill:currentColor}
 .ck-hour{flex:none}
 .ck-side{display:flex;flex:none;flex-direction:column;align-items:center;gap:.09em;width:.76em}
