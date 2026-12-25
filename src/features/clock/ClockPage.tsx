@@ -34,17 +34,16 @@ function edgeTicks(w: number, h: number) {
   for (let i = 0; i < 240; i++) {
     const step = i % 60, quarter = Math.floor(i / 60);
     if (step < 2 || step > 58) continue; // lugar para el 60, 15, 30 y 45
-    const along = step / 60 * half, side = quarter % 2 ? h / 2 : w / 2, long = i % 20 === 0 ? 19 : i % 4 === 0 ? 13 : 7;
+    const along = step / 60 * half, side = quarter % 2 ? h / 2 : w / 2, long = i % 20 === 0 ? 15 : i % 4 === 0 ? 11 : 6;
     if (Math.abs(along - side) < 20) continue; // las esquinas
     const first = along < side, d = along - side, p = 5;
-    const wide = i % 4 === 0 ? 3 : 1.8;
     const [x, y, dx, dy] = [
       first ? [w / 2 + along, p, 0, 1] : [w - p, d, -1, 0],
       first ? [w - p, h / 2 + along, -1, 0] : [w - d, h - p, 0, -1],
       first ? [w / 2 - along, h - p, 0, -1] : [p, h - d, 1, 0],
       first ? [p, h / 2 - along, 1, 0] : [d, p, 0, 1],
     ][quarter];
-    list.push({ second: i / 4, d: `M${(x - dy * wide - dx * p).toFixed(1)} ${(y - dx * wide - dy * p).toFixed(1)}l${dy * wide * 2} ${dx * wide * 2}L${(x + dx * long).toFixed(1)} ${(y + dy * long).toFixed(1)}Z` });
+    list.push({ second: i / 4, d: `M${x.toFixed(1)} ${y.toFixed(1)}l${dx * long} ${dy * long}` });
   }
   return list;
 }
@@ -197,7 +196,6 @@ export function ClockPage() {
   const nextDate = next === undefined ? null : new Date(next), nextHour = nextDate && hourParts(nextDate.getHours(), nextDate.getMinutes(), s.h12);
   const busy: Record<string, boolean> = { alarma: next !== undefined, temporizador: s.timer.endAt !== null, cronometro: s.watch.startAt !== null };
   return createPortal(<div className="ck" role="main" aria-label="Reloj">
-    <div className="ck-bio" aria-hidden="true" />
     <Edge second={date.getSeconds()} />
     <div className="ck-face">
       <div className="ck-top">
