@@ -10,12 +10,21 @@ test('Reloj: se abre tocando el reloj, ocupa toda la pantalla, muestra día, fec
   const ck = page.locator('.ck');
   expect(await ck.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
   await expect(ck.getByRole('heading', { level: 1 })).toHaveText('VIERNES 25/12/2026');
-  await expect(ck.locator('.ck-hour')).toHaveText('08:06');
+  await expect(ck.getByRole('timer', { name: 'Son las 08:06' })).toBeVisible();
   // Nada se sale de la pantalla.
   const { width, height } = page.viewportSize()!;
   for (const part of ['.ck-date', '.ck-lcd', '.ck-hour', '.ck-side', '.ck-tools']) {
     const b = (await page.locator(part).boundingBox())!;
     expect(b.x, part).toBeGreaterThanOrEqual(0); expect(b.x + b.width, part).toBeLessThanOrEqual(width); expect(b.y + b.height, part).toBeLessThanOrEqual(height);
+  }
+  // La hora, los segundos y el formato entran con aire en el recuadro, también maximizado y con cualquier proporción.
+  for (const [w, h] of [[width, height], [1920, 1080], [1920, 950], [1536, 864], [1366, 768], [1366, 650], [1280, 1024], [2560, 1080]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const box = (await page.locator('.ck-lcd').boundingBox())!;
+    for (const part of ['.ck-hour', '.ck-side .ck-digits', '.ck-side button']) {
+      const b = (await page.locator(part).boundingBox())!, name = `${part} ${w}x${h}`;
+      expect(b.x - box.x, name).toBeGreaterThan(box.width * .025); expect(box.x + box.width - b.x - b.width, name).toBeGreaterThan(box.width * .025);
+    }
   }
   await page.getByRole('button', { name: 'Volver' }).click();
   await expect(ck).toHaveCount(0);
@@ -45,7 +54,21 @@ test('Reloj: el temporizador avisa al terminar y el cronómetro cuenta y marca v
   await page.goto(CLOCK);
   const open = async (name: string) => { const tab = page.locator('.ck-tabs').getByRole('button', { name }); if (await tab.isVisible()) await tab.click(); return page.getByRole('region', { name }); };
   const timer = await open('Temporizador');
-  await timer.getByLabel('Minutos', { exact: true }).fill('0');
+  // Los botones entran enteros en su recuadro.
+  const view = page.viewportSize()!;
+  for (const [w, h] of [[1366, 650], [1280, 720], [1024, 700], [1920, 950], [view.width, view.height]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await open('Temporizador');
+    const box = (await timer.boundingBox())!, b = (await timer.getByRole('button', { name: 'Iniciar', exact: true }).boundingBox())!;
+    expect(b.y + b.height, `${w}x${h}`).toBeLessThanOrEqual(box.y + box.height - 4);
+  }
+  // Cualquier número: 90 minutos se acomodan en 1 hora y 30.
+  const minutes = timer.getByLabel('Minutos', { exact: true });
+  await minutes.click(); await page.keyboard.type('90'); await expect(minutes).toHaveValue('90');
+  await minutes.blur();
+  await expect(timer.getByLabel('Horas')).toHaveValue('01'); await expect(minutes).toHaveValue('30');
+  await timer.getByLabel('Horas').fill('0');
+  await minutes.fill('0');
   await timer.getByLabel('Segundos').fill('2');
   await timer.getByRole('button', { name: 'Iniciar', exact: true }).click();
   const ring = page.getByRole('alertdialog');

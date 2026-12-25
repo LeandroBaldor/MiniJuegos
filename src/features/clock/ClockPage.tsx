@@ -7,6 +7,7 @@ import {
   type Alarm, cancelSnooze, formatTimer, formatWatch, getClock, hourParts, lapWatch, onClock, pauseTimer, pending, removeAlarm, resetTimer, resetWatch,
   saveAlarm, setTimer, startTimer, timerLeft, toggleAlarm, toggleH12, toggleWatch, watchTime,
 } from './clockStore';
+import { Digits } from './Digits';
 import './clock.css';
 
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -118,22 +119,27 @@ function Timer() {
   const s = useClock(), running = s.timer.endAt !== null, now = useNow(running ? 200 : null);
   const left = timerLeft(s, now), { total } = s.timer, fresh = !running && left === total;
   const percent = total ? Math.min(100, Math.round(left / total * 100)) : 0;
-  const secs = Math.round(total / 1000), parts = [Math.floor(secs / 3600), Math.floor(secs / 60) % 60, secs % 60];
+  // Se puede escribir cualquier número (90 minutos, 200 segundos): al salir del casillero se acomoda en horas,
+  // minutos y segundos. Mientras se escribe queda tal cual.
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const secs = Math.ceil(left / 1000), fields = draft ?? [Math.floor(secs / 3600), Math.floor(secs / 60) % 60, secs % 60].map(two);
   const change = (i: number, text: string) => {
-    const v = [...parts];
-    v[i] = Math.min(i ? 59 : 99, Number(text.replace(/\D/g, '').slice(-2)) || 0);
-    setTimer((v[0] * 3600 + v[1] * 60 + v[2]) * 1000);
+    const next = fields.map((f, k) => k === i ? text.replace(/\D/g, '').slice(0, 4) : f), [h, m, sec] = next.map(Number);
+    setDraft(next);
+    setTimer((h * 3600 + m * 60 + sec) * 1000);
   };
+  const go = () => { setDraft(null); startTimer(); };
   return <>
-    {fresh
-      ? <div className="ck-big ck-seg ck-fields">{['Horas', 'Minutos', 'Segundos'].map((name, i) => <span key={name}>{i > 0 && ':'}<input inputMode="numeric" aria-label={name} value={two(parts[i])} onFocus={e => e.target.select()} onChange={e => change(i, e.target.value)}
-        onKeyDown={e => { const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0, top = i ? 60 : 100; if (d) { e.preventDefault(); change(i, String((parts[i] + d + top) % top)); } if (e.key === 'Enter') startTimer(); }} /></span>)}</div>
-      : <div className="ck-big ck-seg" role="timer" aria-label="Tiempo que falta">{formatTimer(left)}</div>}
+    {running
+      ? <div className="ck-big ck-seg" role="timer" aria-label="Tiempo que falta">{formatTimer(left)}</div>
+      : <div className="ck-big ck-seg ck-fields">{['Horas', 'Minutos', 'Segundos'].map((name, i) => <span key={name}>{i > 0 && ':'}<label><input inputMode="numeric" autoComplete="off" aria-label={name} value={fields[i]} style={{ width: `${Math.max(2, fields[i].length) * .82 + .3}em` }}
+        onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onBlur={() => setDraft(null)} onChange={e => change(i, e.target.value)}
+        onKeyDown={e => { const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (d) { e.preventDefault(); change(i, two(Math.max(0, Number(fields[i]) + d))); } if (e.key === 'Enter') go(); }} /><small>{name}</small></label></span>)}</div>}
     <div className="ck-charge" aria-hidden="true"><span>{Array.from({ length: 20 }, (_, i) => <i key={i} className={i < Math.ceil(percent / 5) ? 'on' : undefined} />)}</span><b className="ck-seg14">{percent}%</b></div>
-    <div className="ck-days ck-presets" role="group" aria-label="Tiempos rápidos">{[1, 5, 10, 15, 30, 60].map(m => <button key={m} type="button" aria-label={`${m} minutos`} aria-pressed={total === m * 60_000} disabled={!fresh} onClick={() => setTimer(m * 60_000)}>{m}’</button>)}</div>
+    <div className="ck-days ck-presets" role="group" aria-label="Tiempos rápidos">{[1, 5, 10, 15, 30, 60].map(m => <button key={m} type="button" aria-label={`${m} minutos`} aria-pressed={total === m * 60_000} disabled={running} onClick={() => setTimer(m * 60_000)}>{m}’</button>)}</div>
     <div className="ck-actions">
       {running ? <button type="button" className="ck-btn ck-btn--main" onClick={pauseTimer}>Pausar</button>
-        : <button type="button" className="ck-btn ck-btn--main" disabled={left <= 0} onClick={startTimer}>{fresh ? 'Iniciar' : 'Seguir'}</button>}
+        : <button type="button" className="ck-btn ck-btn--main" disabled={left <= 0} onClick={go}>{fresh ? 'Iniciar' : 'Seguir'}</button>}
       <button type="button" className="ck-btn" disabled={fresh} onClick={resetTimer}>Reiniciar</button>
     </div>
   </>;
@@ -202,8 +208,8 @@ export function ClockPage() {
         <span title="Temporizador"><Icon d={GLASS} /><b className="ck-seg">{formatTimer(timerLeft(s, now))}</b></span>
       </div>
       <div className="ck-lcd"><div className="ck-lcd-in" role="timer" aria-label={`Son las ${two(date.getHours())}:${two(date.getMinutes())}`}>
-        <span className="ck-hour ck-seg">{hm}</span>
-        <span className="ck-side"><span className="ck-seg">{two(date.getSeconds())}</span><i /><button type="button" className="ck-seg14" onClick={toggleH12} title="Cambiar entre 24 y 12 horas" aria-label={s.h12 ? 'Pasar a 24 horas' : 'Pasar a 12 horas'}>{suffix}</button></span>
+        <span className="ck-hour"><Digits text={hm} /></span>
+        <span className="ck-side"><Digits text={two(date.getSeconds())} /><i /><button type="button" className="ck-seg14" onClick={toggleH12} title="Cambiar entre 24 y 12 horas" aria-label={s.h12 ? 'Pasar a 24 horas' : 'Pasar a 12 horas'}>{suffix}</button></span>
       </div></div>
       <div className="ck-tools">
         <div className="ck-tabs" role="group" aria-label="Herramientas">{TOOLS.map(t => <button key={t.id} type="button" aria-pressed={tool === t.id} className={busy[t.id] ? 'is-busy' : undefined} onClick={() => setTool(t.id)}><Icon d={t.icon} />{t.name}</button>)}</div>
