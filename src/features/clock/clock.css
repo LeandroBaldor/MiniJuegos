@@ -28,9 +28,9 @@
 .ck-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1rem}
 .ck-full{justify-self:end}
 .ck-full svg{display:block;width:1.3rem;height:1.3rem;fill:none;stroke:currentColor;stroke-width:2.5}
-/* El día y la fecha, con los mismos verdes que la hora (.ck-lcd). */
-.ck .ck-date{margin:0;padding:clamp(.6rem,1.8vh,1.1rem) clamp(2rem,5vw,5rem);background:linear-gradient(150deg,#014a06,#002d05 45%,#001803);clip-path:polygon(0 0,100% 0,calc(100% - 1.6rem) 100%,1.6rem 100%);color:#05fc88;font-size:clamp(1.1rem,min(2.6vw,4.4vh),3rem);font-weight:700;line-height:1;letter-spacing:0;text-shadow:none;white-space:nowrap}
-.ck-date time{display:flex;gap:1.1em;filter:drop-shadow(0 0 .12em #05fc8880)}
+/* El día y la fecha, con el estilo de la hora (.ck-lcd) en versión azul. */
+.ck .ck-date{margin:0;padding:clamp(.6rem,1.8vh,1.1rem) clamp(2rem,5vw,5rem);background:linear-gradient(150deg,#01225e,#001238 45%,#00081c);clip-path:polygon(0 0,100% 0,calc(100% - 1.6rem) 100%,1.6rem 100%);color:#2b8dff;font-size:clamp(1.1rem,min(2.6vw,4.4vh),3rem);font-weight:700;line-height:1;letter-spacing:0;text-shadow:none;white-space:nowrap}
+.ck-date time{display:flex;gap:1.1em;filter:drop-shadow(0 0 .12em #2b8dff99)}
 .ck-date i{margin:0 .12em;font:700 1.15em/0 Bahnschrift,"Roboto Condensed","Arial Narrow",system-ui,sans-serif}
 .ck-back{white-space:pre!important}
 .ck-status{display:flex;justify-content:center;align-items:center;padding-top:clamp(.5rem,1.4vh,.9rem);background:repeating-linear-gradient(90deg,var(--mid) 0 2.2rem,transparent 2.2rem 7rem) center top/min(100%,60rem) 3px no-repeat;font-size:clamp(1rem,min(2vw,3.4vh),2rem)}
@@ -40,7 +40,7 @@
 .ck-status small{font-size:.6em;text-transform:uppercase}
 
 /* La hora: ocupa todo el ancho y crece hasta llenar el lugar. */
-/* Colores del reloj digital que pasó el usuario (este recuadro y la fecha): números verdes encendidos sobre verde casi negro. */
+/* Colores del reloj digital que pasó el usuario (solo este recuadro): números verdes encendidos sobre verde casi negro. */
 .ck-lcd{container-type:size;min-height:0;border:3px solid #0a8a4a;border-radius:clamp(14px,2vw,34px);background:linear-gradient(150deg,#014a06,#002d05 45%,#001803);color:#05fc88}
 /* La hora con los segundos mide 4,3 veces su alto (.ck-hour 3,34 + separación 0,2 + .ck-side 0,76): con esa cuenta
    nunca pasa del 91% del recuadro, y si sobra ancho se estira hasta 1,4. */
