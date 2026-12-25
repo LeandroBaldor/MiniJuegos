@@ -145,3 +145,71 @@
 .ck-ring .ck-btn--main:hover{background:#000}
 @keyframes ck-pulse{50%{background:#fff}}
 @media(prefers-reduced-motion:reduce){.ck-ring-box{animation:none}.ck-switch::after{transition:none}}
+
+/* ── Versión biomecánica (prueba) ─────────────────────────────────────────────────────────────────────────────────
+   Hueso, costillas, tubos y metal húmedo, con pantallas de fósforo verde. Las dos imágenes son relieves propios
+   (bio-fondo.webp y bio-marco.webp). Para volver a la versión anterior: rama punto-antes-reloj-alien. */
+.ck,.ck-ring{--lcd:#d3dac6;--mid:#76836f;--teal:#1d2620;--deep:#050a08e8;--ink:#070b08;--acid:#8dff7a;letter-spacing:.04em}
+.ck{--pad:clamp(30px,2.9vw,52px)}
+.ck-bio{position:absolute;inset:0;background:url("./assets/bio-fondo.webp") center/cover}
+.ck-bio::before{content:"";position:absolute;inset:0;background:#03060580}
+/* La luz respira: un reflejo que sube y baja sobre el relieve. */
+.ck-bio::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 50% 45%,#5f8a6470,transparent 70%);mix-blend-mode:screen;animation:ck-breath 7s ease-in-out infinite alternate}
+@keyframes ck-breath{from{opacity:.15}to{opacity:.85}}
+.ck-edge path{stroke:#050807;stroke-width:.8}
+.ck-edge .ck-edge-off{fill:#87917c}.ck-edge .ck-edge-on{fill:var(--acid)}
+.ck-edge-num{fill:#e7ecd9;paint-order:stroke;stroke:#050807;stroke-width:4px}
+
+/* El marco de hueso va alrededor de la hora, la fecha y las tres opciones. */
+.ck .ck-date,.ck-lcd,.ck-tool{border-style:solid;border-color:transparent;border-radius:0;clip-path:none;border-image:url("./assets/bio-marco.webp") 150 round;background-clip:padding-box}
+.ck-lcd{--w:clamp(30px,3.5vw,68px);border-width:calc(var(--w)*.62);border-image-width:var(--w);border-image-outset:calc(var(--w)*.06);
+  background:repeating-linear-gradient(0deg,#0005 0 1px,transparent 1px 4px),radial-gradient(ellipse at 50% 45%,#0d2f14f2,#041208f5 60%,#010302fa);background-clip:padding-box;color:var(--acid);box-shadow:none}
+.ck-lcd-in{font-size:min(92cqh,calc(93cqw / 4.3));transform:scaleX(clamp(1,tan(atan2(93cqw,395.6cqh)),1.45));filter:drop-shadow(0 0 .04em #8dff7a99)}
+.ck-seg-off{fill:#8dff7a;opacity:.045}
+.ck-seg-core{fill:none;stroke:#efffe8;stroke-width:4.5;stroke-linecap:round;opacity:.6}
+.ck .ck-date{--w:clamp(18px,1.9vw,36px);padding:clamp(.3rem,1vh,.7rem) clamp(1rem,2.4vw,2.6rem);border-width:calc(var(--w)*.62);border-image-width:var(--w);background:linear-gradient(#0a100dee,#030504f2);background-clip:padding-box;color:#e7ecd9}
+.ck-date time{filter:drop-shadow(0 0 .14em #d3dac666)}
+.ck-status{justify-self:center;padding:.35rem .8rem;background:#050a08d9;border:1px solid #3b463b;border-radius:2rem}
+.ck-status>span+span{border-left-color:#4d594b}
+.ck-status b{color:var(--acid)}
+.ck-tool{--w:clamp(18px,1.7vw,32px);padding:.4rem .8rem .5rem;border-width:calc(var(--w)*.55);border-image-width:var(--w);border-image-outset:calc(var(--w)*.18);background:linear-gradient(#070d0af0,#030605f7);background-clip:padding-box}
+.ck .ck-tool h2{text-transform:uppercase}
+.ck .ck-btn,.ck .ck-tabs button,.ck .ck-days button{letter-spacing:0}
+.ck .ck-tool h2{font-size:.95rem;letter-spacing:.14em}
+.ck-tool .ck-seg,.ck-charge b{color:var(--acid)}
+.ck-tool .is-off .ck-seg,.ck-laps span.ck-seg{color:#86927d}
+.ck .ck-btn,.ck .ck-tabs button{border-color:#5d6a59;border-radius:.5rem 1.1rem;background:linear-gradient(#26302a,#0c120f)}
+.ck .ck-btn:hover:not(:disabled){background:linear-gradient(#3a473d,#161f19)}
+.ck .ck-btn--main,.ck .ck-tabs button[aria-pressed=true]{border-color:#eef2df;background:linear-gradient(#e6ebd8,#a3ad95 55%,#7d8872);color:var(--ink)}
+.ck .ck-btn--main:hover:not(:disabled){background:linear-gradient(#fbfff0,#bcc6ad 55%,#93a086)}
+.ck .ck-days button{border-color:#4d594b;border-radius:.3rem .7rem;background:#0a100d}
+.ck .ck-days button[aria-pressed=true]{background:#aab59b;border-color:#dfe6d0}
+.ck .ck-time,.ck .ck-fields input{border-color:#5d6a59;background:#020403}
+.ck .ck-time{color:var(--acid)}
+.ck-list li{border-top-color:#2c362e}.ck-list .ck-empty{color:#aab59b}
+.ck .ck-switch[aria-checked=true]{background:var(--acid);border-color:var(--acid)}
+.ck-charge{border-color:#4d594b;border-radius:1rem}
+.ck-charge i{height:1.1rem;border-radius:45%;transform:skewX(-14deg);background:#1a231d}.ck-charge i.on{background:linear-gradient(#d9ffd0,#8dff7a 45%,#3f9c3a)}
+/* En la compu, la fecha y lo próximo van en una sola fila, para que la hora sea lo más grande posible. */
+@media(min-width:961px) and (min-height:561px){
+  .ck-tool--temporizador{gap:.35rem}
+  .ck-face{grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto auto;gap:clamp(.6rem,1.6vh,1.1rem) 1rem}
+  .ck-top{display:contents}
+  .ck-back{grid-area:1/1;align-self:center}.ck .ck-date{grid-area:1/2;justify-self:center;font-size:clamp(1rem,min(2.15vw,4.4vh),2.6rem)}.ck-status{grid-area:1/3;align-self:center;font-size:clamp(.85rem,min(1.3vw,2.8vh),1.5rem)}.ck-full{grid-area:1/4;align-self:center}
+  .ck-status>span{padding:0 .7em}
+  .ck-lcd{grid-area:2/1/3/-1}.ck-tools{grid-area:3/1/4/-1}
+}
+@media(max-width:960px),(max-height:560px){.ck{--pad:26px}.ck-lcd{--w:clamp(24px,4vw,40px)}.ck-tool{--w:22px}}
+@media(max-width:700px){.ck-status{padding:.35rem .2rem;font-size:min(4vw,1rem)}.ck-status>span{padding:0 .6em}.ck .ck-date{--w:18px;padding:.35rem 0;font-size:min(4.5vw,1.7rem)}}
+@media(max-height:560px) and (min-width:561px){.ck .ck-date{--w:14px;padding:.35rem 0;font-size:min(1.7vw,1.1rem)}.ck-status{padding:.2rem .5rem}.ck .ck-tabs button{font-size:.74rem}}
+
+/* La alarma: emergencia de la nave, en ámbar. */
+.ck-ring{--amber:#ffb02e;background:#020403d9}
+.ck-ring-box{border:0 solid transparent;border-width:clamp(22px,3vw,44px);border-image:url("./assets/bio-marco.webp") 150 round;border-image-width:clamp(34px,4.8vw,70px);border-radius:0;background:#120a02;background-clip:padding-box;color:var(--amber);animation-name:ck-alert}
+.ck-ring-box p{text-transform:uppercase;letter-spacing:.18em}
+.ck-ring-box strong{text-shadow:0 0 .2em #ffb02e80}
+.ck-ring .ck-btn,.ck-ring .ck-btn:hover{border-color:var(--amber);border-radius:.6rem 1.4rem;background:transparent;color:var(--amber)}
+.ck-ring .ck-btn:hover{background:#ffb02e2e}
+.ck-ring .ck-btn--main,.ck-ring .ck-btn--main:hover{background:var(--amber);color:#120a02}
+@keyframes ck-alert{50%{background-color:#4a2500}}
+@media(prefers-reduced-motion:reduce){.ck-bio::after,.ck-ring-box{animation:none}}
