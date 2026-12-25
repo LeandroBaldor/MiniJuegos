@@ -1,0 +1,137 @@
+/* Reloj a pantalla completa (ClockPage) y cartel de la alarma (ClockHub): pantalla LCD celeste sobre negro. */
+@font-face{font-family:"DSEG7";font-weight:700;font-display:block;src:url("./assets/DSEG7Classic-Bold.woff2") format("woff2")}
+@font-face{font-family:"DSEG14";font-weight:700;font-display:block;src:url("./assets/DSEG14Classic-Bold.woff2") format("woff2")}
+
+/* La entrada: todo el reloj del encabezado (o de MiniJuegos) es un enlace, sin cambiarle el tamaño. */
+:where(.games-clock){position:relative}
+.clock-open{position:absolute;inset:0;z-index:3;pointer-events:auto;cursor:pointer;border-radius:4px}
+.clock-open:hover{background:#5cf2ff1f}
+.clock-open:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+
+.ck,.ck-ring{--lcd:#5cf2ff;--mid:#1fb8c4;--teal:#04363b;--deep:#021d20;--ink:#02191c;color:var(--lcd);font:700 .95rem/1.2 Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif;box-sizing:border-box}
+.ck *,.ck-ring *{box-sizing:border-box}
+.ck{position:fixed;inset:0;z-index:900;background:#000;overflow:hidden;user-select:none;--pad:clamp(26px,2.6vw,46px)}
+.ck-seg{font-family:DSEG7,monospace;font-weight:700}
+.ck-seg14{font-family:DSEG14,monospace;font-weight:700}
+.ck-icon{width:1.25em;height:1.25em;flex:none;fill:currentColor}
+.ck button,.ck-ring button{margin:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;box-shadow:none;text-shadow:none}
+.ck button:disabled{opacity:.35;cursor:default}
+.ck button:focus-visible,.ck input:focus-visible,.ck-ring button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* La esfera: el borde de la pantalla. */
+.ck-edge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ck-edge path{fill:none;stroke-width:2}
+.ck-edge-off{stroke:#12565b}.ck-edge-on{stroke:var(--lcd)}
+.ck-edge-num{fill:var(--mid);font:700 13px Bahnschrift,"Roboto Condensed","Arial Narrow",system-ui,sans-serif;text-anchor:middle}
+
+.ck-face{position:absolute;inset:var(--pad);display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr);gap:clamp(.5rem,1.4vh,1rem)}
+.ck-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1rem}
+.ck-full{justify-self:end}
+.ck-full svg{display:block;width:1.3rem;height:1.3rem;fill:none;stroke:currentColor;stroke-width:2.5}
+.ck .ck-date{margin:0;padding:clamp(.6rem,1.8vh,1.1rem) clamp(2rem,5vw,5rem);background:var(--teal);clip-path:polygon(0 0,100% 0,calc(100% - 1.6rem) 100%,1.6rem 100%);color:var(--lcd);font-size:clamp(1.1rem,min(2.6vw,4.4vh),3rem);font-weight:700;line-height:1;letter-spacing:0;text-shadow:none;white-space:nowrap}
+.ck-date time{display:flex;gap:1.1em}
+.ck-date i{margin:0 .12em;font:700 1.15em/0 Bahnschrift,"Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+.ck-back{white-space:pre!important}
+.ck-status{display:flex;justify-content:center;align-items:center;padding-top:clamp(.5rem,1.4vh,.9rem);background:repeating-linear-gradient(90deg,var(--mid) 0 2.2rem,transparent 2.2rem 7rem) center top/min(100%,60rem) 3px no-repeat;font-size:clamp(1rem,min(2vw,3.4vh),2rem)}
+.ck-status>span{display:flex;align-items:center;gap:.6em;padding:0 1.4em}
+.ck-status>span+span{border-left:2px solid #17686e}
+.ck-status b{font-weight:700;line-height:1}
+.ck-status small{font-size:.6em;text-transform:uppercase}
+
+/* La hora: ocupa todo el ancho y crece hasta llenar el lugar. */
+.ck-lcd{container-type:size;min-height:0;border:3px solid var(--mid);border-radius:clamp(14px,2vw,34px);background:var(--lcd);color:var(--ink)}
+.ck-lcd-in{display:flex;height:100%;align-items:center;justify-content:center;gap:.16em;font-size:min(80cqh,22cqw);transform:scaleX(clamp(1,tan(atan2(94cqw,308cqh)),1.4))}
+.ck-hour{line-height:1}
+.ck-side{display:flex;flex-direction:column;align-items:center;gap:.09em}
+.ck-side>span,.ck .ck-side>button{font-size:.31em;line-height:1}
+.ck .ck-side>button{font-family:DSEG14,monospace;font-size:.225em;padding:.1em 0}
+.ck-side i{width:.42em;height:.022em;background:currentColor}
+
+.ck-tools{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:clamp(.6rem,1.2vw,1.2rem);height:clamp(15.5rem,35vh,21rem);min-height:0}
+.ck-tabs{display:none}
+.ck-tool{display:flex;flex-direction:column;gap:.6rem;min-width:0;min-height:0;padding:.75rem 1rem .85rem;background:var(--deep);border:1px solid #17686e;clip-path:polygon(0 0,calc(100% - 1.2rem) 0,100% 1.2rem,100% 100%,1.2rem 100%,0 calc(100% - 1.2rem))}
+.ck .ck-tool h2{display:flex;align-items:center;gap:.5rem;margin:0;color:var(--lcd);font:inherit;font-size:1.05rem;text-shadow:none}
+.ck .ck-btn,.ck-ring .ck-btn{display:inline-flex;align-items:center;justify-content:center;justify-self:start;min-height:2.3rem;padding:.35rem .9rem;border:1px solid var(--mid);border-radius:6px;background:transparent;color:var(--lcd);white-space:nowrap}
+.ck .ck-btn:hover:not(:disabled),.ck-ring .ck-btn:hover{background:var(--teal)}
+.ck .ck-btn--main,.ck-ring .ck-btn--main{border-color:var(--lcd);background:var(--lcd);color:var(--ink)}
+.ck .ck-btn--main:hover:not(:disabled),.ck-ring .ck-btn--main:hover{background:#c0faff}
+.ck .ck-full{justify-self:end}
+.ck-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
+.ck-form{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.ck .ck-time{width:auto;min-height:2.3rem;margin:0;padding:.2rem .6rem;border:1px solid var(--mid);border-radius:6px;background:#000;color:var(--lcd);color-scheme:dark;font:inherit;font-size:1.25rem}
+.ck-days{display:flex;gap:.2rem}
+.ck .ck-days button{min-width:1.9rem;min-height:2.1rem;padding:0 .35rem;border:1px solid #17686e;border-radius:5px;color:var(--lcd)}
+.ck .ck-days button[aria-pressed=true]{background:var(--mid);border-color:var(--mid);color:#000}
+.ck-list{flex:1;min-height:0;margin:0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:thin;scrollbar-color:var(--mid) transparent}
+.ck-list li{display:flex;align-items:center;gap:.7rem;min-height:2.6rem;border-top:1px solid #0c474c}
+.ck-list li.is-off .ck-alarm{opacity:.5}
+.ck .ck-alarm{display:flex;flex:1;min-width:0;align-items:center;gap:.9rem;padding:.3rem 0;text-align:left}
+.ck-alarm b{font-size:1.45rem;line-height:1}.ck-alarm b small{margin-left:.3em;font:700 .8rem Bahnschrift,"Roboto Condensed",system-ui,sans-serif}
+.ck .ck-switch{position:relative;flex:none;width:3rem;height:1.6rem;border:2px solid var(--mid);border-radius:1rem}
+.ck-switch::after{content:"";position:absolute;top:50%;left:.2rem;width:1rem;height:1rem;border-radius:50%;background:var(--mid);transform:translateY(-50%);transition:left .15s}
+.ck .ck-switch[aria-checked=true]{background:var(--lcd);border-color:var(--lcd)}
+.ck-switch[aria-checked=true]::after{left:calc(100% - 1.2rem);background:var(--ink)}
+.ck .ck-x{flex:none;width:2.3rem;height:2.3rem;font-size:1.5rem;line-height:1}
+.ck .ck-x:hover{color:#fff}
+.ck-list .ck-empty{padding-top:.6rem;font-weight:400;line-height:1.4;color:#8fdde4}
+
+.ck-big{margin:auto 0;color:var(--lcd);font-size:clamp(1.9rem,min(3.4vw,7vh),4.2rem);line-height:1;text-align:center;white-space:nowrap}
+.ck-big small{font-size:.55em}
+.ck-fields{display:flex;justify-content:center}
+.ck .ck-fields input{width:1.9em;min-height:0;margin:0;padding:.08em .1em;border:0;border-bottom:2px solid var(--mid);border-radius:0;background:transparent;color:inherit;font:inherit;text-align:center;user-select:text}
+.ck-charge{display:flex;align-items:center;gap:.8rem;padding:.35rem .6rem;border:1px solid var(--mid);border-radius:8px}
+.ck-charge span{display:flex;flex:1;gap:3px}
+.ck-charge i{flex:1;height:1.05rem;background:#0b4348;transform:skewX(-12deg)}.ck-charge i.on{background:var(--lcd)}
+.ck-charge b{min-width:3.6em;font-size:1rem;text-align:right}
+.ck-presets{justify-content:center}.ck .ck-presets button{flex:1;max-width:3.6rem}
+.ck-laps{flex:0 1 auto}
+.ck-laps li{justify-content:space-between;min-height:2rem}
+.ck-laps span.ck-seg{color:var(--mid)}
+
+/* Celulares y ventanas angostas: las tres opciones siguen una al lado de la otra y se abre la que se toca. */
+@media(max-width:960px),(max-height:560px){
+  .ck{--pad:24px}
+  .ck-tools{display:flex;flex-direction:column;gap:.5rem;height:auto}
+  .ck-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+  .ck .ck-tabs button{display:flex;flex-direction:column;align-items:center;gap:.25rem;min-height:3.2rem;padding:.4rem .1rem;border:1px solid #17686e;border-radius:6px;font-size:.85rem;position:relative}
+  .ck .ck-tabs button[aria-pressed=true]{background:var(--lcd);color:var(--ink)}
+  .ck-tabs .is-busy::after{content:"";position:absolute;top:.4rem;right:.4rem;width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
+  .ck-tool{display:none;flex:1}
+  .ck-tool.is-open{display:flex}
+  .ck .ck-tool h2{display:none}
+  .ck-big{font-size:clamp(1.9rem,10vw,4rem)}
+}
+@media(max-width:960px) and (min-height:561px){
+  .ck-face{grid-template-rows:auto auto minmax(0,1fr) minmax(19rem,46%)}
+}
+@media(max-width:700px){
+  .ck-top{grid-template-columns:1fr 1fr;gap:.5rem}
+  .ck .ck-date{grid-column:1/-1;grid-row:2;padding:.7rem 0;text-align:center;font-size:min(4.9vw,1.8rem)}
+  .ck-date time{justify-content:center;gap:.7em}
+  .ck-status>span{padding:0 .8em}
+}
+/* Celular acostado: la hora a la izquierda y las opciones a la derecha. */
+@media(max-height:560px) and (min-width:561px){
+  .ck-face{grid-template:auto auto minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr);column-gap:.9rem}
+  .ck-top,.ck-status,.ck-lcd{grid-column:1}
+  .ck-tools{grid-column:2;grid-row:1/-1}
+  .ck-top{display:flex;flex-wrap:nowrap;justify-content:space-between;gap:.4rem}
+  .ck-back span{display:none}
+  .ck .ck-date{flex:1;padding:.7rem 0;clip-path:none;font-size:min(1.85vw,1.2rem);text-align:center}
+  .ck-date time{justify-content:center;gap:.7em}
+  .ck .ck-tabs button{flex-direction:row;justify-content:center;min-height:2.4rem;font-size:.78rem}
+  .ck-tool{padding:.5rem .7rem;gap:.4rem}
+  .ck-big{font-size:min(5vw,11vh)}
+}
+
+/* La alarma sonando. */
+.ck-ring{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:1rem;background:#000000e0;outline:none}
+.ck-ring-box{display:grid;justify-items:center;gap:1.2rem;width:min(46rem,100%);padding:clamp(1.4rem,5vw,3rem);border:4px solid var(--mid);border-radius:clamp(14px,2vw,34px);background:var(--lcd);color:var(--ink);text-align:center;animation:ck-pulse 1s steps(1) infinite}
+.ck-ring-box p{margin:0;font-size:1.5rem}
+.ck-ring-box strong{font-size:clamp(2.4rem,11vw,6.5rem);line-height:1}
+.ck-ring .ck-btn{min-height:3.2rem;padding:.5rem 1.6rem;border-color:var(--ink);color:var(--ink);font-size:1.15rem}
+.ck-ring .ck-btn:hover{background:#ffffff66}
+.ck-ring .ck-btn--main{background:var(--ink);border-color:var(--ink);color:var(--lcd)}
+.ck-ring .ck-btn--main:hover{background:#000}
+@keyframes ck-pulse{50%{background:#fff}}
+@media(prefers-reduced-motion:reduce){.ck-ring-box{animation:none}.ck-switch::after{transition:none}}

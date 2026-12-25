@@ -63,7 +63,7 @@ export function Games() {
   return <section className="games-page">
     <div className="section-title games-title">
       <div className="games-heading"><p className="eyebrow">Para cortar un rato</p><h1>MiniJuegos</h1><p className="games-byline">By YEYO</p></div>
-      <div className="games-art" aria-hidden="true"><img src={memeJigsaw} alt="" width={1200} height={666} draggable={false} /><GamesCalendar /><GamesClock /></div>
+      <div className="games-art"><img src={memeJigsaw} alt="" width={1200} height={666} draggable={false} /><GamesCalendar /><GamesClock /></div>
     </div>
     <ul className="games-list">
 

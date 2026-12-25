@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -61,5 +62,7 @@ export function GamesClock() {
         {hm}<tspan dx="14" fill="#22d3ee" fontSize="120">:{s}</tspan>
       </text>
     </svg>
+    {/* Tocándolo se abre el reloj a pantalla completa. */}
+    <Link className="clock-open" to="/reloj" aria-label="Abrir el reloj" title="Abrir el reloj" />
   </div>;
 }
