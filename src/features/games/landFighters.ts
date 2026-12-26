@@ -2,17 +2,25 @@
 // Las medidas son en metros y segundos. El modelo articulado está en landFightersRig.ts.
 
 // Los personajes para elegir. `step`: el largo del paso comparado con el del Modelo. `body`: medio cuerpo, en metros (lo que ocupa frente al rival).
-export type CharacterId = 'modelo' | 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro';
+export type CharacterId = 'modelo' | 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro' | 'ninja' | 'cyborg' | 'dracula' | 'verde' | 'shark' | 'mutante' | 'ranger' | 'spider';
 export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number; body: number }[] = [
   { id: 'modelo', name: 'Modelo', text: 'Humano · liviano y ágil', step: 1, body: 0.43 },
   { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95, body: 0.62 },
   { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58 },
-  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido y técnico', step: 1, body: 0.43 },
+  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43 },
   { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53 },
-  { id: 'mantis', name: 'Mantis', text: 'Insecto · garras de guadaña', step: 1, body: 0.50 },
+  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50 },
   { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44 },
   { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47 },
   { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44 },
+  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44 },
+  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1, body: 0.52 },
+  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5 },
+  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44 },
+  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1, body: 0.52 },
+  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1, body: 0.56 },
+  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46 },
+  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1, body: 0.54 },
 ];
 // Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
 export type StageId = 'octagono' | 'hangar';

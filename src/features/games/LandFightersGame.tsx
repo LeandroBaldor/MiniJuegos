@@ -29,8 +29,8 @@ function Preview({ id, active }: { id: CharacterId; active: boolean }) {
       const puppet = await loadPuppet(id), c = ref.current, ctx = c?.getContext('2d'); if (gone || !c || !ctx) return;
       const f = newFighter(id), k = pixelRatio(2); let last = performance.now(), time = 0, left = 0, next = 0.7, n = 0, tick = 0;
       const loop = (now: number) => {
-        frame = requestAnimationFrame(loop); if (!live.current && tick++ % 4) return; // (los que no están marcados se mueven con menos cuadros: son muchos)
-        const dt = Math.min(0.08, Math.max(0, now - last) / 1000); last = now; time += dt; left += dt;
+        frame = requestAnimationFrame(loop); if (!live.current && tick++ % 6) return; // (los que no están marcados se mueven con menos cuadros: son muchos)
+        const dt = Math.min(0.12, Math.max(0, now - last) / 1000); last = now; time += dt; left += dt;
         const i = noFighterInput(); if (live.current && (next -= dt) <= 0) { next = 1.7; i[n++ % 2 ? 'kick' : 'punch'] = true; }
         while (left >= STEP) { left -= STEP; stepFighter(f, i, STEP); i.punch = i.kick = false; }
         const w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }

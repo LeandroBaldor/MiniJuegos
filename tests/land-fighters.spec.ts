@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 const BASE = '/MiniJuegos/';
 type Dev = { __lof: { fighter: () => { id: string; x: number; face: number; duck: boolean; move: string | null; count: { punch: number; kick: number; jump: number }; phase: string } } };
 
-test('Land of Fighters: en construcción en la lista; se elige entre nueve personajes y dos escenarios, camina, salta y tira piña y patada', async ({ page }, info) => {
-  test.setTimeout(120000);
+test('Land of Fighters: en construcción en la lista; se elige entre 17 personajes y dos escenarios, camina, salta y tira piña y patada', async ({ page }, info) => {
+  test.setTimeout(180000);
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${BASE}#/juegos`);
   const card = page.getByRole('link', { name: /Land of Fighters/ });
@@ -14,8 +14,8 @@ test('Land of Fighters: en construcción en la lista; se elige entre nueve perso
   // La selección: con las flechas se marca y con ENTER se elige.
   await page.mouse.move(2, 2); // (el mouse quedó donde estaba la tarjeta de la lista)
   await expect(page.getByTestId('lof-card-modelo')).toHaveClass(/lof-card--on/);
-  await expect(page.locator('.lof-card canvas[data-ready]')).toHaveCount(9, { timeout: 60000 });
-  await page.keyboard.press('ArrowDown'); await expect(page.getByTestId(info.project.name === 'mobile' ? 'lof-card-tony' : 'lof-card-mantis')).toHaveClass(/lof-card--on/); await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.lof-card canvas[data-ready]')).toHaveCount(17, { timeout: 60000 });
+  await page.keyboard.press('ArrowDown'); await expect(page.getByTestId(info.project.name === 'mobile' ? 'lof-card-champ' : 'lof-card-karate')).toHaveClass(/lof-card--on/); await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowRight'); await expect(page.getByTestId('lof-card-red')).toHaveClass(/lof-card--on/); await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: 'Red Destroyer en el octágono' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Esqueleto' })).toBeVisible({ timeout: 60000 });
   expect(await page.evaluate(() => (window as unknown as Dev).__lof.fighter().id)).toBe('red');
@@ -33,7 +33,7 @@ test('Land of Fighters: en construcción en la lista; se elige entre nueve perso
   await page.getByRole('button', { name: 'Esqueleto' }).click(); await expect(page.getByRole('button', { name: 'Esqueleto' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible();
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeHidden();
-  for (const [id, name] of [['f11', 'F11-800'], ['tony', 'Tony'], ['champ', 'Champ'], ['mantis', 'Mantis'], ['karate', 'Karate Man'], ['inferno', 'Inferno'], ['duro', 'El Duro'], ['modelo', 'Modelo']]) {
+  for (const [id, name] of [['f11', 'F11-800'], ['tony', 'Tony'], ['champ', 'Champ'], ['mantis', 'Mantis'], ['karate', 'Karate Man'], ['inferno', 'Inferno'], ['duro', 'El Duro'], ['ninja', 'Black Ninja'], ['cyborg', 'Cyborg Heart'], ['dracula', 'Drácula'], ['verde', 'Green Ninja'], ['shark', 'Evil Shark'], ['mutante', 'Mutante X'], ['ranger', 'Ranger'], ['spider', 'Spider'], ['modelo', 'Modelo']]) {
     await page.getByRole('button', { name: 'Personajes' }).click(); if (id === 'modelo') await page.getByRole('button', { name: 'Hangar' }).click(); await page.getByTestId(`lof-card-${id}`).click();
     await expect(page.getByRole('img', { name: `${name} en el ${id === 'modelo' ? 'hangar' : 'octágono'}` })).toBeVisible(); await expect(page.getByRole('button', { name: 'Pausa' }).first()).toBeVisible({ timeout: 60000 });
     const before = await state(); await page.keyboard.press('z'); await expect.poll(async () => (await state()).punch).toBeGreaterThan(before.punch);

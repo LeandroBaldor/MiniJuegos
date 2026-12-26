@@ -1,5 +1,5 @@
 // Land of Fighters: los personajes hechos con los dibujos del usuario, separados en piezas (ver scripts/land-fighters/:
-// cortar_robot.py para los robots y cortar_luchador.py para los demás). Usan las mismas poses y golpes que el Modelo, pero con sus propias medidas: acá se
+// cortar_robot.py para los robots y cortar_luchador.py y cortar_piezas.py para los demás). Usan las mismas poses y golpes que el Modelo, pero con sus propias medidas: acá se
 // resuelve dónde van sus rodillas y codos. Siempre se arman mirando a la derecha; para el otro lado se da vuelta el dibujo.
 import { Vector3 } from 'three';
 import redUrl from './assets/fighters/red-destroyer.webp';
@@ -18,6 +18,22 @@ import infernoUrl from './assets/fighters/inferno.webp';
 import inferno from './assets/fighters/inferno.json';
 import duroUrl from './assets/fighters/duro.webp';
 import duro from './assets/fighters/duro.json';
+import ninjaUrl from './assets/fighters/ninja.webp';
+import ninja from './assets/fighters/ninja.json';
+import cyborgUrl from './assets/fighters/cyborg.webp';
+import cyborg from './assets/fighters/cyborg.json';
+import draculaUrl from './assets/fighters/dracula.webp';
+import dracula from './assets/fighters/dracula.json';
+import verdeUrl from './assets/fighters/verde.webp';
+import verde from './assets/fighters/verde.json';
+import sharkUrl from './assets/fighters/shark.webp';
+import shark from './assets/fighters/shark.json';
+import mutanteUrl from './assets/fighters/mutante.webp';
+import mutante from './assets/fighters/mutante.json';
+import rangerUrl from './assets/fighters/ranger.webp';
+import ranger from './assets/fighters/ranger.json';
+import spiderUrl from './assets/fighters/spider.webp';
+import spider from './assets/fighters/spider.json';
 import type { CharacterId } from './landFighters';
 import type { Sheets } from './landFightersModelo';
 import { LEN, type Side, type Skeleton } from './landFightersRig';
@@ -34,6 +50,9 @@ export interface Robot {
   soft?: boolean; // de carne: el pie va debajo de la pierna
   texts?: { piece: string; at: P; half: P; turn: number }[]; // las letras del dibujo: al mirar a la izquierda se dan vuelta para que se lean
   shadow: number; // ancho de la sombra, en metros
+  solid?: boolean; // cada articulación ya trae su propio relleno en el dibujo (cortar_piezas.py)
+  drop?: number; // cuánto baja el hombro cercano al pegar, para no tapar la cara (píxeles del dibujo)
+  open?: [near: number, far: number]; // cuánto se abre la garra al pegar
   thigh: number; shin: number; ankle: number; upper: number; foreN: number; foreF: number; // largos (ankle: del piso al tobillo)
   toe: number; heel: number; // del tobillo a la punta y al talón
   k: { thigh: number; shin: number; foot: number; upper: number; foreN: number; foreF: number };
@@ -41,7 +60,7 @@ export interface Robot {
   packs?: { far: string; near: string; over: boolean }; // lo que lleva en la espalda (`over`: el cercano va delante del torso)
   twist: [near: number, far: number]; // cuánto adelanta cada hombro al girar
   guard: P; guardF: number; // cuánto se baja y se abre la mano cercana en guardia (metros de la pose)
-  at: { hipC: P; hipN: P; hipF: P; waist: P; neck: P; shN: P; shF: P; packN?: P; packF?: P; padN?: P; padF?: P; tail?: P; clawN?: P; clawF?: P; foot: P; thigh: [P, P]; thighN?: [P, P]; shin: [P, P]; upper: [P, P]; upperF?: [P, P]; foreN: [P, P]; foreF: [P, P] };
+  at: { hipC: P; hipN: P; hipF: P; waist: P; neck: P; shN: P; shF: P; packN?: P; packF?: P; padN?: P; padF?: P; tail?: P; cape?: P; flap?: P; hang?: P; clawN?: P; clawF?: P; foot: P; thigh: [P, P]; thighN?: [P, P]; shin: [P, P]; upper: [P, P]; upperF?: [P, P]; foreN: [P, P]; foreF: [P, P] };
 }
 export const RED: Robot = {
   url: redUrl, atlas: red, px: ROBOT_PX, wide: 1.7, shadow: 0.95, thigh: 208, shin: 252, ankle: 220, upper: 185, foreN: 215, foreF: 245, toe: 300, heel: 102,
@@ -61,14 +80,15 @@ export const F11: Robot = {
 };
 // Los que vienen dibujados en guardia: las medidas salen de sus propias articulaciones (las guarda cortar_luchador.py).
 interface Cut { at: Record<string, number[]>; floor: number; toe: number; heel: number; atlas: Atlas }
-function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 'twist' | 'shadow' | 'texts'> & { guard?: P }): Robot {
+function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 'twist' | 'shadow' | 'texts' | 'solid' | 'open' | 'drop'> & { guard?: P }): Robot {
   const p = (k: string) => cut.at[k] as P, d = (a: string, b: string) => Math.hypot(p(a)[0] - p(b)[0], p(a)[1] - p(b)[1]), opt = (k: string) => (cut.at[k] ? p(k) : undefined);
   return {
     guard: [0.02, -0.02], ...o, url, atlas: cut.atlas, drawn: true, guardF: -0.02, k: { thigh: 1, shin: 1, foot: 1, upper: 1, foreN: 1, foreF: 1 },
     thigh: (d('hipN', 'kneeN') + d('hipF', 'kneeF')) / 2, shin: d('kneeF', 'ankle'), ankle: cut.floor - p('ankle')[1], upper: (d('shN', 'elN') + d('shF', 'elF')) / 2, foreN: d('elN', 'fiN'), foreF: d('elF', 'fiF'),
+    packs: cut.at.packN ? { far: 'packF', near: 'packN', over: false } : undefined,
     toe: cut.toe - p('ankle')[0], heel: p('ankle')[0] - cut.heel,
     at: {
-      hipC: p('hipC'), hipN: p('hipN'), hipF: p('hipF'), waist: p('waist'), neck: p('neck'), shN: p('shN'), shF: p('shF'), padN: opt('padN'), padF: opt('padF'), tail: opt('tail'), clawN: opt('clawN'), clawF: opt('clawF'), foot: p('ankle'),
+      hipC: p('hipC'), hipN: p('hipN'), hipF: p('hipF'), waist: p('waist'), neck: p('neck'), shN: p('shN'), shF: p('shF'), padN: opt('padN'), padF: opt('padF'), tail: opt('tail'), cape: opt('cape'), flap: cut.atlas.flap && p('hipC'), hang: opt('hang'), packN: opt('packN'), packF: opt('packF'), clawN: opt('clawN'), clawF: opt('clawF'), foot: p('ankle'),
       thigh: [p('hipF'), p('kneeF')], thighN: [p('hipN'), p('kneeN')], shin: [p('kneeF'), p('ankle')], upper: [p('shN'), p('elN')], upperF: [p('shF'), p('elF')], foreN: [p('elN'), p('fiN')], foreF: [p('elF'), p('fiF')],
     },
   };
@@ -82,6 +102,14 @@ export const DRAWN: Record<Exclude<CharacterId, 'modelo'>, Robot> = {
   karate: drawn(karateUrl, karate, { ...HUMAN, px: 800 }),
   inferno: drawn(infernoUrl, inferno, { px: 660, wide: 1.35, twist: [60, 40], shadow: 0.62 }),
   duro: drawn(duroUrl, duro, { ...HUMAN, px: 780, texts: [{ piece: 'foreN', at: [555, 284], half: [48, 29], turn: 0.55 }, { piece: 'pelvis', at: [488, 670], half: [50, 23], turn: -0.03 }, { piece: 'thighN', at: [305, 881], half: [52, 27], turn: 0.1 }] }),
+  ninja: drawn(ninjaUrl, ninja, { ...HUMAN, solid: true, px: 690, wide: 1.45, guard: [-0.06, -0.3], drop: 30, shadow: 0.7 }),
+  cyborg: drawn(cyborgUrl, cyborg, { solid: true, px: 660, wide: 1.4, twist: [70, 45], guard: [-0.1, -0.3], drop: 70, shadow: 0.72 }),
+  dracula: drawn(draculaUrl, dracula, { solid: true, px: 610, wide: 1.45, twist: [70, 45], guard: [-0.04, -0.26], drop: 60, shadow: 0.8 }),
+  verde: drawn(verdeUrl, verde, { ...HUMAN, solid: true, px: 690, wide: 1.45, guard: [-0.06, -0.3], drop: 30, shadow: 0.7 }),
+  shark: drawn(sharkUrl, shark, { ...HUMAN, solid: true, px: 600, wide: 1.45, twist: [80, 45], guard: [-0.08, -0.32], drop: 50, shadow: 0.8 }),
+  mutante: drawn(mutanteUrl, mutante, { ...HUMAN, solid: true, px: 560, wide: 1.45, twist: [90, 50], guard: [-0.12, -0.3], drop: 80, shadow: 0.85 }),
+  ranger: drawn(rangerUrl, ranger, { solid: true, px: 660, wide: 1.4, twist: [60, 40], guard: [-0.1, -0.28], drop: 40, shadow: 0.66 }),
+  spider: drawn(spiderUrl, spider, { solid: true, px: 610, wide: 1.4, twist: [50, 30], guard: [-0.05, -0.3], drop: 50, shadow: 0.8, open: [0.85, 1.35] }),
 };
 const rot = ([x, y]: P, a: number): P => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 const add = (a: P, b: P): P => [a[0] + b[0], a[1] + b[1]], sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
@@ -117,7 +145,7 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     // Al pegar, el brazo se estira del todo, sean cuales sean sus medidas, y el hombro de atrás gira hasta quedar bajo el mentón.
     const open = clamp((sk[`hand${s}`].pos.distanceTo(sk[`arm${s}`].pos) / (LEN.arm + LEN.fore) - 0.8) / 0.16, 0, 1), full = open * open * (3 - 2 * open);
     const turn = twist * (isFar ? (twist > 0 ? -R.twist[1] : -R.twist[1] / 4) : twist > 0 ? R.twist[0] : R.twist[0] / 4), ahead = isFar ? 0 : Math.max(0, (ART.neck[0] - ART.shN[0]) * 0.9 - turn) * full;
-    const base = up(isFar ? ART.shF : ART.shN, ART.waist), sh = add(waist, rot([base[0] + turn + ahead, base[1]], torso));
+    const base = up(isFar ? ART.shF : ART.shN, ART.waist), sh = add(waist, rot([base[0] + turn + ahead, base[1] - (isFar ? 0 : (R.drop ?? 0) * full)], torso));
     const hand = sk[`hand${s}`].pos.clone().add(sk[`hand${s}`].pos.clone().sub(sk[`fore${s}`].pos).normalize().multiplyScalar(0.075)), h = sub(at(hand), at(sk[`arm${s}`].pos));
     const upperPins = isFar && ART.upperF ? ART.upperF : ART.upper;
     const slide = R.drawn ? 1 : 1 + 0.2 * full; // (los robots, además, sacan el brazo: se les ve el metal de adentro)
@@ -255,7 +283,7 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       ctx.restore();
     };
     const leg = (s: Side, dark: boolean) => {
-      if (R.drawn) {
+      if (R.drawn && !R.solid) {
         if (R === DRAWN.mantis) lining('pelvis', ART.hipC, m.hip[s], 32, 30, m.hips, dark);
         const knee = R.soft ? (R.url === karateUrl ? 76 : 48) : 24;
         lining('shin', ART.shin[0], m.knee[s], knee, knee, m.foot[s], dark);
@@ -268,7 +296,7 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       if (!R.drawn) between('shin', ART.shin, m.knee[s], m.ankle[s], R.k.shin, dark); if (!R.soft) foot();
     };
     const arm = (s: Side, dark: boolean) => {
-      if (R.drawn) {
+      if (R.drawn && !R.solid) {
         if (R === DRAWN.champ) {
           ctx.beginPath();
           ctx.moveTo(...m.shoulder[s]); ctx.lineTo(...m.elbow[s]);
@@ -281,17 +309,25 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       }
       core(m.shoulder[s], m.elbow[s], 2, dark); if (dark && ART.upperF) between('upF', ART.upperF, m.shoulder[s], m.elbow[s], 1, true); else between('upN', ART.upper, m.shoulder[s], m.elbow[s], R.k.upper, dark); };
     // La guadaña de Mantis: cuelga en guardia y se abre hacia adelante al golpear.
-    const claw = (s: Side, dark: boolean) => { const pin = dark ? ART.clawF : ART.clawN, [a, b] = dark ? ART.foreF : ART.foreN; if (!pin) return; const u = up(b, a), v = sub(m.fist[s], m.elbow[s]); piece(dark ? 'clawF' : 'clawN', pin, m.fist[s], Math.atan2(v[1], v[0]) - Math.atan2(u[1], u[0]) + (dark ? 2.25 : 2) * m.reach[s], 1, dark); };
+    const claw = (s: Side, dark: boolean) => { const pin = dark ? ART.clawF : ART.clawN, [a, b] = dark ? ART.foreF : ART.foreN; if (!pin) return; const u = up(b, a), v = sub(m.fist[s], m.elbow[s]); piece(dark ? 'clawF' : 'clawN', pin, m.fist[s], Math.atan2(v[1], v[0]) - Math.atan2(u[1], u[0]) + (R.open ?? [2, 2.25])[dark ? 1 : 0] * m.reach[s], 1, dark); };
     const fore = (s: Side, dark: boolean) => { claw(s, dark); core(m.elbow[s], m.fist[s], 3, dark); if (dark) between('foreF', ART.foreF, m.elbow[s], m.fist[s], R.k.foreF, true); else between('foreN', ART.foreN, m.elbow[s], m.fist[s], R.k.foreN, false, !R.drawn); };
     const onTorso = (p: P): P => add(m.waist, rot(up(p, ART.waist), m.torso)), padTurn = (s: Side) => { const v = sub(m.elbow[s], m.shoulder[s]); return m.torso * 0.6 + clamp((Math.atan2(v[1], v[0]) + 1.9) * 0.3, -0.4, 0.55); };
     const packN = () => { if (R.packs && ART.packN) piece(R.packs.near, ART.packN, onTorso(R.packs.over ? ART.packN : [ART.packN[0] + 0.75 * R.twist[0] * Math.max(0, m.twist), ART.packN[1]]), m.torso + sway); };
     const pad = (s: Side, dark: boolean, k: number) => { const pin = dark ? ART.shF : ART.shN; piece(dark ? 'padF' : 'padN', pin, m.shoulder[s], padTurn(s), k, dark); }; // (gira con el hombro)
     const onHips = (p: P): P => add(m.waist, rot(up(p, ART.waist), m.hips));
+    // Lo que cuelga (la capa, las puntas del cinturón) se mece y se junta contra el piso al agacharse.
+    const cloth = (name: string, pin: P, p: P, angle: number) => {
+      const [sx, sy, w, h, x, y, W, H] = R.atlas[name], long = y + H - pin[1];
+      ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(angle); ctx.scale(1, -clamp((p[1] - 8) / (long * Math.cos(angle) + W * 0.5 * Math.abs(Math.sin(angle))), 0.2, 1));
+      ctx.drawImage(sheets.lit, sx, sy, w, h, x - pin[0], y - pin[1], W, H); ctx.restore();
+    };
+    const flap = () => { if (ART.flap) cloth('flap', ART.flap, onHips(ART.flap), m.hips * 0.6 + sway * 0.8); };
+    if (ART.cape) cloth('cape', ART.cape, onTorso(ART.cape), m.torso * 0.45 + sway * 1.3);
     if (R.packs && ART.packF) piece(R.packs.far, ART.packF, onTorso(ART.packF), m.torso + sway * 0.8, 1, true); if (!R.packs?.over) packN();
     if (ART.tail) piece('tail', ART.tail, onHips(ART.tail), m.hips + sway * 1.6); piece('skirt', ART.hipC, onHips(ART.hipC), m.hips + sway * 0.6);
     arm(far, true); fore(far, true); pad(far, true, R.drawn ? 1 : 1.05);
     if (shorts) { gusset(far); gusset(near); }
-    else if (R.soft) {
+    else if (R.soft && !R.solid) {
       const span = Math.abs(ART.hipN[0] - ART.hipF[0]);
       lining('pelvis', ART.hipC, onHips([ART.hipC[0], ART.hipC[1] + 54]), span * 0.78, 104, m.hips, false);
     }
@@ -302,8 +338,9 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
         const g = ctx.createLinearGradient(c[0] - r * 0.6, c[1] + r, c[0] + r * 0.4, c[1] - r); g.addColorStop(0, inside === '#1a1517' ? '#5b1518' : '#8d8387'); g.addColorStop(0.5, inside); g.addColorStop(1, '#0d0a0b');
         ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.stroke();
       }
-    } if (shorts) waistband(); else piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips);
+    } if (shorts) waistband(); else { if (!R.soft) flap(); piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips); if (R.soft) flap(); }
     piece('head', ART.neck, onTorso(ART.neck), m.head); if (R.packs?.over) packN();
+    if (ART.hang) piece('hang', ART.hang, add(onTorso(ART.neck), rot(up(ART.hang, ART.neck), m.head)), m.torso * 0.25 + sway * 2.2); // las puntas de la vincha
     arm(near, false); if (R.drawn) { fore(near, false); pad(near, false, 1); } else { pad(near, false, 1); fore(near, false); }
     ctx.restore();
   } };
