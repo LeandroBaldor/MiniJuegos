@@ -56,10 +56,10 @@ test('Reloj: el temporizador avisa al terminar y el cronómetro cuenta y marca v
   const timer = await open('Temporizador');
   // Los botones entran enteros en su recuadro.
   const view = page.viewportSize()!;
-  for (const [w, h] of [[1366, 650], [1280, 720], [1024, 700], [1920, 950], [view.width, view.height]]) {
+  for (const [w, h] of [[1366, 650], [1280, 720], [1024, 700], [1850, 850], [1920, 950], [view.width, view.height]]) {
     await page.setViewportSize({ width: w, height: h });
     await open('Temporizador');
-    await expect.poll(() => timer.evaluate(el => el.getBoundingClientRect().bottom - el.querySelector('.ck-actions')!.getBoundingClientRect().bottom), { message: `${w}x${h}` }).toBeGreaterThanOrEqual(4);
+    await expect.poll(() => timer.evaluate(el => el.getBoundingClientRect().bottom - el.querySelector('.ck-actions')!.getBoundingClientRect().bottom), { message: `${w}x${h}` }).toBeGreaterThanOrEqual(8);
   }
   // Cualquier número: 90 minutos se acomodan en 1 hora y 30.
   const minutes = timer.getByLabel('Minutos', { exact: true });

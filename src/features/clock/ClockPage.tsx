@@ -13,8 +13,6 @@ import './clock.css';
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const two = (n: number) => String(n).padStart(2, '0');
-// La letra de segmentos no tiene acentos.
-const segments = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 const useClock = () => useSyncExternalStore(onClock, getClock);
 
 function useNow(ms: number | null) {
@@ -135,7 +133,7 @@ function Timer() {
       : <div className="ck-big ck-seg ck-fields">{['Horas', 'Minutos', 'Segundos'].map((name, i) => <span key={name}>{i > 0 && ':'}<label><input inputMode="numeric" autoComplete="off" aria-label={name} value={fields[i]} style={{ width: `${Math.max(2, fields[i].length) * .82 + .3}em` }}
         onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onBlur={() => setDraft(null)} onChange={e => change(i, e.target.value)}
         onKeyDown={e => { const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (d) { e.preventDefault(); change(i, two(Math.max(0, Number(fields[i]) + d))); } if (e.key === 'Enter') go(); }} /><small>{name}</small></label></span>)}</div>}
-    <div className="ck-charge" aria-hidden="true"><span>{Array.from({ length: 20 }, (_, i) => <i key={i} className={i < Math.ceil(percent / 5) ? 'on' : undefined} />)}</span><b className="ck-seg14">{percent}%</b></div>
+    <div className="ck-charge" aria-hidden="true"><span>{Array.from({ length: 20 }, (_, i) => <i key={i} className={i < Math.ceil(percent / 5) ? 'on' : undefined} style={{ color: `hsl(${i < 6 ? 130 : Math.max(-10, 130 - (i - 5) * 10)} 100% 50%)` }} />)}</span><b>{percent}%</b></div>
     <div className="ck-days ck-presets" role="group" aria-label="Tiempos rápidos">{[1, 5, 10, 15, 30, 60].map(m => <button key={m} type="button" aria-label={`${m} minutos`} aria-pressed={total === m * 60_000} disabled={running} onClick={() => setTimer(m * 60_000)}>{m}’</button>)}</div>
     <div className="ck-actions">
       {running ? <button type="button" className="ck-btn ck-btn--main" onClick={pauseTimer}>Pausar</button>
@@ -200,7 +198,7 @@ export function ClockPage() {
     <div className="ck-face">
       <div className="ck-top">
         <button type="button" className="ck-btn ck-back" onClick={() => { if (inside) navigate(-1); else navigate('/'); }} aria-label="Volver">‹<span> Volver</span></button>
-        <h1 className="ck-date ck-seg14"><time dateTime={`${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`} aria-label={`${day} ${dmy}`}><span>{segments(day)}</span> <span>{dmy.split('/').map((n, i) => <span key={i}>{i > 0 && <i>/</i>}{n}</span>)}</span></time></h1>
+        <h1 className="ck-date"><time dateTime={`${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`} aria-label={`${day} ${dmy}`}><span>{day.toUpperCase()}</span> <span>{dmy}</span></time></h1>
         <button type="button" className="ck-btn ck-full" onClick={full} aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg></button>
       </div>
       <div className="ck-status">
@@ -209,7 +207,7 @@ export function ClockPage() {
       </div>
       <div className="ck-lcd"><div className="ck-lcd-in" role="timer" aria-label={`Son las ${two(date.getHours())}:${two(date.getMinutes())}`}>
         <span className="ck-hour"><Digits text={hm} /></span>
-        <span className="ck-side"><Digits text={two(date.getSeconds())} /><i /><button type="button" className="ck-seg14" onClick={toggleH12} title="Cambiar entre 24 y 12 horas" aria-label={s.h12 ? 'Pasar a 24 horas' : 'Pasar a 12 horas'}>{suffix}</button></span>
+        <span className="ck-side"><Digits text={two(date.getSeconds())} /><i /><button type="button" onClick={toggleH12} title="Cambiar entre 24 y 12 horas" aria-label={s.h12 ? 'Pasar a 24 horas' : 'Pasar a 12 horas'}>{suffix}</button></span>
       </div></div>
       <div className="ck-tools">
         <div className="ck-tabs" role="group" aria-label="Herramientas">{TOOLS.map(t => <button key={t.id} type="button" aria-pressed={tool === t.id} className={busy[t.id] ? 'is-busy' : undefined} onClick={() => setTool(t.id)}><Icon d={t.icon} />{t.name}</button>)}</div>
