@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ARENA, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, step, type Skeleton } from './landFightersRig';
-import { MECHA_PX, bend2, mechaPose } from './landFightersMecha';
+import { F11, RED, ROBOT_PX, bend2, robotPose } from './landFightersRobot';
 
 const DT = 1 / 60;
 function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}) {
@@ -51,7 +51,9 @@ describe('Land of Fighters: el luchador', () => {
   });
   it('nada se corta: ningún hueso pega un salto entre un cuadro y el siguiente', () => {
     let last: Skeleton | null = null, worst = 0;
-    play(t => ({ right: t < 1, left: t > 2 && t < 3, kick: t > 3.2 && t < 3.3, jump: t > 1.4 && t < 1.5, punch: t > 1.7 && t < 1.8 }), 5, (_, s) => {
+    let face = 1; // (al cambiar de lado la imagen se da vuelta de una: ese cuadro no cuenta)
+    play(t => ({ right: t < 1, left: t > 2 && t < 3, kick: t > 3.2 && t < 3.3, jump: t > 1.4 && t < 1.5, punch: t > 1.7 && t < 1.8 }), 5, (f, s) => {
+      if (f.face !== face) { face = f.face; last = null; }
       if (last) for (const k of Object.keys(s) as (keyof Skeleton)[]) worst = Math.max(worst, s[k].pos.distanceTo(last[k].pos));
       last = structuredClone(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { pos: { ...v.pos } }]))) as unknown as Skeleton; for (const k of Object.keys(last) as (keyof Skeleton)[]) last[k].pos = new Vector3().copy(last[k].pos);
     });
@@ -61,19 +63,23 @@ describe('Land of Fighters: el luchador', () => {
     for (let u = 0.05; u < 0.55; u += 0.05) expect(step(u).z - step(u + 0.01).z).toBeCloseTo(STRIDE * 0.01, 6);
     expect(step(0.6).z).toBeCloseTo(step(0.5999).z, 3); expect(step(0.99999).z).toBeCloseTo(step(0).z, 3);
   });
+  it('al cambiar de lado se da vuelta de una, sin pasar de frente', () => {
+    const seen = new Set<number>(); play(t => ({ right: t < 0.5, left: t >= 0.5 && t < 1, kick: t > 1.4 && t < 1.5 }), 2, (f, _s, _t, yaw) => { seen.add(yaw); expect(Math.sign(yaw)).toBe(f.face); });
+    expect([...seen].sort()).toEqual([-Math.PI / 2, Math.PI / 2]);
+  });
   it('mirando para el otro lado es la misma pose espejada', () => {
     const p = poseFor(newFighter(), 0.3); expect([...mirror(mirror(p))].map(v => v + 0)).toEqual([...p].map(v => v + 0));
   });
 });
 
-describe('Land of Fighters: el Mecha Rojo', () => {
+describe.each([['red', RED], ['f11', F11]] as const)('Land of Fighters: el robot %s', (id, R) => {
   const free = { L: 0, R: 0 }, long = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   it('sus piezas no se estiran y se dobla siempre para el lado que corresponde', () => {
     play(t => ({ right: t < 1.5, left: t > 2 && t < 3, punch: t > 3.2 && t < 3.3, kick: t > 4 && t < 4.1, jump: t > 5.2 && t < 5.3 }), 7, (f, s) => {
-      const m = mechaPose(s, f.face, free, 1);
+      const m = robotPose(R, s, f.face, free, 1);
       for (const side of SIDES) {
-        expect(long(m.hip[side], m.knee[side])).toBeCloseTo(208, 3); expect(long(m.knee[side], m.ankle[side])).toBeCloseTo(252, 3);
-        expect(long(m.shoulder[side], m.elbow[side])).toBeCloseTo(180, 3); expect(long(m.elbow[side], m.fist[side])).toBeCloseTo(245, 3);
+        expect(long(m.hip[side], m.knee[side])).toBeCloseTo(R.thigh, 3); expect(long(m.knee[side], m.ankle[side])).toBeCloseTo(R.shin, 3);
+        expect(long(m.shoulder[side], m.elbow[side])).toBeCloseTo(R.upper, 3); expect(long(m.elbow[side], m.fist[side])).toBeCloseTo(side === (f.face > 0 ? 'L' : 'R') ? R.foreF : R.foreN, 3);
         const [hx, hy] = m.hip[side], [ax, ay] = m.ankle[side], [kx, ky] = m.knee[side];
         expect((ax - hx) * (ky - hy) - (ay - hy) * (kx - hx)).toBeGreaterThan(-1); // la rodilla, para adelante
       }
@@ -81,8 +87,8 @@ describe('Land of Fighters: el Mecha Rojo', () => {
     });
   });
   it('parado apoya los dos pies en el piso y mide más que el Modelo', () => {
-    const s = newSkeleton(); solve(poseFor(newFighter('mecha'), 0), s); const m = mechaPose(s, 1, free, 1.3);
-    expect(m.ankle.L[1]).toBeGreaterThan(200); expect(m.ankle.L[1]).toBeLessThan(260); expect((m.waist[1] + 435) / MECHA_PX).toBeGreaterThan(1.9);
+    const s = newSkeleton(); solve(poseFor(newFighter(id), 0), s); const m = robotPose(R, s, 1, free, 1.3);
+    expect(m.ankle.L[1]).toBeGreaterThan(R.ankle - 20); expect(m.ankle.L[1]).toBeLessThan(R.ankle + 40); expect((m.waist[1] + 435) / ROBOT_PX).toBeGreaterThan(1.9);
   });
   it('un brazo o una pierna que no llega queda estirado, sin romperse', () => {
     const r = bend2([0, 0], [900, 0], 180, 245, 1); expect(r.end[0]).toBeLessThan(425); expect(long(r.mid, r.end)).toBeCloseTo(245, 4);

@@ -1,7 +1,7 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import backdropUrl from './assets/land-machines/fondos/fondo-13.webp';
 import { ARENA, type CharacterId, type Fighter } from './landFighters';
-import { createMecha, mechaPose, mechaUrl, MECHA_PX, type MechaPose } from './landFightersMecha';
+import { F11, RED, ROBOT_PX, createRobot, robotPose, type RobotPose } from './landFightersRobot';
 import { createModelo, modeloUrl, type Sheets } from './landFightersModelo';
 import { SIDES, blend, newBlender, newSkeleton, solve, unflat, type BoneName, type Side } from './landFightersRig';
 
@@ -36,20 +36,20 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
       if (bones) { const c = Math.cos(blender.yaw), s = Math.sin(blender.yaw), p = (b: BoneName) => [sk[b].pos.x * c + sk[b].pos.z * s, sk[b].pos.y] as const; drawBones(ctx, LINKS.map(([a, b]) => [...p(a), ...p(b)])); }
     } };
   }
-  const art = createMecha(await sheets(mechaUrl)); let wide = 1.7, free: Record<Side, number> = { L: 0, R: 0 };
+  const R = id === 'red' ? RED : F11, art = createRobot(R, await sheets(R.url)); let wide = 1.7, free: Record<Side, number> = { L: 0, R: 0 };
   return { draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25 ? 0.95 : 1.7) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
-    const m = mechaPose(sk, f.face, free, wide), turn = Math.sin(blender.yaw), side = turn < 0 ? -1 : 1;
-    ctx.save(); ctx.scale(side * Math.max(0.12, Math.abs(turn)), 1); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, mechaLinks(m)); ctx.restore();
+    const m = robotPose(R, sk, f.face, free, wide);
+    ctx.save(); ctx.scale(f.face, 1); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(m)); ctx.restore();
   } };
 }
-function mechaLinks(m: MechaPose): [number, number, number, number][] {
-  const k = 1 / MECHA_PX, l = (a: number[], b: number[]): [number, number, number, number] => [a[0] * k, a[1] * k, b[0] * k, b[1] * k], neck = [m.waist[0] - Math.sin(m.torso) * 275, m.waist[1] + Math.cos(m.torso) * 275];
+function robotLinks(m: RobotPose): [number, number, number, number][] {
+  const k = 1 / ROBOT_PX, l = (a: number[], b: number[]): [number, number, number, number] => [a[0] * k, a[1] * k, b[0] * k, b[1] * k], neck = [m.waist[0] - Math.sin(m.torso) * 275, m.waist[1] + Math.cos(m.torso) * 275];
   return [l(m.waist, neck), ...SIDES.flatMap(s => [l(neck, m.shoulder[s]), l(m.shoulder[s], m.elbow[s]), l(m.elbow[s], m.fist[s]), l(m.waist, m.hip[s]), l(m.hip[s], m.knee[s]), l(m.knee[s], m.ankle[s])])];
 }
 // El ancho de la sombra de cada uno, en metros.
-const SHADOW: Record<CharacterId, number> = { modelo: 0.52, mecha: 0.95 };
+const SHADOW: Record<CharacterId, number> = { modelo: 0.52, red: 0.95, f11: 0.85 };
 export function drawShadow(ctx: CanvasRenderingContext2D, id: CharacterId, height: number) {
   const k = 1 / (1 + height * 0.7), w = SHADOW[id] * (0.75 + 0.25 * k); ctx.save(); ctx.scale(w, 0.075); const g = ctx.createRadialGradient(0, 0, 0.1, 0, 0, 1);
   g.addColorStop(0, `rgba(2,4,10,${0.72 * k})`); g.addColorStop(0.6, `rgba(2,4,10,${0.45 * k})`); g.addColorStop(1, 'rgba(2,4,10,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill(); ctx.restore();
@@ -62,7 +62,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   let W = 1, H = 1, camX = 0, camY = 0, bones = false;
   return {
     render(f, time, dt) {
-      // Metros a píxeles: entran el mecha con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
+      // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       const wide = W > H, m = wide ? H / 3.2 : Math.min(H / 3.2, W / 2.5), floor = H * (wide ? 0.87 : 0.68);
       const bh = Math.max(H * 1.25, W / (backdrop.naturalWidth / backdrop.naturalHeight) * 1.05), bw = bh * backdrop.naturalWidth / backdrop.naturalHeight, slack = Math.max(0, (bw - W) / 2) / m;
       const follow = Math.min(1, dt * 5), want = Math.max(-slack, Math.min(slack, Math.max(-ARENA, Math.min(ARENA, f.x)) * (wide ? 0.62 : 1))); camX += (want - camX) * follow;

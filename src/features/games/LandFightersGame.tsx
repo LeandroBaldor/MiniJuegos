@@ -10,7 +10,7 @@ import type { FighterView } from './landFightersView';
 import './landFighters.css';
 
 // Land of Fighters (en construcción), en 2D: se elige un personaje y se lo prueba en el hangar. Camina, salta, tira piñas
-// y patadas. El Modelo (humano) es la base del esqueleto y las poses; el Mecha Rojo usa las mismas con sus medidas.
+// y patadas. El Modelo (humano) es la base del esqueleto y las poses; los robots usan las mismas con sus medidas.
 type Act = keyof FighterInput;
 type Screen = 'select' | 'loading' | 'playing' | 'paused' | 'error';
 const KEYS: Record<string, Act> = {
@@ -33,7 +33,7 @@ function Preview({ id, active }: { id: CharacterId; active: boolean }) {
         const i = noFighterInput(); if (live.current && (next -= dt) <= 0) { next = 1.7; i[n++ % 2 ? 'kick' : 'punch'] = true; }
         while (left >= STEP) { left -= STEP; stepFighter(f, i, STEP); i.punch = i.kick = false; }
         const w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-        const m = Math.min(h / 2.7, w / 2.5); ctx.setTransform(m, 0, 0, -m, w * 0.47, h * 0.93); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(-9, -9, 18, 18);
+        const m = Math.min(h / 2.7, w / 2.8); ctx.setTransform(m, 0, 0, -m, w * 0.49, h * 0.93); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(-9, -9, 18, 18);
         drawShadow(ctx, id, 0); puppet.draw(ctx, f, time, dt);
       };
       frame = requestAnimationFrame(loop); c.dataset.ready = 'true';

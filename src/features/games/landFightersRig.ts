@@ -208,13 +208,16 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 
 // ------------------------------------------------------------------ De una pose a la siguiente sin saltos
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
-export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; yawV: number }
-export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, yawV: 0 });
+export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
+export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
 const RATE: Record<string, number> = { jab: 34, cross: 32, kick: 26, airPunch: 28, airKick: 24, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25;
   const kind = f.move ?? (f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.move ? f.count.punch + f.count.kick : ''}`;
   let goal = poseFor(f, time, walking ? 1 : 0); if (f.face < 0) goal = mirror(goal);
+  // Para mirar al otro lado, la imagen se da vuelta de una: lo que venía haciendo sigue igual, espejado.
+  if (f.face !== b.face) { b.face = f.face; b.out = mirror(b.out); b.vel = mirror(b.vel); b.off = mirror(b.off); b.offV = mirror(b.offV); b.lift = [b.lift[1], b.lift[0]]; b.state = b.state.replace(/-?1/, String(f.face)); }
+  b.yaw = f.face * Math.PI / 2;
   if (state !== b.state) {
     if (b.state) for (let i = 0; i < N; i++) { b.off[i] = b.out[i] - goal[i]; b.offV[i] = b.vel[i]; }
     b.state = state; b.prevGoal = null;
@@ -229,8 +232,6 @@ export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
     b.lift[k] += (want - b.lift[k]) * Math.min(1, dt * 30); out[i + 1] += b.lift[k];
   }
   b.out = out.slice(); for (const [n, k] of [['footL', 0], ['footR', 1]] as const) if (kind === 'walk' || kind === 'idle' || f.move) b.out[at(n, 1)] -= b.lift[k];
-  // Para mirar al otro lado gira de verdad, pasando de frente a la cámara.
-  const goalYaw = f.face * Math.PI / 2, acc = 420 * (goalYaw - b.yaw) - 41 * b.yawV; b.yawV += acc * dt; b.yaw += b.yawV * dt;
   return out;
 }
 

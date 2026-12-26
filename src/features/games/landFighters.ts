@@ -2,10 +2,11 @@
 // Las medidas son en metros y segundos. El modelo articulado está en landFightersRig.ts.
 
 // Los personajes para elegir. `step`: el largo del paso comparado con el del Modelo.
-export type CharacterId = 'modelo' | 'mecha';
+export type CharacterId = 'modelo' | 'red' | 'f11';
 export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number }[] = [
   { id: 'modelo', name: 'Modelo', text: 'Humano · liviano y ágil', step: 1 },
-  { id: 'mecha', name: 'Mecha Rojo', text: 'Robot · pesado y fuerte', step: 0.95 },
+  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95 },
+  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95 },
 ];
 export type Move = 'jab' | 'cross' | 'kick' | 'airPunch' | 'airKick';
 export interface FighterInput { left: boolean; right: boolean; jump: boolean; punch: boolean; kick: boolean }
