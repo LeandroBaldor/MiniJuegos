@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { gripWidth } from './fitScreen';
 
-const KEYS = { space: [' ', 'Space'], up: ['ArrowUp', 'ArrowUp'], down: ['ArrowDown', 'ArrowDown'], left: ['ArrowLeft', 'ArrowLeft'], right: ['ArrowRight', 'ArrowRight'], pause: ['p', 'KeyP'] } as const;
+const KEYS = { space: [' ', 'Space'], up: ['ArrowUp', 'ArrowUp'], down: ['ArrowDown', 'ArrowDown'], left: ['ArrowLeft', 'ArrowLeft'], right: ['ArrowRight', 'ArrowRight'], pause: ['p', 'KeyP'], z: ['z', 'KeyZ'] } as const;
 type K = keyof typeof KEYS;
 type Dir = 'up' | 'down' | 'left' | 'right';
 const ARROW: Record<Dir, string> = { up: '▲', down: '▼', left: '◀', right: '▶' };
@@ -34,7 +34,8 @@ function moveFocus(menu: HTMLElement, step: number) {
   list[next].focus();
 }
 
-export function TouchGrips({ actionLabel = 'Acción', extra }: { actionLabel?: ReactNode; extra?: ReactNode }) {
+// actionKey: qué tecla aprieta el botón grande mientras se juega (en los menús siempre elige).
+export function TouchGrips({ actionLabel = 'Acción', extra, actionKey = 'space' }: { actionLabel?: ReactNode; extra?: ReactNode; actionKey?: 'space' | 'z' }) {
   const [g, setG] = useState(gripWidth);
   useEffect(() => { const on = () => setG(gripWidth()); window.addEventListener('resize', on); window.addEventListener('orientationchange', on); return () => { window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); }; }, []);
   // La cruz es una sola superficie: el dedo puede deslizarse de una flecha a otra sin levantarse (y en diagonal
@@ -70,7 +71,7 @@ export function TouchGrips({ actionLabel = 'Acción', extra }: { actionLabel?: R
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
       const menu = openMenu();
-      if (k === 'space' && menu) { choose(menu); return; } // en un menú: elige
+      if ((k === 'space' || k === 'z') && menu) { choose(menu); return; } // en un menú: elige
       const ev = send('keydown', k);
       if (menuStep && menu && !ev.defaultPrevented) moveFocus(menu, menuStep); // el menú no usa flechas: mueve entre opciones
     },
@@ -81,7 +82,7 @@ export function TouchGrips({ actionLabel = 'Acción', extra }: { actionLabel?: R
   const style = { ['--grip' as string]: `${g}px` };
   return createPortal(<>
     <div className="grip grip--left" style={style} aria-label="Control: acción">
-      <button type="button" className="grip-a" aria-label="Acción (barra espaciadora)" {...hold('space')}><span>{actionLabel}</span></button>
+      <button type="button" className="grip-a" aria-label="Acción (barra espaciadora)" {...hold(actionKey)}><span>{actionLabel}</span></button>
       {extra && <div className="grip-extra">{extra}</div>}
     </div>
     <div className="grip grip--right" style={style} aria-label="Control: flechas, pausa y salir">

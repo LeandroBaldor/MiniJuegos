@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const BASE = '/MiniJuegos/';
-interface F { id: string; x: number; duck: boolean; move: string | null; hurt: string | null; count: { punch: number; kick: number; jump: number } }
+interface F { id: string; x: number; duck: boolean; guard: boolean; move: string | null; hurt: string | null; count: { punch: number; kick: number; jump: number } }
 type Dev = { __lof: { match: { f: [F, F]; hp: [number, number]; phase: string; round: number; clock: number; golden: boolean; safe: [number, number] }; manual: () => void; step: (s: number) => void; hold: (a: string, on: boolean, side?: number) => void } };
-const NAMES = { modelo: 'Modelo', red: 'Red Destroyer', f11: 'F11-800', tony: 'Tony', champ: 'Champ', mantis: 'Mantis', karate: 'Karate Man', inferno: 'Inferno', duro: 'El Duro', ninja: 'Black Ninja', cyborg: 'Cyborg Heart', dracula: 'Drácula', verde: 'Green Ninja', shark: 'Evil Shark', mutante: 'Mutante X', ranger: 'Ranger', spider: 'Spider' };
+const NAMES = { red: 'Red Destroyer', f11: 'F11-800', tony: 'Tony', champ: 'Champ', mantis: 'Mantis', karate: 'Karate Man', inferno: 'Inferno', duro: 'El Duro', ninja: 'Black Ninja', cyborg: 'Cyborg Heart', dracula: 'Drácula', verde: 'Green Ninja', shark: 'Evil Shark', mutante: 'Mutante X', ranger: 'Ranger', spider: 'Spider' };
 
-const match = (page: Page) => page.evaluate(() => { const m = (window as unknown as Dev).__lof.match; return { x: m.f[0].x, duck: m.f[0].duck, ...m.f[0].count, foe: m.f[1].count, hp: m.hp, phase: m.phase, round: m.round, clock: m.clock, ids: m.f.map(f => f.id) }; });
+const match = (page: Page) => page.evaluate(() => { const m = (window as unknown as Dev).__lof.match; return { x: m.f[0].x, duck: m.f[0].duck, guard: m.f[0].guard, move: m.f[0].move, ...m.f[0].count, foe: m.f[1].count, hp: m.hp, phase: m.phase, round: m.round, clock: m.clock, ids: m.f.map(f => f.id) }; });
 // Espera a que empiece la pelea nueva.
 async function fighting(page: Page) {
   await expect(page.getByTestId('lof-canvas')).toBeVisible(); await expect(page.getByRole('button', { name: 'Pausa' }).first()).toBeVisible({ timeout: 60000 });
@@ -32,7 +32,7 @@ test('Land of Fighters: el menú, la elección de los dos luchadores y la pelea 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elegí tu luchador');
   for (const [id, name] of Object.entries(NAMES)) await expect(page.getByTestId(`lof-card-${id}`)).toHaveAccessibleName(`Elegir ${name}`);
   // Con las flechas se marca y con ENTER se elige; el rival, a la derecha.
-  await page.keyboard.press('ArrowRight'); await expect(page.getByTestId('lof-pick-1')).toHaveText('Red Destroyer');
+  await page.keyboard.press('ArrowRight'); await expect(page.getByTestId('lof-pick-1')).toHaveText('F11-800'); await page.keyboard.press('ArrowLeft'); await expect(page.getByTestId('lof-pick-1')).toHaveText('Red Destroyer');
   await page.keyboard.press('ArrowDown'); await expect(page.getByTestId('lof-pick-1')).toHaveText('Inferno');
   await page.keyboard.press('Enter'); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elegí al rival'); await expect(page.getByTestId('lof-card-inferno')).toBeDisabled();
   await page.getByTestId('lof-card-dracula').click(); await expect(page.getByTestId('lof-pick-2')).toHaveText('Drácula'); await expect(page.locator('.lof-big canvas[data-ready]').last()).toBeAttached({ timeout: 60000 });
@@ -45,7 +45,8 @@ test('Land of Fighters: el menú, la elección de los dos luchadores y la pelea 
   // Los botones del jugador.
   await expect.poll(async () => { await page.keyboard.press('z'); return (await match(page)).punch; }, { timeout: 30000 }).toBeGreaterThan(0);
   await expect.poll(async () => { await page.keyboard.press('x'); return (await match(page)).kick; }, { timeout: 30000 }).toBeGreaterThan(0);
-  if (info.project.name === 'mobile') { const was = (await match(page)).punch; await expect.poll(async () => { await page.getByRole('button', { name: 'Piña' }).tap(); return (await match(page)).punch; }, { timeout: 30000 }).toBeGreaterThan(was); }
+  await expect.poll(async () => { await page.keyboard.down('Space'); await page.waitForTimeout(150); return (await match(page)).guard; }, { timeout: 30000 }).toBe(true); await page.keyboard.up('Space'); await expect.poll(async () => (await match(page)).guard, { timeout: 30000 }).toBe(false);
+  if (info.project.name === 'mobile') { const was = (await match(page)).punch; await expect.poll(async () => { await page.getByRole('button', { name: 'Piña' }).tap(); return (await match(page)).punch; }, { timeout: 30000 }).toBeGreaterThan(was); await expect(page.getByRole('button', { name: 'Bloquear' })).toBeVisible(); }
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible(); const t = (await match(page)).clock; await page.waitForTimeout(500); expect((await match(page)).clock).toBe(t);
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeHidden();
   await knock(page);

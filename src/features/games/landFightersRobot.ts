@@ -1,5 +1,5 @@
 // Land of Fighters: los personajes hechos con los dibujos del usuario, separados en piezas (ver scripts/land-fighters/:
-// cortar_robot.py para los robots y cortar_luchador.py y cortar_piezas.py para los demás). Usan las mismas poses y golpes que el Modelo, pero con sus propias medidas: acá se
+// cortar_robot.py para los robots y cortar_luchador.py y cortar_piezas.py para los demás). Usan las mismas poses y golpes, pero con sus propias medidas: acá se
 // resuelve dónde van sus rodillas y codos. Siempre se arman mirando a la derecha; para el otro lado se da vuelta el dibujo.
 import { Vector3 } from 'three';
 import redUrl from './assets/fighters/red-destroyer.webp';
@@ -35,7 +35,7 @@ import ranger from './assets/fighters/ranger.json';
 import spiderUrl from './assets/fighters/spider.webp';
 import spider from './assets/fighters/spider.json';
 import type { CharacterId } from './landFighters';
-import type { Sheets } from './landFightersModelo';
+export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
 import { LEN, type Side, type Skeleton } from './landFightersRig';
 
 type P = [x: number, y: number];
@@ -51,6 +51,8 @@ export interface Robot {
   texts?: { piece: string; at: P; half: P; turn: number }[]; // las letras del dibujo: al mirar a la izquierda se dan vuelta para que se lean
   shadow: number; // ancho de la sombra, en metros
   solid?: boolean; // cada articulación ya trae su propio relleno en el dibujo (cortar_piezas.py)
+  spread?: [near: number, far: number]; // en guardia, cuánto más abre cada pie para quedar parado con las piernas estiradas, como en su dibujo (píxeles)
+  rise?: number; // cuánto más parado (píxeles)
   drop?: number; // cuánto baja el hombro cercano al pegar, para no tapar la cara (píxeles del dibujo)
   open?: [near: number, far: number]; // cuánto se abre la garra al pegar
   thigh: number; shin: number; ankle: number; upper: number; foreN: number; foreF: number; // largos (ankle: del piso al tobillo)
@@ -80,7 +82,7 @@ export const F11: Robot = {
 };
 // Los que vienen dibujados en guardia: las medidas salen de sus propias articulaciones (las guarda cortar_luchador.py).
 interface Cut { at: Record<string, number[]>; floor: number; toe: number; heel: number; atlas: Atlas }
-function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 'twist' | 'shadow' | 'texts' | 'solid' | 'open' | 'drop'> & { guard?: P }): Robot {
+function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 'twist' | 'shadow' | 'texts' | 'solid' | 'open' | 'drop' | 'spread' | 'rise'> & { guard?: P }): Robot {
   const p = (k: string) => cut.at[k] as P, d = (a: string, b: string) => Math.hypot(p(a)[0] - p(b)[0], p(a)[1] - p(b)[1]), opt = (k: string) => (cut.at[k] ? p(k) : undefined);
   return {
     guard: [0.02, -0.02], ...o, url, atlas: cut.atlas, drawn: true, guardF: -0.02, k: { thigh: 1, shin: 1, foot: 1, upper: 1, foreN: 1, foreF: 1 },
@@ -94,7 +96,7 @@ function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 't
   };
 }
 const HUMAN = { wide: 1.2, soft: true, twist: [60, 40] as [number, number], shadow: 0.55 };
-export const DRAWN: Record<Exclude<CharacterId, 'modelo'>, Robot> = {
+export const DRAWN: Record<CharacterId, Robot> = {
   red: RED, f11: F11,
   tony: drawn(tonyUrl, tony, { ...HUMAN, px: 800 }),
   champ: drawn(champUrl, champ, { ...HUMAN, px: 680, wide: 1.35, twist: [75, 40], shadow: 0.75, guard: [0.04, -0.06] }),
@@ -102,10 +104,10 @@ export const DRAWN: Record<Exclude<CharacterId, 'modelo'>, Robot> = {
   karate: drawn(karateUrl, karate, { ...HUMAN, px: 800 }),
   inferno: drawn(infernoUrl, inferno, { px: 660, wide: 1.35, twist: [60, 40], shadow: 0.62 }),
   duro: drawn(duroUrl, duro, { ...HUMAN, px: 780, texts: [{ piece: 'foreN', at: [555, 284], half: [48, 29], turn: 0.55 }, { piece: 'pelvis', at: [488, 670], half: [50, 23], turn: -0.03 }, { piece: 'thighN', at: [305, 881], half: [52, 27], turn: 0.1 }] }),
-  ninja: drawn(ninjaUrl, ninja, { ...HUMAN, solid: true, px: 690, wide: 1.45, guard: [-0.06, -0.3], drop: 30, shadow: 0.7 }),
+  ninja: drawn(ninjaUrl, ninja, { ...HUMAN, solid: true, spread: [130, 20], rise: 36, px: 690, wide: 1.45, guard: [-0.06, -0.3], drop: 30, shadow: 0.7 }),
   cyborg: drawn(cyborgUrl, cyborg, { solid: true, px: 660, wide: 1.4, twist: [70, 45], guard: [-0.1, -0.3], drop: 70, shadow: 0.72 }),
-  dracula: drawn(draculaUrl, dracula, { solid: true, px: 610, wide: 1.45, twist: [70, 45], guard: [-0.04, -0.26], drop: 60, shadow: 0.8 }),
-  verde: drawn(verdeUrl, verde, { ...HUMAN, solid: true, px: 690, wide: 1.45, guard: [-0.06, -0.3], drop: 30, shadow: 0.7 }),
+  dracula: drawn(draculaUrl, dracula, { solid: true, spread: [120, 10], rise: 34, px: 610, wide: 1.45, twist: [70, 45], guard: [-0.04, -0.26], drop: 60, shadow: 0.8 }),
+  verde: drawn(verdeUrl, verde, { ...HUMAN, solid: true, spread: [130, 20], rise: 36, px: 690, wide: 1.45, guard: [-0.06, -0.3], drop: 30, shadow: 0.7 }),
   shark: drawn(sharkUrl, shark, { ...HUMAN, solid: true, px: 600, wide: 1.45, twist: [80, 45], guard: [-0.08, -0.32], drop: 50, shadow: 0.8 }),
   mutante: drawn(mutanteUrl, mutante, { ...HUMAN, solid: true, px: 560, wide: 1.45, twist: [90, 50], guard: [-0.12, -0.3], drop: 80, shadow: 0.85 }),
   ranger: drawn(rangerUrl, ranger, { solid: true, px: 660, wide: 1.4, twist: [60, 40], guard: [-0.1, -0.28], drop: 40, shadow: 0.66 }),
@@ -121,19 +123,19 @@ export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1, max = 0.
   return { mid: [a[0] + u[0] * k - u[1] * h, a[1] + u[1] * k + u[0] * h], end: [a[0] + u[0] * l, a[1] + u[1] * l] };
 }
 export interface RobotPose { hip: Record<Side, P>; knee: Record<Side, P>; ankle: Record<Side, P>; shoulder: Record<Side, P>; elbow: Record<Side, P>; fist: Record<Side, P>; reach: Record<Side, number>; foot: Record<Side, number>; waist: P; torso: number; hips: number; head: number; twist: number }
-// De la pose del Modelo a las medidas del robot. `free`: cuánto está suelto cada pie (0 = apoyado); `wide`: abre la guardia.
-export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Side, number>, wide: number): RobotPose {
+// De la pose del esqueleto a las medidas del robot. `free`: cuánto está suelto cada pie (0 = apoyado); `wide`: abre la guardia.
+export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Side, number>, wide: number, block = 0): RobotPose {
   const ART = R.at, U = R.px / ROBOT_PX, LEG = (R.thigh + R.shin) / 0.855; // píxeles por metro de la pose
   const at = (v: Vector3): P => [v.z, v.y], far: Side = face > 0 ? 'L' : 'R', F = new Vector3(0, 0, 1);
   const spine = sub(at(sk.neck.pos), at(sk.pelvis.pos)), torso = clamp(-(Math.atan2(spine[0], spine[1]) - 0.2) * 0.8, -0.75, 0.9), hips = torso * 0.45;
   const chest = F.clone().applyQuaternion(sk.chest.rot), twist = clamp(Math.sin(Math.atan2(chest.x * face, chest.z) + 0.56), -0.9, 0.9);
-  const legsMid: P = [(sk.legL.pos.z + sk.legR.pos.z) / 2, (sk.legL.pos.y + sk.legR.pos.y) / 2], centre: P = [legsMid[0] * LEG + 55 * U * Math.max(0, twist), R.ankle + (legsMid[1] - 0.088) * LEG - 90 * U * Math.max(0, wide - 0.95)];
+  const legsMid: P = [(sk.legL.pos.z + sk.legR.pos.z) / 2, (sk.legL.pos.y + sk.legR.pos.y) / 2], centre: P = [legsMid[0] * LEG + 55 * U * Math.max(0, twist), R.ankle + (legsMid[1] - 0.088) * LEG - 90 * U * Math.max(0, wide - 0.95) + (R.rise ?? 0) * (1 + 0.4 * clamp((R.wide - wide) / (R.wide - 0.95), 0, 1)) * clamp((legsMid[1] - 0.62) / 0.2, 0, 1)];
   const waist = add(centre, rot(up(ART.waist, ART.hipC), hips)), o = {} as Record<Side, P>;
   const out: RobotPose = { hip: { ...o }, knee: { ...o }, ankle: { ...o }, shoulder: { ...o }, elbow: { ...o }, fist: { ...o }, reach: { L: 0, R: 0 }, foot: { L: 0, R: 0 }, waist, torso, hips, head: 0, twist };
   for (const s of ['L', 'R'] as const) {
     const isFar = s === far, hip = add(centre, rot(up(isFar ? ART.hipF : ART.hipN, ART.hipC), hips)), foot = sk[`foot${s}`], ball = at(sk[`toes${s}`].pos), ankleH = at(foot.pos);
     // El pie apoyado: gira sobre la punta (o sobre el talón al pisar).
-    const f = F.clone().applyQuaternion(foot.rot), pitch = clamp(Math.atan2(f.y, Math.max(0.35, Math.hypot(f.x, f.z))), -0.85, 0.35) * (f.y < 0 ? 0.5 : 0.8), x = (ball[0] - 0.125) * LEG * wide + (isFar ? 40 : -40) * U * (wide - 0.8), k = R.k.foot;
+    const f = F.clone().applyQuaternion(foot.rot), pitch = clamp(Math.atan2(f.y, Math.max(0.35, Math.hypot(f.x, f.z))), -0.85, 0.35) * (f.y < 0 ? 0.5 : 0.8), x = (ball[0] - 0.125) * LEG * wide + (isFar ? 40 : -40) * U * (wide - 0.8) + (R.spread ? (isFar ? R.spread[1] : -R.spread[0]) * clamp((wide - 0.95) / (R.wide - 0.95), 0, 1) : 0), k = R.k.foot;
     const lift = Math.max(0, (pitch < 0 ? ball[1] - 0.022 : ankleH[1] - 0.088)) * LEG, pivot = pitch < 0 ? (R.toe - 15) * k : -R.heel * k;
     const planted = add([x + pivot, lift], rot([-pivot, R.ankle], pitch)), q = clamp(free[s], 0, 1);
     const loose = add(hip, [(ankleH[0] - legsMid[0]) * LEG, (ankleH[1] - legsMid[1]) * LEG]), goal: P = [planted[0] + (loose[0] - planted[0]) * q, planted[1] + (loose[1] - planted[1]) * q];
@@ -151,8 +153,8 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     const slide = R.drawn ? 1 : 1 + 0.2 * full; // (los robots, además, sacan el brazo: se les ve el metal de adentro)
     const upper = (R.drawn ? Math.hypot(...sub(...upperPins)) : R.upper) * slide;
     const fore = (isFar ? R.foreF : R.foreN) * slide, ARM = (upper + fore) / 0.62;
-    // La guardia más baja y abierta que la del Modelo, para que se vea el pecho; al pegar va derecho.
-    const g = 1 - clamp((Math.hypot(...h) - 0.42) / 0.14, 0, 1); h[0] += isFar ? 0 : R.guard[0] * g; h[1] += (isFar ? R.guardF : R.guard[1]) * g;
+    // La guardia más baja y abierta que la del esqueleto, para que se vea el pecho; al pegar va derecho.
+    const g = 1 - clamp((Math.hypot(...h) - 0.42) / 0.14, 0, 1) * (1 - block); h[0] += isFar ? 0 : R.guard[0] * g; h[1] += (isFar ? R.guardF : R.guard[1]) * g + (isFar ? 0.04 : R.guard[1] < -0.2 ? 0.08 : -0.05) * block; h[0] += isFar ? 0 : 0.11 * block;
     // Al cerrar la guardia el codo sigue por debajo del puño. Evitar invertir
     // la solución de la articulación cuando la muñeca cruza el hombro.
     const minReach = isFar ? 0.13 : 0.065;
@@ -167,7 +169,7 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
 }
 
 export interface RobotPuppet { draw: (ctx: CanvasRenderingContext2D, pose: RobotPose, face: 1 | -1, dt: number) => void }
-// `ctx` llega como para el Modelo: el origen en el piso, en metros y con la Y para arriba.
+// `ctx` llega con el origen en el piso, en metros y con la Y para arriba.
 export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
   const ART = R.at;
   let sway = 0, swayV = 0, lastWaist: P | null = null, lastV: P = [0, 0];

@@ -13,8 +13,8 @@ import { CHARACTERS, STAGES, characterOf, newFighter, noFighterInput, stepFighte
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupLevel, isHuman, newCup, nextHumanMatch, playerNo, setMatch, type FightersCup } from './landFightersCup';
 import { ROUNDS } from './landFightersMatch';
 import { BODIES, FACES } from './landFightersPics';
-import { playLandButton, preloadLandSounds, resetLandGameMusic, setLandGameMusic, setLandMenuMusic } from './landAudio';
-import { playGameOver, playWinFanfare, unlockSounds } from './sounds';
+import { playLandButton, preloadLandSounds, setLandMenuMusic } from './landAudio';
+import { playLofGameOver, playWinFanfare, preloadLofSounds, unlockSounds } from './sounds';
 import octagonBg from './assets/fighters/octagono.webp';
 import hangarBg from './assets/land-machines/fondos/fondo-13.webp';
 import './landFighters.css';
@@ -22,7 +22,7 @@ import './landFighters.css';
 type Mode = 'cpu' | 'two' | 'cup';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion';
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'], BACKDROP: Record<StageId, string> = { octagono: octagonBg, hangar: hangarBg };
-const MENU_VOL = 1.1, GAME_VOL = 0.4, COLS = 6, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
+const MENU_VOL = 1.1, COLS = 6, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
 const REC_KEY = 'escritorio-personal-juegos:land-fighters';
@@ -60,9 +60,9 @@ function Stats({ id }: { id: CharacterId }) {
   const c = characterOf(id);
   return <div className="lof-stats">{([['FUERZA', pct(c.power, 0.93, 1.2)], ['VELOCIDAD', pct(c.speed, 0.9, 1.12)], ['ALCANCE', pct(c.reach[0] + c.reach[1], 2.1, 2.45)]] as const).map(([n, v]) => <div key={n} aria-label={`${n} ${v}`}><span>{n}</span><i><b style={{ width: `${v}%` }} /></i><em>{v}</em></div>)}</div>;
 }
-// El fondo de la portada: los 17 luchadores, la mitad de cada lado, enfrentados.
+// El fondo de la portada: los 16 luchadores, la mitad de cada lado, enfrentados.
 const CROWD: CharacterId[][][] = [
-  [['modelo', 'inferno', 'mantis'], ['ranger', 'tony', 'spider'], ['red', 'karate', 'champ']],
+  [['inferno', 'mantis'], ['ranger', 'tony', 'spider'], ['red', 'karate', 'champ']],
   [['ninja', 'cyborg'], ['mutante', 'duro', 'f11'], ['verde', 'dracula', 'shark']],
 ];
 function Crowd() {
@@ -73,9 +73,9 @@ function Crowd() {
 
 export function LandOfFighters() {
   const [screen, setScreen] = useState<Screen>('title'), [mode, setMode] = useState<Mode>('cpu');
-  const [pick, setPick] = useState<0 | 1>(0), [cursor, setCursor] = useState(0), [p1, setP1] = useState<CharacterId>('modelo'), [p2, setP2] = useState<CharacterId>('red');
+  const [pick, setPick] = useState<0 | 1>(0), [cursor, setCursor] = useState(0), [p1, setP1] = useState<CharacterId>('red'), [p2, setP2] = useState<CharacterId>('f11');
   const [difficulty, setDifficulty] = useState(1), [stage, setStage] = useState<StageId>('octagono');
-  const [players, setPlayers] = useState<CharacterId[]>([]), [cup, setCup] = useState<FightersCup>(() => newCup(['modelo'])), [round, setRound] = useState(0), [reveal, setReveal] = useState(0), [cupOut, setCupOut] = useState(false);
+  const [players, setPlayers] = useState<CharacterId[]>([]), [cup, setCup] = useState<FightersCup>(() => newCup(['red'])), [round, setRound] = useState(0), [reveal, setReveal] = useState(0), [cupOut, setCupOut] = useState(false);
   const [setup, setSetup] = useState<FightSetup | null>(null), [result, setResult] = useState<FightResult | null>(null), [record, setRecord] = useState(readLofRecord);
   const cupMatch = useRef<{ index: number; flipped: boolean } | null>(null), menuRef = useRef<HTMLDivElement>(null);
   const fighting = screen === 'fight', fit = useFitScreen({ grips: fighting && !setup?.two });
@@ -84,11 +84,11 @@ export function LandOfFighters() {
   const world = mode === 'cup', two = mode === 'two', next = world ? nextHumanMatch(cup, round) : null;
   useEffect(() => { const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
 
-  // La música de Land of Warriors: la del menú en los menús y la de la partida en la pelea (los navegadores la dejan sonar después del primer toque).
+  // La música del menú de Land of Warriors, solo en los menús: la pelea tiene la suya, en LandFightersFight.tsx (los navegadores la dejan sonar después del primer toque).
   const inFight = fighting || screen === 'result';
-  useEffect(() => { preloadLandSounds(); return () => { setLandMenuMusic(false); resetLandGameMusic(); }; }, []);
+  useEffect(() => { preloadLandSounds(); preloadLofSounds(); return () => { setLandMenuMusic(false); }; }, []);
   useEffect(() => {
-    const update = () => { setLandMenuMusic(!inFight && !document.hidden, MENU_VOL); if (inFight) setLandGameMusic(!document.hidden, false, GAME_VOL); else resetLandGameMusic(); };
+    const update = () => { setLandMenuMusic(!inFight && !document.hidden, MENU_VOL); };
     update(); const id = window.setInterval(update, 1500);
     window.addEventListener('pointerdown', update); window.addEventListener('keydown', update); document.addEventListener('visibilitychange', update);
     return () => { clearInterval(id); window.removeEventListener('pointerdown', update); window.removeEventListener('keydown', update); document.removeEventListener('visibilitychange', update); };
@@ -127,7 +127,7 @@ export function LandOfFighters() {
     const both = setup?.two, cm = cupMatch.current;
     if (!both) { saveRecord(o => ({ ...o, wins: o.wins + (r.winner ? 0 : 1), losses: o.losses + (r.winner ? 1 : 0) })); setRecord(readLofRecord()); }
     if (cm) setCup(c => setMatch(c, round, cm.index, cm.flipped ? { score: [r.hp[1], r.hp[0]], winner: r.winner ? 0 : 1 } : { score: r.hp, winner: r.winner }));
-    setResult(r); if (both || !r.winner) playWinFanfare(); else playGameOver(); setScreen('result');
+    setResult(r); if (both || !r.winner) playWinFanfare(); else playLofGameOver(); setScreen('result');
   };
   const continueCup = () => {
     const a = advanceCup(cup, round); setCup(a.cup); setRound(a.round); setReveal(a.reveal); setCupOut(a.done === 'out');
@@ -148,7 +148,7 @@ export function LandOfFighters() {
       if (screen === 'title') { if (!dy) return; e.preventDefault(); const list = [...(menuRef.current?.querySelectorAll('button') ?? [])], i = list.indexOf(document.activeElement as HTMLButtonElement); list[(i + dy + list.length) % list.length]?.focus(); return; }
       if (screen === 'controls') { if (back) setScreen('title'); return; }
       if (screen === 'select') {
-        if (dx || dy) { e.preventDefault(); free(); const n = RANDOM + 1; mark(dx ? (cursor + dx + n) % n : (cursor + dy * COLS + n) % n); playLandButton(); }
+        if (dx || dy) { e.preventDefault(); free(); const n = RANDOM + 1; const rows = Math.ceil(n / COLS), row = (Math.floor(cursor / COLS) + dy + rows) % rows; mark(dx ? (cursor + dx + n) % n : Math.min(RANDOM, row * COLS + (cursor % COLS))); playLandButton(); }
         else if (go && !onButton) { e.preventDefault(); if (!e.repeat) { playLandButton(); choose(cursor); } }
         else if (back) { e.preventDefault(); backFromSelect(); }
         return;
@@ -201,7 +201,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-ghost" onClick={() => setScreen('controls')}>Controles</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
-          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos piñas seguidas salen con las dos manos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
+          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho con el otro brazo. Dos veces patada: una normal y otra saltando con la otra pierna. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
           <button type="button" className="lof-go" onClick={() => setScreen('title')} autoFocus>Volver</button></div>}
       </div>
     </>}

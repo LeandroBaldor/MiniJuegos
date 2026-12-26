@@ -2,9 +2,8 @@
 import hangarUrl from './assets/land-machines/fondos/fondo-13.webp';
 import octagonoUrl from './assets/fighters/octagono.webp';
 import { ARENA, STAGES, characterOf, type CharacterId, type Fighter, type StageId } from './landFighters';
-import { DRAWN, createRobot, robotPose, type Robot, type RobotPose } from './landFightersRobot';
-import { createModelo, modeloUrl, type Sheets } from './landFightersModelo';
-import { SIDES, blend, newBlender, newSkeleton, solve, unflat, type BoneName, type Side } from './landFightersRig';
+import { DRAWN, createRobot, robotPose, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
+import { SIDES, blend, newBlender, newSkeleton, solve, unflat, type Side } from './landFightersRig';
 import { drawBlood, drawStains, newBlood, pool, splash, stepBlood } from './landFightersBlood';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -105,25 +104,17 @@ function sheets(url: string, robot?: Robot): Promise<Sheets> {
 
 // Un personaje listo para dibujar. `ctx` con el origen en el piso, bajo el personaje, en metros y la Y para arriba.
 export interface Puppet { draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
-const LINKS: [BoneName, BoneName][] = [['pelvis', 'spine'], ['spine', 'chest'], ['chest', 'neck'], ['neck', 'head'], ...SIDES.flatMap(s => [['neck', `arm${s}`], [`arm${s}`, `fore${s}`], [`fore${s}`, `hand${s}`], ['pelvis', `leg${s}`], [`leg${s}`, `shin${s}`], [`shin${s}`, `foot${s}`], [`foot${s}`, `toes${s}`]] as [BoneName, BoneName][])];
 function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number, number][]) {
   ctx.lineCap = 'round'; for (const [w, c] of [[0.03, '#0b1220'], [0.016, '#7dd3fc']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; for (const l of links) { ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); } }
   for (const l of links) for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { ctx.beginPath(); ctx.arc(x, y, 0.026, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 0.008; ctx.stroke(); }
 }
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const blender = newBlender(), sk = newSkeleton();
-  if (id === 'modelo') {
-    const art = createModelo(await sheets(modeloUrl));
-    return { draw(ctx, f, time, dt, bones) {
-      solve(blend(blender, f, time, dt), sk); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, sk, blender.yaw); ctx.globalAlpha = 1;
-      if (bones) { const c = Math.cos(blender.yaw), s = Math.sin(blender.yaw), p = (b: BoneName) => [sk[b].pos.x * c + sk[b].pos.z * s, sk[b].pos.y] as const; drawBones(ctx, LINKS.map(([a, b]) => [...p(a), ...p(b)])); }
-    } };
-  }
-  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, free: Record<Side, number> = { L: 0, R: 0 };
+  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 };
   return { draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
-    const m = robotPose(R, sk, f.face, free, wide);
+    block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
     ctx.save(); ctx.scale(f.face, 1); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
   } };
 }
@@ -132,7 +123,7 @@ function robotLinks(R: Robot, m: RobotPose): [number, number, number, number][] 
   return [l(m.waist, neck), ...SIDES.flatMap(s => [l(neck, m.shoulder[s]), l(m.shoulder[s], m.elbow[s]), l(m.elbow[s], m.fist[s]), l(m.waist, m.hip[s]), l(m.hip[s], m.knee[s]), l(m.knee[s], m.ankle[s])])];
 }
 // El ancho de la sombra de cada uno, en metros.
-const shadowOf = (id: CharacterId) => (id === 'modelo' ? 0.52 : DRAWN[id].shadow);
+const shadowOf = (id: CharacterId) => DRAWN[id].shadow;
 export function drawShadow(ctx: CanvasRenderingContext2D, id: CharacterId, height: number) {
   const k = 1 / (1 + height * 0.7), w = shadowOf(id) * (0.75 + 0.25 * k); ctx.save(); ctx.scale(w, 0.075); const g = ctx.createRadialGradient(0, 0, 0.1, 0, 0, 1);
   g.addColorStop(0, `rgba(2,4,10,${0.72 * k})`); g.addColorStop(0.6, `rgba(2,4,10,${0.45 * k})`); g.addColorStop(1, 'rgba(2,4,10,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill(); ctx.restore();
@@ -180,7 +171,7 @@ function ringsideFlash(ctx: CanvasRenderingContext2D, time: number, left: number
 
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
 export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number }
-export interface FighterView { hit: (i: Impact) => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
+export interface FighterView { hit: (i: Impact) => void; spark: (i: Impact) => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
   const [backdrop, puppet, other] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
@@ -192,6 +183,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const fallen = (o: Fighter) => { if (o.hurt !== 'ko') return; const t = o.hurtT, k = Math.min(1, Math.max(0, (t - 0.06) / 0.5)), a = k * k * (3 - 2 * k), bounce = t > 0.56 && t < 0.86 ? Math.sin((t - 0.56) / 0.3 * Math.PI) * 0.07 : 0; ctx.translate(o.face * 0.32 * a, (0.17 + (characterOf(o.id).body - 0.43) * 1.3) * a + bounce); ctx.rotate(o.face * (1.5 * a - bounce)); };
   return {
     hit(i) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); sparks.push({ ...i, t: 0 }); shake = Math.max(shake, 0.4 * i.force); },
+    spark(i) { sparks.push({ ...i, t: 0 }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; sparks = []; },
     render(f, foe, time, dt) {
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.

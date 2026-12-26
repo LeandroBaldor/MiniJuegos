@@ -78,6 +78,7 @@
 .lof .lof-cell { position: relative; display: block; aspect-ratio: 1 / 1.12; min-width: 0; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--lof-c, #64748b), #91b4ce 40%); border-radius: 3px 10px 3px 3px; background: linear-gradient(140deg, color-mix(in srgb, var(--lof-c, #64748b) 38%, #050c16), #0b1b2b 75%); color: #fff; }
 .lof-cell img { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
 .lof-cell > span { position: absolute; left: 0; right: 0; bottom: 0; padding: .7em .1em .25em; background: linear-gradient(transparent, #03060ce6 55%); font: 800 .56rem/1.1 var(--lof-font); text-align: center; text-shadow: 0 1px 2px #000; }
+.lof .lof-cell--random { grid-column: span 2; aspect-ratio: auto; }
 .lof-cell > em { display: grid; place-items: center; height: 86%; font-size: 2.2rem; font-style: normal; }
 .lof .lof-cell:hover:not(:disabled) { border-color: var(--lof-gold2); }
 .lof .lof-cell--cursor { border-color: var(--lof-gold2); box-shadow: 0 0 0 2px var(--lof-gold2), 0 0 14px #f5d68a88; z-index: 1; }
@@ -188,6 +189,9 @@
 .lof-pad--2 { flex-direction: row-reverse; border-color: var(--lof-p2); }
 .lof-pad-move { display: grid; grid-template-columns: repeat(3, var(--b)); grid-template-rows: repeat(2, var(--b)); gap: 3px; }
 .lof-pad-hit { display: flex; flex-direction: column; gap: 3px; }
+.lof-pad-block { order: -1; }
+.lof-extra { display: flex; flex-direction: column; gap: .4rem; }
+.lof .lof-shield { background: #1d4ed8; }
 .lof .lof-pad button { width: var(--b); height: var(--b); padding: 0; border: 1px solid #5a7ab8; border-radius: 22%; background: #0b1530cc; color: #fff; font-size: calc(var(--b) * .42); pointer-events: auto; touch-action: none; }
 .lof .lof-pad button:active { background: #2d5bd8; }
 .lof-pad-jump { grid-area: 1 / 2; } .lof-pad-left { grid-area: 2 / 1; } .lof-pad-down { grid-area: 2 / 2; } .lof-pad-right { grid-area: 2 / 3; }
@@ -211,7 +215,7 @@
   .lof-hud { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .4rem; padding: .35rem .4rem; } .lof-hud-side > img { display: none; } .lof-tools { position: absolute; top: 4.6rem; right: .5rem; z-index: 5; }
   .lof-hud-mid { min-width: 74px; } .lof-hud-mid > span:first-child { display: none; } .lof-hud-name { flex-direction: column !important; align-items: flex-start; gap: 0; } .lof-hud-side--2 .lof-hud-name { align-items: flex-end; } .lof-hud-name b { max-width: 100%; font-size: .72rem; } .lof-hud-name small { font-size: .5rem; }
   .lof-pads { --b: min(14.4vw, 74px); padding: .3rem; }
-  .lof-pad { display: grid; grid-template-columns: repeat(3, var(--b)); grid-template-rows: repeat(2, var(--b)); gap: 3px; } .lof-pad-move, .lof-pad-hit { display: contents; } .lof-pad-kick { grid-area: 1 / 1; } .lof-pad-punch { grid-area: 1 / 3; }
+  .lof-pad { display: grid; grid-template-columns: repeat(3, var(--b)); grid-template-rows: repeat(3, var(--b)); gap: 3px; } .lof-pad-move, .lof-pad-hit { display: contents; } .lof .lof-pad .lof-pad-jump { grid-area: 2 / 2; } .lof .lof-pad .lof-pad-left { grid-area: 3 / 1; } .lof .lof-pad .lof-pad-down { grid-area: 3 / 2; } .lof .lof-pad .lof-pad-right { grid-area: 3 / 3; } .lof-pad-block { grid-area: 1 / 2; } .lof-pad-kick { grid-area: 1 / 1; } .lof-pad-punch { grid-area: 1 / 3; }
   .lof-bar:has(button) .lof-wip { display: none; } .lof .kv-col { font-size: .42rem; letter-spacing: 0; } .lof-bar + .lof-cup { justify-content: space-evenly; }
   .lof-pick { order: -1; } .lof-keys-two { gap: .5rem; } .lof-result-art { gap: .6rem; } .lof-card { padding: 1rem .8rem; }
 }

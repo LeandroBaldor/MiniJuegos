@@ -5,12 +5,14 @@ import { ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, newFighter
 
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 0.95;
 export const INTRO_T = 2.3, FIGHT_AT = 1.45, BREAK_T = 3.4, KO_T = 4, POINTS_T = 3.6;
-const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55;
+const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55, BLOCKED = 0.12, PACE = 0.72; // (PACE: metros por paso)
 
 export type Side = 0 | 1;
 export type MatchEvent =
   | { type: 'round'; round: number; golden: boolean } | { type: 'fight' } | { type: 'bell' } | { type: 'warning' }
   | { type: 'swing'; side: Side; move: Move }
+  | { type: 'step'; side: Side; soft: boolean } | { type: 'jump'; side: Side }
+  | { type: 'block'; side: Side; move: Move; x: number; y: number; dir: number } // side: el que bloqueó
   | { type: 'hit'; side: Side; move: Move; x: number; y: number; dir: number; damage: number; ko: boolean } // side: el que lo recibe
   | { type: 'danger'; side: Side } | { type: 'ko'; side: Side } | { type: 'over'; winner: Side };
 export interface Match {
@@ -40,23 +42,31 @@ export const reachOf = (id: CharacterId, move: Move, foe: CharacterId) => charac
 // ¿El golpe pasa de largo? Agachado se esquivan los golpes altos y saltando, los bajos.
 export function dodged(move: Move, me: Fighter, foe: Fighter): boolean {
   if (isLow(move)) return foe.y > (move === 'lowKick' ? 0.25 : 0.7);
+  if (move === 'jumpKick') return foe.duck;
   if (move === 'airPunch' || move === 'airKick') return foe.duck ? me.y > (move === 'airKick' ? 0.75 : 0.35) : Math.abs(me.y - foe.y) > 1;
   return foe.duck || foe.y > 0.75;
 }
+// La guardia alta tapa la cara y el pecho; los golpes bajos pasan por abajo, salvo que bloquee agachado.
+export const blocks = (move: Move, me: Fighter, foe: Fighter) => foe.guard && (foe.x - me.x) * foe.face < 0 && (foe.duck || !isLow(move));
 function strikes(m: Match, side: Side): Move | null {
   const f = m.f[side], foe = m.f[side ? 0 : 1], mv = f.move;
   if (!mv || f.landed || foe.hurt === 'ko' || m.safe[side ? 0 : 1] > 0) return null;
-  const { hit } = MOVES[mv], air = mv === 'airPunch' || mv === 'airKick';
+  const { hit } = MOVES[mv], air = mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick';
   if (f.moveT < hit || f.moveT > hit + (air ? AIR_WINDOW : HIT_WINDOW)) return null;
   const ahead = (foe.x - f.x) * f.face; if (ahead < -0.1 || ahead > reachOf(f.id, mv, foe.id)) return null;
   return dodged(mv, f, foe) ? null : mv;
 }
 function land(m: Match, side: Side, mv: Move) {
   const other = (side ? 0 : 1) as Side, f = m.f[side], foe = m.f[other], h = HITS[mv], dir = f.face;
-  f.landed = true; m.hits[side]++;
+  f.landed = true;
+  const y = Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6), f.y + h.y)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
+  if (blocks(mv, f, foe)) { // la guardia aguanta: pierde muy poco, no sangra y nunca es K.O.
+    m.hp[other] = Math.max(Math.min(m.hp[other], LAST), m.hp[other] - (m.golden ? 0 : h.damage * characterOf(f.id).power * BLOCKED));
+    hurtFighter(foe, 'block', dir, h.push * 0.55, 0.2); foe.taken--; m.stop = 0.03; m.events.push({ type: 'block', side: other, move: mv, x, y, dir }); return;
+  }
+  m.hits[side]++;
   const ko = m.golden || m.hp[other] <= LAST + 1e-6, damage = Math.min(m.hp[other], ko ? m.hp[other] : h.damage * characterOf(f.id).power), before = m.hp[other];
   m.hp[other] = ko ? 0 : Math.max(LAST, m.hp[other] - damage);
-  const y = Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6), f.y + h.y)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
   hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low' : h.y < 0.9 ? 'low' : 'high', dir, h.push * (ko ? 0.75 : 1), h.stun);
   // Contra la jaula no puede retroceder: el que se corre es el que pega.
   if (Math.abs(foe.x + dir * 0.35) >= ARENA) f.vx = -dir * h.push * 0.7;
@@ -90,7 +100,13 @@ export function stepMatch(m: Match, inputs: [FighterInput, FighterInput], dt: nu
   if (m.phase === 'over' && m.winner !== null && was < 0.9 && m.phaseT >= 0.9) { const w = m.f[m.winner]; w.move = null; w.want = null; w.duck = false; w.hurt = 'win'; w.hurtT = 0; w.vx = 0; }
   for (const s of [0, 1] as const) { m.safe[s] = Math.max(0, m.safe[s] - dt); m.chain[s].t = Math.max(0, m.chain[s].t - dt); }
   const on = m.phase === 'fight', before = [m.f[0].count.punch + m.f[0].count.kick, m.f[1].count.punch + m.f[1].count.kick];
+  const was2 = m.f.map(f => ({ walked: f.walked, phase: f.phase, jumps: f.count.jump }));
   for (const s of [0, 1] as const) stepFighter(m.f[s], on ? inputs[s] : noFighterInput(), dt, m.f[s ? 0 : 1]);
+  for (const s of [0, 1] as const) { // los pasos y los saltos, para los sonidos
+    const f = m.f[s], w = was2[s]; if (f.phase === 'ground' && Math.floor(f.walked / PACE) !== Math.floor(w.walked / PACE)) m.events.push({ type: 'step', side: s, soft: false });
+    if (w.phase === 'air' && f.phase === 'land') m.events.push({ type: 'step', side: s, soft: true });
+    if (f.count.jump > w.jumps) m.events.push({ type: 'jump', side: s });
+  }
   if (!on) return;
   for (const s of [0, 1] as const) { const f = m.f[s]; if (f.move && f.count.punch + f.count.kick > before[s]) m.events.push({ type: 'swing', side: s, move: f.move }); }
   // Los dos golpes se miran antes de aplicarlos: si pegan a la vez, reciben los dos.
