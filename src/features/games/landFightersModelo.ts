@@ -57,11 +57,18 @@ export function createModelo(sheets: Sheets): Modelo {
       const mL = (low0 + low1) / 2, mU = (up0 + up1) / 2, dL = (mL - low0) / PX * k2, dU = (up1 - mU) / PX * k1;
       seg([P2[0] + Math.sin(a2) * dL, P2[1] - Math.cos(a2) * dL], a2, v2, mL, (low1 - low0) / 2, k2, 1.5);
       seg([P0[0] - Math.sin(a1) * dU, P0[1] + Math.cos(a1) * dU], a1, v1, mU, (up1 - up0) / 2, k1, 1.5);
-      const extra = 1.5 + thick * PX * Math.abs(turn) / n;
+      // Seguir la tangente de la curva también en escorzo. Solapar las
+      // franjas según el giro local para cerrar el borde exterior del codo.
+      const tangent = (t: number) => Math.atan2(
+        (1 - t) * (J.x - P0[0]) + t * (P2[0] - J.x),
+        (1 - t) * (P0[1] - J.y) + t * (J.y - P2[1]),
+      );
       for (let q = 0; q < n; q++) {
         const i = n - 1 - q, t = (i + 0.5) / n, x = (1 - t) ** 2 * P0[0] + 2 * t * (1 - t) * J.x + t * t * P2[0], y = (1 - t) ** 2 * P0[1] + 2 * t * (1 - t) * J.y + t * t * P2[1];
         const vx = 2 * (1 - t) * (J.x - P0[0]) + 2 * t * (P2[0] - J.x), vy = 2 * (1 - t) * (J.y - P0[1]) + 2 * t * (P2[1] - J.y);
-        seg([x, y], a1 + turn * t, t < 0.5 ? v1 : v2, Jy - bp + 2 * bp * t, bp / n, Math.hypot(vx, vy) / (2 * b), extra);
+        const delta = tangent((i + 1) / n) - tangent(i / n);
+        const extra = 1.5 + thick * PX * Math.min(0.24, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+        seg([x, y], tangent(t), t < 0.5 ? v1 : v2, Jy - bp + 2 * bp * t, bp / n, Math.hypot(vx, vy) / (2 * b), extra);
       }
     };
     const ahead = (key: string, z: number) => { const was = front.get(key) ?? z > 0, now = z > (was ? -0.02 : 0.02); front.set(key, now); return now; };

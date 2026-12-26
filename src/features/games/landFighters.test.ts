@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ARENA, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
+import { ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, step, type Skeleton } from './landFightersRig';
 import { DRAWN, bend2, robotPose } from './landFightersRobot';
 
@@ -78,8 +78,11 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
     play(t => ({ right: t < 1.5, left: t > 2 && t < 3, punch: t > 3.2 && t < 3.3, kick: t > 4 && t < 4.1, jump: t > 5.2 && t < 5.3 }), 7, (f, s) => {
       const m = robotPose(R, s, f.face, free, 1);
       for (const side of SIDES) {
-        expect(long(m.hip[side], m.knee[side])).toBeCloseTo(R.thigh, 3); expect(long(m.knee[side], m.ankle[side])).toBeCloseTo(R.shin, 3);
-        expect(long(m.shoulder[side], m.elbow[side])).toBeCloseTo(R.upper, 3); expect(long(m.elbow[side], m.fist[side])).toBeCloseTo(side === (f.face > 0 ? 'L' : 'R') ? R.foreF : R.foreN, 3);
+        const far = side === (f.face > 0 ? 'L' : 'R');
+        const thigh = !far && R.at.thighN ? R.at.thighN : R.at.thigh;
+        const upper = far && R.at.upperF ? R.at.upperF : R.at.upper;
+        expect(long(m.hip[side], m.knee[side])).toBeCloseTo(R.drawn ? long(...thigh) : R.thigh, 3); expect(long(m.knee[side], m.ankle[side])).toBeCloseTo(R.shin, 3);
+        expect(long(m.shoulder[side], m.elbow[side])).toBeCloseTo(R.drawn ? long(...upper) : R.upper, 3); expect(long(m.elbow[side], m.fist[side])).toBeCloseTo(side === (f.face > 0 ? 'L' : 'R') ? R.foreF : R.foreN, 3);
         const [hx, hy] = m.hip[side], [ax, ay] = m.ankle[side], [kx, ky] = m.knee[side];
         expect((ax - hx) * (ky - hy) - (ay - hy) * (kx - hx)).toBeGreaterThan(-1); // la rodilla, para adelante
       }
@@ -89,6 +92,23 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
   it('parado apoya los dos pies en el piso y tiene el tamaño que corresponde', () => {
     const s = newSkeleton(); solve(poseFor(newFighter(id), 0), s); const m = robotPose(R, s, 1, free, 1.3);
     expect(m.ankle.L[1]).toBeGreaterThan(R.ankle - 20); expect(m.ankle.L[1]).toBeLessThan(R.ankle + 40); const tall = (m.waist[1] + R.at.waist[1] - R.at.neck[1]) / R.px; expect(tall).toBeGreaterThan(1.25); expect(tall).toBeLessThan(1.9);
+  });
+  it('mantiene los codos del mismo lado durante cada ataque en ambas direcciones', () => {
+    for (const face of [-1, 1] as const) for (const move of Object.keys(MOVES) as Move[]) {
+      const f = newFighter(id), sk = newSkeleton(), blender = newBlender();
+      f.face = face;
+      if (move.startsWith('air')) f.phase = 'air';
+      for (let frame = -8; frame < MOVES[move].time / DT + 8; frame++) {
+        f.moveT = Math.max(0, frame * DT);
+        f.move = frame >= 0 && f.moveT < MOVES[move].time ? move : null;
+        solve(blend(blender, f, frame * DT, DT), sk);
+        const m = robotPose(R, sk, face, free, R.wide);
+        for (const side of SIDES) {
+          const [x, y] = m.shoulder[side], [ex, ey] = m.elbow[side], [fx, fy] = m.fist[side];
+          expect((fx - x) * (ey - y) - (fy - y) * (ex - x)).toBeLessThan(0);
+        }
+      }
+    }
   });
   it('tiene todas sus piezas dibujadas', () => {
     for (const p of ['head', 'torso', 'pelvis', 'shin', 'foot', 'upN', 'foreN', 'foreF', ...(R.drawn ? ['thighN', 'thighF', 'upF'] : ['thigh'])]) expect(R.atlas[p], p).toBeDefined();

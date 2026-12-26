@@ -30,7 +30,7 @@ export interface Robot {
   url: string; atlas: Atlas;
   px: number; // píxeles del dibujo por metro (menos = más grande)
   wide: number; // cuánto abre las piernas en guardia
-  drawn?: boolean; // dibujado en guardia: cada brazo y cada muslo son los suyos y se estiran a lo largo
+  drawn?: boolean; // dibujado en guardia: cada brazo y cada muslo son los suyos con sus medidas originales
   soft?: boolean; // de carne: el pie va debajo de la pierna
   texts?: { piece: string; at: P; half: P; turn: number }[]; // las letras del dibujo: al mirar a la izquierda se dan vuelta para que se lean
   shadow: number; // ancho de la sombra, en metros
@@ -88,7 +88,7 @@ const add = (a: P, b: P): P => [a[0] + b[0], a[1] + b[1]], sub = (a: P, b: P): P
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), up = (p: P, o: P): P => [p[0] - o[0], o[1] - p[1]]; // del dibujo a "para arriba"
 // Dos huesos en el plano: `side` 1 = la articulación queda a la izquierda de la línea que va de A a B.
 export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1): { mid: P; end: P } {
-  const d = sub(b, a), full = Math.hypot(...d) || 1e-6, l = clamp(full, Math.abs(l1 - l2) + 40, (l1 + l2) * 0.998), u: P = [d[0] / full, d[1] / full];
+  const d = sub(b, a), full = Math.hypot(...d), l = clamp(full, Math.abs(l1 - l2) + Math.min(40, Math.min(l1, l2) * 0.4), (l1 + l2) * 0.998), u: P = full === 0 ? [0, -1] : [d[0] / full, d[1] / full];
   const k = (l1 * l1 - l2 * l2 + l * l) / (2 * l), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)) * side;
   return { mid: [a[0] + u[0] * k - u[1] * h, a[1] + u[1] * k + u[0] * h], end: [a[0] + u[0] * l, a[1] + u[1] * l] };
 }
@@ -109,14 +109,22 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     const lift = Math.max(0, (pitch < 0 ? ball[1] - 0.022 : ankleH[1] - 0.088)) * LEG, pivot = pitch < 0 ? (R.toe - 15) * k : -R.heel * k;
     const planted = add([x + pivot, lift], rot([-pivot, R.ankle], pitch)), q = clamp(free[s], 0, 1);
     const loose = add(hip, [(ankleH[0] - legsMid[0]) * LEG, (ankleH[1] - legsMid[1]) * LEG]), goal: P = [planted[0] + (loose[0] - planted[0]) * q, planted[1] + (loose[1] - planted[1]) * q];
-    const leg = bend2(hip, goal, R.thigh, R.shin, 1), shin = sub(leg.end, leg.mid);
+    const thighPins = !isFar && ART.thighN ? ART.thighN : ART.thigh;
+    const thigh = R.drawn ? Math.hypot(...sub(...thighPins)) : R.thigh;
+    const leg = bend2(hip, goal, thigh, R.shin, 1), shin = sub(leg.end, leg.mid);
     out.hip[s] = hip; out.knee[s] = leg.mid; out.ankle[s] = leg.end; out.foot[s] = pitch * (1 - q) + (Math.atan2(shin[0], -shin[1]) - 0.12) * q;
     const base = up(isFar ? ART.shF : ART.shN, ART.waist), sh = add(waist, rot([base[0] + twist * (isFar ? (twist > 0 ? -R.twist[1] : -R.twist[1] / 4) : twist > 0 ? R.twist[0] : R.twist[0] / 4), base[1]], torso));
     const hand = sk[`hand${s}`].pos.clone().add(sk[`hand${s}`].pos.clone().sub(sk[`fore${s}`].pos).normalize().multiplyScalar(0.075)), h = sub(at(hand), at(sk[`arm${s}`].pos));
-    const fore = isFar ? R.foreF : R.foreN, ARM = (R.upper + fore) / 0.62;
+    const upperPins = isFar && ART.upperF ? ART.upperF : ART.upper;
+    const upper = R.drawn ? Math.hypot(...sub(...upperPins)) : R.upper;
+    const fore = isFar ? R.foreF : R.foreN, ARM = (upper + fore) / 0.62;
     // La guardia más baja y abierta que la del Modelo, para que se vea el pecho; al pegar va derecho.
     const g = 1 - clamp((Math.hypot(...h) - 0.42) / 0.14, 0, 1); h[0] += isFar ? 0 : R.guard[0] * g; h[1] += (isFar ? R.guardF : R.guard[1]) * g;
-    const arm = bend2(sh, add(sh, [h[0] * ARM, h[1] * ARM]), R.upper, fore, h[0] >= 0 ? -1 : 1);
+    // Al cerrar la guardia el codo sigue por debajo del puño. Evitar invertir
+    // la solución de la articulación cuando la muñeca cruza el hombro.
+    const minReach = isFar ? 0.13 : 0.065;
+    const forward = 0.5 * (h[0] + minReach + Math.hypot(h[0] - minReach, 0.045));
+    const arm = bend2(sh, add(sh, [forward * ARM, h[1] * ARM]), upper, fore, -1);
     out.shoulder[s] = sh; out.elbow[s] = arm.mid; out.fist[s] = arm.end; out.reach[s] = 1 - g;
   }
   const look = F.clone().applyQuaternion(sk.head.rot); out.head = torso * 0.35 + clamp(Math.asin(clamp(look.y, -1, 1)) + 0.1, -0.3, 0.3) * 0.6;
@@ -147,18 +155,43 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     };
     // Una pieza de un punto a otro. `flip`: dada vuelta sobre su propio eje (el dorso de la mano queda arriba).
     const between = (name: string, [a, b]: [P, P], A: P, B: P, k: number, dark: boolean, flip = false) => {
-      const u = up(b, a), v = sub(B, A); ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(Math.atan2(v[1], v[0])); ctx.scale(R.drawn ? Math.hypot(...v) / Math.hypot(...u) : k, flip ? -k : k); ctx.rotate(-Math.atan2(u[1], u[0])); ctx.scale(1, -1); paint(name, a, dark); ctx.restore();
+      const u = up(b, a), v = sub(B, A); ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(Math.atan2(v[1], v[0])); ctx.scale(k, flip ? -k : k); ctx.rotate(-Math.atan2(u[1], u[0])); ctx.scale(1, -1); paint(name, a, dark); ctx.restore();
     };
     // El hueso de metal que se ve entre pieza y pieza cuando se abren.
     const core = (a: P, b: P, i: number, dark: boolean) => { if (!R.core) return; const w = R.core[i]; ctx.lineCap = 'round'; for (const [c, k] of dark ? [['#070607', 1], ['#1c191b', 0.78], ['#2b2627', 0.3]] as const : [['#0a0809', 1], ['#2b2628', 0.78], ['#4b4343', 0.3]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); } };
+    // Fondo de las articulaciones. Sólo asoma donde se separan los recortes.
+    // Tomar material del interior de la misma pieza, sin repetir los bordes.
+    const lining = (name: string, source: P, joint: P, rx: number, ry: number, turn: number, dark: boolean) => {
+      const [sx, sy, w, h, x, y, W = w, H = h] = R.atlas[name];
+      const width = Math.min(w, rx * w / W), height = Math.min(h, ry * h / H);
+      const left = clamp((source[0] - x) * w / W - width / 2, 0, w - width);
+      const top = clamp((source[1] - y) * h / H - height / 2, 0, h - height);
+      ctx.save();
+      ctx.translate(...joint); ctx.rotate(turn); ctx.scale(1, -1);
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(dark ? sheets.far : sheets.lit, sx + left, sy + top, width, height, -rx, -ry, 2 * rx, 2 * ry);
+      ctx.fillStyle = 'rgba(21,10,18,.22)'; ctx.fill();
+      ctx.restore();
+    };
     const leg = (s: Side, dark: boolean) => {
+      if (R.drawn) {
+        const knee = R.soft ? (R.url === karateUrl ? 76 : 48) : 24;
+        lining('shin', ART.shin[0], m.knee[s], knee, knee, m.foot[s], dark);
+        lining('shin', ART.shin[1], m.ankle[s], knee * 0.62, knee * 0.7, m.foot[s], dark);
+      }
       core(m.hip[s], m.knee[s], 0, dark); core(m.knee[s], m.ankle[s], 1, dark);
       const foot = () => piece('foot', ART.foot, m.ankle[s], m.foot[s], R.k.foot, dark); if (R.soft) foot();
       if (R.drawn) between('shin', ART.shin, m.knee[s], m.ankle[s], 1, dark);
       if (!dark && ART.thighN) between('thighN', ART.thighN, m.hip[s], m.knee[s], 1, false); else between(R.drawn ? 'thighF' : 'thigh', ART.thigh, m.hip[s], m.knee[s], R.k.thigh, dark);
       if (!R.drawn) between('shin', ART.shin, m.knee[s], m.ankle[s], R.k.shin, dark); if (!R.soft) foot();
     };
-    const arm = (s: Side, dark: boolean) => { core(m.shoulder[s], m.elbow[s], 2, dark); if (dark && ART.upperF) between('upF', ART.upperF, m.shoulder[s], m.elbow[s], 1, true); else between('upN', ART.upper, m.shoulder[s], m.elbow[s], R.k.upper, dark); };
+    const arm = (s: Side, dark: boolean) => {
+      if (R.drawn) {
+        const r = R.soft ? 49 : 23;
+        const upper = dark && ART.upperF ? ART.upperF : ART.upper;
+        lining(dark ? 'upF' : 'upN', upper[1], m.elbow[s], r, r, m.torso, dark);
+      }
+      core(m.shoulder[s], m.elbow[s], 2, dark); if (dark && ART.upperF) between('upF', ART.upperF, m.shoulder[s], m.elbow[s], 1, true); else between('upN', ART.upper, m.shoulder[s], m.elbow[s], R.k.upper, dark); };
     // La guadaña de Mantis: cuelga en guardia y se abre hacia adelante al golpear.
     const claw = (s: Side, dark: boolean) => { const pin = dark ? ART.clawF : ART.clawN, [a, b] = dark ? ART.foreF : ART.foreN; if (!pin) return; const u = up(b, a), v = sub(m.fist[s], m.elbow[s]); piece(dark ? 'clawF' : 'clawN', pin, m.fist[s], Math.atan2(v[1], v[0]) - Math.atan2(u[1], u[0]) + (dark ? 2.25 : 2) * m.reach[s], 1, dark); };
     const fore = (s: Side, dark: boolean) => { claw(s, dark); core(m.elbow[s], m.fist[s], 3, dark); if (dark) between('foreF', ART.foreF, m.elbow[s], m.fist[s], R.k.foreF, true); else between('foreN', ART.foreN, m.elbow[s], m.fist[s], R.k.foreN, false, !R.drawn); };
@@ -169,6 +202,10 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     if (R.packs && ART.packF) piece(R.packs.far, ART.packF, onTorso(ART.packF), m.torso + sway * 0.8, 1, true); if (!R.packs?.over) packN();
     if (ART.tail) piece('tail', ART.tail, onHips(ART.tail), m.hips + sway * 1.6); piece('skirt', ART.hipC, onHips(ART.hipC), m.hips + sway * 0.6);
     arm(far, true); fore(far, true); pad(far, true, R.drawn ? 1 : 1.05);
+    if (R.soft) {
+      const span = Math.abs(ART.hipN[0] - ART.hipF[0]);
+      lining('pelvis', ART.hipC, onHips([ART.hipC[0], ART.hipC[1] + 54]), span * 0.78, 104, m.hips, false);
+    }
     leg(far, true); leg(near, false);
     piece('torso', ART.waist, m.waist, m.torso); piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips);
     piece('head', ART.neck, onTorso(ART.neck), m.head); if (R.packs?.over) packN();
