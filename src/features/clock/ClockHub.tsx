@@ -1,12 +1,35 @@
 // Vigila las alarmas y el temporizador en cualquier sección (también jugando) y, cuando tocan, hace sonar la alarma
-// y muestra el cartel para apagarla.
+// y muestra el cartel para apagarla. También da la señal de cada hora en punto.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { advance, getClock, onClock, pending, snoozeRing, stopRing, update } from './clockStore';
+import { advance, getClock, hourMark, onClock, snoozeRing, stopRing, update } from './clockStore';
 import alarmUrl from './assets/alarma.mp3';
+import hourUrl from './assets/hora.mp3';
 import './clock.css';
 
-const check = () => update(s => advance(s, Date.now()));
+// La señal de la hora: una vez cuando el reloj pasa a HH:00:00. Con varias pestañas abiertas suena una sola: las demás
+// esperan el turno y ven que esa hora ya sonó (si la primera no pudo, porque nadie tocó esa página, prueba la otra).
+const CHIMED = 'escritorio-personal:reloj-hora';
+function chime(mark: number) {
+  const play = async () => {
+    try { if (Number(localStorage.getItem(CHIMED)) === mark) return; } catch { /* Sin almacenamiento: suena igual. */ }
+    try {
+      await new Audio(hourUrl).play();
+      localStorage.setItem(CHIMED, String(mark));
+    } catch { /* El navegador no deja sonar hasta que se toca la página. */ }
+  };
+  if (navigator.locks) navigator.locks.request('reloj-hora', play).catch(() => {}); else void play();
+}
+
+let lastMark: number | null = null;
+function check() {
+  const now = Date.now(), mark = hourMark(now);
+  update(s => advance(s, now));
+  // Solo si se la vio cambiar recién: al abrir la página o al despertar la compu a mitad de hora no suena. Si justo
+  // suena una alarma, alcanza con la alarma.
+  if (lastMark !== null && mark !== lastMark && now - mark < 5000 && !getClock().ring) chime(mark);
+  lastMark = mark;
+}
 
 // El navegador frena los temporizadores de las pestañas de atrás (hasta uno por minuto), pero no los de un Worker.
 function startTicker() {
@@ -51,9 +74,9 @@ function startSound() {
 }
 
 export function ClockHub() {
-  const s = useSyncExternalStore(onClock, getClock), { ring } = s, waiting = pending(s), ringing = !!ring;
+  const s = useSyncExternalStore(onClock, getClock), { ring } = s, ringing = !!ring;
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { check(); return waiting ? startTicker() : undefined; }, [waiting]);
+  useEffect(() => { check(); return startTicker(); }, []);
   useEffect(() => {
     if (!ringing) return;
     const title = document.title, before = document.activeElement as HTMLElement | null, stop = startSound();

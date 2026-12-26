@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ClockState, EMPTY, LATE, advance, formatHour, formatTimer, formatWatch, nextAt } from './clockStore';
+import { type ClockState, EMPTY, LATE, advance, formatHour, formatTimer, formatWatch, hourMark, nextAt } from './clockStore';
 
 const at = (d: number, h: number, m: number, s = 0) => new Date(2026, 11, d, h, m, s).getTime(); // 25/12/2026 = viernes
 const withAlarm = (days: number[], next: number): ClockState => ({ ...EMPTY, alarms: [{ id: 'a', time: '07:30', days, on: true, next }] });
@@ -25,6 +25,10 @@ describe('reloj', () => {
   it('el temporizador suena al terminar y vuelve al tiempo elegido', () => {
     const s: ClockState = { ...EMPTY, timer: { total: 60_000, left: 60_000, endAt: 1_000_000 } };
     expect(advance(s, 1_000_000)).toMatchObject({ ring: { kind: 'temporizador', label: '00:01:00' }, timer: { endAt: null, left: 60_000 } });
+  });
+  it('sabe cuándo empezó la hora', () => {
+    expect(hourMark(at(25, 7, 59, 59))).toBe(at(25, 7, 0));
+    expect(hourMark(at(25, 8, 0))).toBe(at(25, 8, 0));
   });
   it('muestra los tiempos', () => {
     expect(formatTimer(3_661_001)).toBe('01:01:02');

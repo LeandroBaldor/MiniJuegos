@@ -66,6 +66,8 @@ export function formatWatch(ms: number) {
 }
 export const timerLeft = (s: ClockState, now: number) => s.timer.endAt === null ? s.timer.left : Math.max(0, s.timer.endAt - now);
 export const watchTime = (s: ClockState, now: number) => s.watch.acc + (s.watch.startAt === null ? 0 : Math.max(0, now - s.watch.startAt));
+/** El momento en que empezó la hora de `now` (HH:00:00). */
+export const hourMark = (now: number) => new Date(now).setMinutes(0, 0, 0);
 /** La hora como HH:MM, siempre en 24 horas. */
 export const formatHour = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 
