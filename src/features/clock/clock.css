@@ -163,7 +163,7 @@
 .ck-date time{position:relative;z-index:0;gap:.6em;padding:clamp(.6rem,1.7vh,1.1rem) 2.1em clamp(.5rem,1.4vh,.9rem);filter:drop-shadow(0 0 7px #19c8ff99)}
 .ck-date time::before,.ck-date time::after{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(100deg,#7ff1ff,#19c8ff 30%,#19e3ff 70%,#7ff1ff);clip-path:polygon(0 0,100% 0,calc(100% - 1.25em) 100%,1.25em 100%)}
 .ck-date time::after{inset:3px .16em;z-index:-1;background:linear-gradient(#090214,#12042a)}
-.ck-date time>span{margin-top:-.2em;padding:.2em .08em 0;transform:skewX(-8deg);background:linear-gradient(#b9f4ff,#4fd4ff 45%,#1487ff 55%,#19c8ff);background-clip:text;-webkit-background-clip:text;color:transparent}
+.ck-date time>span{margin-top:-.2em;padding:.2em .08em 0;background:linear-gradient(#b9f4ff,#4fd4ff 45%,#1487ff 55%,#19c8ff);background-clip:text;-webkit-background-clip:text;color:transparent}
 .ck .ck-date::before,.ck .ck-date::after{content:"";position:absolute;top:12%;bottom:12%;width:1.5em;background:linear-gradient(90deg,#35ff4b 0 38%,transparent 38% 62%,#35ff4b 62%);filter:drop-shadow(0 0 5px #35ff4b8c)}
 .ck .ck-date::before{right:calc(100% - .35em);transform:skewX(40deg)}
 .ck .ck-date::after{left:calc(100% - .35em);transform:skewX(-40deg)}
@@ -250,5 +250,5 @@
   .ck .ck-days button{min-width:36px;padding:0 .15em}.ck-form{gap:.4rem}.ck .ck-form .ck-btn{padding:.3rem .55rem}.ck .ck-time{padding:.15rem .4rem}
 }
 @media(min-width:961px) and (max-width:1250px){.ck .ck-tool--cronometro .ck-btn{padding:.35rem .45rem}.ck .ck-tool--cronometro .ck-actions{gap:.3rem}.ck-laps li{gap:.3rem;font-size:15px;white-space:nowrap}}
-@media(max-width:700px){.ck .ck-date{font-family:"Reloj Puntos Chica",monospace}.ck-date time>span{transform:none}}
-@media(max-height:560px){.ck .ck-date{font-family:"Reloj Puntos Chica",monospace}.ck-date time>span{transform:none}}
+@media(max-width:700px){.ck .ck-date{font-family:"Reloj Puntos Chica",monospace}}
+@media(max-height:560px){.ck .ck-date{font-family:"Reloj Puntos Chica",monospace}}
