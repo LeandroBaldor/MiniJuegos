@@ -2,25 +2,27 @@
 // Las medidas son en metros y segundos. El modelo articulado está en landFightersRig.ts.
 
 // Los personajes para elegir. `step`: el largo del paso comparado con el del Modelo. `body`: medio cuerpo, en metros (lo que ocupa frente al rival).
+// `blood`: el color de su sangre. `power`: cuánto lastima. `speed`: cuán rápido camina. `reach`: hasta dónde llega con el puño y con el pie, en metros (medido en el dibujo).
+export type Blood = 'red' | 'yellow' | 'green' | 'black' | 'violet';
 export type CharacterId = 'modelo' | 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro' | 'ninja' | 'cyborg' | 'dracula' | 'verde' | 'shark' | 'mutante' | 'ranger' | 'spider';
-export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number; body: number }[] = [
-  { id: 'modelo', name: 'Modelo', text: 'Humano · liviano y ágil', step: 1, body: 0.43 },
-  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95, body: 0.62 },
-  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58 },
-  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43 },
-  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53 },
-  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50 },
-  { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44 },
-  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47 },
-  { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44 },
-  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44 },
-  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1, body: 0.52 },
-  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5 },
-  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44 },
-  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1, body: 0.52 },
-  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1, body: 0.56 },
-  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46 },
-  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1, body: 0.54 },
+export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number; body: number; blood: Blood; power: number; speed: number; reach: [number, number]; color: string }[] = [
+  { id: 'modelo', name: 'Modelo', text: 'Humano · liviano y ágil', step: 1, body: 0.43, blood: 'red', power: 0.95, speed: 1, reach: [1.06, 1.16], color: '#d98c5f' },
+  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95, body: 0.62, blood: 'yellow', power: 1.17, speed: 0.9, reach: [1.15, 1.12], color: '#ef4444' },
+  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.23, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
+  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 1.09, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
+  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.12, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
+  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.02, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
+  { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44, blood: 'red', power: 1.12, speed: 1.1, reach: [0.98, 1.13], color: '#e2e8f0' },
+  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 0.94, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
+  { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44, blood: 'red', power: 1.08, speed: 1.06, reach: [1.01, 1.15], color: '#fb7185' },
+  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 1.04, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
+  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1, body: 0.52, blood: 'yellow', power: 1.08, speed: 0.94, reach: [1.09, 1.13], color: '#a855f7' },
+  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.11, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
+  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 1.04, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
+  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1, body: 0.52, blood: 'red', power: 1.03, speed: 0.95, reach: [1.13, 1.16], color: '#60a5fa' },
+  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1, body: 0.56, blood: 'violet', power: 1.02, speed: 0.9, reach: [1.19, 1.18], color: '#c084fc' },
+  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.12, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
+  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1, body: 0.54, blood: 'green', power: 1.16, speed: 1.02, reach: [1.06, 1.15], color: '#f97316' },
 ];
 // Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
 export type StageId = 'octagono' | 'hangar';
@@ -43,6 +45,19 @@ export const MOVES: Record<Move, { time: number; hit: number; chain: number }> =
 export const WALK_SPEED = 1.75, BACK_SPEED = 1.4, JUMP_V = 5.7, GRAVITY = 14, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 3.9;
 const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22;
 
+// Lo que hace cada golpe al que lo recibe: daño (en % de energía), empujón (m/s) y cuánto queda sentido (s). `y`: a qué altura pega.
+export const HITS: Record<Move, { damage: number; push: number; stun: number; y: number }> = {
+  jab: { damage: 2.1, push: 2.1, stun: 0.34, y: 1.42 },
+  cross: { damage: 3.4, push: 3.8, stun: 0.44, y: 1.42 },
+  kick: { damage: 4.6, push: 5.2, stun: 0.55, y: 1.45 },
+  airPunch: { damage: 3.4, push: 3.8, stun: 0.44, y: 1.3 },
+  airKick: { damage: 4.4, push: 5.2, stun: 0.52, y: 1.1 },
+  lowJab: { damage: 1.7, push: 2.1, stun: 0.32, y: 0.98 },
+  lowCross: { damage: 2.6, push: 3.2, stun: 0.4, y: 1 },
+  lowKick: { damage: 2.8, push: 3, stun: 0.44, y: 0.32 },
+};
+// Cómo quedó: golpeado arriba o abajo, noqueado o festejando.
+export type Hurt = 'high' | 'low' | 'ko' | 'win';
 export interface Fighter {
   id: CharacterId; x: number; y: number; vx: number; vy: number;
   face: 1 | -1; // para dónde mira: siempre hacia el rival
@@ -55,21 +70,34 @@ export interface Fighter {
   want: { kind: 'punch' | 'kick' | 'jump'; t: number } | null; // el último botón, por si se apretó un poco antes
   prev: FighterInput;
   count: { punch: number; kick: number; jump: number };
+  hurt: Hurt | null; hurtT: number; stun: number; // qué le pasa, desde cuándo y cuánto dura
+  landed: boolean; // el golpe que está tirando ya pegó
+  taken: number; // golpes recibidos
 }
 export const newFighter = (id: CharacterId = 'modelo'): Fighter => ({
-  id, x: 0, y: 0, vx: 0, vy: 0, face: 1, duck: false, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 },
+  id, x: 0, y: 0, vx: 0, vy: 0, face: 1, duck: false, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 }, hurt: null, hurtT: 0, stun: 0, landed: false, taken: 0,
 });
 
-const bodyOf = (id: CharacterId) => CHARACTERS.find(c => c.id === id)!.body;
-const isKick = (m: Move) => m === 'kick' || m === 'airKick' || m === 'lowKick';
+export const characterOf = (id: CharacterId) => CHARACTERS.find(c => c.id === id)!;
+const bodyOf = (id: CharacterId) => characterOf(id).body;
+export const isKick = (m: Move) => m === 'kick' || m === 'airKick' || m === 'lowKick';
 export const isLow = (m: Move) => m === 'lowJab' || m === 'lowCross' || m === 'lowKick';
 
-function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.count[isKick(move) ? 'kick' : 'punch']++; }
+function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.landed = false; if (move === 'cross' || move === 'lowCross') f.vx = f.face * 2.2; f.count[isKick(move) ? 'kick' : 'punch']++; }
+
+// Recibe un golpe: se corta lo que estaba haciendo y sale para atrás. `dir`: para dónde lo empujan.
+export function hurtFighter(f: Fighter, kind: Hurt, dir: number, push: number, stun: number) {
+  f.move = null; f.want = null; f.combo = 0; f.hurt = kind; f.hurtT = 0; f.stun = stun; f.taken++; f.vx = dir * push;
+  if (kind === 'ko') { f.phase = 'air'; f.phaseT = 0; f.vy = Math.max(f.vy, 2.6); f.y = Math.max(f.y, 0.01); f.duck = false; }
+  else if (f.phase === 'crouch' || f.phase === 'land') { f.phase = 'ground'; f.phaseT = 0; }
+}
 
 // `foe`: el rival. Sin rival mira siempre a la derecha.
-export function stepFighter(f: Fighter, input: FighterInput, dt: number, foe?: Pick<Fighter, 'id' | 'x' | 'y'>) {
-  for (const k of ['punch', 'kick', 'jump'] as const) if (input[k] && !f.prev[k]) f.want = { kind: k, t: BUFFER_T };
-  f.prev = { ...input };
+export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pick<Fighter, 'id' | 'x' | 'y'> & { hurt?: Hurt | null }) {
+  for (const k of ['punch', 'kick', 'jump'] as const) if (real[k] && !f.prev[k]) f.want = { kind: k, t: BUFFER_T };
+  f.prev = { ...real };
+  if (f.hurt) { f.hurtT += dt; if (f.hurt !== 'ko' && f.hurt !== 'win' && f.hurtT >= f.stun) f.hurt = null; }
+  const hurt = !!f.hurt, input = hurt ? noFighterInput() : real, down = hurt ? f.duck && f.hurt !== 'win' : input.down; // (golpeado no puede hacer nada)
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   f.phaseT += dt; f.combo = Math.max(0, f.combo - dt);
 
@@ -79,10 +107,10 @@ export function stepFighter(f: Fighter, input: FighterInput, dt: number, foe?: P
   }
   // Mira al rival; si lo pasa por arriba se da vuelta. En medio de un golpe termina el golpe primero.
   const gap = foe ? foe.x - f.x : 1;
-  if (!f.move && Math.abs(gap) > 0.04) f.face = gap > 0 ? 1 : -1;
+  if (!f.move && !hurt && Math.abs(gap) > 0.04) f.face = gap > 0 ? 1 : -1;
   const grounded = f.phase === 'ground' || f.phase === 'land';
-  f.duck = f.move ? isLow(f.move) : grounded && input.down;
-  const free = !f.move || f.moveT >= MOVES[f.move].chain;
+  f.duck = f.move ? isLow(f.move) : grounded && down;
+  const free = !hurt && (!f.move || f.moveT >= MOVES[f.move].chain);
   if (f.want && free) {
     const { kind } = f.want;
     if (grounded) {
@@ -96,17 +124,17 @@ export function stepFighter(f: Fighter, input: FighterInput, dt: number, foe?: P
   if (f.want && (f.want.t -= dt) <= 0) f.want = null;
 
   // Los pies: en el piso acelera y frena rápido; pegando no camina; en el aire conserva el envión.
-  const goal = f.phase === 'air' ? dir * AIR_SPEED : f.phase === 'ground' && !f.move && !f.duck ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) : f.phase === 'crouch' ? f.vx : 0;
-  const rate = f.phase === 'air' ? 5 : 14;
+  const goal = f.phase === 'air' ? dir * AIR_SPEED : f.phase === 'ground' && !f.move && !f.duck ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) * characterOf(f.id).speed : f.phase === 'crouch' ? f.vx : 0;
+  const rate = hurt ? (f.phase === 'air' ? 1 : 9) : f.phase === 'air' ? 5 : 14;
   f.vx += Math.max(-rate * dt, Math.min(rate * dt, goal - f.vx));
   const x0 = f.x; f.x = Math.max(-ARENA, Math.min(ARENA, f.x + f.vx * dt));
   // El rival ocupa su lugar: no se lo atraviesa caminando, y si se cae encima lo corre para el costado más cercano.
-  if (foe && f.y - foe.y < 0.6) {
+  if (foe && f.y - foe.y < 0.6 && f.hurt !== 'ko' && foe.hurt !== 'ko') {
     const room = bodyOf(f.id) + bodyOf(foe.id), side = f.x === foe.x ? -f.face : Math.sign(f.x - foe.x), over = room - Math.abs(f.x - foe.x);
     if (over > 0) { f.x = Math.max(-ARENA, Math.min(ARENA, f.x + side * Math.min(over, 5 * dt))); if (f.vx * side < 0 && !(f.phase === 'air' && f.vy > 0)) f.vx = 0; } // (subiendo conserva el envión, así lo pasa por arriba)
   }
   if (Math.abs(f.x) >= ARENA) f.vx = 0;
-  if (f.phase === 'ground') f.walked += (f.x - x0) * f.face / CHARACTERS.find(c => c.id === f.id)!.step;
+  if (f.phase === 'ground' && !hurt) f.walked += (f.x - x0) * f.face / CHARACTERS.find(c => c.id === f.id)!.step;
 
   if (f.phase === 'crouch' && f.phaseT >= CROUCH_T) { f.phase = 'air'; f.phaseT = 0; f.vy = JUMP_V; if (dir) f.vx = dir * AIR_SPEED; }
   else if (f.phase === 'air') {

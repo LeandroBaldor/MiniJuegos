@@ -1,0 +1,162 @@
+// Land of Fighters: la pantalla de la pelea. El dibujo, los controles de uno o dos jugadores (teclado, joystick y pantalla),
+// la máquina, la barra de arriba (energía, round y reloj) y los carteles.
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { GamePad } from './GamePad';
+import { TouchGrips } from './TouchGrips';
+import { pixelRatio } from './fitScreen';
+import { padKey, useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
+import { characterOf, isKick, noFighterInput, type CharacterId, type FighterInput, type StageId } from './landFighters';
+import { newAi, think } from './landFightersAi';
+import { FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+import type { FighterView } from './landFightersView';
+import { FACES } from './landFightersPics';
+import { playLofBell, playLofFall, playLofHit, playLofSwing, setCrowd } from './sounds';
+
+export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; stage: StageId; title: string; labels: [string, string] }
+export interface FightResult { winner: Side; how: NonNullable<Match['how']>; hp: [number, number]; hits: [number, number]; round: number }
+type Act = keyof FighterInput;
+type Owner = readonly [Side, Act];
+
+const MOVE_WASD: Record<string, Act> = { KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyS: 'down' };
+const MOVE_ARROWS: Record<string, Act> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down' };
+const HIT_KEYS: Record<string, Act> = { Space: 'punch', KeyZ: 'punch', KeyJ: 'punch', KeyF: 'punch', KeyX: 'kick', KeyK: 'kick', KeyG: 'kick' };
+const LEFT_KEYS: Record<string, Act> = { ...MOVE_WASD, KeyF: 'punch', Space: 'punch', KeyG: 'kick' };
+const RIGHT_KEYS: Record<string, Act> = { ...MOVE_ARROWS, Enter: 'punch', NumpadEnter: 'punch', Numpad0: 'punch', KeyK: 'punch', ShiftRight: 'kick', NumpadDecimal: 'kick', KeyL: 'kick' };
+// Qué hace cada tecla y de quién es: solo, sirven las flechas y WASD; de a dos, cada uno tiene las suyas.
+export function ownerOf(code: string, two: boolean): Owner | null {
+  const pad = padKey(code); if (pad) return [two ? pad[0] : 0, pad[1] as Act];
+  if (!two) { const a = MOVE_ARROWS[code] ?? MOVE_WASD[code] ?? HIT_KEYS[code]; return a ? [0, a] : null; }
+  const l = LEFT_KEYS[code], r = RIGHT_KEYS[code]; return l ? [0, l] : r ? [1, r] : null;
+}
+const STEP = 1 / 120;
+interface Hud { hp: [number, number]; clock: number; round: number; golden: boolean; phase: Match['phase'] }
+interface Banner { id: number; text: string; sub?: string; kind: 'round' | 'go' | 'ko' | 'end' }
+const hudOf = (m: Match): Hud => ({ hp: [percent(m.hp[0]), percent(m.hp[1])], clock: Math.ceil(m.clock), round: m.round, golden: m.golden, phase: m.phase });
+
+// Las teclas de cada uno, para la ayuda.
+export function Controls({ two }: { two: boolean }) {
+  const K = ({ k }: { k: string }) => <kbd>{k}</kbd>;
+  const row = (title: string, move: string[], punch: string[], kick: string[]) => <div className="lof-keys"><b>{title}</b>
+    <span><K k={move[0]} /><K k={move[1]} /> caminar</span><span><K k={move[2]} /> saltar</span><span><K k={move[3]} /> agacharse</span>
+    <span>{punch.map(k => <K key={k} k={k} />)} piña</span><span>{kick.map(k => <K key={k} k={k} />)} patada</span></div>;
+  return two ? <div className="lof-keys-two">{row('JUGADOR 1', ['A', 'D', 'W', 'S'], ['F'], ['G'])}{row('JUGADOR 2', ['←', '→', '↑', '↓'], ['ENTER', 'K'], ['SHIFT', 'L'])}</div>
+    : row('CONTROLES', ['←', '→', '↑', '↓'], ['Z', 'ESPACIO'], ['X']);
+}
+
+export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: FightResult) => void; onExit: () => void }) {
+  const { ids, two, level, stage, title, labels } = setup;
+  const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null);
+  const match = useMemo(() => newMatch(ids), [ids]);
+  const input = useRef<[FighterInput, FighterInput]>([noFighterInput(), noFighterInput()]);
+  const tapped = useRef<[Set<Act>, Set<Act>]>([new Set(), new Set()]); // un toque muy corto también cuenta
+  const [state, setState] = useState<'loading' | 'playing' | 'paused' | 'error'>('loading');
+  const [hud, setHud] = useState<Hud>(() => hudOf(match)), [banner, setBanner] = useState<Banner | null>(null), [hurt, setHurt] = useState<[number, number]>([0, 0]);
+  const live = useRef({ state, onEnd }); useEffect(() => { live.current = { state, onEnd }; });
+  const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
+  useJoystick(state === 'error' ? 'menu' : state === 'loading' ? 'playing' : state, two ? JOY.fighters2 : JOY.fighters);
+
+  const press = useCallback((side: Side, a: Act, on: boolean) => { if (on && live.current.state !== 'playing') return; input.current[side][a] = on; if (on) tapped.current[side].add(a); }, []);
+  const rest = useCallback(() => { input.current = [noFighterInput(), noFighterInput()]; tapped.current.forEach(t => t.clear()); }, []);
+  const togglePause = useCallback(() => { rest(); setState(s => (s === 'playing' ? 'paused' : s === 'paused' ? 'playing' : s)); }, [rest]);
+
+  useEffect(() => {
+    let frame = 0, gone = false, clean = () => {}; const ai = newAi(level);
+    void import('./landFightersView').then(async ({ createFighterView }) => {
+      const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
+      const v: FighterView = await createFighterView(canvas, ids[0], ids[1], stage); if (gone) return;
+      const size = () => v.resize(el.clientWidth, el.clientHeight, Math.min(pixelRatio(touch ? 1.5 : 2), 2200 / Math.max(1, el.clientWidth)));
+      size(); const ro = new ResizeObserver(size); ro.observe(el);
+      let last = performance.now(), time = 0, left = 0, shown = '', bannerId = 0, fell = false, ended = false;
+      const say = (text: string, kind: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind, sub });
+      const name = (s: Side) => characterOf(ids[s]).name;
+      const show = (e: MatchEvent) => {
+        if (e.type === 'round') { say(e.golden ? 'ROUND DE ORO' : `ROUND ${e.round}`, 'round', e.golden ? 'El primero que pega, gana' : e.round === ROUNDS ? 'Último round' : undefined); setCrowd(0.35); }
+        else if (e.type === 'fight') { say('¡A PELEAR!', 'go'); playLofBell(1); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 850); }
+        else if (e.type === 'swing') playLofSwing(isKick(e.move));
+        else if (e.type === 'hit') {
+          const force = Math.max(0.55, Math.min(1.5, (e.ko ? 5.6 : e.damage) / 3.6));
+          v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force }); playLofHit(force); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
+        } else if (e.type === 'ko') { say('K.O.', 'ko', `${name(e.side ? 0 : 1)} noqueó a ${name(e.side)}`); setCrowd(1); }
+        else if (e.type === 'warning') playLofBell(1);
+        else if (e.type === 'bell') { playLofBell(3); if (match.phase === 'break') { const [a, b] = [percent(match.hp[0]), percent(match.hp[1])]; say(`FIN DEL ROUND ${match.round}`, 'end', match.round < ROUNDS ? `${name(0)} ${a}% · ${name(1)} ${b}%` : '¡Empate! Se define en el round de oro'); } }
+        else if (e.type === 'over' && match.how === 'points') { say('¡TIEMPO!', 'end', `Gana ${name(e.winner)} con ${percent(match.hp[e.winner])}% de energía`); setCrowd(1); }
+      };
+      const advance = (dt: number) => {
+        // el golpe final, en cámara lenta
+        const slow = match.phase === 'over' && match.how !== 'points' && match.phaseT < 0.5 ? 0.35 : 1; dt *= slow; time += dt; left += dt;
+        while (left >= STEP) {
+          left -= STEP; const got = ([0, 1] as const).map(s => { const i = { ...input.current[s] }; for (const a of tapped.current[s]) i[a] = true; tapped.current[s].clear(); return i; }) as [FighterInput, FighterInput];
+          if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock }, STEP);
+          stepMatch(match, got, STEP); for (const e of takeEvents(match)) show(e);
+        }
+        const loser = match.f.find(f => f.hurt === 'ko'); if (loser && !fell && loser.hurtT > 0.52) { fell = true; playLofFall(); }
+        const key = JSON.stringify(hudOf(match)); if (key !== shown) { shown = key; setHud(hudOf(match)); }
+        if (isDone(match) && !ended) { ended = true; live.current.onEnd({ winner: match.winner!, how: match.how!, hp: [percent(match.hp[0]), percent(match.hp[1])], hits: [...match.hits], round: match.round }); }
+        return dt;
+      };
+      const loop = (now: number) => {
+        frame = requestAnimationFrame(loop);
+        const dt = live.current.state === 'paused' ? 0 : Math.min(0.05, Math.max(0, now - last) / 1000); last = now;
+        const real = dt ? advance(dt) : 0; v.render(match.f[0], match.f[1], time, real);
+      };
+      if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
+        match, view: v, fighter: () => match.f[0], foe: () => match.f[1], hold: (a: Act, on: boolean, side: Side = 0) => { input.current[side][a] = on; if (on) tapped.current[side].add(a); },
+        manual: () => cancelAnimationFrame(frame), step: (s: number) => { for (let t = 0; t < s - 1e-6; t += 1 / 60) v.render(match.f[0], match.f[1], time, advance(1 / 60)); },
+      };
+      frame = requestAnimationFrame(loop); setState('playing');
+      clean = () => { ro.disconnect(); };
+    }).catch(() => { if (!gone) setState('error'); });
+    return () => { gone = true; cancelAnimationFrame(frame); clean(); setCrowd(0); };
+  }, [ids, level, match, stage, two, touch]);
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const down = e.type === 'keydown', now = live.current.state;
+      if (down && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); togglePause(); return; }
+      const o = ownerOf(e.code, two); if (!o || (down && now !== 'playing')) return;
+      e.preventDefault(); if (!e.repeat) press(o[0], o[1], down);
+    };
+    const hide = () => { if (document.hidden) { rest(); setState(s => (s === 'playing' ? 'paused' : s)); } };
+    window.addEventListener('keydown', on); window.addEventListener('keyup', on); window.addEventListener('blur', rest); document.addEventListener('visibilitychange', hide);
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('keyup', on); window.removeEventListener('blur', rest); document.removeEventListener('visibilitychange', hide); };
+  }, [press, rest, togglePause, two]);
+
+  const hold = (a: Act, side: Side = 0) => ({
+    onPointerDown: (e: RPointerEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); press(side, a, true); },
+    onPointerUp: () => press(side, a, false), onPointerCancel: () => press(side, a, false), onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+  const kick = <button type="button" className="kf-cast" aria-label="Patada" {...hold('kick')}>🦵</button>;
+  const who = (s: Side) => { const c = characterOf(ids[s]), hp = hud.hp[s], low = hp <= LAST && hp > 0; return <div className={`lof-hud-side lof-hud-side--${s + 1}${low ? ' lof-hud-side--low' : ''}`}>
+    <img src={FACES[ids[s]]} alt="" draggable={false} />
+    <div><span className="lof-hud-name"><b>{c.name}</b><small>{low ? '¡A UN GOLPE DEL K.O.!' : labels[s]}</small></span>
+      <div key={hurt[s]} className={`lof-life${hurt[s] ? ' lof-life--hit' : ''}`} role="meter" aria-label={`Energía de ${c.name}`} aria-valuemin={0} aria-valuemax={FULL} aria-valuenow={hp}><i style={{ width: `${hp}%` }} /><em style={{ [s ? 'right' : 'left']: `${LAST}%` }} /><span data-testid={`lof-life-${s}`}>{hp}%</span></div></div>
+  </div>; };
+  const pad = (s: Side) => <div className={`lof-pad lof-pad--${s + 1}`} aria-label={`Controles del jugador ${s + 1}`}>
+    <div className="lof-pad-move">{([['jump', '▲'], ['left', '◀'], ['down', '▼'], ['right', '▶']] as const).map(([a, t]) => <button key={a} type="button" className={`lof-pad-${a}`} aria-label={`${{ jump: 'Saltar', left: 'Izquierda', down: 'Agacharse', right: 'Derecha' }[a]} (jugador ${s + 1})`} {...hold(a, s)}>{t}</button>)}</div>
+    <div className="lof-pad-hit"><button type="button" className="lof-pad-kick" aria-label={`Patada (jugador ${s + 1})`} {...hold('kick', s)}>🦵</button><button type="button" className="lof-pad-punch" aria-label={`Piña (jugador ${s + 1})`} {...hold('punch', s)}>👊</button></div>
+  </div>;
+
+  return <>
+    {!two && <TouchGrips actionLabel="👊" extra={kick} />}
+    <div className="lof-hud">
+      {who(0)}
+      <div className="lof-hud-mid"><span>{title}</span><strong className={hud.clock <= 10 && !hud.golden ? 'lof-hurry' : ''} data-testid="lof-clock">{hud.golden ? '∞' : hud.clock}</strong>
+        <small data-testid="lof-round">{hud.golden ? 'ROUND DE ORO' : `ROUND ${hud.round}`}</small><span className="lof-dots" aria-hidden="true">{Array.from({ length: ROUNDS }, (_, i) => <i key={i} className={i < hud.round - 1 ? 'done' : i === hud.round - 1 ? 'now' : ''} />)}</span></div>
+      {who(1)}
+      <div className="lof-tools"><button type="button" className="lof-pause" aria-label={state === 'paused' ? 'Seguir' : 'Pausa'} onClick={e => { e.currentTarget.blur(); togglePause(); }}>{state === 'paused' ? '▶' : '❚❚'}</button><button type="button" className="runner-back lof-pause" aria-label="Salir al menú" title="Salir al menú" onClick={onExit}>⌂</button></div>
+    </div>
+    <div className="runner-stage lof-stage" ref={stageRef}>
+      <canvas ref={canvasRef} className="lof-canvas" role="img" aria-label={`${characterOf(ids[0]).name} contra ${characterOf(ids[1]).name} en el ${stage === 'hangar' ? 'hangar' : 'octágono'}`} data-testid="lof-canvas" />
+      {banner && state !== 'loading' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
+      {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando la pelea…</h2></div></div>}
+      {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}
+      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={two} /><p>Son {ROUNDS} rounds de {ROUND_TIME / 60} minuto. Agachado esquivás los golpes altos y saltando, los bajos. Con {LAST}% de energía quedás a un golpe del K.O.</p>
+        <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Abandonar</button><button type="button" className="lof-go" autoFocus onClick={togglePause}>Seguir</button></div></div></div>}
+      {two && touch && <div className="lof-pads">{pad(0)}{pad(1)}</div>}
+    </div>
+    {!two && <GamePad action={{ hold: hold('punch'), label: 'Piña' }} actionLabel="👊" extra={kick}
+      dirs={{ left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' }, up: { hold: hold('jump'), aria: 'Saltar' }, down: { hold: hold('down'), aria: 'Agacharse' } }} />}
+  </>;
+}

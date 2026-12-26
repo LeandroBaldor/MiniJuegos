@@ -5,7 +5,7 @@
 // el pie apoyado no se corre. Las poses están escritas mirando al rival con la pierna izquierda adelante, con el
 // luchador mirando a +Z, su izquierda en +X y la altura en +Y. Al mirar para el otro lado se usa la pose espejada.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { CROUCH_T, JUMP_V, LAND_T, MOVES, isLow, type Fighter, type Move } from './landFighters';
+import { CROUCH_T, JUMP_V, LAND_T, MOVES, isLow, type Fighter, type Hurt, type Move } from './landFighters';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type V3 = [number, number, number];
@@ -128,6 +128,31 @@ const CLIPS: Record<Move, Clip> = {
     [0.6, { hipsR: [-0.8, 0.12, 0], chestR: [0.16, 0.16, 0], footL: [0.1, 0.2, 0.28], poleL: [-0.12, 0.2, 1], freeL: [0.3, 0.4, 0], footR: [-0.15, 0.16, -0.12], poleR: [-0.55, 0.1, 0.8], freeR: [0.3, 0.5, 0], handL: [0.05, -0.1, 0.33], handR: [-0.1, -0.12, 0.2] }],
   ],
 };
+// Cuando le pegan. Arriba: la cabeza y el pecho se van para atrás; abajo: se dobla sobre la panza. De 0 a 1 es lo que dura quedar sentido.
+// Noqueado (en segundos): se afloja entero; landFightersView.ts lo acuesta. Festejando: los brazos en alto.
+const HURTS: Record<Hurt, Clip> = {
+  high: [
+    [0, {}],
+    [0.16, { hips: [0, 0.89, -0.1], hipsR: [-0.8, -0.12, 0.05], chestR: [0.1, -0.42, 0.1], look: [-0.2, -0.6, 0.15], handL: [0.2, -0.02, 0.34], handR: [-0.26, -0.16, 0.12], elbL: [0.8, -0.6, 0], elbR: [-0.9, -0.6, -0.2], footL: [0.1, 0.06, 0.24], turnL: [-0.3, -0.25, 0], footR: [-0.15, 0.022, -0.28], turnR: [-1, 0.1, 0] }],
+    [0.5, { hips: [0, 0.875, -0.1], hipsR: [-0.76, -0.04, 0.03], chestR: [0.12, -0.2, 0.05], look: [-0.12, -0.25, 0.08], handL: [0.14, -0.1, 0.3], handR: [-0.2, -0.16, 0.16], footL: [0.1, 0.022, 0.24] }],
+    [1, { hips: [0, 0.9, -0.03], hipsR: [-0.72, 0.1, 0], chestR: [0.16, 0.14, 0], look: [-0.06, 0.08, 0], handL: [0.04, -0.06, 0.35], handR: [-0.09, -0.1, 0.2], footL: [0.1, 0.022, 0.3], footR: [-0.15, 0.022, -0.21], turnL: [-0.3, 0, 0], turnR: [-1, 0.28, 0] }],
+  ],
+  low: [
+    [0, {}],
+    [0.18, { hips: [0, 0.8, -0.2], hipsR: [-0.7, 0.45, 0], chestR: [0.1, 0.62, 0], look: [0, 0.42, 0], handL: [0.1, -0.3, 0.2], handR: [-0.1, -0.34, 0.16], elbL: [0.7, -0.6, -0.4], elbR: [-0.7, -0.6, -0.4], turnR: [-0.9, 0.5, 0] }],
+    [0.55, { hips: [0, 0.82, -0.16], hipsR: [-0.7, 0.36, 0], chestR: [0.12, 0.45, 0], look: [0, 0.3, 0], handL: [0.09, -0.24, 0.22], handR: [-0.1, -0.28, 0.18] }],
+    [1, { hips: [0, 0.89, -0.04], hipsR: [-0.72, 0.13, 0], chestR: [0.16, 0.2, 0], look: [-0.06, 0.12, 0], handL: [0.04, -0.08, 0.34], handR: [-0.09, -0.11, 0.2], elbL: [0.35, -1, -0.05], elbR: [-0.62, -1, 0.05], turnR: [-1, 0.28, 0] }],
+  ],
+  ko: [
+    [0, {}],
+    [0.14, { hips: [0, 0.92, -0.04], hipsR: [-0.7, -0.2, 0], chestR: [0, -0.5, 0.1], look: [-0.2, -0.7, 0.2], handL: [0.3, 0.12, 0.3], handR: [-0.34, 0.05, 0.12], elbL: [1, -0.3, 0], elbR: [-1, -0.3, 0], footL: [0.12, 0.2, 0.26], freeL: [0.2, 0.3, 0], poleL: [0, 0.4, 1], footR: [-0.14, 0.12, 0.02], freeR: [0.2, 0.4, 0] }],
+    [0.6, { hips: [0, 0.93, 0], hipsR: [-0.7, -0.05, 0], chestR: [0, -0.18, 0], look: [-0.1, -0.3, 0.1], handL: [0.3, 0.3, 0.12], handR: [-0.34, -0.42, 0.1], elbL: [1, 0.2, 0], elbR: [-1, -0.4, 0], footL: [0.12, 0.17, 0.2], freeL: [0.1, 0.5, 0], poleL: [0, 0.4, 1], footR: [-0.14, 0.03, 0.02], freeR: [0.1, 0.8, 0] }],
+  ],
+  win: [
+    [0, {}],
+    [0.45, { hips: [0, 0.93, 0], hipsR: [-0.45, 0, 0], chestR: [0.2, -0.16, 0], look: [-0.1, -0.12, 0], handL: [0.2, 0.44, -0.14], handR: [-0.24, 0.42, 0.36], elbL: [1, -0.1, -0.4], elbR: [-1, -0.4, 0.3], thL: [-0.4, 0.2, -0.8], thR: [0.4, 0.2, -0.8], footL: [0.12, 0.022, 0.2], footR: [-0.14, 0.022, -0.14] }],
+  ],
+};
 // El salto según la velocidad vertical (1 = recién despega, −1 = por caer): se estira, junta las rodillas y busca el piso.
 const LEAP: Clip = [
   [-1.05, { hips: [0, 0.93, 0], hipsR: [-0.6, 0.14, 0], chestR: [0.12, 0.16, 0], footL: [0.12, 0.05, 0.24], turnL: [-0.3, 0.45, 0], poleL: [-0.05, 0.1, 1], freeL: [0.8, 0.4, 0], footR: [-0.14, 0.07, -0.1], turnR: [-0.75, 0.6, 0], poleR: [-0.4, 0.1, 0.9], freeR: [0.8, 0.4, 0], handL: [0.2, -0.13, 0.33], handR: [-0.24, -0.13, 0.2], elbL: [0.8, -0.7, -0.1], elbR: [-0.9, -0.7, -0.1] }],
@@ -162,6 +187,7 @@ function sample({ t, v, m }: Track, at: number): number {
 }
 const TRACKS = Object.fromEntries(Object.entries(CLIPS).map(([k, c]) => [k, tracksOf(c)])) as Record<Move, Track[]>;
 const LEAP_T = tracksOf(LEAP);
+const HURT_T = Object.fromEntries(Object.entries(HURTS).map(([k, c]) => [k, tracksOf(c)])) as Record<Hurt, Track[]>;
 const flat = (p: Pose): Flat => Float64Array.from(POSE_KEYS.flatMap(k => p[k]));
 export const unflat = (f: Flat): Pose => Object.fromEntries(POSE_KEYS.map((k, i) => [k, [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]]])) as unknown as Pose;
 const at = (k: keyof Pose, c = 0) => POSE_KEYS.indexOf(k as (typeof POSE_KEYS)[number]) * 3 + c;
@@ -219,6 +245,15 @@ function walk(p: Flat, walked: number) {
 // La pose que le toca al luchador según lo que está haciendo.
 export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(f.vx) / 0.7)): Flat {
   const p = (f.move ? isLow(f.move) : f.duck) ? LOW.slice() : BASE.slice();
+  if (f.hurt) {
+    const u = f.hurt === 'high' || f.hurt === 'low' ? Math.min(1, f.hurtT / Math.max(0.01, f.stun)) : f.hurtT;
+    if (f.hurt === 'win') idle(p, time * 1.6);
+    if (f.phase === 'air' && f.hurt !== 'ko') { overlay(p, LEAP_T, f.vy / JUMP_V); const legs = p.slice(); overlay(p, HURT_T[f.hurt], u); for (const k of ['footL', 'footR', 'turnL', 'turnR', 'poleL', 'poleR', 'freeL', 'freeR'] as const) for (let c = 0; c < 3; c++) p[at(k, c)] = legs[at(k, c)]; return p; }
+    const hips = p[at('hips', 1)], look = p[at('look', 1)]; overlay(p, HURT_T[f.hurt], u);
+    if (f.duck) { p[at('hips', 1)] = hips - 0.03; p[at('hipsR', 1)] += 0.12; } // (agachado queda agachado)
+    if (f.hurt === 'win') { const b = Math.sin(time * 9); p[at('handL', 1)] += 0.05 * b; p[at('handR', 1)] -= 0.05 * b; p[at('look', 1)] += look * 0.1; }
+    return p;
+  }
   if (f.phase === 'air') {
     overlay(p, LEAP_T, f.vy / JUMP_V);
     if (f.move) overlay(p, TRACKS[f.move], f.moveT);
@@ -239,10 +274,10 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, cross: 32, kick: 26, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, cross: 32, kick: 26, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
-  const walking = f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
-  const kind = f.move ?? (f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.move ? f.count.punch + f.count.kick : ''}`;
+  const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
+  const kind = f.hurt ?? f.move ?? (f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;
   let goal = poseFor(f, time, walking ? 1 : 0); if (f.face < 0) goal = mirror(goal);
   // Para mirar al otro lado, la imagen se da vuelta de una: lo que venía haciendo sigue igual, espejado.
   if (f.face !== b.face) { b.face = f.face; b.out = mirror(b.out); b.vel = mirror(b.vel); b.off = mirror(b.off); b.offV = mirror(b.offV); b.lift = [b.lift[1], b.lift[0]]; b.state = b.state.replace(/-?1/, String(f.face)); }

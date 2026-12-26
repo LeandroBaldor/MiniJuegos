@@ -1965,3 +1965,17 @@ export function stopKfuFireworks() {
   if (!v || !c) return;
   v.gain.gain.setTargetAtTime(0, c.currentTime, 0.15); try { v.src.stop(c.currentTime + 0.8); } catch { /* ya terminó */ }
 }
+
+// ---------------------------------------------------------------- Land of Fighters
+// El aire de una piña o una patada, el golpe con la salpicadura, la campana del round y la caída del noqueado.
+export function playLofSwing(kick: boolean) { const c = running(); if (!c) return; const t = c.currentTime; burst(c, 'bandpass', kick ? 620 : 1050, t, kick ? 0.2 : 0.12, kick ? 0.3 : 0.2); }
+export function playLofHit(force: number) {
+  const c = running(); if (!c) return; const t = c.currentTime, v = 0.7 + 0.3 * force;
+  playKfHit(v); tone(c, 'sine', 130, 40, t, 0.16, 0.9 * v);
+  burst(c, 'bandpass', 1500 + Math.random() * 500, t + 0.02, 0.13, 0.5 * v); burst(c, 'bandpass', 780, t + 0.05, 0.2, 0.35 * v); // (la salpicadura)
+}
+export function playLofBell(times = 1) {
+  const c = running(); if (!c) return;
+  for (let i = 0; i < times; i++) { const t = c.currentTime + i * 0.3; tone(c, 'triangle', 1180, 1160, t, 1.3, 0.34); tone(c, 'sine', 2790, 2760, t, 0.8, 0.14); tone(c, 'sine', 3960, 3900, t, 0.35, 0.08); burst(c, 'highpass', 4000, t, 0.03, 0.25); }
+}
+export function playLofFall() { const c = running(); if (!c) return; const t = c.currentTime; tone(c, 'sine', 95, 32, t, 0.4, 1.2); burst(c, 'lowpass', 340, t, 0.28, 0.9); }
