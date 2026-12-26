@@ -12,10 +12,91 @@ function load(url: string) {
   return p;
 }
 const sheetsOf = new Map<string, Promise<Sheets>>();
-function sheets(url: string): Promise<Sheets> {
+// Endurecer el difuminado de los cortes una sola vez al cargar la hoja.
+// Conservar el antialiasing del contorno, sin velos sobre las capas de atrás.
+function prepareSheet(image: HTMLImageElement, robot?: Robot) {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = pixels.data;
+  for (let i = 3; i < data.length; i += 4) {
+    data[i] = (data[i] - 96) * 4;
+  }
+  // Redondear únicamente el extremo cortado. Los contornos exteriores,
+  // vendas y detalles del resto de la pieza se mantienen intactos.
+  if (robot === DRAWN.tony || robot === DRAWN.duro) {
+    const cap = (name: string, pin: number[], radius: number, sign: number) => {
+      const [x, y, w, h, left, top, width, height] = robot.atlas[name];
+      for (let row = 0; row < h; row++) {
+        const dy = (top + (row + 0.5) * height / h - pin[1]) * sign;
+        if (dy < -25) continue;
+        for (let col = 0; col < w; col++) {
+          const dx = left + (col + 0.5) * width / w - pin[0];
+          const i = ((y + row) * canvas.width + x + col) * 4 + 3;
+          const edge = radius + Math.max(0, -dy) * 0.7 - Math.hypot(dx, Math.max(0, dy));
+          data[i] = Math.min(data[i], 128 + edge * 127);
+        }
+      }
+    };
+    cap('shin', robot.at.shin[1], 45, 1);
+    cap('upF', robot.at.shF, 52, -1);
+  }
+  if (robot === DRAWN.champ) {
+    // El pectoral que quedaba detrás de la guardia tiene volumen pero no
+    // textura. Transferir el relieve del hombro, conservando la luz del torso.
+    const [tx, ty] = robot.atlas.torso, [ax, ay] = robot.atlas.upN;
+    const stride = canvas.width * 4;
+    for (let y = 82; y < 235; y++) for (let x = 98; x < 288; x++) {
+      const u = (x - 193) / 95, v = (y - 158) / 77;
+      const weight = Math.min(1, Math.max(0, (1 - u * u - v * v) * 3));
+      if (!weight) continue;
+      const src = (ay + Math.round(74 + 45 * v)) * stride + (ax + Math.round(134 + 67 * u)) * 4;
+      const dst = (ty + y) * stride + (tx + x) * 4;
+      if (data[src + 3] !== 255 || !data[dst + 3]) continue;
+      const grain = data[src + 1] - (data[src - 7] + data[src + 9] + data[src - 2 * stride + 1] + data[src + 2 * stride + 1]) / 4;
+      const relief = (data[src + 1] - 110) * 0.56 + grain * 0.45;
+      for (let c = 0; c < 3; c++) data[dst + c] += weight * relief;
+    }
+  }
+  if (robot === DRAWN.champ || robot === DRAWN.duro || robot === DRAWN.tony) {
+    // Fundir la costura inferior con la tela opaca de respaldo. El borde
+    // exterior y el elástico permanecen sólidos.
+    const [x, y, w, h] = robot.atlas.pelvis;
+    for (let row = Math.floor(h * 0.59); row < h; row++) {
+      const t = Math.min(1, (h - row) / (h * 0.41));
+      for (let col = 0; col < w; col++) {
+        const i = ((y + row) * canvas.width + x + col) * 4 + 3;
+        data[i] *= t * t * (3 - 2 * t);
+      }
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  if (robot === DRAWN.champ) {
+    // La pose original oculta parte del bíceps detrás del guante. Reconstruir
+    // esa zona por debajo del dibujo, con fibras del mismo brazo.
+    ctx.globalCompositeOperation = 'destination-over';
+    for (const [name, cx, cy, rx, ry] of [['upN', 99, 158, 65, 72], ['upF', 95, 180, 42, 53]] as const) {
+      const [x, y] = robot.atlas[name];
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(x + cx, y + cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(image, x + 48, y + 66, 71, 65, x + cx - rx, y + cy - ry, rx * 2, ry * 2);
+      ctx.fillStyle = '#743923';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  return canvas;
+}
+function sheets(url: string, robot?: Robot): Promise<Sheets> {
   let p = sheetsOf.get(url); if (p) return p;
-  sheetsOf.set(url, p = load(url).then(lit => { // la copia oscura para el brazo y la pierna de atrás
-    const far = document.createElement('canvas'); far.width = lit.naturalWidth; far.height = lit.naturalHeight; const c = far.getContext('2d')!;
+  sheetsOf.set(url, p = load(url).then(image => {
+    const lit = prepareSheet(image, robot); // la copia oscura para el brazo y la pierna de atrás
+    const far = document.createElement('canvas'); far.width = lit.width; far.height = lit.height; const c = far.getContext('2d')!;
     c.drawImage(lit, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(16,14,34,.34)'; c.fillRect(0, 0, far.width, far.height); return { lit, far };
   }).catch(e => { sheetsOf.delete(url); throw e; }));
   return p;
@@ -37,7 +118,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
       if (bones) { const c = Math.cos(blender.yaw), s = Math.sin(blender.yaw), p = (b: BoneName) => [sk[b].pos.x * c + sk[b].pos.z * s, sk[b].pos.y] as const; drawBones(ctx, LINKS.map(([a, b]) => [...p(a), ...p(b)])); }
     } };
   }
-  const R = DRAWN[id], art = createRobot(R, await sheets(R.url)); let wide = R.wide, free: Record<Side, number> = { L: 0, R: 0 };
+  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, free: Record<Side, number> = { L: 0, R: 0 };
   return { draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };

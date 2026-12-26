@@ -154,8 +154,16 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       if (!R.atlas[name]) return; ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(angle); ctx.scale(k, -k); paint(name, pin, dark); ctx.restore();
     };
     // Una pieza de un punto a otro. `flip`: dada vuelta sobre su propio eje (el dorso de la mano queda arriba).
+    const shorts = R === DRAWN.champ || R === DRAWN.tony || R === DRAWN.duro;
     const between = (name: string, [a, b]: [P, P], A: P, B: P, k: number, dark: boolean, flip = false) => {
-      const u = up(b, a), v = sub(B, A); ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(Math.atan2(v[1], v[0])); ctx.scale(k, flip ? -k : k); ctx.rotate(-Math.atan2(u[1], u[0])); ctx.scale(1, -1); paint(name, a, dark); ctx.restore();
+      const u = up(b, a), v = sub(B, A); ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(Math.atan2(v[1], v[0])); ctx.scale(k, flip ? -k : k); ctx.rotate(-Math.atan2(u[1], u[0])); ctx.scale(1, -1);
+      if (shorts && (name === 'thighN' || name === 'thighF')) {
+        const [, , , , x, y, W, H] = R.atlas[name];
+        ctx.beginPath();
+        ctx.roundRect(x - a[0], y - a[1], W, H, [W * 0.32, W * 0.32, 0, 0]);
+        ctx.clip();
+      }
+      paint(name, a, dark); ctx.restore();
     };
     // El hueso de metal que se ve entre pieza y pieza cuando se abren.
     const core = (a: P, b: P, i: number, dark: boolean) => { if (!R.core) return; const w = R.core[i]; ctx.lineCap = 'round'; for (const [c, k] of dark ? [['#070607', 1], ['#1c191b', 0.78], ['#2b2627', 0.3]] as const : [['#0a0809', 1], ['#2b2628', 0.78], ['#4b4343', 0.3]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w * k; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); } };
@@ -169,12 +177,79 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       ctx.save();
       ctx.translate(...joint); ctx.rotate(turn); ctx.scale(1, -1);
       ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+      // Los extremos del atlas pueden contener píxeles vacíos. La sombra
+      // interior del material cierra el fondo incluso al girar la pieza.
+      ctx.fillStyle = R === DRAWN.mantis ? '#344114' : R === DRAWN.inferno ? '#4b3026'
+        : R === DRAWN.karate ? '#776660' : dark ? '#552c23' : '#874533';
+      ctx.fill();
       ctx.drawImage(dark ? sheets.far : sheets.lit, sx + left, sy + top, width, height, -rx, -ry, 2 * rx, 2 * ry);
       ctx.fillStyle = 'rgba(21,10,18,.22)'; ctx.fill();
       ctx.restore();
     };
+    // La pretina queda fija en la cintura. Cada mitad inferior recoge
+    // sus pliegues según la inclinación del muslo respecto de la pelvis.
+    const waistband = () => {
+      const [, , , , , y, W, H] = R.atlas.pelvis;
+      const top = y - ART.hipC[1];
+      const belt = top + H * (R === DRAWN.champ ? 0.45 : 0.42);
+      ctx.save();
+      ctx.translate(...onHips(ART.hipC));
+      ctx.rotate(m.hips);
+      ctx.scale(1, -1);
+      // Preservar la hebilla, el logotipo y el elástico sin deformarlos.
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-W * 0.285, top - 1, W * 0.57, belt - top + 2); ctx.clip();
+      paint('pelvis', ART.hipC, false);
+      ctx.restore();
+      for (const s of [near, far]) {
+        const sign = s === near ? -1 : 1;
+        const v = rot(sub(m.knee[s], m.hip[s]), -m.hips);
+        const spread = sign * v[0] / Math.hypot(...v);
+        const edge = W * (0.35 + 0.06 * spread);
+        const depth = H * (0.48 + 0.05 * spread);
+        ctx.save();
+        ctx.translate(0, belt);
+        ctx.scale(sign, 1);
+        ctx.beginPath();
+        ctx.moveTo(-2, -1);
+        ctx.lineTo(W * 0.285, -1);
+        ctx.quadraticCurveTo(edge, depth * 0.28, edge, depth * 0.54);
+        ctx.bezierCurveTo(edge * 0.77, depth * 0.34, edge * 0.58, depth, -2, depth);
+        ctx.closePath(); ctx.clip();
+        ctx.scale(sign, 1);
+        ctx.transform(1, 0, sign * spread * 0.12, 1, 0, -belt);
+        paint('pelvis', ART.hipC, false);
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+    // Tela de respaldo entre el elástico y la pernera. La cara interior
+    // se mueve con la rodilla y conserva la trama de los pliegues.
+    const gusset = (s: Side) => {
+      const sign = s === near ? -1 : 1;
+      const [sx, sy, w, h, , y, W, H] = R.atlas.pelvis;
+      const v = rot(sub(m.knee[s], m.hip[s]), -m.hips);
+      const spread = sign * v[0] / Math.hypot(...v);
+      const edge = W * (0.37 + 0.055 * spread);
+      const belt = y - ART.hipC[1] + H * 0.36;
+      ctx.save();
+      ctx.translate(...onHips(ART.hipC));
+      ctx.rotate(m.hips);
+      ctx.scale(sign, -1);
+      ctx.translate(0, belt);
+      ctx.beginPath();
+      ctx.moveTo(-3, 0);
+      ctx.lineTo(W * 0.283, 0);
+      ctx.bezierCurveTo(W * 0.304, H * 0.24, edge, H * 0.3, edge, H * 0.72);
+      ctx.bezierCurveTo(edge * 0.7, H * 0.94, edge * 0.32, H * 0.88, -3, H * 0.88);
+      ctx.closePath(); ctx.clip();
+      ctx.fillStyle = R === DRAWN.tony ? '#450509' : '#100d18'; ctx.fill();
+      ctx.drawImage(sheets.lit, sx + w * (s === near ? 0.27 : 0.49), sy + h * 0.52, w * 0.22, h * 0.36, -3, 0, edge + 3, H * 0.95);
+      ctx.restore();
+    };
     const leg = (s: Side, dark: boolean) => {
       if (R.drawn) {
+        if (R === DRAWN.mantis) lining('pelvis', ART.hipC, m.hip[s], 32, 30, m.hips, dark);
         const knee = R.soft ? (R.url === karateUrl ? 76 : 48) : 24;
         lining('shin', ART.shin[0], m.knee[s], knee, knee, m.foot[s], dark);
         lining('shin', ART.shin[1], m.ankle[s], knee * 0.62, knee * 0.7, m.foot[s], dark);
@@ -187,6 +262,12 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     };
     const arm = (s: Side, dark: boolean) => {
       if (R.drawn) {
+        if (R === DRAWN.champ) {
+          ctx.beginPath();
+          ctx.moveTo(...m.shoulder[s]); ctx.lineTo(...m.elbow[s]);
+          ctx.strokeStyle = dark ? '#542a21' : '#833f29';
+          ctx.lineCap = 'round'; ctx.lineWidth = 64; ctx.stroke();
+        }
         const r = R.soft ? 49 : 23;
         const upper = dark && ART.upperF ? ART.upperF : ART.upper;
         lining(dark ? 'upF' : 'upN', upper[1], m.elbow[s], r, r, m.torso, dark);
@@ -202,12 +283,13 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     if (R.packs && ART.packF) piece(R.packs.far, ART.packF, onTorso(ART.packF), m.torso + sway * 0.8, 1, true); if (!R.packs?.over) packN();
     if (ART.tail) piece('tail', ART.tail, onHips(ART.tail), m.hips + sway * 1.6); piece('skirt', ART.hipC, onHips(ART.hipC), m.hips + sway * 0.6);
     arm(far, true); fore(far, true); pad(far, true, R.drawn ? 1 : 1.05);
-    if (R.soft) {
+    if (shorts) { gusset(far); gusset(near); }
+    else if (R.soft) {
       const span = Math.abs(ART.hipN[0] - ART.hipF[0]);
       lining('pelvis', ART.hipC, onHips([ART.hipC[0], ART.hipC[1] + 54]), span * 0.78, 104, m.hips, false);
     }
     leg(far, true); leg(near, false);
-    piece('torso', ART.waist, m.waist, m.torso); piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips);
+    piece('torso', ART.waist, m.waist, m.torso); if (shorts) waistband(); else piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips);
     piece('head', ART.neck, onTorso(ART.neck), m.head); if (R.packs?.over) packN();
     arm(near, false); if (R.drawn) { fore(near, false); pad(near, false, 1); } else { pad(near, false, 1); fore(near, false); }
     ctx.restore();
