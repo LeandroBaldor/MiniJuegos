@@ -2,12 +2,21 @@
 // Las medidas son en metros y segundos. El modelo articulado está en landFightersRig.ts.
 
 // Los personajes para elegir. `step`: el largo del paso comparado con el del Modelo.
-export type CharacterId = 'modelo' | 'red' | 'f11';
+export type CharacterId = 'modelo' | 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro';
 export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number }[] = [
   { id: 'modelo', name: 'Modelo', text: 'Humano · liviano y ágil', step: 1 },
   { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95 },
   { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95 },
+  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido y técnico', step: 1 },
+  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1 },
+  { id: 'mantis', name: 'Mantis', text: 'Insecto · garras de guadaña', step: 1 },
+  { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1 },
+  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1 },
+  { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1 },
 ];
+// Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
+export type StageId = 'octagono' | 'hangar';
+export const STAGES: { id: StageId; name: string; dim: number }[] = [{ id: 'octagono', name: 'Octágono', dim: 0.06 }, { id: 'hangar', name: 'Hangar', dim: 0.3 }];
 export type Move = 'jab' | 'cross' | 'kick' | 'airPunch' | 'airKick';
 export interface FighterInput { left: boolean; right: boolean; jump: boolean; punch: boolean; kick: boolean }
 export const noFighterInput = (): FighterInput => ({ left: false, right: false, jump: false, punch: false, kick: false });

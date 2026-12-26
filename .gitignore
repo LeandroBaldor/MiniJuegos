@@ -12,3 +12,5 @@ test-results/
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
+scripts/land-fighters/rellenar
+__pycache__/

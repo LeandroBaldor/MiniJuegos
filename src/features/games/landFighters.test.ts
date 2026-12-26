@@ -1,10 +1,8 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ARENA, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
-import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, step, type BoneName, type Skeleton } from './landFightersRig';
-import { weights } from './landFightersBody';
-import { packCharacter, unpack } from './landFightersPack';
-import { F11_FRAME, RED_FRAME, robotModel } from './landFightersRobots';
+import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, step, type Skeleton } from './landFightersRig';
+import { DRAWN, bend2, robotPose } from './landFightersRobot';
 
 const DT = 1 / 60;
 function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}) {
@@ -74,42 +72,29 @@ describe('Land of Fighters: el luchador', () => {
   });
 });
 
-describe('Land of Fighters: el cuerpo', () => {
-  it('es una sola malla cerrada de tamaño humano, con cada punto agarrado a sus huesos', () => {
-    const g = unpack(packCharacter('modelo', 0.02)[0]); g.computeBoundingBox(); const b = g.boundingBox!;
-    expect(b.max.y).toBeGreaterThan(1.76); expect(b.max.y).toBeLessThan(1.84); expect(b.min.y).toBeGreaterThan(-0.02); expect(b.max.x).toBeCloseTo(-b.min.x, 2);
-    const edges = new Map<string, number>(), ix = g.index!.array;
-    for (let i = 0; i < ix.length; i += 3) for (let e = 0; e < 3; e++) { const p = ix[i + e], q = ix[i + (e + 1) % 3], k = p < q ? `${p},${q}` : `${q},${p}`; edges.set(k, (edges.get(k) ?? 0) + (p < q ? 1 : -1)); }
-    expect([...edges.values()].every(v => v === 0)).toBe(true);
-    const w = g.getAttribute('skinWeight'); for (let i = 0; i < w.count; i++) expect(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i)).toBeCloseTo(1, 4);
-  }, 30000);
-  it('cada parte la mueve el hueso que corresponde', () => {
-    const main = (x: number, y: number, z: number) => weights(x, y, z).sort((a, b) => b[1] - a[1])[0];
-    const head = main(0, 1.72, 0.05), kneeL = main(0.11, 0.3, 0), kneeR = main(-0.11, 0.3, 0);
-    expect(head[1]).toBeGreaterThan(0.95); expect(main(0, 1.587, 0.08)).toEqual([head[0], 1]); // (el mentón también es de la cabeza)
-    expect(kneeL[1]).toBeGreaterThan(0.95); expect(kneeR[0]).not.toBe(kneeL[0]);
-  });
-});
-
-describe.each([['red', RED_FRAME, 2.1], ['f11', F11_FRAME, 1.95]] as const)('Land of Fighters: el robot %s', (id, frame, tall) => {
-  const box = (bone: BoneName) => { const g = robotModel(id).get(bone)!; g.computeBoundingBox(); return g.boundingBox!; };
-  it('está armado sobre todos sus huesos, con los dos lados iguales', () => {
-    const parts = robotModel(id);
-    for (const b of ['pelvis', 'spine', 'chest', 'neck', 'head', ...SIDES.flatMap(s => ['armU', 'arm', 'fore', 'hand', 'leg', 'shin', 'foot', 'toes'].map(l => l + s))]) expect(parts.has(b as BoneName), b).toBe(true);
-    for (const [bone, g] of parts) for (const k of ['position', 'normal', 'color', 'finish', 'edge']) expect([...g.getAttribute(k).array].every(Number.isFinite), `${bone} ${k}`).toBe(true);
-    expect(box('handL').max.x).toBeCloseTo(-box('handR').min.x, 5); expect(frame.rest.head.y + box('head').max.y).toBeGreaterThan(tall);
-  });
-  it('camina, salta, pega y patea con sus medidas: nada se estira y apoya los pies en el piso', () => {
-    const f = newFighter(id), b = newBlender(), s = newSkeleton(), l = frame.len; let punch = 0, kick = 0;
-    for (let t = 0; t < 7; t += DT) {
-      stepFighter(f, { ...noFighterInput(), right: t < 1.5, left: t > 2 && t < 3, punch: t > 3.2 && t < 3.3, kick: t > 4 && t < 4.1, jump: t > 5.2 && t < 5.3 }, DT); solve(blend(b, f, t, DT), s, frame);
+describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAWN[id]] as const))('Land of Fighters: %s', (id, R) => {
+  const free = { L: 0, R: 0 }, long = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  it('sus piezas no se estiran y se dobla siempre para el lado que corresponde', () => {
+    play(t => ({ right: t < 1.5, left: t > 2 && t < 3, punch: t > 3.2 && t < 3.3, kick: t > 4 && t < 4.1, jump: t > 5.2 && t < 5.3 }), 7, (f, s) => {
+      const m = robotPose(R, s, f.face, free, 1);
       for (const side of SIDES) {
-        const d = (p: 'arm' | 'fore' | 'leg' | 'shin', q: 'fore' | 'hand' | 'shin' | 'foot') => s[`${p}${side}`].pos.distanceTo(s[`${q}${side}`].pos);
-        expect(d('arm', 'fore')).toBeCloseTo(l.arm, 5); expect(d('fore', 'hand')).toBeCloseTo(l.fore, 5); expect(d('leg', 'shin')).toBeCloseTo(l.thigh, 5); expect(d('shin', 'foot')).toBeCloseTo(l.shin, 5);
-        punch = Math.max(punch, f.move === 'jab' ? s[`hand${side}`].pos.z : 0); kick = Math.max(kick, f.move === 'kick' ? s[`foot${side}`].pos.y : 0);
+        expect(long(m.hip[side], m.knee[side])).toBeCloseTo(R.thigh, 3); expect(long(m.knee[side], m.ankle[side])).toBeCloseTo(R.shin, 3);
+        expect(long(m.shoulder[side], m.elbow[side])).toBeCloseTo(R.upper, 3); expect(long(m.elbow[side], m.fist[side])).toBeCloseTo(side === (f.face > 0 ? 'L' : 'R') ? R.foreF : R.foreN, 3);
+        const [hx, hy] = m.hip[side], [ax, ay] = m.ankle[side], [kx, ky] = m.knee[side];
+        expect((ax - hx) * (ky - hy) - (ay - hy) * (kx - hx)).toBeGreaterThan(-1); // la rodilla, para adelante
       }
-      if (f.phase === 'ground' && !f.move) expect(Math.min(s.toesL.pos.y, s.toesR.pos.y)).toBeLessThan(frame.rest.ball.y + 0.05);
-    }
-    expect(punch).toBeGreaterThan(0.75); expect(kick).toBeGreaterThan(1.3);
+      expect([m.waist, m.head, m.torso].flat().every(Number.isFinite)).toBe(true);
+    });
+  });
+  it('parado apoya los dos pies en el piso y tiene el tamaño que corresponde', () => {
+    const s = newSkeleton(); solve(poseFor(newFighter(id), 0), s); const m = robotPose(R, s, 1, free, 1.3);
+    expect(m.ankle.L[1]).toBeGreaterThan(R.ankle - 20); expect(m.ankle.L[1]).toBeLessThan(R.ankle + 40); const tall = (m.waist[1] + R.at.waist[1] - R.at.neck[1]) / R.px; expect(tall).toBeGreaterThan(1.25); expect(tall).toBeLessThan(1.9);
+  });
+  it('tiene todas sus piezas dibujadas', () => {
+    for (const p of ['head', 'torso', 'pelvis', 'shin', 'foot', 'upN', 'foreN', 'foreF', ...(R.drawn ? ['thighN', 'thighF', 'upF'] : ['thigh'])]) expect(R.atlas[p], p).toBeDefined();
+    for (const t of R.texts ?? []) expect(R.atlas[t.piece]).toBeDefined();
+  });
+  it('un brazo o una pierna que no llega queda estirado, sin romperse', () => {
+    const r = bend2([0, 0], [900, 0], 180, 245, 1); expect(r.end[0]).toBeLessThan(425); expect(long(r.mid, r.end)).toBeCloseTo(245, 4);
   });
 });

@@ -11,8 +11,7 @@ const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type V3 = [number, number, number];
 
 // ------------------------------------------------------------------ El esqueleto en reposo (lado izquierdo; el derecho es el espejo)
-export type Rest = Record<'pelvis' | 'spine' | 'chest' | 'neck' | 'head' | 'shoulder' | 'elbow' | 'wrist' | 'knuckle' | 'hip' | 'knee' | 'ankle' | 'ball' | 'toe', Vector3>;
-export const REST: Rest = {
+export const REST = {
   pelvis: V(0, 0.98, 0), spine: V(0, 1.06, -0.005), chest: V(0, 1.21, -0.012), neck: V(0, 1.485, -0.028), head: V(0, 1.585, -0.008),
   shoulder: V(0.182, 1.432, -0.018), elbow: V(0.368, 1.21, -0.026), wrist: V(0.52, 1.004, 0.022), knuckle: V(0.572, 0.931, 0.038),
   hip: V(0.092, 0.935, 0), knee: V(0.112, 0.505, 0.012), ankle: V(0.12, 0.088, -0.02), ball: V(0.132, 0.022, 0.105), toe: V(0.136, 0.018, 0.185),
@@ -26,13 +25,12 @@ export type LimbBone = (typeof LIMB)[number];
 export type BoneName = (typeof TORSO)[number] | `${LimbBone}${Side}`;
 export const BONES: BoneName[] = [...TORSO, ...SIDES.flatMap(s => LIMB.map(b => `${b}${s}` as BoneName))];
 const LIMB_AT: Record<LimbBone, keyof typeof REST> = { armU: 'shoulder', arm: 'shoulder', foreU: 'elbow', fore: 'elbow', hand: 'wrist', legU: 'hip', leg: 'hip', shin: 'knee', foot: 'ankle', toes: 'ball' };
-export const restOf = (b: BoneName, rest: Rest = REST): Vector3 => {
-  if (b in rest) return rest[b as 'pelvis'].clone();
-  const v = rest[LIMB_AT[b.slice(0, -1) as LimbBone]].clone(); if (b.endsWith('R')) v.x *= -1; return v;
+export const restOf = (b: BoneName): Vector3 => {
+  if (b in REST) return REST[b as 'pelvis'].clone();
+  const v = REST[LIMB_AT[b.slice(0, -1) as LimbBone]].clone(); if (b.endsWith('R')) v.x *= -1; return v;
 };
 const len = (a: Vector3, b: Vector3) => a.distanceTo(b);
-export const lengths = (r: Rest) => ({ arm: len(r.shoulder, r.elbow), fore: len(r.elbow, r.wrist), thigh: len(r.hip, r.knee), shin: len(r.knee, r.ankle) });
-export const LEN = lengths(REST);
+export const LEN = { arm: len(REST.shoulder, REST.elbow), fore: len(REST.elbow, REST.wrist), thigh: len(REST.hip, REST.knee), shin: len(REST.knee, REST.ankle) };
 
 // ------------------------------------------------------------------ Las poses
 // Ángulos en radianes: [giro a su izquierda, inclinación hacia adelante, inclinación hacia su derecha].
@@ -260,31 +258,24 @@ export function limb(from: Vector3, goal: Vector3, pole: Vector3, a: number, b: 
   return { mid: from.clone().addScaledVector(d, along).addScaledVector(p, h), end: from.clone().addScaledVector(d, l) };
 }
 const inv = (q: Quaternion) => q.clone().invert();
-const restDir = (rest: Rest, a: keyof Rest, b: keyof Rest, s: number) => { const v = rest[b].clone().sub(rest[a]); v.x *= s; return v.normalize(); };
+const restDir = (a: keyof typeof REST, b: keyof typeof REST, s: number) => { const v = REST[b].clone().sub(REST[a]); v.x *= s; return v.normalize(); };
 // En reposo: el codo apunta atrás, la rodilla adelante y el pulgar adelante.
-const restQ = (rest: Rest) => Object.fromEntries(SIDES.map(side => {
-  const s = side === 'L' ? 1 : -1, el = V(0, 0, -1), kn = V(0, 0, 1), dir = (a: keyof Rest, b: keyof Rest) => restDir(rest, a, b, s);
+const REST_Q = Object.fromEntries(SIDES.map(side => {
+  const s = side === 'L' ? 1 : -1, el = V(0, 0, -1), kn = V(0, 0, 1);
   return [side, {
-    arm: inv(basis(dir('shoulder', 'elbow'), el)), fore: inv(basis(dir('elbow', 'wrist'), el)), hand: inv(basis(dir('elbow', 'wrist'), kn)),
-    leg: inv(basis(dir('hip', 'knee'), kn)), shin: inv(basis(dir('knee', 'ankle'), kn)), armD: dir('shoulder', 'elbow'), legD: dir('hip', 'knee'),
+    arm: inv(basis(restDir('shoulder', 'elbow', s), el)), fore: inv(basis(restDir('elbow', 'wrist', s), el)), hand: inv(basis(restDir('elbow', 'wrist', s), kn)),
+    leg: inv(basis(restDir('hip', 'knee', s), kn)), shin: inv(basis(restDir('knee', 'ankle', s), kn)),
+    armD: restDir('shoulder', 'elbow', s), legD: restDir('hip', 'knee', s),
   }];
 })) as Record<Side, { arm: Quaternion; fore: Quaternion; hand: Quaternion; leg: Quaternion; shin: Quaternion; armD: Vector3; legD: Vector3 }>;
-// Las medidas de un personaje. Las poses están escritas para el Modelo; `legK` y `armK` las llevan al tamaño de cada uno.
-export interface Frame { rest: Rest; len: ReturnType<typeof lengths>; q: ReturnType<typeof restQ>; legK: number; armK: number; wide: number; hand: V3 }
-// `wide`: cuánto más abre los pies; `hand`: cuánto corre la guardia (afuera, arriba, adelante), para que no choque con el pecho.
-export function frameOf(rest: Rest, wide = 0, hand: V3 = [0, 0, 0]): Frame {
-  const l = lengths(rest); return { rest, len: l, q: restQ(rest), legK: (l.thigh + l.shin) / (LEN.thigh + LEN.shin), armK: (l.arm + l.fore) / (LEN.arm + LEN.fore), wide, hand };
-}
-export const HUMAN = frameOf(REST);
 const swing = (parent: Quaternion, rest: Vector3, to: Vector3) => { const now = rest.clone().applyQuaternion(parent); return new Quaternion().setFromUnitVectors(now, to).multiply(parent); };
 
-export function solve(flatPose: Flat, out: Skeleton, F: Frame = HUMAN): Skeleton {
-  const { rest: B, len: N } = F, k = F.legK, floor = B.ankle.y;
+export function solve(flatPose: Flat, out: Skeleton): Skeleton {
   const p = unflat(flatPose), v = (a: V3) => V(...a);
   const put = (b: BoneName, pos: Vector3, rot: Quaternion) => { out[b].pos.copy(pos); out[b].rot.copy(rot); };
-  const hang = (parent: BoneName, b: BoneName) => restOf(b, B).sub(restOf(parent, B)).applyQuaternion(out[parent].rot).add(out[parent].pos);
+  const hang = (parent: BoneName, b: BoneName) => restOf(b).sub(restOf(parent)).applyQuaternion(out[parent].rot).add(out[parent].pos);
   // El tronco: el giro del pecho se reparte en la columna y la cabeza sigue mirando al rival.
-  put('pelvis', V(p.hips[0] * k, floor + (p.hips[1] - REST.ankle.y) * k + B.pelvis.y - B.hip.y, p.hips[2] * k), euler(...p.hipsR));
+  put('pelvis', v(p.hips).add(V(0, 0.045, 0)), euler(...p.hipsR));
   const c = p.chestR;
   put('spine', hang('pelvis', 'spine'), out.pelvis.rot.clone().multiply(euler(c[0] * 0.45, c[1] * 0.5, c[2] * 0.5)));
   put('chest', hang('spine', 'chest'), out.spine.rot.clone().multiply(euler(c[0] * 0.55, c[1] * 0.5, c[2] * 0.5)));
@@ -294,28 +285,28 @@ export function solve(flatPose: Flat, out: Skeleton, F: Frame = HUMAN): Skeleton
   const guard = out.neck.pos;
 
   for (const side of SIDES) {
-    const s = side === 'L' ? 1 : -1, r = F.q[side], n = (b: LimbBone) => `${b}${side}` as BoneName;
+    const s = side === 'L' ? 1 : -1, r = REST_Q[side], n = (b: LimbBone) => `${b}${side}` as BoneName;
     // El brazo: el hombro acompaña cuando la mano se estira.
-    const sh = B.shoulder.clone(); sh.x *= s; sh.sub(B.chest).applyQuaternion(out.chest.rot).add(out.chest.pos);
-    const at = p[`hand${side}`], open = 1 - sm((Math.hypot(...at) - 0.45) / 0.25), hand = V(at[0] * F.armK + s * F.hand[0] * open, at[1] * F.armK + F.hand[1] * open, at[2] * F.armK + F.hand[2]).add(guard), to = hand.clone().sub(sh), far = to.length() / (N.arm + N.fore);
+    const sh = REST.shoulder.clone(); sh.x *= s; sh.sub(REST.chest).applyQuaternion(out.chest.rot).add(out.chest.pos);
+    const hand = v(p[`hand${side}`]).add(guard), to = hand.clone().sub(sh), far = to.length() / (LEN.arm + LEN.fore);
     sh.addScaledVector(to.normalize(), 0.075 * sm((far - 0.6) / 0.45));
-    const arm = limb(sh, hand, v(p[`elb${side}`]), N.arm, N.fore), aD = arm.mid.clone().sub(sh).normalize(), fD = arm.end.clone().sub(arm.mid).normalize();
+    const arm = limb(sh, hand, v(p[`elb${side}`]), LEN.arm, LEN.fore), aD = arm.mid.clone().sub(sh).normalize(), fD = arm.end.clone().sub(arm.mid).normalize();
     const bend = arm.mid.clone().sub(sh.clone().add(arm.end).multiplyScalar(0.5)); if (bend.length() < 0.012) bend.copy(v(p[`elb${side}`]));
     const armQ = basis(aD, bend).multiply(r.arm), foreQ = basis(fD, bend).multiply(r.fore), handQ = basis(fD, v(p[`th${side}`])).multiply(r.hand);
     put(n('armU'), sh, swing(out.chest.rot, r.armD, aD).slerp(armQ, 0.35)); put(n('arm'), sh, armQ);
     put(n('foreU'), arm.mid, foreQ); put(n('fore'), arm.mid, foreQ.clone().slerp(handQ, 0.5)); put(n('hand'), arm.end, handQ);
     // La pierna.
-    const hip = B.hip.clone(); hip.x *= s; hip.sub(B.pelvis).applyQuaternion(out.pelvis.rot).add(out.pelvis.pos);
+    const hip = REST.hip.clone(); hip.x *= s; hip.sub(REST.pelvis).applyQuaternion(out.pelvis.rot).add(out.pelvis.pos);
     const [yaw, pitch] = p[`turn${side}`], lock = Math.max(0, Math.min(1, p[`free${side}`][0])), flex = p[`free${side}`][1];
-    const flatQ = euler(yaw, pitch, 0), off = B.ankle.clone().sub(pitch >= 0 ? B.ball : V(B.ankle.x, B.ball.y, B.ankle.z)); off.x *= s;
-    const [fx, fy, fz] = p[`foot${side}`], ball = V(fx * k + s * F.wide, lock * ((fy - REST.ball.y) * k + B.ball.y) + (1 - lock) * (floor + (fy - REST.ankle.y) * k), fz * k); if (pitch < 0) ball.add(B.ankle.clone().sub(B.ball).setY(0).multiply(V(s, 1, 1)).applyQuaternion(euler(yaw, 0, 0))); // (apoya el talón)
+    const flatQ = euler(yaw, pitch, 0), off = REST.ankle.clone().sub(pitch >= 0 ? REST.ball : V(REST.ankle.x, REST.ball.y, REST.ankle.z)); off.x *= s;
+    const ball = v(p[`foot${side}`]); if (pitch < 0) ball.add(REST.ankle.clone().sub(REST.ball).setY(0).multiply(V(s, 1, 1)).applyQuaternion(euler(yaw, 0, 0))); // (apoya el talón)
     const ankle = ball.addScaledVector(off.applyQuaternion(flatQ), lock);
-    const pole = v(p[`pole${side}`]), leg = limb(hip, ankle, pole, N.thigh, N.shin), tD = leg.mid.clone().sub(hip).normalize(), sD = leg.end.clone().sub(leg.mid).normalize();
+    const pole = v(p[`pole${side}`]), leg = limb(hip, ankle, pole, LEN.thigh, LEN.shin), tD = leg.mid.clone().sub(hip).normalize(), sD = leg.end.clone().sub(leg.mid).normalize();
     const knee = leg.mid.clone().sub(hip.clone().add(leg.end).multiplyScalar(0.5)); if (knee.length() < 0.012) knee.copy(pole);
     const legQ = basis(tD, knee).multiply(r.leg), shinQ = basis(sD, knee).multiply(r.shin);
     put(n('legU'), hip, swing(out.pelvis.rot, r.legD, tD).slerp(legQ, 0.4)); put(n('leg'), hip, legQ); put(n('shin'), leg.mid, shinQ);
     const footQ = shinQ.clone().multiply(euler(0, flex, 0)).slerp(flatQ, lock); put(n('foot'), leg.end, footQ);
-    const ballAt = B.ball.clone().sub(B.ankle); ballAt.x *= s;
+    const ballAt = REST.ball.clone().sub(REST.ankle); ballAt.x *= s;
     put(n('toes'), ballAt.applyQuaternion(footQ).add(leg.end), footQ.clone().slerp(euler(yaw, Math.min(0, pitch), 0), lock * (pitch > 0 ? 1 : 0)));
   }
   return out;
