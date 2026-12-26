@@ -137,24 +137,70 @@ export function drawShadow(ctx: CanvasRenderingContext2D, id: CharacterId, heigh
   g.addColorStop(0, `rgba(2,4,10,${0.72 * k})`); g.addColorStop(0.6, `rgba(2,4,10,${0.45 * k})`); g.addColorStop(1, 'rgba(2,4,10,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill(); ctx.restore();
 }
 
+// Coordenadas de las unidades de flash en la ilustración del octágono.
+// La secuencia usa el reloj del combate para respetar pausa y cámara lenta.
+const cameras = [[111, 390], [855, 388], [1159, 401], [1943, 409]] as const;
+const shots = [[0.85, 1], [2.1, 3], [2.86, 2], [4.45, 0], [5.72, 2], [6.59, 1], [8.1, 3], [9.22, 0]] as const;
+
+function ringsideFlash(ctx: CanvasRenderingContext2D, time: number, left: number, top: number, scale: number) {
+  const phase = time % 10.5;
+  for (const [start, index] of shots) {
+    const age = phase - start;
+    if (age < 0 || age >= 0.23) continue;
+    const [x, y] = cameras[index];
+    const cx = left + x * scale;
+    if (cx < -90 * scale || cx > ctx.canvas.width + 90 * scale) continue;
+    ctx.save();
+    ctx.translate(cx, top + y * scale);
+    ctx.scale(scale, scale);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = Math.min(1, age / 0.024) * Math.exp(-Math.max(0, age - 0.048) * 23);
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 98);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(0.1, '#effcff');
+    glow.addColorStop(0.26, 'rgba(181,225,255,.72)');
+    glow.addColorStop(1, 'rgba(101,166,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-98, -98, 196, 196);
+    ctx.fillStyle = '#f6fdff';
+    ctx.beginPath();
+    ctx.moveTo(-62, 0); ctx.lineTo(-6, -3); ctx.lineTo(0, -37); ctx.lineTo(6, -3);
+    ctx.lineTo(62, 0); ctx.lineTo(6, 3); ctx.lineTo(0, 37); ctx.lineTo(-6, 3);
+    ctx.closePath(); ctx.fill();
+    // Reflejo difuso sobre la lona debajo de la cámara.
+    ctx.translate(0, 183);
+    ctx.scale(1.4, 0.26);
+    ctx.globalAlpha *= 0.21;
+    ctx.fillStyle = glow;
+    ctx.fillRect(-98, -98, 196, 196);
+    ctx.restore();
+  }
+}
+
 export interface FighterView { render: (f: Fighter, time: number, dt: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
   const [backdrop, puppet] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id)]);
+  const octagon = stage === 'octagono';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, bones = false;
   return {
     render(f, time, dt) {
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       const wide = W > H, m = wide ? H / 3.2 : Math.min(H / 3.2, W / 2.5), floor = H * (wide ? 0.87 : 0.68);
-      const bh = Math.max(H * 1.25, W / (backdrop.naturalWidth / backdrop.naturalHeight) * 1.05), bw = bh * backdrop.naturalWidth / backdrop.naturalHeight, slack = Math.max(0, (bw - W) / 2) / m;
+      const bh = Math.max(H * (octagon ? (wide ? 1.18 : 1.29) : 1.25), W / (backdrop.naturalWidth / backdrop.naturalHeight) * 1.05), bw = bh * backdrop.naturalWidth / backdrop.naturalHeight, slack = Math.max(0, (bw - W) / 2) / m;
       const follow = Math.min(1, dt * 5), want = Math.max(-slack, Math.min(slack, Math.max(-ARENA, Math.min(ARENA, f.x)) * (wide ? 0.62 : 1))); camX += (want - camX) * follow;
       camY += (Math.max(0, f.y - 0.1) * 0.85 - camY) * Math.min(1, dt * 10);
-      const lift = Math.min(camY * m, bh * 0.15);
+      const ground = octagon && !wide ? 0.75 : 0.84;
+      const lift = Math.min(camY * m, bh * 0.15, bh * ground - floor);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(backdrop, W / 2 - bw / 2 - camX * m, floor - bh * 0.84 + lift, bw, bh);
+      const left = (W - bw) / 2 - camX * m;
+      const top = floor - bh * ground + lift;
+      ctx.drawImage(backdrop, left, top, bw, bh);
       ctx.fillStyle = `rgba(5,8,20,${dim})`; ctx.fillRect(0, 0, W, H); // (más apagado que los personajes)
-      const under = floor - bh * 0.84 + lift + bh; if (under < H) { ctx.fillStyle = '#0a0d14'; ctx.fillRect(0, under - 1, W, H - under + 1); }
-      if (floor - bh * 0.84 + lift > 0) { ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, W, floor - bh * 0.84 + lift + 1); }
+      const under = top + bh; if (under < H) { ctx.fillStyle = '#0a0d14'; ctx.fillRect(0, under - 1, W, H - under + 1); }
+      if (top > 0) { ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, W, top + 1); }
+      if (octagon && !reducedMotion.matches) ringsideFlash(ctx, time, left, top, bh / backdrop.naturalHeight);
       ctx.translate(W / 2 + (f.x - camX) * m, floor + lift); ctx.scale(m, -m); drawShadow(ctx, id, f.y); ctx.translate(0, f.y); puppet.draw(ctx, f, time, dt, bones);
     },
     resize(w, h, ratio) { W = canvas.width = Math.max(1, Math.round(w * ratio)); H = canvas.height = Math.max(1, Math.round(h * ratio)); },
