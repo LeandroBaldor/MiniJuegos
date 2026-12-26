@@ -26,6 +26,9 @@ test('Reloj: se abre tocando el reloj, ocupa toda la pantalla, muestra día, fec
       return Math.min(...['.ck-hour', '.ck-side .ck-digits'].map(part => { const b = document.querySelector(part)!.getBoundingClientRect(); return Math.min(b.left - box.left, box.right - b.right) / box.width; }));
     }), { message: `${w}x${h}` }).toBeGreaterThan(.025);
   }
+  // El segundero termina a la misma altura que los números grandes.
+  const bottom = async (part: string) => { const b = (await page.locator(part).boundingBox())!; return b.y + b.height; };
+  expect(Math.abs(await bottom('.ck-side .ck-digits') - await bottom('.ck-hour .ck-digits'))).toBeLessThan(1);
   await page.getByRole('button', { name: 'Volver' }).click();
   await expect(ck).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Abrir el reloj' })).toBeVisible();
