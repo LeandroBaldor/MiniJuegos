@@ -78,6 +78,7 @@ describe('Land of Fighters: el cuerpo', () => {
   it('cada parte la mueve el hueso que corresponde', () => {
     const main = (x: number, y: number, z: number) => weights(x, y, z).sort((a, b) => b[1] - a[1])[0];
     const head = main(0, 1.72, 0.05), kneeL = main(0.11, 0.3, 0), kneeR = main(-0.11, 0.3, 0);
-    expect(head[1]).toBeGreaterThan(0.95); expect(kneeL[1]).toBeGreaterThan(0.95); expect(kneeR[0]).not.toBe(kneeL[0]);
+    expect(head[1]).toBeGreaterThan(0.95); expect(main(0, 1.587, 0.08)).toEqual([head[0], 1]); // (el mentón también es de la cabeza)
+    expect(kneeL[1]).toBeGreaterThan(0.95); expect(kneeR[0]).not.toBe(kneeL[0]);
   });
 });

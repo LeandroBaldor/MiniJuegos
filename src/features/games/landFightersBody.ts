@@ -6,21 +6,22 @@ import { BONES, REST, type BoneName } from './landFightersRig';
 
 type P = readonly [number, number, number];
 type Part = 0 | 1 | 2; // tronco, brazo, pierna
-type Shape = { part: Part; k: number; cut?: boolean; f: (x: number, y: number, z: number) => number };
+type Form = { f: (x: number, y: number, z: number) => number; c: P; r: number }; // la distancia y la esfera que la contiene
+type Shape = Form & { part: Part; k: number; cut?: boolean };
 const hyp = Math.hypot;
-const ball = (c: P, r: P): Shape['f'] => (x, y, z) => { // elipsoide
+const ball = (c: P, r: P): Form => ({ c, r: Math.max(...r), f: (x, y, z) => { // elipsoide
   const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], k0 = hyp(a, b, d), k1 = hyp(a / r[0], b / r[1], d / r[2]);
   return k1 < 1e-6 ? -Math.min(...r) : k0 * (k0 - 1) / k1;
-};
-const cone = (a: P, b: P, r1: number, r2: number): Shape['f'] => { // cápsula con un radio en cada punta
+} });
+const cone = (a: P, b: P, r1: number, r2: number): Form => { // cápsula con un radio en cada punta
   const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], l2 = bx * bx + by * by + bz * bz, rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2;
-  return (x, y, z) => {
+  return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: Math.sqrt(l2) / 2 + Math.max(r1, r2), f: (x, y, z) => {
     const px = x - a[0], py = y - a[1], pz = z - a[2], w = px * bx + py * by + pz * bz, q = w - l2;
     const cx = px * l2 - bx * w, cy = py * l2 - by * w, cz = pz * l2 - bz * w, x2 = cx * cx + cy * cy + cz * cz, y2 = w * w * l2, z2 = q * q * l2, k = Math.sign(rr) * rr * rr * x2;
     if (Math.sign(q) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
     if (Math.sign(w) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
     return (Math.sqrt(x2 * a2 * il2) + w * rr) * il2 - r1;
-  };
+  } };
 };
 // Puntos a lo largo de un hueso: `t` de 0 a 1, corrido hacia adelante y hacia afuera.
 const along = (a: Vector3, b: Vector3, t: number, front = 0, side = 0): P => {
@@ -30,9 +31,9 @@ const along = (a: Vector3, b: Vector3, t: number, front = 0, side = 0): P => {
 const R = REST, arr = (v: Vector3): P => [v.x, v.y, v.z];
 
 const SHAPES: Shape[] = [];
-const T = (k: number, f: Shape['f'], cut = false) => SHAPES.push({ part: 0, k, f, cut });
-const A = (k: number, f: Shape['f'], cut = false) => SHAPES.push({ part: 1, k, f, cut });
-const L = (k: number, f: Shape['f'], cut = false) => SHAPES.push({ part: 2, k, f, cut });
+const T = (k: number, form: Form, cut = false) => SHAPES.push({ part: 0, k, cut, ...form });
+const A = (k: number, form: Form, cut = false) => SHAPES.push({ part: 1, k, cut, ...form });
+const L = (k: number, form: Form, cut = false) => SHAPES.push({ part: 2, k, cut, ...form });
 // --- Tronco
 T(0, ball([0, 0.965, 0], [0.142, 0.1, 0.098]));
 T(0.05, ball([0, 1.09, 0.004], [0.126, 0.14, 0.088]));
@@ -112,7 +113,11 @@ const carve = (a: number, b: number, k: number) => -blend(-a, b, k);
 const D = [0, 0, 0]; // la distancia a cada parte (tronco, brazo, pierna)
 export function field(x: number, y: number, z: number): number {
   x = Math.abs(x); D[0] = D[1] = D[2] = 9;
-  for (const s of SHAPES) { const d = s.f(x, y, z); D[s.part] = s.cut ? carve(D[s.part], d, s.k) : blend(D[s.part], d, s.k); }
+  for (const s of SHAPES) {
+    // (si está tan lejos que no puede cambiar nada, no se calcula)
+    const now = D[s.part], lim = (s.cut ? -now : now) + 2 * s.k + s.r, qx = x - s.c[0], qy = y - s.c[1], qz = z - s.c[2]; if (now < 9 && (lim <= 0 || qx * qx + qy * qy + qz * qz > lim * lim)) continue;
+    const d = s.f(x, y, z); D[s.part] = s.cut ? carve(D[s.part], d, s.k) : blend(D[s.part], d, s.k);
+  }
   D[2] = Math.max(D[2], -y);
   return blend(blend(D[0], D[1], 0.022), D[2], 0.028);
 }
@@ -148,7 +153,9 @@ function mesh(h: number) {
       if (!a) q.reverse(); index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
     }
   }
-  return { pos, index };
+  const twin = new Int32Array(pos.length / 3); // el punto espejado de cada uno: se calcula una sola mitad
+  for (let k = 0; k < Z - 1; k++) for (let j = 0; j < H - 1; j++) for (let i = 0; i < nx; i++) { const a = at[id(i, j, k)], b = at[id(W - 2 - i, j, k)]; if (a >= 0) { twin[a] = b; twin[b] = b; } }
+  return { pos, index, twin };
 }
 const G = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
 function gradient(x: number, y: number, z: number, e: number): P {
@@ -177,7 +184,7 @@ export function weights(x: number, y: number, z: number): [number, number][] {
   }
   const rest = 1 - arm - leg;
   if (rest > 0) {
-    const a = ss(1.0, 1.11, y), b = ss(1.13, 1.28, y), n = ss(1.45, 1.535, y - z * 0.35), hd = ss(1.555, 1.61, y - z * 0.45);
+    const a = ss(1.0, 1.11, y), b = ss(1.13, 1.28, y), n = ss(1.45, 1.535, y - z * 0.35), hd = ss(1.572, 1.618, y + z * 0.6);
     add('pelvis', rest * (1 - a)); add('spine', rest * a * (1 - b)); add('chest', rest * a * b * (1 - n)); add('neck', rest * n * (1 - hd)); add('head', rest * n * hd);
   }
   const top = [...w].sort((q, r) => r[1] - q[1]).slice(0, 4), sum = top.reduce((q, r) => q + r[1], 0) || 1;
@@ -186,12 +193,19 @@ export function weights(x: number, y: number, z: number): [number, number][] {
 
 // `h`: el tamaño de cada cuadradito de la malla (más chico = más detalle).
 export function bodyGeometry(h = 0.0072): BufferGeometry {
-  const { pos, index } = mesh(h), n = pos.length / 3, nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), xyz = new Float32Array(pos);
+  const { pos, index, twin } = mesh(h), n = pos.length / 3, nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), xyz = new Float32Array(pos);
   for (let i = 0; i < n; i++) {
+    if (twin[i] !== i) continue;
     let x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2];
     { const g = gradient(x, y, z, h * 0.3), d = Math.max(-h, Math.min(h, field(x, y, z))); x -= g[0] * d * 0.9; y -= g[1] * d * 0.9; z -= g[2] * d * 0.9; } // se apoya justo sobre la piel
     xyz.set([x, y, z], i * 3); nor.set(gradient(x, y, z, h * 0.35), i * 3);
     weights(x, y, z).forEach(([b, v], c) => { si[i * 4 + c] = b; sw[i * 4 + c] = v; });
+  }
+  const other = BONES.map(b => INDEX[(/L$/.test(b) ? `${b.slice(0, -1)}R` : b) as BoneName]);
+  for (let i = 0; i < n; i++) {
+    const t = twin[i]; if (t === i) continue;
+    for (let c = 0; c < 3; c++) { const g = c ? 1 : -1; xyz[i * 3 + c] = g * xyz[t * 3 + c]; nor[i * 3 + c] = g * nor[t * 3 + c]; }
+    for (let c = 0; c < 4; c++) { si[i * 4 + c] = other[si[t * 4 + c]]; sw[i * 4 + c] = sw[t * 4 + c]; }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(xyz, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3));
