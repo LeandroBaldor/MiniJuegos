@@ -51,7 +51,7 @@ def rounded(p):
 SH,HP=C['hide']; F={k:poly(rounded(v) if k in('torso','tail') else v) for k,v in C.get('fill',{}).items()}
 def capsule(p,q,r): # del hombro o la cadera hacia la articulación
     p,q=np.array(p,float),np.array(q,float); v=q-p; t=np.clip(((xx-p[0])*v[0]+(yy-p[1])*v[1])/(v@v),0,.6); return np.clip((r-np.hypot(xx-p[0]-t*v[0],yy-p[1]-t*v[1]))/8+.5,0,1)
-for k,p,q,r in(('upN','shN','elN',SH),('upF','shF','elF',SH*.8),('thighN','hipN','kneeN',HP),('thighF','hipF','kneeF',HP)): F[k]=capsule(P[p],P[q],r)
+for k,p,q,r in(('upN','shN','elN',SH),('upF','shF','elF',SH*.8),('thighN','hipN','kneeN',HP),('thighF','hipF','kneeF',HP)): F[k]=np.maximum(F.get(k,0),capsule(P[p],P[q],r)) # (y lo que diga `fill`)
 boxes={}; S=.64
 for k,m in M.items():
     al2=al*m; col=rgb
