@@ -1,8 +1,8 @@
-// Land of Fighters: de acá salen los dibujos 2D del Modelo. El cuerpo se arma músculo por músculo con formas que se funden
-// entre sí, y `dibujar.ts` lo retrata parte por parte, con tinta y pocas sombras. El juego usa solo los dibujos (el .webp):
-// esto se corre una vez, cuando se quiere cambiar el cuerpo. Medidas en metros, en la postura de reposo de `REST`.
-import { BufferAttribute, BufferGeometry, Quaternion, Vector3 } from 'three';
-import { REST } from '../../src/features/games/landFightersRig';
+// Land of Fighters: el cuerpo del luchador. No es un archivo 3D: se modela acá, músculo por músculo, con formas que se
+// funden entre sí (campos de distancia), se convierte en una sola malla y a cada punto se le dice qué huesos lo mueven.
+// Todo en metros, en la postura de reposo de `REST` (brazos a 45°). Se modela la mitad izquierda; la otra es el espejo.
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { BONES, REST, type BoneName } from './landFightersRig';
 
 type P = readonly [number, number, number];
 type Part = 0 | 1 | 2; // tronco, brazo, pierna
@@ -124,13 +124,13 @@ export function field(x: number, y: number, z: number): number {
 
 // ------------------------------------------------------------------ De las formas a la malla (surface nets)
 const BOX = { x: 0.64, y0: -0.024, y1: 1.824, z0: -0.17, z1: 0.23 };
-function mesh(h: number, field: (x: number, y: number, z: number) => number, twin = true) {
+function mesh(h: number) {
   const nx = Math.ceil(BOX.x / h), W = nx * 2 + 1, H = Math.ceil((BOX.y1 - BOX.y0) / h) + 1, Z = Math.ceil((BOX.z1 - BOX.z0) / h) + 1;
   const val = new Float32Array(W * H * Z).fill(1), id = (i: number, j: number, k: number) => i + W * (j + H * k), S = 8, half = S * h * 0.9;
   for (let k0 = 0; k0 < Z; k0 += S) for (let j0 = 0; j0 < H; j0 += S) for (let i0 = 0; i0 <= nx; i0 += S) { // de a bloques: los que quedan lejos de la piel no se calculan
     const c = field((i0 + S / 2) * h, BOX.y0 + (j0 + S / 2) * h, BOX.z0 + (k0 + S / 2) * h), far = Math.abs(c) > half * 1.7;
     for (let k = k0; k < Math.min(Z, k0 + S); k++) for (let j = j0; j < Math.min(H, j0 + S); j++) for (let i = i0; i <= Math.min(nx, i0 + S - 1); i++) {
-      const v = far ? c : field(i * h, BOX.y0 + j * h, BOX.z0 + k * h); val[id(nx + i, j, k)] = v; if (twin) val[id(nx - i, j, k)] = v;
+      const v = far ? c : field(i * h, BOX.y0 + j * h, BOX.z0 + k * h); val[id(nx + i, j, k)] = v; val[id(nx - i, j, k)] = v;
     }
   }
   const at = new Int32Array(W * H * Z).fill(-1), pos: number[] = [], index: number[] = [], e = [1, W, W * H];
@@ -153,35 +153,62 @@ function mesh(h: number, field: (x: number, y: number, z: number) => number, twi
       if (!a) q.reverse(); index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
     }
   }
-  return { pos, index };
+  const twin = new Int32Array(pos.length / 3); // el punto espejado de cada uno: se calcula una sola mitad
+  for (let k = 0; k < Z - 1; k++) for (let j = 0; j < H - 1; j++) for (let i = 0; i < nx; i++) { const a = at[id(i, j, k)], b = at[id(W - 2 - i, j, k)]; if (a >= 0) { twin[a] = b; twin[b] = b; } }
+  return { pos, index, twin };
 }
 const G = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
-function gradient(field: (x: number, y: number, z: number) => number, x: number, y: number, z: number, e: number): P {
+function gradient(x: number, y: number, z: number, e: number): P {
   let gx = 0, gy = 0, gz = 0; for (const [a, b, c] of G) { const d = field(x + a * e, y + b * e, z + c * e); gx += a * d; gy += b * d; gz += c * d; }
   const l = hyp(gx, gy, gz) || 1; return [gx / l, gy / l, gz / l];
 }
 
-// ------------------------------------------------------------------ Las partes sueltas
+// ------------------------------------------------------------------ Qué huesos mueven cada punto
 const ss = (a: number, b: number, x: number) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const INDEX = Object.fromEntries(BONES.map((b, i) => [b, i])) as Record<BoneName, number>;
+const proj = (p: Vector3, a: Vector3, b: Vector3) => p.clone().sub(a).dot(b.clone().sub(a)) / a.distanceToSquared(b);
 const bend = (p: Vector3, a: Vector3, j: Vector3, b: Vector3) => p.clone().sub(j).dot(j.clone().sub(a).normalize().add(b.clone().sub(j).normalize()).normalize()); // de qué lado de la articulación está
-// El giro que endereza el antebrazo o la canilla, y cómo queda un punto (o una dirección) de ahí para abajo.
-export function straight(part: 1 | 2) {
-  const [a, j, b] = part === 1 ? [R.shoulder, R.elbow, R.wrist] : [R.hip, R.knee, R.ankle], q = new Quaternion().setFromUnitVectors(b.clone().sub(j).normalize(), j.clone().sub(a).normalize());
-  return { point: (p: Vector3) => p.clone().sub(j).applyQuaternion(q).add(j), dir: (v: Vector3) => v.clone().applyQuaternion(q) };
-}
-// Una parte suelta (0 tronco y cabeza, 1 brazo, 2 pierna), con el brazo y la pierna izquierdos estirados derechos.
-export function partGeometry(part: Part, h = 0.004): BufferGeometry {
-  const f = (x: number, y: number, z: number) => { field(x, y, z); return D[part]; };
-  const { pos, index } = mesh(h, f, part === 0), n = pos.length / 3, xyz = new Float32Array(pos), nor = new Float32Array(n * 3), rest = new Float32Array(n * 3);
-  const [a, j, b] = part === 1 ? [R.shoulder, R.elbow, R.wrist] : [R.hip, R.knee, R.ankle];
-  const q = new Quaternion().setFromUnitVectors(b.clone().sub(j).normalize(), j.clone().sub(a).normalize()), p = new Vector3(), g = new Vector3();
-  for (let i = 0; i < n; i++) {
-    let [x, y, z] = [xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]];
-    const d = Math.max(-h, Math.min(h, f(x, y, z))), u = gradient(f, x, y, z, h * 0.4); x -= u[0] * d; y -= u[1] * d; z -= u[2] * d;
-    rest.set([x, y, z], i * 3); p.set(x, y, z); g.set(...gradient(f, x, y, z, h * 0.5));
-    if (part) { const w = ss(-0.035, 0.035, bend(p, a, j, b)); if (w > 0) { p.lerp(p.clone().sub(j).applyQuaternion(q).add(j), w); g.lerp(g.clone().applyQuaternion(q), w).normalize(); } }
-    xyz.set([p.x, p.y, p.z], i * 3); nor.set([g.x, g.y, g.z], i * 3);
+export function weights(x: number, y: number, z: number): [number, number][] {
+  field(x, y, z); const s = x < 0 ? 'R' : 'L', p = new Vector3(Math.abs(x), y, z), w = new Map<BoneName, number>(), add = (b: BoneName, v: number) => { if (v > 0.001) w.set(b, (w.get(b) ?? 0) + v); };
+  const arm = ss(-0.03, 0.034, D[0] - D[1]) * ss(0.1, 0.16, p.x);
+  const leg = (1 - arm) * ss(-0.075, 0.07, (p.x - R.hip.x) * 0.38 - (y - R.hip.y + 0.012) * 0.925) * ss(-0.002, 0.03, p.x);
+  if (arm > 0) {
+    const e = ss(-0.032, 0.032, bend(p, R.shoulder, R.elbow, R.wrist)), h = ss(-0.022, 0.018, bend(p, R.elbow, R.wrist, R.knuckle)), up = arm * (1 - e), lo = arm * e * (1 - h);
+    const tw = ss(0.1, 0.75, proj(p, R.shoulder, R.elbow)), t2 = ss(0.05, 0.95, proj(p, R.elbow, R.wrist));
+    add(`armU${s}`, up * (1 - tw)); add(`arm${s}`, up * tw); add(`hand${s}`, arm * e * h);
+    add(`foreU${s}`, lo * Math.max(0, 1 - t2 * 2)); add(`fore${s}`, lo * (1 - Math.abs(t2 * 2 - 1))); add(`hand${s}`, lo * Math.max(0, t2 * 2 - 1));
   }
-  const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(xyz, 3)); geo.setAttribute('normal', new BufferAttribute(nor, 3)); geo.setAttribute('rest', new BufferAttribute(rest, 3)); geo.setIndex(index);
-  return geo;
+  if (leg > 0) {
+    const k = ss(-0.045, 0.045, bend(p, R.hip, R.knee, R.ankle)), f = ss(-0.028, 0.03, (R.ankle.y + 0.012 - y) * 0.86 + (z - R.ankle.z - 0.02) * 0.5), t = ss(-0.014, 0.014, z - R.ball.z + (y - 0.02) * 0.4), tw = ss(0.05, 0.8, proj(p, R.hip, R.knee));
+    add(`legU${s}`, leg * (1 - k) * (1 - tw)); add(`leg${s}`, leg * (1 - k) * tw); add(`shin${s}`, leg * k * (1 - f)); add(`foot${s}`, leg * k * f * (1 - t)); add(`toes${s}`, leg * k * f * t);
+  }
+  const rest = 1 - arm - leg;
+  if (rest > 0) {
+    const a = ss(1.0, 1.11, y), b = ss(1.13, 1.28, y), n = ss(1.45, 1.535, y - z * 0.35), hd = ss(1.572, 1.618, y + z * 0.6);
+    add('pelvis', rest * (1 - a)); add('spine', rest * a * (1 - b)); add('chest', rest * a * b * (1 - n)); add('neck', rest * n * (1 - hd)); add('head', rest * n * hd);
+  }
+  const top = [...w].sort((q, r) => r[1] - q[1]).slice(0, 4), sum = top.reduce((q, r) => q + r[1], 0) || 1;
+  return top.map(([b, v]) => [INDEX[b], v / sum]);
+}
+
+// `h`: el tamaño de cada cuadradito de la malla (más chico = más detalle).
+export function bodyGeometry(h = 0.0072): BufferGeometry {
+  const { pos, index, twin } = mesh(h), n = pos.length / 3, nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), xyz = new Float32Array(pos);
+  for (let i = 0; i < n; i++) {
+    if (twin[i] !== i) continue;
+    let x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2];
+    { const g = gradient(x, y, z, h * 0.3), d = Math.max(-h, Math.min(h, field(x, y, z))); x -= g[0] * d * 0.9; y -= g[1] * d * 0.9; z -= g[2] * d * 0.9; } // se apoya justo sobre la piel
+    xyz.set([x, y, z], i * 3); nor.set(gradient(x, y, z, h * 0.35), i * 3);
+    weights(x, y, z).forEach(([b, v], c) => { si[i * 4 + c] = b; sw[i * 4 + c] = v; });
+  }
+  const other = BONES.map(b => INDEX[(/L$/.test(b) ? `${b.slice(0, -1)}R` : b) as BoneName]);
+  for (let i = 0; i < n; i++) {
+    const t = twin[i]; if (t === i) continue;
+    for (let c = 0; c < 3; c++) { const g = c ? 1 : -1; xyz[i * 3 + c] = g * xyz[t * 3 + c]; nor[i * 3 + c] = g * nor[t * 3 + c]; }
+    for (let c = 0; c < 4; c++) { si[i * 4 + c] = other[si[t * 4 + c]]; sw[i * 4 + c] = sw[t * 4 + c]; }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(xyz, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3));
+  g.setAttribute('skinIndex', new BufferAttribute(si, 4)); g.setAttribute('skinWeight', new BufferAttribute(sw, 4)); g.setIndex(index);
+  return g;
 }
