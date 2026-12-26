@@ -23,7 +23,7 @@ test('Reloj: se abre tocando el reloj, ocupa toda la pantalla, muestra día, fec
     // (todo se mide en el mismo instante: en las tablets la página cambia de escala un momento después de girar)
     await expect.poll(() => page.evaluate(() => {
       const box = document.querySelector('.ck-lcd')!.getBoundingClientRect();
-      return Math.min(...['.ck-hour', '.ck-side .ck-digits', '.ck-side button'].map(part => { const b = document.querySelector(part)!.getBoundingClientRect(); return Math.min(b.left - box.left, box.right - b.right) / box.width; }));
+      return Math.min(...['.ck-hour', '.ck-side .ck-digits'].map(part => { const b = document.querySelector(part)!.getBoundingClientRect(); return Math.min(b.left - box.left, box.right - b.right) / box.width; }));
     }), { message: `${w}x${h}` }).toBeGreaterThan(.025);
   }
   await page.getByRole('button', { name: 'Volver' }).click();

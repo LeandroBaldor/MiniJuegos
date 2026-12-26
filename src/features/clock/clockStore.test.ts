@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ClockState, EMPTY, LATE, advance, formatTimer, formatWatch, hourParts, nextAt } from './clockStore';
+import { type ClockState, EMPTY, LATE, advance, formatHour, formatTimer, formatWatch, nextAt } from './clockStore';
 
 const at = (d: number, h: number, m: number, s = 0) => new Date(2026, 11, d, h, m, s).getTime(); // 25/12/2026 = viernes
 const withAlarm = (days: number[], next: number): ClockState => ({ ...EMPTY, alarms: [{ id: 'a', time: '07:30', days, on: true, next }] });
@@ -30,7 +30,6 @@ describe('reloj', () => {
     expect(formatTimer(3_661_001)).toBe('01:01:02');
     expect(formatWatch(61_239)).toEqual({ main: '01:01', cents: '23' });
     expect(formatWatch(3_600_000)).toEqual({ main: '01:00:00', cents: '00' });
-    expect(hourParts(0, 5, true)).toEqual({ hm: '12:05', suffix: 'AM' });
-    expect(hourParts(20, 6, false)).toEqual({ hm: '20:06', suffix: '24H' });
+    expect(formatHour(new Date(2026, 11, 26, 0, 5))).toBe('00:05');
   });
 });

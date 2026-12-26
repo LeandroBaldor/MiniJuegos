@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  type Alarm, cancelSnooze, formatTimer, formatWatch, getClock, hourParts, lapWatch, onClock, pauseTimer, pending, removeAlarm, resetTimer, resetWatch,
-  saveAlarm, setTimer, startTimer, timerLeft, toggleAlarm, toggleH12, toggleWatch, watchTime,
+  type Alarm, cancelSnooze, formatHour, formatTimer, formatWatch, getClock, lapWatch, onClock, pauseTimer, pending, removeAlarm, resetTimer, resetWatch,
+  saveAlarm, setTimer, startTimer, timerLeft, toggleAlarm, toggleWatch, watchTime,
 } from './clockStore';
 import { Digits } from './Digits';
 import './clock.css';
@@ -83,11 +83,10 @@ function dayText(days: number[]) {
 }
 
 function Alarms() {
-  const { alarms, h12, snooze } = useClock();
+  const { alarms, snooze } = useClock();
   const [editing, setEditing] = useState<string | null>(null);
   const [time, setTime] = useState('07:00');
   const [days, setDays] = useState<number[]>([]);
-  const show = (t: string) => { const [h, m] = t.split(':').map(Number), p = hourParts(h, m, h12); return <>{p.hm}{h12 && <small>{p.suffix}</small>}</>; };
   const edit = (a: Alarm) => { setEditing(a.id); setTime(a.time); setDays(a.days); };
   const done = () => { setEditing(null); setDays([]); };
   return <>
@@ -104,7 +103,7 @@ function Alarms() {
       {snooze && <li><span className="ck-alarm"><b className="ck-seg">{two(new Date(snooze.at).getHours())}:{two(new Date(snooze.at).getMinutes())}</b><span>Pospuesta</span></span>
         <button type="button" className="ck-x" aria-label="Cancelar la alarma pospuesta" onClick={cancelSnooze}>×</button></li>}
       {alarms.map(a => <li key={a.id} className={a.on ? undefined : 'is-off'}>
-        <button type="button" className="ck-alarm" title="Cambiar esta alarma" aria-label={`Cambiar la alarma de las ${a.time}`} onClick={() => edit(a)}><b className="ck-seg">{show(a.time)}</b><span>{dayText(a.days)}</span></button>
+        <button type="button" className="ck-alarm" title="Cambiar esta alarma" aria-label={`Cambiar la alarma de las ${a.time}`} onClick={() => edit(a)}><b className="ck-seg">{a.time}</b><span>{dayText(a.days)}</span></button>
         <button type="button" role="switch" className="ck-switch" aria-checked={a.on} aria-label={`Alarma de las ${a.time}`} onClick={() => toggleAlarm(a.id)} />
         <button type="button" className="ck-x" aria-label={`Borrar la alarma de las ${a.time}`} onClick={() => { removeAlarm(a.id); if (editing === a.id) done(); }}>×</button>
       </li>)}
@@ -188,10 +187,9 @@ export function ClockPage() {
     return () => { document.documentElement.style.overflow = overflow; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
   }, []);
   const full = () => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {}); };
-  const { hm, suffix } = hourParts(date.getHours(), date.getMinutes(), s.h12);
   const day = DAYS[date.getDay()], dmy = `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
   const next = [...s.alarms.filter(a => a.on && a.next !== null).map(a => a.next!), ...(s.snooze ? [s.snooze.at] : [])].sort((a, b) => a - b)[0];
-  const nextDate = next === undefined ? null : new Date(next), nextHour = nextDate && hourParts(nextDate.getHours(), nextDate.getMinutes(), s.h12);
+  const nextDate = next === undefined ? null : new Date(next);
   const busy: Record<string, boolean> = { alarma: next !== undefined, temporizador: s.timer.endAt !== null, cronometro: s.watch.startAt !== null };
   return createPortal(<div className="ck" role="main" aria-label="Reloj">
     <Edge second={date.getSeconds()} />
@@ -202,12 +200,12 @@ export function ClockPage() {
         <button type="button" className="ck-btn ck-full" onClick={full} aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg></button>
       </div>
       <div className="ck-status">
-        <span title="Próxima alarma"><Icon d={BELL} /><b className="ck-seg">{nextHour ? nextHour.hm : '--:--'}</b>{nextDate && nextHour && <small>{s.h12 && `${nextHour.suffix} `}{nextDate.toDateString() === date.toDateString() ? 'hoy' : DAYS[nextDate.getDay()]}</small>}</span>
+        <span title="Próxima alarma"><Icon d={BELL} /><b className="ck-seg">{nextDate ? formatHour(nextDate) : '--:--'}</b>{nextDate && <small>{nextDate.toDateString() === date.toDateString() ? 'hoy' : DAYS[nextDate.getDay()]}</small>}</span>
         <span title="Temporizador"><Icon d={GLASS} /><b className="ck-seg">{formatTimer(timerLeft(s, now))}</b></span>
       </div>
       <div className="ck-lcd"><div className="ck-lcd-in" role="timer" aria-label={`Son las ${two(date.getHours())}:${two(date.getMinutes())}`}>
-        <span className="ck-hour"><Digits text={hm} /></span>
-        <span className="ck-side"><Digits text={two(date.getSeconds())} /><i /><button type="button" onClick={toggleH12} title="Cambiar entre 24 y 12 horas" aria-label={s.h12 ? 'Pasar a 24 horas' : 'Pasar a 12 horas'}>{suffix}</button></span>
+        <span className="ck-hour"><Digits text={formatHour(date)} /></span>
+        <span className="ck-side"><Digits text={two(date.getSeconds())} /></span>
       </div></div>
       <div className="ck-tools">
         <div className="ck-tabs" role="group" aria-label="Herramientas">{TOOLS.map(t => <button key={t.id} type="button" aria-pressed={tool === t.id} className={busy[t.id] ? 'is-busy' : undefined} onClick={() => setTool(t.id)}><Icon d={t.icon} />{t.name}</button>)}</div>

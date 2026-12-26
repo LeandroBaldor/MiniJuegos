@@ -42,15 +42,13 @@
 /* La hora: ocupa todo el ancho y crece hasta llenar el lugar. */
 /* Colores del reloj digital que pasó el usuario (solo este recuadro): números verdes encendidos sobre verde casi negro. */
 .ck-lcd{container-type:size;min-height:0;border:3px solid #0a8a4a;border-radius:clamp(14px,2vw,34px);background:linear-gradient(150deg,#014a06,#002d05 45%,#001803);color:#05fc88}
-/* La hora con los segundos mide 4,3 veces su alto (.ck-hour 3,34 + separación 0,2 + .ck-side 0,76): con esa cuenta
+/* La hora con los segundos mide 4,4 veces su alto (.ck-hour 3,34 + separación 0,2 + .ck-side 0,86): con esa cuenta
    nunca pasa del 91% del recuadro, y si sobra ancho se estira hasta 1,4. */
-.ck-lcd-in{display:flex;height:100%;align-items:center;justify-content:center;gap:.2em;font-size:min(80cqh,calc(91cqw / 4.3));transform:scaleX(clamp(1,tan(atan2(91cqw,344cqh)),1.4));filter:drop-shadow(0 0 .035em #05fc8880)}
+.ck-lcd-in{display:flex;height:100%;align-items:center;justify-content:center;gap:.2em;font-size:min(80cqh,calc(91cqw / 4.4));transform:scaleX(clamp(1,tan(atan2(91cqw,352cqh)),1.4));filter:drop-shadow(0 0 .035em #05fc8880)}
 .ck-digits{display:block;height:1em;width:auto;fill:currentColor}
 .ck-hour{flex:none}
-.ck-side{display:flex;flex:none;flex-direction:column;align-items:center;gap:.09em;width:.76em}
-.ck-side .ck-digits{height:.46em}
-.ck .ck-side>button{font-family:DSEG14,monospace;font-size:.24em;line-height:1;padding:.1em 0;-webkit-text-stroke:.018em currentColor}
-.ck-side i{width:.62em;height:.035em;background:currentColor}
+.ck-side{flex:none}
+.ck-side .ck-digits{height:.6em}
 
 .ck-tools{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:clamp(.6rem,1.2vw,1.2rem);height:clamp(15.5rem,35vh,21rem);min-height:0}
 .ck-tabs{display:none}
@@ -177,10 +175,8 @@
 .ck-lcd{position:relative;border:5px solid transparent;border-radius:clamp(18px,2.2vw,36px);background:linear-gradient(#04010c,#020106) padding-box,linear-gradient(115deg,#7ff1ff,#19c8ff 30%,#19e3ff 60%,#7ff1ff) border-box;box-shadow:0 0 8px #19d4ff,0 0 26px #199cff99,inset 0 0 0 2px #b8f6ff33,inset 0 0 22px #126ad680;color:#35ff4b}
 .ck-lcd::before,.ck-lcd::after{content:"";position:absolute;top:3%;bottom:3%;left:.6%;width:12.5%;background:url("./assets/neon-panal.svg") left center/contain no-repeat}
 .ck-lcd::after{left:auto;right:.6%;transform:scaleX(-1)}
-.ck-lcd-in{position:relative;z-index:1;font-size:min(80cqh,calc(88cqw / 4.3));transform:scaleX(clamp(1,tan(atan2(88cqw,344cqh)),1.4));filter:drop-shadow(0 0 .03em #35ff4b8c)}
+.ck-lcd-in{position:relative;z-index:1;font-size:min(80cqh,calc(88cqw / 4.4));transform:scaleX(clamp(1,tan(atan2(88cqw,352cqh)),1.4));filter:drop-shadow(0 0 .03em #35ff4b8c)}
 .ck-side .ck-digits{color:var(--sun)}
-.ck-side i{background:var(--pink);height:.028em;border-radius:1em}
-.ck .ck-side>button{font:400 .36em/1 "Reloj Puntos",monospace;color:var(--lcd);-webkit-text-stroke:0;padding:.08em 0 0}
 
 /* Las tres opciones: esquinas cortadas, borde de celeste a violeta y rosa. */
 .ck-tool{position:relative;z-index:0;padding:.7rem 1rem .8rem;border:0;border-radius:22px;background:none;clip-path:none;box-shadow:0 0 12px #19b8ff80;--cut:18px}
@@ -225,7 +221,7 @@
 
 @media(min-width:1600px) and (min-height:800px){.ck .ck-tool h2{font-size:30px;font-family:"Reloj Puntos",monospace}}
 /* En la compu la hora deja lugar al panal de los costados (como en la referencia): se estira menos, no baja. */
-@media(min-width:961px) and (min-height:561px){.ck-lcd-in{font-size:min(80cqh,calc(80cqw / 4.3));transform:scaleX(clamp(1,tan(atan2(78cqw,344cqh)),1.4))}}
+@media(min-width:961px) and (min-height:561px){.ck-lcd-in{font-size:min(80cqh,calc(74cqw / 4.4));transform:scaleX(clamp(1,tan(atan2(76cqw,352cqh)),1.4))}}
 @media(min-width:961px) and (max-width:1500px){.ck .ck-days button{min-width:1.6rem;padding:0 .2rem}.ck-form{gap:.4rem}.ck .ck-form .ck-btn{padding:.35rem .55rem}.ck .ck-time{padding:.2rem .4rem}}
 .ck-tool--alarma:has(.ck-switch)::after{background-size:100% 26%,8rem 1rem,auto}
 @media(min-width:961px) and (min-height:561px){.ck-tool{padding:.6rem 1rem .7rem}.ck .ck-tool--temporizador{gap:.4rem}.ck-fields label{gap:.25rem}}

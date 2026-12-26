@@ -10,7 +10,6 @@ export type ClockState = {
   watch: { startAt: number | null; acc: number; laps: number[] };
   snooze: { at: number; label: string } | null;
   ring: Ring | null;
-  h12: boolean;
 };
 
 const KEY = 'escritorio-personal:reloj';
@@ -20,7 +19,7 @@ export const SNOOZE = 5 * 60_000;
 export const MAX_TIMER = (99 * 3600 + 59 * 60 + 59) * 1000;
 
 export const EMPTY: ClockState = {
-  alarms: [], timer: { total: 5 * 60_000, left: 5 * 60_000, endAt: null }, watch: { startAt: null, acc: 0, laps: [] }, snooze: null, ring: null, h12: false,
+  alarms: [], timer: { total: 5 * 60_000, left: 5 * 60_000, endAt: null }, watch: { startAt: null, acc: 0, laps: [] }, snooze: null, ring: null,
 };
 
 /** Próxima vez que toca una alarma después de `from`. Sin días elegidos: hoy o mañana. */
@@ -67,10 +66,8 @@ export function formatWatch(ms: number) {
 }
 export const timerLeft = (s: ClockState, now: number) => s.timer.endAt === null ? s.timer.left : Math.max(0, s.timer.endAt - now);
 export const watchTime = (s: ClockState, now: number) => s.watch.acc + (s.watch.startAt === null ? 0 : Math.max(0, now - s.watch.startAt));
-/** Partes de una hora "HH:MM" para mostrar en 24 h o en 12 h. */
-export function hourParts(h: number, m: number, h12: boolean) {
-  return { hm: `${two(h12 ? h % 12 || 12 : h)}:${two(m)}`, suffix: h12 ? (h < 12 ? 'AM' : 'PM') : '24H' };
-}
+/** La hora como HH:MM, siempre en 24 horas. */
+export const formatHour = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 
 let state = EMPTY, raw: string | null = null;
 const listeners = new Set<() => void>();
@@ -116,4 +113,3 @@ export const resetTimer = () => update(s => ({ ...s, timer: { ...s.timer, left: 
 export const toggleWatch = () => update(s => ({ ...s, watch: s.watch.startAt === null ? { ...s.watch, startAt: Date.now() } : { ...s.watch, startAt: null, acc: watchTime(s, Date.now()) } }));
 export const lapWatch = () => update(s => ({ ...s, watch: { ...s.watch, laps: [...s.watch.laps, watchTime(s, Date.now())] } }));
 export const resetWatch = () => update(s => ({ ...s, watch: EMPTY.watch }));
-export const toggleH12 = () => update(s => ({ ...s, h12: !s.h12 }));
