@@ -1,6 +1,12 @@
 // Land of Fighters: la lógica del luchador (caminar, saltar, piña y patada), sin nada de dibujo.
 // Las medidas son en metros y segundos. El modelo articulado está en landFightersRig.ts.
 
+// Los personajes para elegir. `step`: el largo del paso comparado con el del Modelo.
+export type CharacterId = 'modelo' | 'mecha';
+export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number }[] = [
+  { id: 'modelo', name: 'Modelo', text: 'Humano · liviano y ágil', step: 1 },
+  { id: 'mecha', name: 'Mecha Rojo', text: 'Robot · pesado y fuerte', step: 0.95 },
+];
 export type Move = 'jab' | 'cross' | 'kick' | 'airPunch' | 'airKick';
 export interface FighterInput { left: boolean; right: boolean; jump: boolean; punch: boolean; kick: boolean }
 export const noFighterInput = (): FighterInput => ({ left: false, right: false, jump: false, punch: false, kick: false });
@@ -13,11 +19,11 @@ export const MOVES: Record<Move, { time: number; hit: number; chain: number }> =
   airPunch: { time: 0.5, hit: 0.19, chain: 0.36 },
   airKick: { time: 0.6, hit: 0.2, chain: 0.5 },
 };
-export const WALK_SPEED = 1.75, JUMP_V = 4.9, GRAVITY = 13.5, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 4.6;
+export const WALK_SPEED = 1.75, JUMP_V = 4.9, GRAVITY = 13.5, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 3.9;
 const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22;
 
 export interface Fighter {
-  x: number; y: number; vx: number; vy: number;
+  id: CharacterId; x: number; y: number; vx: number; vy: number;
   face: 1 | -1; // para dónde mira
   phase: 'ground' | 'crouch' | 'air' | 'land';
   phaseT: number;
@@ -28,8 +34,8 @@ export interface Fighter {
   prev: FighterInput;
   count: { punch: number; kick: number; jump: number };
 }
-export const newFighter = (): Fighter => ({
-  x: 0, y: 0, vx: 0, vy: 0, face: 1, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 },
+export const newFighter = (id: CharacterId = 'modelo'): Fighter => ({
+  id, x: 0, y: 0, vx: 0, vy: 0, face: 1, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 },
 });
 
 function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.count[move === 'kick' || move === 'airKick' ? 'kick' : 'punch']++; }
@@ -63,7 +69,7 @@ export function stepFighter(f: Fighter, input: FighterInput, dt: number) {
   if (dir && f.phase === 'ground' && !f.move) f.face = dir as 1 | -1;
   const x0 = f.x; f.x = Math.max(-ARENA, Math.min(ARENA, f.x + f.vx * dt));
   if (Math.abs(f.x) >= ARENA) f.vx = 0;
-  if (f.phase === 'ground') f.walked += (f.x - x0) * f.face;
+  if (f.phase === 'ground') f.walked += (f.x - x0) * f.face / CHARACTERS.find(c => c.id === f.id)!.step;
 
   if (f.phase === 'crouch' && f.phaseT >= CROUCH_T) { f.phase = 'air'; f.phaseT = 0; f.vy = JUMP_V; if (dir) { f.face = dir as 1 | -1; f.vx = dir * AIR_SPEED; } }
   else if (f.phase === 'air') {
