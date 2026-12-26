@@ -20,7 +20,7 @@ import duroUrl from './assets/fighters/duro.webp';
 import duro from './assets/fighters/duro.json';
 import type { CharacterId } from './landFighters';
 import type { Sheets } from './landFightersModelo';
-import type { Side, Skeleton } from './landFightersRig';
+import { LEN, type Side, type Skeleton } from './landFightersRig';
 
 type P = [x: number, y: number];
 export type Atlas = Record<string, number[]>; // [x, y, ancho, alto] en la hoja y [x, y] en el dibujo original (y su ancho y alto ahí, si la hoja está achicada)
@@ -87,8 +87,8 @@ const rot = ([x, y]: P, a: number): P => [x * Math.cos(a) - y * Math.sin(a), x *
 const add = (a: P, b: P): P => [a[0] + b[0], a[1] + b[1]], sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), up = (p: P, o: P): P => [p[0] - o[0], o[1] - p[1]]; // del dibujo a "para arriba"
 // Dos huesos en el plano: `side` 1 = la articulación queda a la izquierda de la línea que va de A a B.
-export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1): { mid: P; end: P } {
-  const d = sub(b, a), full = Math.hypot(...d), l = clamp(full, Math.abs(l1 - l2) + Math.min(40, Math.min(l1, l2) * 0.4), (l1 + l2) * 0.998), u: P = full === 0 ? [0, -1] : [d[0] / full, d[1] / full];
+export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1, max = 0.998): { mid: P; end: P } {
+  const d = sub(b, a), full = Math.hypot(...d), l = clamp(full, Math.abs(l1 - l2) + Math.min(40, Math.min(l1, l2) * 0.4), (l1 + l2) * max), u: P = full === 0 ? [0, -1] : [d[0] / full, d[1] / full];
   const k = (l1 * l1 - l2 * l2 + l * l) / (2 * l), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)) * side;
   return { mid: [a[0] + u[0] * k - u[1] * h, a[1] + u[1] * k + u[0] * h], end: [a[0] + u[0] * l, a[1] + u[1] * l] };
 }
@@ -109,22 +109,29 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     const lift = Math.max(0, (pitch < 0 ? ball[1] - 0.022 : ankleH[1] - 0.088)) * LEG, pivot = pitch < 0 ? (R.toe - 15) * k : -R.heel * k;
     const planted = add([x + pivot, lift], rot([-pivot, R.ankle], pitch)), q = clamp(free[s], 0, 1);
     const loose = add(hip, [(ankleH[0] - legsMid[0]) * LEG, (ankleH[1] - legsMid[1]) * LEG]), goal: P = [planted[0] + (loose[0] - planted[0]) * q, planted[1] + (loose[1] - planted[1]) * q];
+    if (q > 0) goal[1] = Math.max(goal[1], Math.min(planted[1], R.heel * k)); // (la patada baja no se mete en el piso)
     const thighPins = !isFar && ART.thighN ? ART.thighN : ART.thigh;
     const thigh = R.drawn ? Math.hypot(...sub(...thighPins)) : R.thigh;
     const leg = bend2(hip, goal, thigh, R.shin, 1), shin = sub(leg.end, leg.mid);
     out.hip[s] = hip; out.knee[s] = leg.mid; out.ankle[s] = leg.end; out.foot[s] = pitch * (1 - q) + (Math.atan2(shin[0], -shin[1]) - 0.12) * q;
-    const base = up(isFar ? ART.shF : ART.shN, ART.waist), sh = add(waist, rot([base[0] + twist * (isFar ? (twist > 0 ? -R.twist[1] : -R.twist[1] / 4) : twist > 0 ? R.twist[0] : R.twist[0] / 4), base[1]], torso));
+    // Al pegar, el brazo se estira del todo, sean cuales sean sus medidas, y el hombro de atrás gira hasta quedar bajo el mentón.
+    const open = clamp((sk[`hand${s}`].pos.distanceTo(sk[`arm${s}`].pos) / (LEN.arm + LEN.fore) - 0.8) / 0.16, 0, 1), full = open * open * (3 - 2 * open);
+    const turn = twist * (isFar ? (twist > 0 ? -R.twist[1] : -R.twist[1] / 4) : twist > 0 ? R.twist[0] : R.twist[0] / 4), ahead = isFar ? 0 : Math.max(0, (ART.neck[0] - ART.shN[0]) * 0.9 - turn) * full;
+    const base = up(isFar ? ART.shF : ART.shN, ART.waist), sh = add(waist, rot([base[0] + turn + ahead, base[1]], torso));
     const hand = sk[`hand${s}`].pos.clone().add(sk[`hand${s}`].pos.clone().sub(sk[`fore${s}`].pos).normalize().multiplyScalar(0.075)), h = sub(at(hand), at(sk[`arm${s}`].pos));
     const upperPins = isFar && ART.upperF ? ART.upperF : ART.upper;
-    const upper = R.drawn ? Math.hypot(...sub(...upperPins)) : R.upper;
-    const fore = isFar ? R.foreF : R.foreN, ARM = (upper + fore) / 0.62;
+    const slide = R.drawn ? 1 : 1 + 0.2 * full; // (los robots, además, sacan el brazo: se les ve el metal de adentro)
+    const upper = (R.drawn ? Math.hypot(...sub(...upperPins)) : R.upper) * slide;
+    const fore = (isFar ? R.foreF : R.foreN) * slide, ARM = (upper + fore) / 0.62;
     // La guardia más baja y abierta que la del Modelo, para que se vea el pecho; al pegar va derecho.
     const g = 1 - clamp((Math.hypot(...h) - 0.42) / 0.14, 0, 1); h[0] += isFar ? 0 : R.guard[0] * g; h[1] += (isFar ? R.guardF : R.guard[1]) * g;
     // Al cerrar la guardia el codo sigue por debajo del puño. Evitar invertir
     // la solución de la articulación cuando la muñeca cruza el hombro.
     const minReach = isFar ? 0.13 : 0.065;
     const forward = 0.5 * (h[0] + minReach + Math.hypot(h[0] - minReach, 0.045));
-    const arm = bend2(sh, add(sh, [forward * ARM, h[1] * ARM]), upper, fore, -1);
+    const to: P = [forward * ARM, h[1] * ARM];
+    const stretch = 1 + (Math.max(1, (upper + fore) / Math.max(1, Math.hypot(...to))) - 1) * full;
+    const arm = bend2(sh, add(sh, [to[0] * stretch, to[1] * stretch]), upper, fore, -1, 0.9996);
     out.shoulder[s] = sh; out.elbow[s] = arm.mid; out.fist[s] = arm.end; out.reach[s] = 1 - g;
   }
   const look = F.clone().applyQuaternion(sk.head.rot); out.head = torso * 0.35 + clamp(Math.asin(clamp(look.y, -1, 1)) + 0.1, -0.3, 0.3) * 0.6;
@@ -289,7 +296,13 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       lining('pelvis', ART.hipC, onHips([ART.hipC[0], ART.hipC[1] + 54]), span * 0.78, 104, m.hips, false);
     }
     leg(far, true); leg(near, false);
-    piece('torso', ART.waist, m.waist, m.torso); if (shorts) waistband(); else piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips);
+    piece('torso', ART.waist, m.waist, m.torso); if (R === RED) { // el encastre del hombro, que se ve cuando el brazo se adelanta
+      const c = onTorso([ART.shN[0] - 28, ART.shN[1] - 6]);
+      for (const [r, inside, rim] of [[74, '#1a1517', '#050405'], [56, '#4a4346', '#0b090a'], [36, '#241e20', '#0b090a'], [17, '#7a7074', '#0b090a']] as const) {
+        const g = ctx.createLinearGradient(c[0] - r * 0.6, c[1] + r, c[0] + r * 0.4, c[1] - r); g.addColorStop(0, inside === '#1a1517' ? '#5b1518' : '#8d8387'); g.addColorStop(0.5, inside); g.addColorStop(1, '#0d0a0b');
+        ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.stroke();
+      }
+    } if (shorts) waistband(); else piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips);
     piece('head', ART.neck, onTorso(ART.neck), m.head); if (R.packs?.over) packN();
     arm(near, false); if (R.drawn) { fore(near, false); pad(near, false, 1); } else { pad(near, false, 1); fore(near, false); }
     ctx.restore();

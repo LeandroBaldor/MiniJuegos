@@ -24,3 +24,4 @@
 .lof .lof-stages { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 0; border: 0; background: none; box-shadow: none; color: #cbd5e1; font-weight: 700; }
 .lof .lof-stages button { padding: .4rem 1rem; border: 2px solid #3b4760; border-radius: 8px; background: #1a2334; color: #e5e7eb; font: 800 1rem/1.2 Nunito, system-ui, sans-serif; cursor: pointer; }
 .lof .lof-stages button[aria-pressed='true'] { border-color: #facc15; background: #facc15; color: #111; }
+@media (max-aspect-ratio: 4/5) { .lof .runner-bar { gap: .35rem; } .lof .runner-bar > button { padding: .38rem .55rem; font-size: .8rem; } }
