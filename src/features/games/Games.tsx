@@ -16,6 +16,7 @@ import basketCover from './assets/portada-basket.webp';
 import futbolCover from './assets/portada-futbol.webp';
 import landCover from './assets/portada-land.webp';
 import machinesCover from './assets/portada-maquinas.webp';
+import fightersCover from './assets/portada-fighters.webp';
 import mansionCover from './assets/portada-mansion.webp';
 import { readRecord } from './BlockRunnerGame';
 import { formatTime, readTrepaRecord } from './TrepalunaGame';
@@ -261,6 +262,19 @@ export function Games() {
           <span className="game-card-foot">
             {machines.wins + machines.losses > 0 && <small><b>Récord</b>{machines.cups ? `🏆 ${machines.cups} · ` : ''}{machines.wins}G {machines.losses}P</small>}
             <span className="game-card-play" aria-hidden="true">Jugar ▶</span>
+          </span>
+        </Link>
+      </li>
+      <li>
+        <Link onClick={playStart} className="game-card game-card--lof" to="/juegos/fighters">
+          <span className="game-card-cover"><Cover src={fightersCover} /><span className="game-card-wip">En construcción</span></span>
+          <span className="game-card-text">
+            <strong>Land of Fighters</strong>
+            <span>🥊 Un juego de pelea en 3D. Por ahora podés probar al luchador: camina, salta y tira piñas y patadas.</span>
+            <span className="game-card-win"><b>Lo que viene:</b> Estructuras de robot para armar a tu luchador y los combates.</span>
+          </span>
+          <span className="game-card-foot">
+            <span className="game-card-play" aria-hidden="true">Probar ▶</span>
           </span>
         </Link>
       </li>

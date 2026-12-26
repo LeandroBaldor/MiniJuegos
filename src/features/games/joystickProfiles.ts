@@ -30,6 +30,7 @@ export const JOY = {
   tiro: { hint: 'Palancas: mover la mira · {rt} o {a}: disparar · {lt}: apuntar fino · {x}: recargar · {y}: cambiar de arma', keys: { x: letter('r'), y: letter('q') } },
   tiro2050: { hint: 'Palancas: mover la mira · {rt} o {a}: disparar · {lt}: apuntar fino · {rb} / {lb}: zoom · {y}: cambiar de arma', keys: { y: SPACE } },
   maquinas: { hint: '← →: moverse · ↑ ↓: apuntar · {a}: saltar · {x} o {rt}: disparar · {lb} / {rb}: arma · {y}: otra máquina · palanca derecha: ángulo y fuerza', keys: { left: LEFT, right: RIGHT, up: letter('w'), down: letter('s'), a: UP, x: SPACE, rt: SPACE, lb: letter('q'), rb: letter('e') } },
+  fighters: { hint: 'Palanca o cruz: caminar · {a}: saltar · {x}: piña · {b}: patada', keys: { left: LEFT, right: RIGHT, up: UP, a: UP, x: letter('z'), b: letter('x'), y: letter('x'), rb: letter('z') } },
   land: { hint: 'Palanca izquierda: la flecha · {a}: elegir · {x}: dar la orden · {lb} + {a}: recuadro · {b}: cancelar · palanca derecha: el mapa · {rt} / {lt}: zoom', cursor: true, keys: { left: LEFT, right: RIGHT, up: UP, down: DOWN, rleft: LEFT, rright: RIGHT, rup: UP, rdown: DOWN, b: ESC } },
 } satisfies Record<string, Profile>;
 

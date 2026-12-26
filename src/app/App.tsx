@@ -22,6 +22,7 @@ import { LandOfWarriors } from '../features/games/LandGame';
 import { LandOfMachines } from '../features/games/LandMachinesGame';
 import { TiroAlBlanco } from '../features/games/TiroAlBlancoGame';
 import { Tiro2050Game } from '../features/games/Tiro2050Game';
+import { LandOfFighters } from '../features/games/LandFightersGame';
 import { Mansion } from '../features/games/MansionGame';
 
 // Solo la sección de Juegos: sin cuenta, sin sincronización. Los récords quedan guardados en el navegador.
@@ -44,6 +45,7 @@ export default function App() {
     <Route path="juegos/vampyrium" element={<Vampyrium />} /><Route path="juegos/vampyium2" element={<Vampyium2/>}/>
     <Route path="juegos/land" element={<LandOfWarriors />} />
     <Route path="juegos/maquinas" element={<LandOfMachines />} />
+    <Route path="juegos/fighters" element={<LandOfFighters />} />
     <Route path="juegos/mansion" element={<Mansion />} />
     <Route path="juegos/tiro" element={<TiroAlBlanco />} />
     <Route path="juegos/tiro-al-blanco-2050" element={<Tiro2050Game />} />

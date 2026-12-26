@@ -1,0 +1,73 @@
+// Land of Fighters: la lógica del luchador (caminar, saltar, piña y patada), sin nada de dibujo.
+// Las medidas son en metros y segundos. El modelo articulado está en landFightersRig.ts.
+
+export type Move = 'jab' | 'cross' | 'kick' | 'airPunch' | 'airKick';
+export interface FighterInput { left: boolean; right: boolean; jump: boolean; punch: boolean; kick: boolean }
+export const noFighterInput = (): FighterInput => ({ left: false, right: false, jump: false, punch: false, kick: false });
+
+// Cuánto dura cada golpe, cuándo pega y desde cuándo se puede encadenar otro.
+export const MOVES: Record<Move, { time: number; hit: number; chain: number }> = {
+  jab: { time: 0.42, hit: 0.13, chain: 0.22 },
+  cross: { time: 0.56, hit: 0.18, chain: 0.32 },
+  kick: { time: 0.86, hit: 0.34, chain: 0.62 },
+  airPunch: { time: 0.5, hit: 0.19, chain: 0.36 },
+  airKick: { time: 0.6, hit: 0.2, chain: 0.5 },
+};
+export const WALK_SPEED = 1.75, JUMP_V = 4.9, GRAVITY = 13.5, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 4.6;
+const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22;
+
+export interface Fighter {
+  x: number; y: number; vx: number; vy: number;
+  face: 1 | -1; // para dónde mira
+  phase: 'ground' | 'crouch' | 'air' | 'land';
+  phaseT: number;
+  move: Move | null; moveT: number;
+  walked: number; // metros caminados (marca el paso)
+  combo: number; // tiempo que queda para que la próxima piña sea con la otra mano
+  want: { kind: 'punch' | 'kick' | 'jump'; t: number } | null; // el último botón, por si se apretó un poco antes
+  prev: FighterInput;
+  count: { punch: number; kick: number; jump: number };
+}
+export const newFighter = (): Fighter => ({
+  x: 0, y: 0, vx: 0, vy: 0, face: 1, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 },
+});
+
+function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.count[move === 'kick' || move === 'airKick' ? 'kick' : 'punch']++; }
+
+export function stepFighter(f: Fighter, input: FighterInput, dt: number) {
+  for (const k of ['punch', 'kick', 'jump'] as const) if (input[k] && !f.prev[k]) f.want = { kind: k, t: BUFFER_T };
+  f.prev = { ...input };
+  const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  f.phaseT += dt; f.combo = Math.max(0, f.combo - dt);
+
+  if (f.move) {
+    f.moveT += dt; const m = MOVES[f.move];
+    if (f.moveT >= m.time) f.move = null;
+  }
+  const free = !f.move || f.moveT >= MOVES[f.move].chain;
+  if (f.want && free) {
+    const { kind } = f.want;
+    if (f.phase === 'ground' || f.phase === 'land') {
+      if (dir && kind !== 'jump') f.face = dir as 1 | -1;
+      if (kind === 'punch') { const second = f.combo > 0; begin(f, second ? 'cross' : 'jab'); f.combo = second ? 0 : COMBO_T; f.phase = 'ground'; }
+      else if (kind === 'kick') { begin(f, 'kick'); f.combo = 0; f.phase = 'ground'; }
+      else { f.move = null; f.want = null; f.phase = 'crouch'; f.phaseT = 0; f.count.jump++; }
+    } else if (f.phase === 'air' && kind !== 'jump' && !f.move) begin(f, kind === 'punch' ? 'airPunch' : 'airKick');
+  }
+  if (f.want && (f.want.t -= dt) <= 0) f.want = null;
+
+  // Los pies: en el piso acelera y frena rápido; pegando no camina; en el aire conserva el envión.
+  const goal = f.phase === 'air' ? dir * AIR_SPEED : f.phase === 'ground' && !f.move ? dir * WALK_SPEED : f.phase === 'crouch' ? f.vx : 0;
+  const rate = f.phase === 'air' ? 5 : 14;
+  f.vx += Math.max(-rate * dt, Math.min(rate * dt, goal - f.vx));
+  if (dir && f.phase === 'ground' && !f.move) f.face = dir as 1 | -1;
+  const x0 = f.x; f.x = Math.max(-ARENA, Math.min(ARENA, f.x + f.vx * dt));
+  if (Math.abs(f.x) >= ARENA) f.vx = 0;
+  if (f.phase === 'ground') f.walked += (f.x - x0) * f.face;
+
+  if (f.phase === 'crouch' && f.phaseT >= CROUCH_T) { f.phase = 'air'; f.phaseT = 0; f.vy = JUMP_V; if (dir) { f.face = dir as 1 | -1; f.vx = dir * AIR_SPEED; } }
+  else if (f.phase === 'air') {
+    f.y += f.vy * dt - GRAVITY * dt * dt / 2; f.vy -= GRAVITY * dt;
+    if (f.y <= 0) { f.y = 0; f.vy = 0; f.phase = 'land'; f.phaseT = 0; f.move = null; }
+  } else if (f.phase === 'land' && f.phaseT >= LAND_T) { f.phase = 'ground'; f.phaseT = 0; }
+}

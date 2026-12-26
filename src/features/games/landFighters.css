@@ -1,0 +1,11 @@
+/* Land of Fighters */
+.runner.lof { background: #0d1118; }
+.lof .lof-stage { display: block; overflow: hidden; border-radius: 8px; background: #141922; }
+.lof .lof-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 8px; box-shadow: none; cursor: grab; touch-action: none; }
+.lof .lof-stage canvas:active { cursor: grabbing; }
+.lof .runner-bar button { background: #2b3444; color: #e5e7eb; }
+.lof .runner-bar button[aria-pressed='true'] { background: #facc15; color: #111; }
+.lof-wip { display: inline-block; margin-left: .5rem; padding: .22rem .6rem; border-radius: 4px; background: #facc15; color: #111; font: 900 .72rem/1 Nunito, system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; vertical-align: middle; white-space: nowrap; }
+.lof-help { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem 1.1rem; width: max-content; max-width: 94%; margin: 0; color: #cbd5e1; font-size: .92rem; pointer-events: none; }
+.lof-help kbd { display: inline-block; min-width: 1.6em; margin-right: .3em; padding: .12em .4em; border: 1px solid #64748b; border-radius: 5px; background: #1e2633; color: #fff; font: 800 .85em/1.4 system-ui, sans-serif; text-align: center; }
+@media (pointer: coarse) { .lof-help { display: none; } }

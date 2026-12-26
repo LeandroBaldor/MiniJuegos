@@ -1,0 +1,313 @@
+// Land of Fighters: el esqueleto y la animación del luchador.
+//
+// Cada cuadro se arma una POSE (dónde están la cadera, las manos y los pies, cuánto giran la cadera y el pecho…) y de
+// ahí salen los huesos. Los codos y las rodillas los resuelve `limb` (cinemática inversa): solo se doblan para su lado y
+// el pie apoyado no se corre. Las poses están escritas mirando al rival con la pierna izquierda adelante, con el
+// luchador mirando a +Z, su izquierda en +X y la altura en +Y. Al mirar para el otro lado se usa la pose espejada.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { CROUCH_T, JUMP_V, LAND_T, MOVES, type Fighter, type Move } from './landFighters';
+
+const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+type V3 = [number, number, number];
+
+// ------------------------------------------------------------------ El esqueleto en reposo (lado izquierdo; el derecho es el espejo)
+export const REST = {
+  pelvis: V(0, 0.98, 0), spine: V(0, 1.06, -0.005), chest: V(0, 1.21, -0.012), neck: V(0, 1.485, -0.028), head: V(0, 1.585, -0.008),
+  shoulder: V(0.182, 1.432, -0.018), elbow: V(0.368, 1.21, -0.026), wrist: V(0.52, 1.004, 0.022), knuckle: V(0.572, 0.931, 0.038),
+  hip: V(0.092, 0.935, 0), knee: V(0.112, 0.505, 0.012), ankle: V(0.12, 0.088, -0.02), ball: V(0.132, 0.022, 0.105), toe: V(0.136, 0.018, 0.185),
+};
+export const SIDES = ['L', 'R'] as const;
+export type Side = (typeof SIDES)[number];
+const TORSO = ['pelvis', 'spine', 'chest', 'neck', 'head'] as const;
+// `U` (upper): la mitad de arriba de cada hueso largo, que acompaña el movimiento sin girar sobre sí misma. Así la piel no se retuerce.
+export const LIMB = ['armU', 'arm', 'foreU', 'fore', 'hand', 'legU', 'leg', 'shin', 'foot', 'toes'] as const;
+export type LimbBone = (typeof LIMB)[number];
+export type BoneName = (typeof TORSO)[number] | `${LimbBone}${Side}`;
+export const BONES: BoneName[] = [...TORSO, ...SIDES.flatMap(s => LIMB.map(b => `${b}${s}` as BoneName))];
+const LIMB_AT: Record<LimbBone, keyof typeof REST> = { armU: 'shoulder', arm: 'shoulder', foreU: 'elbow', fore: 'elbow', hand: 'wrist', legU: 'hip', leg: 'hip', shin: 'knee', foot: 'ankle', toes: 'ball' };
+export const restOf = (b: BoneName): Vector3 => {
+  if (b in REST) return REST[b as 'pelvis'].clone();
+  const v = REST[LIMB_AT[b.slice(0, -1) as LimbBone]].clone(); if (b.endsWith('R')) v.x *= -1; return v;
+};
+const len = (a: Vector3, b: Vector3) => a.distanceTo(b);
+export const LEN = { arm: len(REST.shoulder, REST.elbow), fore: len(REST.elbow, REST.wrist), thigh: len(REST.hip, REST.knee), shin: len(REST.knee, REST.ankle) };
+
+// ------------------------------------------------------------------ Las poses
+// Ángulos en radianes: [giro a su izquierda, inclinación hacia adelante, inclinación hacia su derecha].
+// Manos: desde la base del cuello. Pies: la punta apoyada; `lock` 1 = pie en el mundo (apoyado), 0 = sigue a la pierna.
+export interface Pose {
+  hips: V3; hipsR: V3; chestR: V3; look: V3;
+  handL: V3; handR: V3; elbL: V3; elbR: V3; thL: V3; thR: V3;
+  footL: V3; footR: V3; turnL: V3; turnR: V3; // [giro, talón levantado, no se usa]
+  poleL: V3; poleR: V3; freeL: V3; freeR: V3; // rodilla; [lock, punta del pie estirada, no se usa]
+}
+export const POSE_KEYS = ['hips', 'hipsR', 'chestR', 'look', 'handL', 'handR', 'elbL', 'elbR', 'thL', 'thR', 'footL', 'footR', 'turnL', 'turnR', 'poleL', 'poleR', 'freeL', 'freeR'] as const satisfies readonly (keyof Pose)[];
+
+export const STANCE: Pose = {
+  hips: [0, 0.905, -0.01], hipsR: [-0.72, 0.1, 0], chestR: [0.16, 0.16, 0], look: [-0.06, 0.1, 0],
+  handL: [0.03, -0.055, 0.36], handR: [-0.08, -0.095, 0.2], elbL: [0.35, -1, -0.05], elbR: [-0.62, -1, 0.05], thL: [-0.45, 0.85, -0.35], thR: [0.45, 0.85, -0.35],
+  footL: [0.1, 0.022, 0.31], footR: [-0.15, 0.022, -0.2], turnL: [-0.3, 0, 0], turnR: [-1, 0.28, 0],
+  poleL: [-0.12, 0.1, 1], poleR: [-0.62, 0.1, 0.8], freeL: [1, 0, 0], freeR: [1, 0, 0],
+};
+type Key = Partial<Pose>;
+type Clip = [t: number, key: Key][];
+const back: Key = { ...STANCE };
+
+// Cada golpe arranca en la cadera, sigue el pecho y recién después sale la mano o el pie. Entre claves se interpola suave.
+const CLIPS: Record<Move, Clip> = {
+  jab: [
+    [0, back],
+    [0.05, { hips: [0, 0.885, -0.02], hipsR: [-0.66, 0.1, 0], handL: [0.05, -0.08, 0.31], footL: [0.1, 0.04, 0.35], chestR: [0.2, 0.16, 0] }],
+    [0.11, { hipsR: [-0.98, 0.13, 0.02], hips: [0, 0.875, 0.09], footL: [0.1, 0.022, 0.43] }],
+    [0.14, { handL: [-0.05, 0.015, 0.78], elbL: [0.75, -0.7, 0], thL: [-1, 0.12, 0], chestR: [-0.34, 0.2, 0.05], handR: [-0.09, -0.055, 0.17], look: [0, 0.16, 0], turnR: [-1, 0.5, 0] }],
+    [0.19, { handL: [-0.05, 0.01, 0.77], thL: [-1, 0.12, 0], elbL: [0.75, -0.7, 0], chestR: [-0.32, 0.2, 0.05], hipsR: [-0.98, 0.13, 0.02], hips: [0, 0.878, 0.085], footL: [0.1, 0.022, 0.43] }],
+    [0.31, { handL: [0.03, -0.09, 0.4], thL: [-0.5, 0.8, -0.3], elbL: [0.4, -1, 0], footL: [0.1, 0.04, 0.36] }],
+    [0.42, back],
+  ],
+  cross: [
+    [0, back],
+    [0.07, { hipsR: [-0.86, 0.1, 0], chestR: [0.02, 0.18, 0.02], hips: [-0.01, 0.875, -0.03], handR: [-0.13, -0.12, 0.13], handL: [0.04, -0.045, 0.28] }],
+    [0.15, { hipsR: [0.12, 0.14, 0], hips: [0.03, 0.865, 0.1], turnR: [-0.12, 0.72, 0], poleR: [0.05, 0, 1] }],
+    [0.19, { handR: [0.03, 0.02, 0.84], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.5, 0.2, -0.05], handL: [0.07, -0.04, 0.17], elbL: [0.55, -1, 0], look: [0.04, 0.18, 0] }],
+    [0.25, { handR: [0.03, 0.01, 0.83], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.5, 0.21, -0.05], hipsR: [0.14, 0.14, 0], hips: [0.03, 0.865, 0.105], turnR: [-0.1, 0.72, 0], handL: [0.07, -0.04, 0.17] }],
+    [0.4, { handR: [-0.05, -0.12, 0.32], thR: [0.5, 0.8, -0.3], elbR: [-0.65, -1, 0], hipsR: [-0.42, 0.11, 0], chestR: [0.2, 0.17, 0] }],
+    [0.56, back],
+  ],
+  // Patada alta de costado con la pierna de adelante: carga el peso atrás, sube la rodilla, gira la cadera y estira.
+  kick: [
+    [0, back],
+    [0.1, { hips: [-0.05, 0.885, -0.06], hipsR: [-0.55, 0.1, 0], chestR: [0.3, 0.14, 0], footL: [0.1, 0.05, 0.27], turnL: [-0.3, 0.5, 0], freeL: [1, 0.3, 0], turnR: [-1.15, 0.1, 0], poleL: [-0.05, 0.3, 1] }],
+    [0.22, { hips: [-0.06, 0.93, 0], hipsR: [-1.2, -0.05, -0.28], chestR: [0.3, 0.05, -0.1], footL: [0.2, 0.74, 0.2], poleL: [0, 0.62, 0.8], freeL: [0, 0.75, 0], turnL: [-0.6, 0.6, 0], turnR: [-1.75, 0.12, 0], poleR: [-0.95, 0.1, 0.25], handL: [0.06, -0.14, 0.24], handR: [-0.1, -0.09, 0.2] }],
+    [0.33, { hips: [-0.04, 0.95, 0.07], hipsR: [-1.62, -0.1, -0.62], chestR: [0.22, 0.02, -0.16], footL: [-0.05, 1.42, 0.84], poleL: [-0.9, 0.35, 0.1], freeL: [0, 0.95, 0], turnR: [-2.25, 0.18, 0], poleR: [-1, 0.1, -0.35], handL: [0.12, -0.36, 0.12], elbL: [0.4, -0.7, -0.6], handR: [-0.16, -0.12, 0.2], look: [0, 0.02, -0.12] }],
+    [0.39, { hips: [-0.04, 0.95, 0.07], hipsR: [-1.66, -0.1, -0.62], footL: [-0.1, 1.41, 0.83], poleL: [-0.9, 0.35, 0.1], freeL: [0, 0.95, 0], handL: [0.12, -0.37, 0.1] }],
+    [0.52, { hips: [-0.05, 0.93, 0.03], hipsR: [-1.35, 0, -0.3], chestR: [0.2, 0.1, -0.06], footL: [0.08, 0.82, 0.26], poleL: [-0.25, 0.6, 0.75], freeL: [0, 0.6, 0], turnL: [-0.7, 0.6, 0], turnR: [-1.9, 0.1, 0], poleR: [-0.98, 0.1, 0], handL: [0.07, -0.16, 0.26] }],
+    [0.7, { hips: [-0.02, 0.88, -0.01], hipsR: [-0.85, 0.12, 0], footL: [0.1, 0.03, 0.31], turnL: [-0.35, 0.12, 0], freeL: [1, 0, 0], turnR: [-1.15, 0.2, 0], poleR: [-0.7, 0.1, 0.7] }],
+    [0.86, back],
+  ],
+  airPunch: [
+    [0, { hipsR: [-0.72, 0.1, 0], chestR: [0.1, 0.16, 0], handR: [-0.1, -0.1, 0.18], handL: [0.04, -0.05, 0.32], thR: [0.45, 0.85, -0.35], elbR: [-0.62, -1, 0.05] }],
+    [0.1, { hipsR: [-0.95, 0.05, 0], chestR: [-0.12, 0.02, 0.05], handR: [-0.24, 0.05, -0.02], elbR: [-0.9, 0, -0.4], handL: [0.05, -0.06, 0.36] }],
+    [0.21, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0.03, -0.12, 0.78], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0], handL: [0.1, -0.12, 0.12], elbL: [0.6, -1, -0.2] }],
+    [0.29, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0.03, -0.14, 0.77], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0] }],
+    [0.5, { hipsR: [-0.72, 0.1, 0], chestR: [0.16, 0.16, 0], handR: [-0.08, -0.095, 0.2], elbR: [-0.62, -1, 0.05], thR: [0.45, 0.85, -0.35], handL: [0.03, -0.055, 0.36], elbL: [0.35, -1, -0.05] }],
+  ],
+  // Patada voladora: una pierna estirada adelante y la otra recogida.
+  airKick: [
+    [0, {}],
+    [0.1, { hipsR: [-1.2, 0, -0.2], chestR: [0.25, 0.1, -0.05], footL: [0.12, 0.68, 0.24], poleL: [-0.1, 0.65, 0.75], freeL: [0, 0.2, 0] }],
+    [0.2, { hipsR: [-1.55, -0.08, -0.5], chestR: [0.2, 0.05, -0.1], footL: [-0.02, 0.83, 0.92], poleL: [-0.6, 0.7, 0], freeL: [0, -0.05, 0], footR: [-0.16, 0.5, -0.12], poleR: [-0.6, 0.1, 0.8], freeR: [0, 0.7, 0], handL: [0.1, -0.3, 0.2], handR: [-0.16, -0.1, 0.2], look: [0, 0.12, -0.08] }],
+    [0.44, { hipsR: [-1.55, -0.08, -0.5], chestR: [0.2, 0.05, -0.1], footL: [-0.02, 0.8, 0.92], poleL: [-0.6, 0.7, 0], freeL: [0, -0.05, 0], footR: [-0.16, 0.48, -0.12], poleR: [-0.6, 0.1, 0.8], freeR: [0, 0.7, 0], handL: [0.1, -0.3, 0.2] }],
+    [0.6, { hipsR: [-0.8, 0.12, 0], chestR: [0.16, 0.16, 0], footL: [0.1, 0.2, 0.28], poleL: [-0.12, 0.2, 1], freeL: [0.3, 0.4, 0], footR: [-0.15, 0.16, -0.12], poleR: [-0.55, 0.1, 0.8], freeR: [0.3, 0.5, 0], handL: [0.05, -0.1, 0.33], handR: [-0.1, -0.12, 0.2] }],
+  ],
+};
+// El salto según la velocidad vertical (1 = recién despega, −1 = por caer): se estira, junta las rodillas y busca el piso.
+const LEAP: Clip = [
+  [-1.05, { hips: [0, 0.93, 0], hipsR: [-0.6, 0.14, 0], chestR: [0.12, 0.16, 0], footL: [0.12, 0.05, 0.24], turnL: [-0.3, 0.45, 0], poleL: [-0.05, 0.1, 1], freeL: [0.8, 0.4, 0], footR: [-0.14, 0.07, -0.1], turnR: [-0.75, 0.6, 0], poleR: [-0.4, 0.1, 0.9], freeR: [0.8, 0.4, 0], handL: [0.2, -0.13, 0.33], handR: [-0.24, -0.13, 0.2], elbL: [0.8, -0.7, -0.1], elbR: [-0.9, -0.7, -0.1] }],
+  [-0.35, { hips: [0, 0.93, 0], hipsR: [-0.62, 0.2, 0], chestR: [0.12, 0.2, 0], footL: [0.12, 0.3, 0.2], poleL: [-0.02, 0.35, 1], freeL: [0.2, 0.5, 0], footR: [-0.14, 0.33, -0.12], poleR: [-0.4, 0.25, 0.9], freeR: [0.2, 0.6, 0], handL: [0.14, -0.08, 0.35], handR: [-0.2, -0.1, 0.22], elbL: [0.6, -0.9, 0], elbR: [-0.8, -0.8, 0] }],
+  [0.15, { hips: [0, 0.95, 0], hipsR: [-0.62, 0.22, 0], chestR: [0.14, 0.22, 0], footL: [0.12, 0.46, 0.13], poleL: [0, 0.5, 1], freeL: [0, 0.6, 0], footR: [-0.15, 0.42, -0.16], poleR: [-0.4, 0.4, 0.9], freeR: [0, 0.75, 0], handL: [0.08, -0.05, 0.36], handR: [-0.14, -0.08, 0.24], elbL: [0.45, -1, 0], elbR: [-0.7, -0.9, 0] }],
+  [0.7, { hips: [0, 0.97, 0.02], hipsR: [-0.55, 0.06, 0], chestR: [0.16, 0.04, 0], footL: [0.11, 0.17, 0.06], poleL: [0, 0.2, 1], freeL: [0, 0.9, 0], footR: [-0.13, 0.08, -0.2], poleR: [-0.35, 0.1, 0.9], freeR: [0, 1, 0], handL: [0.08, 0.06, 0.36], handR: [-0.13, 0.03, 0.3] }],
+  [1.05, { hips: [0, 0.965, 0.03], hipsR: [-0.55, 0.04, 0], chestR: [0.16, 0, 0], footL: [0.1, 0.07, 0.14], turnL: [-0.3, 0.9, 0], poleL: [0, 0.1, 1], freeL: [0.3, 0.9, 0], footR: [-0.14, 0.05, -0.2], turnR: [-0.7, 0.95, 0], poleR: [-0.4, 0, 0.9], freeR: [0.3, 1, 0], handL: [0.08, 0.05, 0.34], handR: [-0.13, 0.02, 0.28], elbL: [0.5, -0.9, 0], elbR: [-0.7, -0.9, 0] }],
+];
+
+// ------------------------------------------------------------------ Interpolar las claves
+// Cada medida tiene su propia pista; la curva es suave y no se pasa de las claves (Hermite monótona).
+export type Flat = Float64Array;
+const N = POSE_KEYS.length * 3;
+type Track = { t: number[]; v: number[]; m: number[] };
+function tracksOf(clip: Clip): Track[] {
+  return Array.from({ length: N }, (_, i) => {
+    const key = POSE_KEYS[Math.floor(i / 3)], c = i % 3, t: number[] = [], v: number[] = [];
+    for (const [at, k] of clip) { const p = k[key]; if (p) { t.push(at); v.push(p[c]); } }
+    const n = t.length, m = new Array<number>(n).fill(0);
+    for (let j = 1; j < n - 1; j++) {
+      const a = (v[j] - v[j - 1]) / (t[j] - t[j - 1]), b = (v[j + 1] - v[j]) / (t[j + 1] - t[j]);
+      if (a * b > 0) m[j] = 2 * a * b / (a + b);
+    }
+    return { t, v, m };
+  });
+}
+function sample({ t, v, m }: Track, at: number): number {
+  const n = t.length; if (at <= t[0]) return v[0]; if (at >= t[n - 1]) return v[n - 1];
+  let j = 0; while (at > t[j + 1]) j++;
+  const h = t[j + 1] - t[j], u = (at - t[j]) / h, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * v[j] + (u3 - 2 * u2 + u) * h * m[j] + (3 * u2 - 2 * u3) * v[j + 1] + (u3 - u2) * h * m[j + 1];
+}
+const TRACKS = Object.fromEntries(Object.entries(CLIPS).map(([k, c]) => [k, tracksOf(c)])) as Record<Move, Track[]>;
+const LEAP_T = tracksOf(LEAP);
+const flat = (p: Pose): Flat => Float64Array.from(POSE_KEYS.flatMap(k => p[k]));
+export const unflat = (f: Flat): Pose => Object.fromEntries(POSE_KEYS.map((k, i) => [k, [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]]])) as unknown as Pose;
+const at = (k: keyof Pose, c = 0) => POSE_KEYS.indexOf(k as (typeof POSE_KEYS)[number]) * 3 + c;
+function overlay(out: Flat, tracks: Track[], t: number) { for (let i = 0; i < N; i++) if (tracks[i].t.length) out[i] = sample(tracks[i], t); }
+
+// Espejar: la izquierda pasa a ser la derecha.
+const TWIN = POSE_KEYS.map(k => POSE_KEYS.indexOf((k.endsWith('L') ? `${k.slice(0, -1)}R` : k.endsWith('R') && k !== 'hipsR' && k !== 'chestR' ? `${k.slice(0, -1)}L` : k) as (typeof POSE_KEYS)[number]));
+const FLIP = POSE_KEYS.map((k): V3 => (k === 'hipsR' || k === 'chestR' || k === 'look' ? [-1, 1, -1] : k.startsWith('turn') ? [-1, 1, 1] : k.startsWith('free') ? [1, 1, 1] : [-1, 1, 1]));
+export function mirror(p: Flat): Flat {
+  const o = new Float64Array(N);
+  for (let i = 0; i < POSE_KEYS.length; i++) for (let c = 0; c < 3; c++) o[i * 3 + c] = p[TWIN[i] * 3 + c] * FLIP[i][c];
+  return o;
+}
+
+// ------------------------------------------------------------------ Quieto y caminando
+const TAU = Math.PI * 2, BASE = flat(STANCE);
+function idle(p: Flat, time: number) { // el rebote del boxeador y la respiración, cada parte con su demora
+  const b = time * TAU * 0.95, s = Math.sin;
+  p[at('hips', 1)] += -0.012 + 0.012 * s(b); p[at('hips', 2)] += 0.014 * s(b / 2); p[at('hips', 0)] += 0.008 * s(b / 2 + 1);
+  p[at('hipsR', 0)] += 0.03 * s(b / 2 + 0.6);
+  p[at('chestR', 1)] += 0.018 * s(b - 0.9); p[at('chestR', 0)] += 0.03 * s(b / 2 + 0.2);
+  p[at('handL', 1)] += 0.011 * s(b - 1.3); p[at('handL', 2)] += 0.014 * s(b / 2 - 0.6);
+  p[at('handR', 1)] += 0.01 * s(b - 1.7); p[at('handR', 2)] += 0.008 * s(b / 2 - 1);
+  p[at('turnR', 1)] += 0.05 + 0.05 * s(b + 0.4);
+}
+export const STRIDE = 1.44; // metros por ciclo (dos pasos)
+const PLANT = 0.6; // parte del ciclo con el pie apoyado
+const sm = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
+// Un pie en el ciclo: apoya el talón, el cuerpo pasa por encima, empuja con la punta y la pierna vuelve doblada.
+export function step(u: number): { z: number; y: number; pitch: number } {
+  const reach = STRIDE * PLANT / 2;
+  if (u < PLANT) { const k = u / PLANT; return { z: reach - STRIDE * u, y: 0, pitch: k < 0.18 ? -0.3 * (1 - k / 0.18) : k > 0.55 ? 0.85 * ((k - 0.55) / 0.45) ** 1.6 : 0 }; }
+  const k = (u - PLANT) / (1 - PLANT), v = STRIDE * (1 - PLANT); // (sale y llega con la velocidad del piso)
+  const h = 2 * k ** 3 - 3 * k ** 2 + 1, g = k ** 3 - 2 * k ** 2 + k, g2 = k ** 3 - k ** 2;
+  return { z: -reach * h + reach * (1 - h) - v * g - v * g2, y: 0.115 * Math.sin(Math.PI * k) ** 1.2 * (1 - 0.35 * k), pitch: 0.85 * (1 - sm(k / 0.6)) - 0.3 * sm((k - 0.55) / 0.45) };
+}
+function walk(p: Flat, walked: number) {
+  const u = ((walked / STRIDE) % 1 + 1) % 1, a = u * TAU, s = Math.sin, c = Math.cos;
+  const set = (k: keyof Pose, v: V3) => { const i = at(k); p[i] = v[0]; p[i + 1] = v[1]; p[i + 2] = v[2]; };
+  for (const [side, off, x] of [['L', 0, 0.075], ['R', 0.5, -0.075]] as const) {
+    const f = step((u + off) % 1), sg = x > 0 ? 1 : -1;
+    set(`foot${side}`, [x, 0.022 + f.y, f.z + 0.02]); set(`turn${side}`, [sg * 0.12 - 0.1, f.pitch, 0]);
+    set(`pole${side}`, [sg * 0.1 - 0.08, 0.1, 1]); set(`free${side}`, [1, 0, 0]);
+  }
+  // La cadera baja cuando los dos pies están apoyados, gira con la pierna que avanza y el pecho la compensa.
+  set('hips', [0.022 * s(a), 0.905 - 0.022 * c(2 * a - 0.5), 0.015]);
+  set('hipsR', [-0.2 - 0.16 * c(a), 0.1, 0.05 * s(a)]);
+  set('chestR', [0.02 + 0.3 * c(a), 0.13 + 0.015 * c(2 * a), -0.04 * s(a)]);
+  set('look', [-0.03, 0.08, 0]);
+  // La guardia más baja y los brazos acompañando en contra de las piernas.
+  const sw = c(a);
+  set('handL', [0.12, -0.2 - 0.045 * sw + 0.012 * c(2 * a), 0.3 - 0.1 * sw]); set('handR', [-0.14, -0.21 + 0.045 * sw + 0.012 * c(2 * a), 0.25 + 0.1 * sw]);
+  set('elbL', [0.45, -1, -0.45]); set('elbR', [-0.5, -1, -0.45]);
+}
+// La pose que le toca al luchador según lo que está haciendo.
+export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(f.vx) / 0.7)): Flat {
+  const p = BASE.slice();
+  if (f.phase === 'air') {
+    overlay(p, LEAP_T, f.vy / JUMP_V);
+    if (f.move) overlay(p, TRACKS[f.move], f.moveT);
+    p[at('look', 1)] += 0.1;
+  } else if (f.move) overlay(p, TRACKS[f.move], f.moveT);
+  else if (f.phase === 'crouch' || f.phase === 'land') { // junta impulso / amortigua la caída
+    const k = f.phase === 'crouch' ? sm(f.phaseT / CROUCH_T) : f.phaseT < 0.07 ? sm(f.phaseT / 0.07) : 1 - sm((f.phaseT - 0.07) / (LAND_T - 0.07) * 0.85), low = f.phase === 'crouch' ? 1 : 1.15;
+    p[at('hips', 1)] -= 0.2 * k * low; p[at('hips', 2)] -= 0.05 * k; p[at('hipsR', 1)] += 0.24 * k; p[at('chestR', 1)] += 0.2 * k; p[at('look', 1)] -= 0.05 * k;
+    p[at('handL', 1)] -= 0.09 * k; p[at('handR', 1)] -= 0.09 * k; p[at('handL', 0)] += 0.08 * k; p[at('handR', 0)] -= 0.08 * k;
+    p[at('turnR', 1)] += 0.15 * k;
+  } else if (stride > 0.02) { idle(p, time); const w = p.slice(); walk(w, f.walked); for (let i = 0; i < N; i++) p[i] += (w[i] - p[i]) * stride; }
+  else idle(p, time);
+  return p;
+}
+
+// ------------------------------------------------------------------ De una pose a la siguiente sin saltos
+// Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
+export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; yawV: number }
+export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, yawV: 0 });
+const RATE: Record<string, number> = { jab: 34, cross: 32, kick: 26, airPunch: 28, airKick: 24, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
+  const walking = f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25;
+  const kind = f.move ?? (f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.move ? f.count.punch + f.count.kick : ''}`;
+  let goal = poseFor(f, time, walking ? 1 : 0); if (f.face < 0) goal = mirror(goal);
+  if (state !== b.state) {
+    if (b.state) for (let i = 0; i < N; i++) { b.off[i] = b.out[i] - goal[i]; b.offV[i] = b.vel[i]; }
+    b.state = state; b.prevGoal = null;
+  }
+  const w = RATE[kind], e = Math.exp(-w * dt);
+  for (let i = 0; i < N; i++) { const x = b.off[i], j = b.offV[i] + w * x; b.off[i] = (x + j * dt) * e; b.offV[i] = (b.offV[i] - w * j * dt) * e; }
+  const out = new Float64Array(N);
+  for (let i = 0; i < N; i++) { out[i] = goal[i] + b.off[i]; b.vel[i] = dt > 0 ? (out[i] - b.out[i]) / dt : 0; }
+  // Un pie que se tiene que correr da un pasito en lugar de patinar.
+  if (kind === 'walk' || kind === 'idle' || f.move) for (const [n, k] of [['footL', 0], ['footR', 1]] as const) {
+    const i = at(n), want = Math.min(0.07, Math.hypot(b.offV[i], b.offV[i + 2]) * 0.04);
+    b.lift[k] += (want - b.lift[k]) * Math.min(1, dt * 30); out[i + 1] += b.lift[k];
+  }
+  b.out = out.slice(); for (const [n, k] of [['footL', 0], ['footR', 1]] as const) if (kind === 'walk' || kind === 'idle' || f.move) b.out[at(n, 1)] -= b.lift[k];
+  // Para mirar al otro lado gira de verdad, pasando de frente a la cámara.
+  const goalYaw = f.face * Math.PI / 2, acc = 420 * (goalYaw - b.yaw) - 41 * b.yawV; b.yawV += acc * dt; b.yaw += b.yawV * dt;
+  return out;
+}
+
+// ------------------------------------------------------------------ De la pose a los huesos
+export interface BoneState { pos: Vector3; rot: Quaternion }
+export type Skeleton = Record<BoneName, BoneState>;
+export const newSkeleton = () => Object.fromEntries(BONES.map(b => [b, { pos: restOf(b), rot: new Quaternion() }])) as Skeleton;
+
+const QX = new Quaternion(), QY = new Quaternion(), QZ = new Quaternion(), AX = V(1, 0, 0), AY = V(0, 1, 0), AZ = V(0, 0, 1);
+const euler = (yaw: number, pitch: number, roll: number) => new Quaternion().multiplyQuaternions(QY.setFromAxisAngle(AY, yaw), QX.setFromAxisAngle(AX, pitch)).multiply(QZ.setFromAxisAngle(AZ, -roll));
+// Una base con el hueso para `d` y el costado `h` lo más cerca posible.
+const M = new Matrix4();
+function basis(d: Vector3, h: Vector3): Quaternion {
+  const x = d.clone().normalize(), y = h.clone().addScaledVector(x, -h.dot(x));
+  if (y.lengthSq() < 1e-8) y.set(x.y, x.z, x.x).addScaledVector(x, -(x.x * x.y + x.y * x.z + x.z * x.x));
+  y.normalize(); return new Quaternion().setFromRotationMatrix(M.makeBasis(x, y, new Vector3().crossVectors(x, y)));
+}
+// Resuelve una pierna o un brazo: dónde queda la rodilla o el codo para llegar a `goal`, doblando hacia `pole`.
+export function limb(from: Vector3, goal: Vector3, pole: Vector3, a: number, b: number): { mid: Vector3; end: Vector3 } {
+  const d = goal.clone().sub(from), max = (a + b) * 0.996, min = Math.abs(a - b) + 0.1, l = Math.max(min, Math.min(max, d.length()));
+  if (d.lengthSq() < 1e-9) d.set(0, -1, 0); d.normalize();
+  const along = (a * a - b * b + l * l) / (2 * l), h = Math.sqrt(Math.max(0, a * a - along * along));
+  const p = pole.clone().addScaledVector(d, -pole.dot(d)); if (p.lengthSq() < 1e-8) p.set(0, 0, 1); p.normalize();
+  return { mid: from.clone().addScaledVector(d, along).addScaledVector(p, h), end: from.clone().addScaledVector(d, l) };
+}
+const inv = (q: Quaternion) => q.clone().invert();
+const restDir = (a: keyof typeof REST, b: keyof typeof REST, s: number) => { const v = REST[b].clone().sub(REST[a]); v.x *= s; return v.normalize(); };
+// En reposo: el codo apunta atrás, la rodilla adelante y el pulgar adelante.
+const REST_Q = Object.fromEntries(SIDES.map(side => {
+  const s = side === 'L' ? 1 : -1, el = V(0, 0, -1), kn = V(0, 0, 1);
+  return [side, {
+    arm: inv(basis(restDir('shoulder', 'elbow', s), el)), fore: inv(basis(restDir('elbow', 'wrist', s), el)), hand: inv(basis(restDir('elbow', 'wrist', s), kn)),
+    leg: inv(basis(restDir('hip', 'knee', s), kn)), shin: inv(basis(restDir('knee', 'ankle', s), kn)),
+    armD: restDir('shoulder', 'elbow', s), legD: restDir('hip', 'knee', s),
+  }];
+})) as Record<Side, { arm: Quaternion; fore: Quaternion; hand: Quaternion; leg: Quaternion; shin: Quaternion; armD: Vector3; legD: Vector3 }>;
+const swing = (parent: Quaternion, rest: Vector3, to: Vector3) => { const now = rest.clone().applyQuaternion(parent); return new Quaternion().setFromUnitVectors(now, to).multiply(parent); };
+
+export function solve(flatPose: Flat, out: Skeleton): Skeleton {
+  const p = unflat(flatPose), v = (a: V3) => V(...a);
+  const put = (b: BoneName, pos: Vector3, rot: Quaternion) => { out[b].pos.copy(pos); out[b].rot.copy(rot); };
+  const hang = (parent: BoneName, b: BoneName) => restOf(b).sub(restOf(parent)).applyQuaternion(out[parent].rot).add(out[parent].pos);
+  // El tronco: el giro del pecho se reparte en la columna y la cabeza sigue mirando al rival.
+  put('pelvis', v(p.hips).add(V(0, 0.045, 0)), euler(...p.hipsR));
+  const c = p.chestR;
+  put('spine', hang('pelvis', 'spine'), out.pelvis.rot.clone().multiply(euler(c[0] * 0.45, c[1] * 0.5, c[2] * 0.5)));
+  put('chest', hang('spine', 'chest'), out.spine.rot.clone().multiply(euler(c[0] * 0.55, c[1] * 0.5, c[2] * 0.5)));
+  const look = euler(...p.look);
+  put('neck', hang('chest', 'neck'), out.chest.rot.clone().slerp(look, 0.5));
+  put('head', hang('neck', 'head'), look);
+  const guard = out.neck.pos;
+
+  for (const side of SIDES) {
+    const s = side === 'L' ? 1 : -1, r = REST_Q[side], n = (b: LimbBone) => `${b}${side}` as BoneName;
+    // El brazo: el hombro acompaña cuando la mano se estira.
+    const sh = REST.shoulder.clone(); sh.x *= s; sh.sub(REST.chest).applyQuaternion(out.chest.rot).add(out.chest.pos);
+    const hand = v(p[`hand${side}`]).add(guard), to = hand.clone().sub(sh), far = to.length() / (LEN.arm + LEN.fore);
+    sh.addScaledVector(to.normalize(), 0.075 * sm((far - 0.6) / 0.45));
+    const arm = limb(sh, hand, v(p[`elb${side}`]), LEN.arm, LEN.fore), aD = arm.mid.clone().sub(sh).normalize(), fD = arm.end.clone().sub(arm.mid).normalize();
+    const bend = arm.mid.clone().sub(sh.clone().add(arm.end).multiplyScalar(0.5)); if (bend.length() < 0.012) bend.copy(v(p[`elb${side}`]));
+    const armQ = basis(aD, bend).multiply(r.arm), foreQ = basis(fD, bend).multiply(r.fore), handQ = basis(fD, v(p[`th${side}`])).multiply(r.hand);
+    put(n('armU'), sh, swing(out.chest.rot, r.armD, aD).slerp(armQ, 0.35)); put(n('arm'), sh, armQ);
+    put(n('foreU'), arm.mid, foreQ); put(n('fore'), arm.mid, foreQ.clone().slerp(handQ, 0.5)); put(n('hand'), arm.end, handQ);
+    // La pierna.
+    const hip = REST.hip.clone(); hip.x *= s; hip.sub(REST.pelvis).applyQuaternion(out.pelvis.rot).add(out.pelvis.pos);
+    const [yaw, pitch] = p[`turn${side}`], lock = Math.max(0, Math.min(1, p[`free${side}`][0])), flex = p[`free${side}`][1];
+    const flatQ = euler(yaw, pitch, 0), off = REST.ankle.clone().sub(pitch >= 0 ? REST.ball : V(REST.ankle.x, REST.ball.y, REST.ankle.z)); off.x *= s;
+    const ball = v(p[`foot${side}`]); if (pitch < 0) ball.add(REST.ankle.clone().sub(REST.ball).setY(0).multiply(V(s, 1, 1)).applyQuaternion(euler(yaw, 0, 0))); // (apoya el talón)
+    const ankle = ball.addScaledVector(off.applyQuaternion(flatQ), lock);
+    const pole = v(p[`pole${side}`]), leg = limb(hip, ankle, pole, LEN.thigh, LEN.shin), tD = leg.mid.clone().sub(hip).normalize(), sD = leg.end.clone().sub(leg.mid).normalize();
+    const knee = leg.mid.clone().sub(hip.clone().add(leg.end).multiplyScalar(0.5)); if (knee.length() < 0.012) knee.copy(pole);
+    const legQ = basis(tD, knee).multiply(r.leg), shinQ = basis(sD, knee).multiply(r.shin);
+    put(n('legU'), hip, swing(out.pelvis.rot, r.legD, tD).slerp(legQ, 0.4)); put(n('leg'), hip, legQ); put(n('shin'), leg.mid, shinQ);
+    const footQ = shinQ.clone().multiply(euler(0, flex, 0)).slerp(flatQ, lock); put(n('foot'), leg.end, footQ);
+    const ballAt = REST.ball.clone().sub(REST.ankle); ballAt.x *= s;
+    put(n('toes'), ballAt.applyQuaternion(footQ).add(leg.end), footQ.clone().slerp(euler(yaw, Math.min(0, pitch), 0), lock * (pitch > 0 ? 1 : 0)));
+  }
+  return out;
+}
+export const moveLength = (m: Move) => MOVES[m].time;
