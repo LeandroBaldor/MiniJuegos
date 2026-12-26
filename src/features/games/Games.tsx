@@ -270,7 +270,7 @@ export function Games() {
           <span className="game-card-cover"><Cover src={fightersCover} /><span className="game-card-wip">En construcción</span></span>
           <span className="game-card-text">
             <strong>Land of Fighters</strong>
-            <span>🥊 Un juego de pelea en 2D. Elegís entre nueve personajes (Modelo, Red Destroyer, F11-800, Tony, Champ, Mantis, Karate Man, Inferno y El Duro) y los probás en el octágono o en el hangar: caminan, saltan y tiran piñas y patadas.</span>
+            <span>🥊 Un juego de pelea en 2D. Elegís entre nueve personajes (Modelo, Red Destroyer, F11-800, Tony, Champ, Mantis, Karate Man, Inferno y El Duro) y los probás en el octágono o en el hangar: caminan, saltan, se agachan y tiran piñas y patadas, también bajas.</span>
             <span className="game-card-win"><b>Lo que viene:</b> Los combates y estructuras de robot.</span>
           </span>
           <span className="game-card-foot">

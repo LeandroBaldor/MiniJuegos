@@ -5,17 +5,35 @@ import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, so
 import { DRAWN, bend2, robotPose } from './landFightersRobot';
 
 const DT = 1 / 60;
-function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}) {
+function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}, foe?: { id: Fighter['id']; x: number; y: number }) {
   const f = newFighter(), b = newBlender(), s = newSkeleton();
-  for (let t = 0; t < time; t += DT) { stepFighter(f, { ...noFighterInput(), ...script(t) }, DT); solve(blend(b, f, t, DT), s); each(f, s, t, b.yaw); }
+  for (let t = 0; t < time; t += DT) { stepFighter(f, { ...noFighterInput(), ...script(t) }, DT, foe); solve(blend(b, f, t, DT), s); each(f, s, t, b.yaw); }
   return f;
 }
 const tap = (k: keyof FighterInput, at: number) => (t: number) => ({ [k]: t >= at && t < at + 0.05 });
 
 describe('Land of Fighters: el luchador', () => {
-  it('camina, gira para el otro lado y no se sale de la sala', () => {
+  it('camina para los dos lados sin salirse, y para atrás retrocede sin darse vuelta', () => {
     const f = play(() => ({ right: true }), 6); expect(f.x).toBeCloseTo(ARENA); expect(f.face).toBe(1);
-    const g = play(t => (t < 1 ? { right: true } : { left: true }), 6); expect(g.x).toBeCloseTo(-ARENA); expect(g.face).toBe(-1);
+    const faces = new Set<number>(), g = play(() => ({ left: true }), 6, a => faces.add(a.face), { id: 'champ', x: 1, y: 0 });
+    expect(g.x).toBeCloseTo(-ARENA); expect([...faces]).toEqual([1]); expect(g.walked).toBeLessThan(-3); // (los pasos, al revés)
+  });
+  it('no atraviesa al rival caminando; si lo salta, queda del otro lado mirándolo', () => {
+    const foe = { id: 'tony' as const, x: 1.2, y: 0 };
+    const f = play(() => ({ right: true }), 4, () => {}, foe); expect(f.x).toBeLessThan(0.45); expect(f.x).toBeGreaterThan(0.2); expect(f.face).toBe(1);
+    const g = play(t => ({ right: t < 1.9, jump: t > 0.9 && t < 0.95 }), 3, () => {}, foe); expect(g.x).toBeGreaterThan(1.7); expect(g.face).toBe(-1);
+  });
+  it('se agacha mientras se mantiene la flecha, sin caminar, y se vuelve a parar', () => {
+    let low = 9, high = 0; const f = play(t => ({ down: t > 0.3 && t < 1.2, right: t > 0.3 && t < 1.2 }), 2, (a, k, t) => { if (t > 0.8 && t < 1.2) { low = Math.min(low, k.head.pos.y); expect(a.duck).toBe(true); } if (t > 1.8) high = k.head.pos.y; });
+    expect(low).toBeLessThan(1.25); expect(high).toBeGreaterThan(1.45); expect(f.duck).toBe(false); expect(f.x).toBeCloseTo(0, 1);
+  });
+  it('agachado tira piñas bajas con las dos manos y una patada al ras del piso', () => {
+    const moves = new Set<string>(); let punch = 0, foot = 0, height = 9;
+    play(t => ({ down: true, punch: (t > 0.6 && t < 0.65) || (t > 0.92 && t < 0.97), kick: t > 1.9 && t < 1.95 }), 3, (f, k) => {
+      if (f.move) moves.add(f.move); if (f.move === 'lowJab' || f.move === 'lowCross') { const z = Math.max(k.handL.pos.z, k.handR.pos.z); if (z > punch) punch = z; expect(Math.max(k.handL.pos.y, k.handR.pos.y)).toBeLessThan(1.2); }
+      if (f.move === 'lowKick' && k.footL.pos.z > foot) { foot = k.footL.pos.z; height = k.footL.pos.y; }
+    });
+    expect([...moves]).toEqual(['lowJab', 'lowCross', 'lowKick']); expect(punch).toBeGreaterThan(0.7); expect(foot).toBeGreaterThan(0.6); expect(height).toBeLessThan(0.3);
   });
   it('salta y vuelve al piso', () => {
     let top = 0; const f = play(tap('jump', 0.1), 1.6, g => { top = Math.max(top, g.y); });
@@ -57,14 +75,14 @@ describe('Land of Fighters: el luchador', () => {
       if (last) for (const k of Object.keys(s) as (keyof Skeleton)[]) worst = Math.max(worst, s[k].pos.distanceTo(last[k].pos));
       last = structuredClone(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { pos: { ...v.pos } }]))) as unknown as Skeleton; for (const k of Object.keys(last) as (keyof Skeleton)[]) last[k].pos = new Vector3().copy(last[k].pos);
     });
-    expect(worst).toBeLessThan(0.3); // (lo más rápido: el pie en plena patada, unos 16 m/s)
+    expect(worst).toBeLessThan(0.36); // (lo más rápido: el puño, unos 20 m/s)
   });
   it('al caminar, el pie apoyado retrocede igual que avanza el cuerpo (no patina)', () => {
     for (let u = 0.05; u < 0.55; u += 0.05) expect(step(u).z - step(u + 0.01).z).toBeCloseTo(STRIDE * 0.01, 6);
     expect(step(0.6).z).toBeCloseTo(step(0.5999).z, 3); expect(step(0.99999).z).toBeCloseTo(step(0).z, 3);
   });
   it('al cambiar de lado se da vuelta de una, sin pasar de frente', () => {
-    const seen = new Set<number>(); play(t => ({ right: t < 0.5, left: t >= 0.5 && t < 1, kick: t > 1.4 && t < 1.5 }), 2, (f, _s, _t, yaw) => { seen.add(yaw); expect(Math.sign(yaw)).toBe(f.face); });
+    const seen = new Set<number>(), foe = { id: 'tony' as const, x: 2, y: 9 }; play(t => { foe.x = t > 0.5 && t < 1 ? -2 : 2; return { kick: t > 1.4 && t < 1.5 }; }, 2, (f, _s, _t, yaw) => { seen.add(yaw); expect(Math.sign(yaw)).toBe(f.face); }, foe);
     expect([...seen].sort()).toEqual([-Math.PI / 2, Math.PI / 2]);
   });
   it('mirando para el otro lado es la misma pose espejada', () => {
@@ -82,7 +100,8 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
         const thigh = !far && R.at.thighN ? R.at.thighN : R.at.thigh;
         const upper = far && R.at.upperF ? R.at.upperF : R.at.upper;
         expect(long(m.hip[side], m.knee[side])).toBeCloseTo(R.drawn ? long(...thigh) : R.thigh, 3); expect(long(m.knee[side], m.ankle[side])).toBeCloseTo(R.shin, 3);
-        expect(long(m.shoulder[side], m.elbow[side])).toBeCloseTo(R.drawn ? long(...upper) : R.upper, 3); expect(long(m.elbow[side], m.fist[side])).toBeCloseTo(side === (f.face > 0 ? 'L' : 'R') ? R.foreF : R.foreN, 3);
+        const arm = [long(m.shoulder[side], m.elbow[side]) / (R.drawn ? long(...upper) : R.upper), long(m.elbow[side], m.fist[side]) / (far ? R.foreF : R.foreN)];
+        for (const k of arm) { expect(k).toBeGreaterThan(0.999); expect(k).toBeLessThan(R.drawn ? 1.001 : 1.201); } // (los robots sacan un poco el brazo al pegar)
         const [hx, hy] = m.hip[side], [ax, ay] = m.ankle[side], [kx, ky] = m.knee[side];
         expect((ax - hx) * (ky - hy) - (ay - hy) * (kx - hx)).toBeGreaterThan(-1); // la rodilla, para adelante
       }
@@ -108,6 +127,16 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
           expect((fx - x) * (ey - y) - (fy - y) * (ex - x)).toBeLessThan(0);
         }
       }
+    }
+  });
+  it.each(['jab', 'cross', 'airPunch', 'lowJab', 'lowCross'] as const)('la piña (%s) estira el brazo por completo, mirando a los dos lados', move => {
+    for (const face of [-1, 1] as const) {
+      const f = newFighter(id), sk = newSkeleton(), b = newBlender(); f.face = face; if (move === 'airPunch') f.phase = 'air'; let best = 0;
+      for (let k = -8; k * DT < MOVES[move].time; k++) {
+        f.moveT = Math.max(0, k * DT); f.move = k >= 0 ? move : null; solve(blend(b, f, k * DT, DT), sk); const m = robotPose(R, sk, face, free, R.wide);
+        for (const side of SIDES) best = Math.max(best, long(m.shoulder[side], m.fist[side]) / (long(m.shoulder[side], m.elbow[side]) + long(m.elbow[side], m.fist[side])));
+      }
+      expect(best).toBeGreaterThan(0.998);
     }
   });
   it('tiene todas sus piezas dibujadas', () => {

@@ -5,7 +5,7 @@
 // el pie apoyado no se corre. Las poses están escritas mirando al rival con la pierna izquierda adelante, con el
 // luchador mirando a +Z, su izquierda en +X y la altura en +Y. Al mirar para el otro lado se usa la pose espejada.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { CROUCH_T, JUMP_V, LAND_T, MOVES, type Fighter, type Move } from './landFighters';
+import { CROUCH_T, JUMP_V, LAND_T, MOVES, isLow, type Fighter, type Move } from './landFighters';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type V3 = [number, number, number];
@@ -49,9 +49,14 @@ export const STANCE: Pose = {
   footL: [0.1, 0.022, 0.31], footR: [-0.15, 0.022, -0.2], turnL: [-0.3, 0, 0], turnR: [-1, 0.28, 0],
   poleL: [-0.12, 0.1, 1], poleR: [-0.62, 0.1, 0.8], freeL: [1, 0, 0], freeR: [1, 0, 0],
 };
+// Agachado: la cadera abajo, el talón de atrás levantado y la guardia arriba.
+export const DUCK: Pose = {
+  ...STANCE, hips: [0, 0.56, -0.05], hipsR: [-0.72, 0.26, 0], chestR: [0.16, 0.3, 0], look: [-0.06, 0.08, 0],
+  handL: [0.03, -0.08, 0.35], handR: [-0.08, -0.11, 0.21], footL: [0.12, 0.022, 0.33], footR: [-0.16, 0.022, -0.24], turnR: [-0.9, 0.75, 0], poleL: [0.05, 0.3, 1], poleR: [-0.5, 0.2, 0.9],
+};
 type Key = Partial<Pose>;
 type Clip = [t: number, key: Key][];
-const back: Key = { ...STANCE };
+const back: Key = { ...STANCE }, low: Key = { ...DUCK };
 
 // Cada golpe arranca en la cadera, sigue el pecho y recién después sale la mano o el pie. Entre claves se interpola suave.
 const CLIPS: Record<Move, Clip> = {
@@ -59,8 +64,8 @@ const CLIPS: Record<Move, Clip> = {
     [0, back],
     [0.05, { hips: [0, 0.885, -0.02], hipsR: [-0.66, 0.1, 0], handL: [0.05, -0.08, 0.31], footL: [0.1, 0.04, 0.35], chestR: [0.2, 0.16, 0] }],
     [0.11, { hipsR: [-0.98, 0.13, 0.02], hips: [0, 0.875, 0.09], footL: [0.1, 0.022, 0.43] }],
-    [0.14, { handL: [-0.05, 0.015, 0.78], elbL: [0.75, -0.7, 0], thL: [-1, 0.12, 0], chestR: [-0.34, 0.2, 0.05], handR: [-0.09, -0.055, 0.17], look: [0, 0.16, 0], turnR: [-1, 0.5, 0] }],
-    [0.19, { handL: [-0.05, 0.01, 0.77], thL: [-1, 0.12, 0], elbL: [0.75, -0.7, 0], chestR: [-0.32, 0.2, 0.05], hipsR: [-0.98, 0.13, 0.02], hips: [0, 0.878, 0.085], footL: [0.1, 0.022, 0.43] }],
+    [0.13, { handL: [0.03, 0.01, 1.02], elbL: [0.75, -0.7, 0], thL: [-1, 0.12, 0], chestR: [-0.34, 0.2, 0.05], handR: [-0.09, -0.055, 0.17], look: [0, 0.16, 0], turnR: [-1, 0.5, 0] }],
+    [0.21, { handL: [0.03, 0.005, 1.02], thL: [-1, 0.12, 0], elbL: [0.75, -0.7, 0], chestR: [-0.32, 0.2, 0.05], hipsR: [-0.98, 0.13, 0.02], hips: [0, 0.878, 0.085], footL: [0.1, 0.022, 0.43] }],
     [0.31, { handL: [0.03, -0.09, 0.4], thL: [-0.5, 0.8, -0.3], elbL: [0.4, -1, 0], footL: [0.1, 0.04, 0.36] }],
     [0.42, back],
   ],
@@ -68,8 +73,8 @@ const CLIPS: Record<Move, Clip> = {
     [0, back],
     [0.07, { hipsR: [-0.86, 0.1, 0], chestR: [0.02, 0.18, 0.02], hips: [-0.01, 0.875, -0.03], handR: [-0.13, -0.12, 0.13], handL: [0.04, -0.045, 0.28] }],
     [0.15, { hipsR: [0.12, 0.14, 0], hips: [0.03, 0.865, 0.1], turnR: [-0.12, 0.72, 0], poleR: [0.05, 0, 1] }],
-    [0.19, { handR: [0.03, 0.02, 0.84], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.5, 0.2, -0.05], handL: [0.07, -0.04, 0.17], elbL: [0.55, -1, 0], look: [0.04, 0.18, 0] }],
-    [0.25, { handR: [0.03, 0.01, 0.83], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.5, 0.21, -0.05], hipsR: [0.14, 0.14, 0], hips: [0.03, 0.865, 0.105], turnR: [-0.1, 0.72, 0], handL: [0.07, -0.04, 0.17] }],
+    [0.18, { handR: [0, 0.02, 1.06], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.5, 0.2, -0.05], handL: [0.07, -0.04, 0.17], elbL: [0.55, -1, 0], look: [0.04, 0.18, 0] }],
+    [0.27, { handR: [0, 0.01, 1.06], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.5, 0.21, -0.05], hipsR: [0.14, 0.14, 0], hips: [0.03, 0.865, 0.105], turnR: [-0.1, 0.72, 0], handL: [0.07, -0.04, 0.17] }],
     [0.4, { handR: [-0.05, -0.12, 0.32], thR: [0.5, 0.8, -0.3], elbR: [-0.65, -1, 0], hipsR: [-0.42, 0.11, 0], chestR: [0.2, 0.17, 0] }],
     [0.56, back],
   ],
@@ -87,9 +92,32 @@ const CLIPS: Record<Move, Clip> = {
   airPunch: [
     [0, { hipsR: [-0.72, 0.1, 0], chestR: [0.1, 0.16, 0], handR: [-0.1, -0.1, 0.18], handL: [0.04, -0.05, 0.32], thR: [0.45, 0.85, -0.35], elbR: [-0.62, -1, 0.05] }],
     [0.1, { hipsR: [-0.95, 0.05, 0], chestR: [-0.12, 0.02, 0.05], handR: [-0.24, 0.05, -0.02], elbR: [-0.9, 0, -0.4], handL: [0.05, -0.06, 0.36] }],
-    [0.21, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0.03, -0.12, 0.78], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0], handL: [0.1, -0.12, 0.12], elbL: [0.6, -1, -0.2] }],
-    [0.29, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0.03, -0.14, 0.77], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0] }],
+    [0.19, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0, -0.16, 1.02], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0], handL: [0.1, -0.12, 0.12], elbL: [0.6, -1, -0.2] }],
+    [0.3, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0, -0.18, 1.01], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0] }],
     [0.5, { hipsR: [-0.72, 0.1, 0], chestR: [0.16, 0.16, 0], handR: [-0.08, -0.095, 0.2], elbR: [-0.62, -1, 0.05], thR: [0.45, 0.85, -0.35], handL: [0.03, -0.055, 0.36], elbL: [0.35, -1, -0.05] }],
+  ],
+  // Agachado: las piñas van a la panza y la patada barre las piernas.
+  lowJab: [
+    [0, low],
+    [0.05, { hips: [0, 0.55, -0.06], hipsR: [-0.66, 0.26, 0], handL: [0.05, -0.11, 0.3], chestR: [0.2, 0.3, 0] }],
+    [0.13, { hips: [0, 0.555, 0.05], hipsR: [-0.95, 0.28, 0.02], handL: [0.03, -0.14, 1.02], elbL: [0.75, -0.7, 0], thL: [-1, 0.12, 0], chestR: [-0.32, 0.3, 0.05], handR: [-0.09, -0.07, 0.18], look: [0, 0.12, 0] }],
+    [0.21, { hips: [0, 0.555, 0.05], hipsR: [-0.95, 0.28, 0.02], handL: [0.03, -0.145, 1.02], elbL: [0.75, -0.7, 0], thL: [-1, 0.12, 0], chestR: [-0.32, 0.3, 0.05] }],
+    [0.42, low],
+  ],
+  lowCross: [
+    [0, low],
+    [0.06, { hipsR: [-0.84, 0.26, 0], chestR: [0.02, 0.3, 0.02], hips: [-0.01, 0.55, -0.07], handR: [-0.13, -0.13, 0.14] }],
+    [0.17, { hipsR: [0.05, 0.3, 0], hips: [0.03, 0.56, 0.06], turnR: [-0.2, 0.95, 0], poleR: [0, 0.15, 1], handR: [0, -0.15, 1.06], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.48, 0.32, -0.05], handL: [0.07, -0.06, 0.18], elbL: [0.55, -1, 0], look: [0.04, 0.12, 0] }],
+    [0.26, { hipsR: [0.07, 0.3, 0], hips: [0.03, 0.56, 0.06], turnR: [-0.2, 0.95, 0], poleR: [0, 0.15, 1], handR: [0, -0.155, 1.06], elbR: [-0.8, -0.65, 0], thR: [1, 0.12, 0], chestR: [0.48, 0.32, -0.05], handL: [0.07, -0.06, 0.18] }],
+    [0.52, low],
+  ],
+  lowKick: [
+    [0, low],
+    [0.09, { hips: [-0.03, 0.56, -0.1], hipsR: [-0.9, 0.16, -0.05], chestR: [0.25, 0.22, 0], footL: [0.12, 0.17, 0.3], freeL: [0, 0.2, 0], poleL: [0, 0.8, 0.6] }],
+    [0.22, { hips: [-0.04, 0.55, -0.1], hipsR: [-1.35, -0.06, -0.2], chestR: [0.25, 0.1, -0.05], footL: [0.04, 0.1, 1.05], freeL: [0, -0.15, 0], poleL: [0, 0.9, 0.3], turnR: [-1.5, 0.6, 0], poleR: [-0.8, 0.2, 0.6], handL: [0.1, -0.16, 0.3], handR: [-0.13, -0.12, 0.22], look: [0, 0.14, 0] }],
+    [0.33, { hips: [-0.04, 0.55, -0.1], hipsR: [-1.35, -0.06, -0.2], chestR: [0.25, 0.1, -0.05], footL: [0.04, 0.1, 1.05], freeL: [0, -0.15, 0], poleL: [0, 0.9, 0.3], turnR: [-1.5, 0.6, 0], poleR: [-0.8, 0.2, 0.6], handL: [0.1, -0.16, 0.3] }],
+    [0.47, { hips: [-0.03, 0.56, -0.08], hipsR: [-0.95, 0.16, -0.05], footL: [0.12, 0.13, 0.36], freeL: [0.2, 0.1, 0], poleL: [0, 0.6, 0.8] }],
+    [0.66, low],
   ],
   // Patada voladora: una pierna estirada adelante y la otra recogida.
   airKick: [
@@ -149,7 +177,7 @@ export function mirror(p: Flat): Flat {
 }
 
 // ------------------------------------------------------------------ Quieto y caminando
-const TAU = Math.PI * 2, BASE = flat(STANCE);
+const TAU = Math.PI * 2, BASE = flat(STANCE), LOW = flat(DUCK);
 function idle(p: Flat, time: number) { // el rebote del boxeador y la respiración, cada parte con su demora
   const b = time * TAU * 0.95, s = Math.sin;
   p[at('hips', 1)] += -0.012 + 0.012 * s(b); p[at('hips', 2)] += 0.014 * s(b / 2); p[at('hips', 0)] += 0.008 * s(b / 2 + 1);
@@ -190,12 +218,13 @@ function walk(p: Flat, walked: number) {
 }
 // La pose que le toca al luchador según lo que está haciendo.
 export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(f.vx) / 0.7)): Flat {
-  const p = BASE.slice();
+  const p = (f.move ? isLow(f.move) : f.duck) ? LOW.slice() : BASE.slice();
   if (f.phase === 'air') {
     overlay(p, LEAP_T, f.vy / JUMP_V);
     if (f.move) overlay(p, TRACKS[f.move], f.moveT);
     p[at('look', 1)] += 0.1;
   } else if (f.move) overlay(p, TRACKS[f.move], f.moveT);
+  else if (f.duck) idle(p, time);
   else if (f.phase === 'crouch' || f.phase === 'land') { // junta impulso / amortigua la caída
     const k = f.phase === 'crouch' ? sm(f.phaseT / CROUCH_T) : f.phaseT < 0.07 ? sm(f.phaseT / 0.07) : 1 - sm((f.phaseT - 0.07) / (LAND_T - 0.07) * 0.85), low = f.phase === 'crouch' ? 1 : 1.15;
     p[at('hips', 1)] -= 0.2 * k * low; p[at('hips', 2)] -= 0.05 * k; p[at('hipsR', 1)] += 0.24 * k; p[at('chestR', 1)] += 0.2 * k; p[at('look', 1)] -= 0.05 * k;
@@ -210,10 +239,10 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, cross: 32, kick: 26, airPunch: 28, airKick: 24, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, cross: 32, kick: 26, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
-  const walking = f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25;
-  const kind = f.move ?? (f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.move ? f.count.punch + f.count.kick : ''}`;
+  const walking = f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
+  const kind = f.move ?? (f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.move ? f.count.punch + f.count.kick : ''}`;
   let goal = poseFor(f, time, walking ? 1 : 0); if (f.face < 0) goal = mirror(goal);
   // Para mirar al otro lado, la imagen se da vuelta de una: lo que venía haciendo sigue igual, espejado.
   if (f.face !== b.face) { b.face = f.face; b.out = mirror(b.out); b.vel = mirror(b.vel); b.off = mirror(b.off); b.offV = mirror(b.offV); b.lift = [b.lift[1], b.lift[0]]; b.state = b.state.replace(/-?1/, String(f.face)); }
@@ -227,11 +256,11 @@ export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const out = new Float64Array(N);
   for (let i = 0; i < N; i++) { out[i] = goal[i] + b.off[i]; b.vel[i] = dt > 0 ? (out[i] - b.out[i]) / dt : 0; }
   // Un pie que se tiene que correr da un pasito en lugar de patinar.
-  if (kind === 'walk' || kind === 'idle' || f.move) for (const [n, k] of [['footL', 0], ['footR', 1]] as const) {
+  if (kind === 'walk' || kind === 'idle' || kind === 'duck' || f.move) for (const [n, k] of [['footL', 0], ['footR', 1]] as const) {
     const i = at(n), want = Math.min(0.07, Math.hypot(b.offV[i], b.offV[i + 2]) * 0.04);
     b.lift[k] += (want - b.lift[k]) * Math.min(1, dt * 30); out[i + 1] += b.lift[k];
   }
-  b.out = out.slice(); for (const [n, k] of [['footL', 0], ['footR', 1]] as const) if (kind === 'walk' || kind === 'idle' || f.move) b.out[at(n, 1)] -= b.lift[k];
+  b.out = out.slice(); for (const [n, k] of [['footL', 0], ['footR', 1]] as const) if (kind === 'walk' || kind === 'idle' || kind === 'duck' || f.move) b.out[at(n, 1)] -= b.lift[k];
   return out;
 }
 

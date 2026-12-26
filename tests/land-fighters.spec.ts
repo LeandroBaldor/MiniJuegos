@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const BASE = '/MiniJuegos/';
-type Dev = { __lof: { fighter: () => { id: string; x: number; count: { punch: number; kick: number; jump: number }; phase: string } } };
+type Dev = { __lof: { fighter: () => { id: string; x: number; face: number; duck: boolean; move: string | null; count: { punch: number; kick: number; jump: number }; phase: string } } };
 
 test('Land of Fighters: en construcción en la lista; se elige entre nueve personajes y dos escenarios, camina, salta y tira piña y patada', async ({ page }, info) => {
   test.setTimeout(120000);
@@ -19,12 +19,17 @@ test('Land of Fighters: en construcción en la lista; se elige entre nueve perso
   await page.keyboard.press('ArrowRight'); await expect(page.getByTestId('lof-card-red')).toHaveClass(/lof-card--on/); await page.keyboard.press('Enter');
   await expect(page.getByRole('img', { name: 'Red Destroyer en el octágono' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Esqueleto' })).toBeVisible({ timeout: 60000 });
   expect(await page.evaluate(() => (window as unknown as Dev).__lof.fighter().id)).toBe('red');
-  const state = () => page.evaluate(() => { const f = (window as unknown as Dev).__lof.fighter(); return { x: f.x, phase: f.phase, ...f.count }; });
-  await page.keyboard.down('ArrowRight'); await expect.poll(async () => (await state()).x, { timeout: 20000 }).toBeGreaterThan(0.3); await page.keyboard.up('ArrowRight');
+  const state = () => page.evaluate(() => { const f = (window as unknown as Dev).__lof.fighter(); return { x: f.x, face: f.face, duck: f.duck, move: f.move, phase: f.phase, ...f.count }; });
+  // Para atrás retrocede mirando al rival; para adelante se acerca.
+  const start = (await state()).x; await page.keyboard.down('ArrowLeft'); await expect.poll(async () => (await state()).x, { timeout: 20000 }).toBeLessThan(start - 0.3); expect((await state()).face).toBe(1); await page.keyboard.up('ArrowLeft');
+  await page.keyboard.down('ArrowRight'); await expect.poll(async () => (await state()).x, { timeout: 20000 }).toBeGreaterThan(start); await page.keyboard.up('ArrowRight');
   await page.keyboard.press('z'); await expect.poll(async () => (await state()).punch).toBe(1);
   await page.waitForTimeout(1200); await page.keyboard.press('x'); await expect.poll(async () => (await state()).kick).toBe(1);
   await expect.poll(async () => { await page.keyboard.press('ArrowUp'); return (await state()).jump; }, { timeout: 20000 }).toBeGreaterThan(0);
   if (info.project.name === 'mobile') { const was = (await state()).punch; await expect.poll(async () => { await page.getByRole('button', { name: 'Piña' }).tap(); return (await state()).punch; }, { timeout: 20000 }).toBeGreaterThan(was); }
+  await page.waitForTimeout(1500); await page.keyboard.down('ArrowDown'); await expect.poll(async () => (await state()).duck, { timeout: 20000 }).toBe(true);
+  await expect.poll(async () => { await page.keyboard.press('x'); return (await state()).move; }, { timeout: 20000 }).toBe('lowKick'); await page.keyboard.up('ArrowDown'); await expect.poll(async () => (await state()).duck, { timeout: 20000 }).toBe(false);
+  await page.getByRole('button', { name: /Cambiar rival \(Champ\)/ }).click(); await expect(page.getByRole('button', { name: /Cambiar rival \(Mantis\)/ })).toBeVisible();
   await page.getByRole('button', { name: 'Esqueleto' }).click(); await expect(page.getByRole('button', { name: 'Esqueleto' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible();
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeHidden();

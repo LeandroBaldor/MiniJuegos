@@ -121,7 +121,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, free: Record<Side, number> = { L: 0, R: 0 };
   return { draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
-    wide += ((f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
+    wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     const m = robotPose(R, sk, f.face, free, wide);
     ctx.save(); ctx.scale(f.face, 1); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
   } };
@@ -137,17 +137,19 @@ export function drawShadow(ctx: CanvasRenderingContext2D, id: CharacterId, heigh
   g.addColorStop(0, `rgba(2,4,10,${0.72 * k})`); g.addColorStop(0.6, `rgba(2,4,10,${0.45 * k})`); g.addColorStop(1, 'rgba(2,4,10,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill(); ctx.restore();
 }
 
-export interface FighterView { render: (f: Fighter, time: number, dt: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
-export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, stage: StageId): Promise<FighterView> {
+export interface FighterView { render: (f: Fighter, foe: Fighter, time: number, dt: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
+export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
-  const [backdrop, puppet] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id)]);
-  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, bones = false;
+  const [backdrop, puppet, other] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
+  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false;
   return {
-    render(f, time, dt) {
+    render(f, foe, time, dt) {
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
-      const wide = W > H, m = wide ? H / 3.2 : Math.min(H / 3.2, W / 2.5), floor = H * (wide ? 0.87 : 0.68);
+      // Si los dos se separan, la cámara se aleja para que entren.
+      const apart = Math.abs(f.x - foe.x) + 1.9; span = span ? span + (apart - span) * Math.min(1, dt * 5) : apart;
+      const wide = W > H, m = Math.min(H / 3.2, W / Math.max(2.5, span)), floor = H * (wide ? 0.87 : 0.68);
       const bh = Math.max(H * 1.25, W / (backdrop.naturalWidth / backdrop.naturalHeight) * 1.05), bw = bh * backdrop.naturalWidth / backdrop.naturalHeight, slack = Math.max(0, (bw - W) / 2) / m;
-      const follow = Math.min(1, dt * 5), want = Math.max(-slack, Math.min(slack, Math.max(-ARENA, Math.min(ARENA, f.x)) * (wide ? 0.62 : 1))); camX += (want - camX) * follow;
+      const follow = Math.min(1, dt * 5), want = Math.max(-slack, Math.min(slack, Math.max(-ARENA, Math.min(ARENA, (f.x + foe.x) / 2)))); camX += (want - camX) * follow;
       camY += (Math.max(0, f.y - 0.1) * 0.85 - camY) * Math.min(1, dt * 10);
       const lift = Math.min(camY * m, bh * 0.15);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
@@ -155,7 +157,9 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       ctx.fillStyle = `rgba(5,8,20,${dim})`; ctx.fillRect(0, 0, W, H); // (más apagado que los personajes)
       const under = floor - bh * 0.84 + lift + bh; if (under < H) { ctx.fillStyle = '#0a0d14'; ctx.fillRect(0, under - 1, W, H - under + 1); }
       if (floor - bh * 0.84 + lift > 0) { ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, W, floor - bh * 0.84 + lift + 1); }
-      ctx.translate(W / 2 + (f.x - camX) * m, floor + lift); ctx.scale(m, -m); drawShadow(ctx, id, f.y); ctx.translate(0, f.y); puppet.draw(ctx, f, time, dt, bones);
+      const at = (o: Fighter, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m, floor + lift); ctx.scale(m, -m); draw(); ctx.restore(); };
+      at(foe, () => drawShadow(ctx, rival, foe.y)); at(f, () => drawShadow(ctx, id, f.y));
+      at(foe, () => { ctx.translate(0, foe.y); other.draw(ctx, foe, time + 0.4, dt); }); at(f, () => { ctx.translate(0, f.y); puppet.draw(ctx, f, time, dt, bones); });
     },
     resize(w, h, ratio) { W = canvas.width = Math.max(1, Math.round(w * ratio)); H = canvas.height = Math.max(1, Math.round(h * ratio)); },
     setBones(on) { bones = on; },
