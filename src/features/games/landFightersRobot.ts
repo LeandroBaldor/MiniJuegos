@@ -168,6 +168,41 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
   return out;
 }
 
+// Extender cada hueso en el plano de la lona sin cambiar el largo de la pieza.
+// El eje Y pasa a ser horizontal cuando la vista termina de rotar el cuerpo.
+export function settleLimbs(p: RobotPose, R: Robot, face: 1 | -1, time: number) {
+  const progress = (delay: number) => {
+    const t = clamp((time - delay) / 0.48, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const k = progress(0.12);
+  if (!k) return;
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  const straighten = (root: P, mid: P, end: P, x: number, angle: number, t: number) => {
+    const a = sub(mid, root), b = sub(end, mid);
+    const segment = (v: P) => {
+      const start = Math.atan2(v[0], -v[1]);
+      const delta = Math.atan2(Math.sin(angle - start), Math.cos(angle - start));
+      return rot([0, -Math.hypot(...v)], start + delta * t);
+    };
+    root[0] = mix(root[0], x, t);
+    const joint = add(root, segment(a)), tip = add(joint, segment(b));
+    mid[0] = joint[0]; mid[1] = joint[1];
+    end[0] = tip[0]; end[1] = tip[1];
+  };
+  p.head *= 1 - k; p.torso *= 1 - k; p.hips *= 1 - k;
+  for (const side of ['L', 'R'] as const) {
+    const far = side === (face > 0 ? 'L' : 'R');
+    const sign = far ? 1 : -1;
+    const leg = progress(0.16), arm = progress(0.23);
+    straighten(p.hip[side], p.knee[side], p.ankle[side], p.waist[0] + sign * R.px * 0.055, sign * 0.055, leg);
+    straighten(p.shoulder[side], p.elbow[side], p.fist[side], p.waist[0] + sign * R.px * 0.095,
+      far ? Math.PI - 0.045 : -0.075, arm);
+    p.foot[side] = mix(p.foot[side], far ? -0.5 : -0.85, leg);
+    p.reach[side] *= 1 - arm;
+  }
+}
+
 export interface RobotPuppet { draw: (ctx: CanvasRenderingContext2D, pose: RobotPose, face: 1 | -1, dt: number) => void }
 // `ctx` llega con el origen en el piso, en metros y con la Y para arriba.
 export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {

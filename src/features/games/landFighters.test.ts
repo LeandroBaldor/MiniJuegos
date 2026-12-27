@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, step, type Skeleton } from './landFightersRig';
-import { DRAWN, bend2, robotPose } from './landFightersRobot';
+import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
 
 const DT = 1 / 60;
 function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}, foe?: { id: Fighter['id']; x: number; y: number }) {
@@ -107,6 +107,24 @@ describe('Land of Fighters: el luchador', () => {
 
 describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAWN[id]] as const))('Land of Fighters: %s', (id, R) => {
   const free = { L: 0, R: 0 }, long = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  it('termina con ambos brazos y piernas extendidos, sin alargar las piezas', () => {
+    for (const face of [1, -1] as const) {
+      const sk = newSkeleton(), f = newFighter(id);
+      f.face = face; f.hurt = 'ko'; f.hurtT = 2;
+      solve(poseFor(f, 0), sk);
+      const p = robotPose(R, sk, face, free, R.wide);
+      const limbs = SIDES.flatMap(side => [
+        [p.shoulder[side], p.elbow[side], p.fist[side]],
+        [p.hip[side], p.knee[side], p.ankle[side]],
+      ]);
+      const lengths = limbs.map(([a, b, c]) => long(a, b) + long(b, c));
+      settleLimbs(p, R, face, f.hurtT);
+      limbs.forEach(([a, , c], i) => {
+        expect(long(a, c)).toBeCloseTo(lengths[i], 5);
+        expect(Math.abs(a[0] - c[0])).toBeLessThan(0.1 * lengths[i]);
+      });
+    }
+  });
   it('sus piezas no se estiran y se dobla siempre para el lado que corresponde', () => {
     play(t => ({ right: t < 1.5, left: t > 2 && t < 3, punch: t > 3.2 && t < 3.3, kick: t > 4 && t < 4.1, jump: t > 5.2 && t < 5.3 }), 7, (f, s) => {
       const m = robotPose(R, s, f.face, free, 1);

@@ -152,7 +152,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   f.vx += Math.max(-rate * dt, Math.min(rate * dt, goal - f.vx));
   const x0 = f.x; f.x = Math.max(-ARENA, Math.min(ARENA, f.x + f.vx * dt));
   // El rival ocupa su lugar: no se lo atraviesa caminando, y si se cae encima lo corre para el costado más cercano.
-  if (foe && f.y - foe.y < 0.6 && f.hurt !== 'ko' && foe.hurt !== 'ko') {
+  if (foe && Math.abs(f.y - foe.y) < 0.6 && f.hurt !== 'ko' && foe.hurt !== 'ko') {
     const room = bodyOf(f.id) + bodyOf(foe.id), side = f.x === foe.x ? -f.face : Math.sign(f.x - foe.x), over = room - Math.abs(f.x - foe.x);
     if (over > 0) { f.x = Math.max(-ARENA, Math.min(ARENA, f.x + side * Math.min(over, 5 * dt))); if (f.vx * side < 0 && !(f.phase === 'air' && f.vy > 0)) f.vx = 0; } // (subiendo conserva el envión, así lo pasa por arriba)
   }

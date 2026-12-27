@@ -2,7 +2,7 @@
 import hangarUrl from './assets/land-machines/fondos/fondo-13.webp';
 import octagonoUrl from './assets/fighters/octagono.webp';
 import { ARENA, STAGES, characterOf, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
-import { DRAWN, createRobot, robotPose, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
+import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, unflat, type Side } from './landFightersRig';
 import { drawBlood, drawStains, newBlood, pool, splash, stepBlood } from './landFightersBlood';
 
@@ -115,6 +115,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
+    if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
     ctx.save(); ctx.scale(f.face, 1); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
   } };
 }
@@ -241,7 +242,15 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const blood = newBlood(); let sparks: (Impact & { t: number; blocked: boolean })[] = [], dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
-  const fallen = (o: Fighter) => { if (o.hurt !== 'ko') return; const t = o.hurtT, k = Math.min(1, Math.max(0, (t - 0.06) / 0.5)), a = k * k * (3 - 2 * k), bounce = t > 0.56 && t < 0.86 ? Math.sin((t - 0.56) / 0.3 * Math.PI) * 0.07 : 0; ctx.translate(o.face * 0.32 * a, (0.17 + (characterOf(o.id).body - 0.43) * 1.3) * a + bounce); ctx.rotate(o.face * (1.5 * a - bounce)); };
+  const fallOffset = (o: Fighter) => Math.max(0.62, 1.85 - (ARENA + o.face * o.x));
+  const fallen = (o: Fighter) => {
+    if (o.hurt !== 'ko') return;
+    const t = o.hurtT, k = Math.min(1, Math.max(0, (t - 0.06) / 0.5));
+    const a = k * k * (3 - 2 * k);
+    const bounce = t > 0.56 && t < 0.86 ? Math.sin((t - 0.56) / 0.3 * Math.PI) * 0.06 : 0;
+    ctx.translate(o.face * fallOffset(o) * a, (0.14 + (characterOf(o.id).body - 0.43) * 0.85) * a + bounce);
+    ctx.rotate(o.face * (Math.PI / 2 * a - bounce));
+  };
   return {
     hit(i) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
     spark(i) { sparks.push({ ...i, t: 0, blocked: true }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
@@ -250,41 +259,65 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
       // Al noqueado se lo ve entero, acostado.
-      const ends = [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x - o.face * 1.5 * Math.min(1, o.hurtT / 0.5)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
+      const ends = [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
       const apart = high - low + 1.9; span = span ? span + (apart - span) * Math.min(1, dt * 5) : apart;
       punch = Math.max(0, punch - dt * 5.5); const top0 = Math.max(f.y, foe.y); tall += (Math.max(0, top0 - 0.7) - tall) * Math.min(1, dt * 9); // (en los saltos altos se aleja un poco, así se lo ve entero; en cada golpe se acerca un instante)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
       let m: number, floor: number, lift = 0;
       if (octagon && roof) {
-        // Entre el travesaño y los pies hay 390 px: 1,86 m a 210 px/m.
-        // Conservar esa escala también al separar a los luchadores.
         const zoom = reducedMotion.matches ? 1 : 1 + 0.045 * punch * punch;
         const frame = Math.max(1120, Math.min(1530, W / H * 740));
-        const height = Math.max(661, 625 + top0 * 210);
-        const scale = Math.min(W * zoom / frame, W / (210 * Math.max(span, apart)), H / height);
-        m = 210 * scale;
-        const follow = Math.min(1, dt * 6);
-        camX += ((low + high) / 2 - camX) * follow;
+        // La escala abarca toda la simulación: cuerpos, distancias, sombras y golpes.
+        m = Math.min(0.7 * 210 * Math.min(W * zoom / frame, H / 661), W / Math.max(span, apart), H * 0.88 / (top0 + 2.53));
+        camX += ((low + high) / 2 - camX) * Math.min(1, dt * 6);
         const margin = W / (2 * m) - 0.95;
         camX = Math.min(low + margin, Math.max(high - margin, camX));
-        // El fondo se desplaza más despacio que la acción. Mantener los
-        // postes exteriores en los límites sin repetir la jaula en espejo.
-        const bw = Math.max(backdrop.naturalWidth * scale, Math.min(W, (span + 0.4) * m));
-        const bh = backdrop.naturalHeight * scale;
-        const offset = Math.max(0, (bw - W) / 2) * Math.max(-1, Math.min(1, camX / ARENA));
-        const left = (W - bw) / 2 - offset;
-        const rise = Math.max(0, (top0 + 2.66) * 210 - 553);
-        const top = (H - height * scale) / 2 + (-42 + rise) * scale;
-        floor = top + 553 * scale;
-        ctx.fillStyle = '#070910'; ctx.fillRect(0, 0, W, H);
-        if (top > 0) ctx.drawImage(roof, left, top - roof.height * scale, bw, roof.height * scale + 1);
+        // Mantener los extremos en coordenadas del mundo, aun cuando se separan.
+        const bw = Math.max(W / 0.96, (2 * ARENA + 3.2) * m);
+        const slack = (bw - W) / 2;
+        const limit = Math.max(0, slack - bw * 0.02) / m;
+        camX = Math.max(-limit, Math.min(limit, camX));
+        const left = -slack - camX * m;
+        const bh = Math.min(bw * 0.55, Math.max(H, m * 818 / 147));
+        const scale = bh / backdrop.naturalHeight;
+        const base = H * (W > H ? 0.76 : 0.58);
+        const rise = Math.max(0, (top0 + 2.53) * m - base);
+        floor = base + rise;
+        const top = floor - 553 * scale;
+        if (top > 0) {
+          const rh = Math.max(top, bw * roof.height / roof.width);
+          ctx.drawImage(roof, left, top - rh, bw, rh + 1);
+        }
         ctx.drawImage(backdrop, left, top, bw, bh);
         ctx.fillStyle = `rgba(5,8,20,${dim})`; ctx.fillRect(left, top, bw, bh);
+        // En vertical continuar sólo la textura limpia del borde de la lona.
+        const edge = top + bh;
+        if (edge < H) {
+          ctx.save();
+          ctx.translate(left, edge);
+          const strip = 96 * bw / backdrop.naturalWidth;
+          for (let row = 0; row * strip < H - edge; row++) {
+            ctx.save();
+            ctx.translate(0, row * strip);
+            if (row % 2 === 0) { ctx.translate(0, strip); ctx.scale(1, -1); }
+            ctx.drawImage(backdrop, 0, backdrop.naturalHeight - 96, backdrop.naturalWidth, 96, 0, -1, bw, strip + 2);
+            ctx.restore();
+          }
+          ctx.restore();
+          const shade = ctx.createLinearGradient(0, edge, 0, H);
+          shade.addColorStop(0, 'rgba(5,8,20,.06)');
+          shade.addColorStop(1, '#161a26');
+          ctx.fillStyle = shade; ctx.fillRect(0, edge, W, H - edge);
+        }
         if (!reducedMotion.matches) ringsideFlash(ctx, time, left, top, scale, bw / backdrop.naturalWidth);
       } else {
-        const wide = W > H; m = (1 + (reducedMotion.matches ? 0 : 0.045 * punch * punch)) * Math.min(H / (3.2 + tall * 1.05), W / Math.max(2.5, span)); floor = H * (wide ? 0.87 : 0.68);
+        const wide = W > H, zoom = reducedMotion.matches ? 1 : 1 + 0.045 * punch * punch;
+        m = Math.min(0.7 * zoom * H / (3.2 + tall * 0.6), 0.7 * zoom * W / 2.5, W / Math.max(apart, span));
+        floor = H * (wide ? 0.87 : 0.8);
         const bh = Math.max(H * 1.3, W / (backdrop.naturalWidth / backdrop.naturalHeight) * 1.05), bw = bh * backdrop.naturalWidth / backdrop.naturalHeight, slack = Math.max(0, (bw * 3 - W) / 2) / m;
         const follow = Math.min(1, dt * 5), want = Math.max(-slack, Math.min(slack, Math.max(-ARENA, Math.min(ARENA, (low + high) / 2)))); camX += (want - camX) * follow;
+        const margin = W / (2 * m) - 0.95;
+        camX = Math.max(-slack, Math.min(slack, Math.min(low + margin, Math.max(high - margin, camX))));
         camY += (Math.max(0, top0 - 0.1) * 0.2 - camY) * Math.min(1, dt * 10);
         const ground = 0.84;
         lift = Math.min(camY * m, bh * 0.17, bh * ground - floor);
@@ -292,16 +325,21 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         const top = floor - bh * ground + lift;
         ctx.drawImage(backdrop, left, top, bw, bh);
         // A los costados el escenario sigue, espejado: no se nota la unión.
-        for (const side of [-1, 1]) { const x = left + side * bw; if (x < W && x + bw > 0) { ctx.save(); ctx.translate(x + bw, 0); ctx.scale(-1, 1); ctx.drawImage(backdrop, 0, top, bw + 1, bh); ctx.restore(); } }
+        for (const side of [-1, 1]) { const x = left + side * bw; if (x < W && x + bw > 0) { ctx.save(); ctx.translate(x + bw, 0); ctx.scale(-1, 1); ctx.drawImage(backdrop, -1, top, bw + 2, bh); ctx.restore(); } }
         ctx.fillStyle = `rgba(5,8,20,${dim})`; ctx.fillRect(0, 0, W, H); // (más apagado que los personajes)
-        const under = top + bh; if (under < H) { ctx.fillStyle = '#0a0d14'; ctx.fillRect(0, under - 1, W, H - under + 1); }
-        if (top > 0) { ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, W, top + 1); }
       }
       stepBlood(blood, dt, ARENA + 0.75); shake = Math.max(0, shake - dt * 2.6); const jolt = reducedMotion.matches ? 0 : shake * shake * 0.12 * m, jx = Math.sin(time * 91) * jolt, jy = Math.cos(time * 77) * jolt * 0.6;
       const at = (o: { x: number }, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m + jx, floor + lift + jy); ctx.scale(m, -m); draw(); ctx.restore(); };
-      for (const o of [f, foe]) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x - o.face * 0.95, characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
+      for (const o of [f, foe]) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
       at({ x: 0 }, () => drawStains(ctx, blood));
-      at(foe, () => drawShadow(ctx, rival, foe.y)); at(f, () => drawShadow(ctx, id, f.y));
+      for (const o of [foe, f]) at(o, () => {
+        if (o.hurt === 'ko') {
+          const k = Math.min(1, o.hurtT / 0.6);
+          ctx.translate(o.face * (fallOffset(o) - 1.15) * k, 0);
+          ctx.scale(1 + 1.7 * k, 1 + k);
+        }
+        drawShadow(ctx, o.id, o.y);
+      });
       // Tierra que levantan los pies cuando lo empujan o cae.
       for (const [n, o] of [[0, f], [1, foe]] as const) {
         const v = dt > 0 && !Number.isNaN(lastX[n]) ? (o.x - lastX[n]) / dt : 0; lastX[n] = o.x;

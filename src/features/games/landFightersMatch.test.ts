@@ -3,7 +3,7 @@ import { ARENA, CHARACTERS, noFighterInput, type CharacterId, type FighterInput 
 import { newAi, think } from './landFightersAi';
 import { BLOOD, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
-import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, MAX_GAP, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 
 const DT = 1 / 120, none = noFighterInput;
 const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -22,7 +22,7 @@ describe('Land of Fighters: la pelea', () => {
     run(m, ROUND_TIME); expect(m.phase).toBe('break'); expect(m.round).toBe(1);
     run(m, BREAK_T + INTRO_T); expect(m.round).toBe(2); expect(m.phase).toBe('fight'); expect(m.hp).toEqual([70, 55]); // (la energía no se recupera)
     run(m, ROUND_TIME + BREAK_T + INTRO_T); expect(m.round).toBe(3);
-    const ev = run(m, ROUND_TIME + 0.5); expect(ev.some(e => e.type === 'over')).toBe(true); expect([m.winner, m.how]).toEqual([0, 'points']); run(m, 5); expect(isDone(m)).toBe(true);
+    const ev = run(m, ROUND_TIME + 0.5); expect(ev.some(e => e.type === 'over')).toBe(true); expect([m.winner, m.how]).toEqual([0, 'points']); run(m, 5); expect(m.f[1].hurt).toBe('ko'); expect(m.f[1].y).toBe(0); expect(isDone(m)).toBe(true);
   });
   it('un golpe baja la energía, tira para atrás y salpica para ese lado', () => {
     for (const k of ['punch', 'kick'] as const) {
@@ -68,7 +68,13 @@ describe('Land of Fighters: la máquina', () => {
   });
   it('bloquea seguido', () => { const m = newMatch(['tony', 'duro']), ai = newAi(1), rand = seeded(4); let n = 0; for (let t = 0; t < 40; t += DT) { const go = m.phase === 'fight'; if (go) { m.f[0].x = m.f[1].x - 1; m.hp = [90, 90]; } stepMatch(m, [{ ...none(), punch: go && Math.floor(t * 3) % 3 === 0, kick: go && Math.floor(t * 3) % 3 === 1 }, go ? think(ai, m.f[1], m.f[0], { mine: 90, his: 90, left: 30 }, DT, rand) : none()], DT); n += takeEvents(m).filter(e => e.type === 'block').length; } expect(n).toBeGreaterThan(6); });
   it('una pelea pareja llega al segundo o al tercer round', () => { let n = 0; for (let i = 1; i < 11; i++) { const { m } = fight(1.15, 1.15, i); expect(m.round).toBeGreaterThan(1); if (m.round >= 3) n++; } expect(n).toBeGreaterThan(6); });
-  it('no se alejan más de lo que entra en la pantalla', () => { const m = ready(['tony', 'duro']); run(m, 6, () => [{ left: true }, { right: true }]); expect(Math.abs(m.f[0].x - m.f[1].x)).toBeLessThanOrEqual(MAX_GAP + 0.01); });
+  it('permite ocupar ambas puntas de la arena y recorrerla en sentido inverso', () => {
+    const m = ready(['tony', 'duro']);
+    run(m, 6, () => [{ left: true }, { right: true }]);
+    expect(m.f.map(f => f.x)).toEqual([-ARENA, ARENA]);
+    run(m, 10, () => [{ right: true, jump: m.f[0].x > -1.5 && m.f[0].x < -0.8 }, { left: true }]);
+    expect(m.f.map(f => f.x)).toEqual([ARENA, -ARENA]);
+  });
   it('la difícil le gana casi siempre a la fácil', () => { let wins = 0; for (let i = 1; i < 13; i++) if (fight(2, 0, i).m.winner === 0) wins++; expect(wins).toBeGreaterThanOrEqual(10); });
 });
 

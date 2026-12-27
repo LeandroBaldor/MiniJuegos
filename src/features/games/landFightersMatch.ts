@@ -6,7 +6,6 @@ import { ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, newFighter
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 1.25;
 // Cuánto saca cada golpe comparado con la tabla HITS: poquito, para que una pelea pareja llegue al tercer round.
 export const DAMAGE = 0.45;
-export const MAX_GAP = 5; // lo más que se pueden separar (así la cámara no se aleja tanto)
 export const INTRO_T = 2.3, FIGHT_AT = 1.45, BREAK_T = 3.4, KO_T = 4, POINTS_T = 3.6;
 const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55, BLOCKED = 0.12, PACE = 0.72; // (PACE: metros por paso)
 
@@ -79,7 +78,13 @@ function land(m: Match, side: Side, mv: Move) {
   if (ko) { m.events.push({ type: 'ko', side: other }); finish(m, side, m.golden ? 'golden' : 'ko'); }
   else if (before > LAST && m.hp[other] <= LAST) m.events.push({ type: 'danger', side: other });
 }
-function finish(m: Match, winner: Side, how: NonNullable<Match['how']>) { m.winner = winner; m.how = how; m.phase = 'over'; m.phaseT = 0; m.events.push({ type: 'over', winner }); }
+function finish(m: Match, winner: Side, how: NonNullable<Match['how']>) {
+  if (how === 'points') {
+    const loser = m.f[winner === 0 ? 1 : 0];
+    loser.move = null; loser.want = null; loser.duck = false; loser.guard = false;
+    loser.hurt = 'ko'; loser.hurtT = 0; loser.vx = 0; loser.dash = 0;
+  }
+  m.winner = winner; m.how = how; m.phase = 'over'; m.phaseT = 0; m.events.push({ type: 'over', winner }); }
 export const overTime = (m: Match) => (m.how === 'points' ? POINTS_T : KO_T);
 export const isDone = (m: Match) => m.phase === 'over' && m.phaseT >= overTime(m);
 
@@ -110,8 +115,6 @@ export function stepMatch(m: Match, inputs: [FighterInput, FighterInput], dt: nu
     if (w.phase === 'air' && f.phase === 'land') m.events.push({ type: 'step', side: s, soft: true });
     if (f.count.jump > w.jumps) m.events.push({ type: 'jump', side: s });
   }
-  // No se alejan más que MAX_GAP: el que se va, frena.
-  { const [a, b] = m.f, gap = Math.abs(a.x - b.x); if (gap > MAX_GAP) for (const s of [0, 1] as const) { const f = m.f[s], side = Math.sign(f.x - m.f[s ? 0 : 1].x), out = (f.x - was2[s].x) * side; if (out > 0) { f.x -= side * Math.min(out, gap - MAX_GAP); if (f.vx * side > 0) f.vx = 0; } } }
   if (!on) return;
   for (const s of [0, 1] as const) { const f = m.f[s]; if (f.move && f.count.punch + f.count.kick > before[s]) m.events.push({ type: 'swing', side: s, move: f.move }); }
   // Los dos golpes se miran antes de aplicarlos: si pegan a la vez, reciben los dos.
