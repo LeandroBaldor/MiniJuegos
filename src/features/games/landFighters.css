@@ -191,8 +191,18 @@
 .lof-pad--2 { flex-direction: row-reverse; border-color: var(--lof-p2); }
 .lof-pad-move { display: grid; grid-template-columns: repeat(3, var(--b)); grid-template-rows: repeat(2, var(--b)); gap: 3px; }
 .lof-pad-hit { display: flex; flex-direction: column; gap: 3px; }
-.lof-pad-block { order: -1; }
+.lof-pad-block { order: -1; } .lof-pad-power { order: -2; }
 .lof-extra { display: flex; flex-direction: column; gap: .4rem; }
+.grip-extra:has(.lof-power-key) { flex-wrap: wrap; justify-content: center; max-width: 124px; }
+.grip-extra .lof-power-key, .lof .lof-power-key, .lof .lof-pad .lof-pad-power { background: radial-gradient(circle at 35% 28%, #a5f3fc, #0891b2 60%, #164e63); }
+.lof .lof-pad .lof-pad-power--off { opacity: .45; }
+/* La carga del ataque especial, debajo de la energía. */
+.lof-charge { position: relative; height: 15px; margin-top: 3px; overflow: hidden; border: 1px solid #1e4a63; border-radius: 3px; background: #06121c; }
+.lof-charge i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#5b9db5, #21566b); transition: width .3s linear; }
+.lof-hud-side--2 .lof-charge i { inset: 0 0 0 auto; }
+.lof-charge span { position: absolute; inset: 0; display: grid; place-items: center; font: 900 .6rem/1 var(--lof-font); letter-spacing: .05em; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.lof-charge--ready { border-color: #67e8f9; box-shadow: 0 0 8px #22d3ee88; } .lof-charge--ready i { background: linear-gradient(#a5f3fc, #06b6d4 60%, #0e7490); }
+.lof-charge--buff { border-color: #fde047; } .lof-charge--buff i { width: 100% !important; background: linear-gradient(#fef08a, #eab308 60%, #a16207); }
 .lof .lof-shield { background: #1d4ed8; }
 .lof .lof-pad button { width: var(--b); height: var(--b); padding: 0; border: 1px solid #5a7ab8; border-radius: 22%; background: #0b1530cc; color: #fff; font-size: calc(var(--b) * .42); pointer-events: auto; touch-action: none; }
 .lof .lof-pad button:active { background: #2d5bd8; }
@@ -217,7 +227,7 @@
   .lof-hud { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .4rem; padding: .35rem .4rem; } .lof-hud-side > img { display: none; } .lof-tools { position: absolute; top: 4.6rem; right: .5rem; z-index: 5; }
   .lof-hud-mid { min-width: 74px; } .lof-hud-mid > span:first-child { display: none; } .lof-hud-name { flex-direction: column !important; align-items: flex-start; gap: 0; } .lof-hud-side--2 .lof-hud-name { align-items: flex-end; } .lof-hud-name b { max-width: 100%; font-size: .72rem; } .lof-hud-name small { font-size: .5rem; }
   .lof-pads { --b: min(14.4vw, 74px); padding: .3rem; }
-  .lof-pad { display: grid; grid-template-columns: repeat(3, var(--b)); grid-template-rows: repeat(3, var(--b)); gap: 3px; } .lof-pad-move, .lof-pad-hit { display: contents; } .lof .lof-pad .lof-pad-jump { grid-area: 2 / 2; } .lof .lof-pad .lof-pad-left { grid-area: 3 / 1; } .lof .lof-pad .lof-pad-down { grid-area: 3 / 2; } .lof .lof-pad .lof-pad-right { grid-area: 3 / 3; } .lof-pad-block { grid-area: 1 / 2; } .lof-pad-kick { grid-area: 1 / 1; } .lof-pad-punch { grid-area: 1 / 3; }
+  .lof-pad { display: grid; grid-template-columns: repeat(3, var(--b)); grid-template-rows: repeat(3, var(--b)); gap: 3px; } .lof-pad-move, .lof-pad-hit { display: contents; } .lof .lof-pad .lof-pad-jump { grid-area: 2 / 2; } .lof .lof-pad .lof-pad-left { grid-area: 3 / 1; } .lof .lof-pad .lof-pad-down { grid-area: 3 / 2; } .lof .lof-pad .lof-pad-right { grid-area: 3 / 3; } .lof-pad-block { grid-area: 1 / 2; } .lof-pad-kick { grid-area: 1 / 1; } .lof-pad-punch { grid-area: 1 / 3; } .lof-pad-power { grid-area: 2 / 3; }
   .lof-bar:has(button) .lof-wip { display: none; } .lof .kv-col { font-size: .42rem; letter-spacing: 0; } .lof-bar + .lof-cup { justify-content: space-evenly; }
   .lof-pick { order: -1; } .lof-keys-two { gap: .5rem; } .lof-result-art { gap: .6rem; } .lof-card { padding: 1rem .8rem; }
 }
@@ -230,3 +240,4 @@
 .lof-test button { cursor: pointer; }
 .lof-test button[aria-pressed='true'] { background: #facc15; border-color: #facc15; color: #111827; }
 @media (orientation: portrait) { .lof-test { top: 58px; } }
+.lof-powers { margin: .3rem 0 1rem; padding: 0; list-style: none; text-align: left; columns: 2 260px; font-size: .85rem; } .lof-powers li { margin: 0 0 .3rem; break-inside: avoid; } .lof-powers b { color: #67e8f9; }

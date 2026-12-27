@@ -1984,6 +1984,29 @@ export function playLofSwing(kick: boolean) { lofPlay('velocidad', kick ? 0.6 : 
 export function playLofServo() { lofPlay(lofNext('robot', 2), 0.4, lofVary(0.05)); }
 // robot: 1 los robots grandes, 0,45 los cyborgs, 0 los demás
 export function playLofStep(robot: number, land = false) { if (robot > 0) lofPlay(lofNext('paso-robot', 4), (land ? 0.95 : 0.65) * robot, lofVary(0.04)); else lofPlay(lofNext('paso', 4), land ? 0.6 : 0.36, lofVary(0.06)); }
+// Los ataques especiales (la tecla C): disparos, fuego, explosiones, electricidad…
+const lofAt: Record<string, number> = {};
+export function playLofPower(what: string) {
+  const c = running(); if (!c) return; const t = c.currentTime, v = () => 0.92 + Math.random() * 0.16; if (t - (lofAt[what] ?? -9) < (what === 'shot-acid' || what === 'boom-acid' ? 0.09 : 0.03)) return; lofAt[what] = t;
+  const boom = (k: number) => { tone(c, 'sine', 130 * v(), 34, t, 0.45 * k + 0.15, 1.1 * k); burst(c, 'lowpass', 900 * v(), t, 0.4 * k + 0.1, 1.1 * k); burst(c, 'highpass', 2200, t, 0.09, 0.35 * k); };
+  if (what === 'shot-missile') { burst(c, 'bandpass', 900 * v(), t, 0.45, 0.8); burst(c, 'highpass', 3000, t, 0.12, 0.3); tone(c, 'sawtooth', 190 * v(), 520, t, 0.32, 0.1); }
+  else if (what === 'shot-bullet') { burst(c, 'highpass', 1500 * v(), t, 0.055, 0.5); burst(c, 'lowpass', 520, t, 0.07, 0.7); tone(c, 'square', 210 * v(), 70, t, 0.05, 0.12); }
+  else if (what === 'shot-fire') { burst(c, 'bandpass', 620 * v(), t, 0.4, 0.95); burst(c, 'lowpass', 260, t, 0.3, 0.6); }
+  else if (what === 'shot-bigFire') { burst(c, 'lowpass', 480, t, 0.9, 1.3); burst(c, 'bandpass', 900, t, 0.6, 0.7); tone(c, 'sawtooth', 78, 42, t, 0.7, 0.4); }
+  else if (what === 'shot-thorn' || what === 'shot-sting') { burst(c, 'bandpass', 2600 * v(), t, 0.09, 0.8); tone(c, 'triangle', 720 * v(), 260, t, 0.1, 0.22); }
+  else if (what === 'shot-star') { burst(c, 'highpass', 4200 * v(), t, 0.11, 0.45); tone(c, 'triangle', 2700 * v(), 1900, t, 0.16, 0.13); }
+  else if (what === 'shot-bat') { for (let i = 0; i < 3; i++) tone(c, 'square', (2900 + 500 * i) * v(), 3900, t + i * 0.055, 0.05, 0.045); for (let i = 0; i < 4; i++) burst(c, 'lowpass', 500, t + i * 0.06, 0.05, 0.4); }
+  else if (what === 'shot-acid') { burst(c, 'bandpass', 700 * v(), t, 0.13, 0.7); tone(c, 'sine', 240 * v(), 480, t, 0.1, 0.22); }
+  else if (what === 'shot-grenade') { burst(c, 'lowpass', 700, t, 0.1, 0.9); tone(c, 'sine', 210 * v(), 90, t, 0.13, 0.6); }
+  else if (what === 'stick') { tone(c, 'square', 1250, 1250, t, 0.05, 0.1); burst(c, 'bandpass', 1800, t, 0.05, 0.5); }
+  else if (what === 'boom-missile' || what === 'boom-grenade') boom(0.9); else if (what === 'boom-bigFire') boom(1.2); else if (what === 'boom-fire') boom(0.6);
+  else if (what === 'boom-acid') { burst(c, 'highpass', 3200 * v(), t, 0.4, 0.22); burst(c, 'lowpass', 600, t, 0.08, 0.5); }
+  else if (what === 'quake') { tone(c, 'sine', 88, 24, t, 1.1, 1.6); burst(c, 'lowpass', 210, t, 1, 1.7); burst(c, 'lowpass', 1200, t, 0.16, 0.9); }
+  else if (what === 'electric') { for (let i = 0; i < 9; i++) { const at = t + i * 0.06 + Math.random() * 0.03; burst(c, 'highpass', 2600 + Math.random() * 2500, at, 0.05, 0.5); tone(c, 'sawtooth', 110 + Math.random() * 90, 60, at, 0.06, 0.2); } }
+  else if (what === 'aura') { tone(c, 'sine', 180, 720, t, 0.7, 0.35); tone(c, 'triangle', 270, 1080, t, 0.7, 0.18); burst(c, 'bandpass', 1300, t, 0.7, 0.5); }
+  else if (what === 'leap') { burst(c, 'bandpass', 800, t, 0.5, 1); tone(c, 'sawtooth', 120, 420, t, 0.35, 0.14); }
+  else if (what === 'flame') { for (let i = 0; i < 8; i++) burst(c, 'lowpass', 700 + Math.random() * 500, t + i * 0.19, 0.3, 0.75); burst(c, 'bandpass', 1500, t, 1.5, 0.4); }
+}
 export function playLofFight() { lofPlay('fight', 1); }
 export function playLofGameOver() { unlockSounds(); lofPlay('gameover', 1); }
 // La música de la pelea y el público, en vuelta. level 0: se van apagando.

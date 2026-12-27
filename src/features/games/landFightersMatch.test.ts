@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, CHARACTERS, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { ARENA, CHARACTERS, POWERS, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
@@ -79,6 +79,35 @@ describe('Land of Fighters: la pelea', () => {
     const m = ready(['champ', 'tony']); m.f[1].x = ARENA; m.f[0].x = ARENA - 0.95;
     run(m, 12, t => [{ right: true, punch: Math.floor(t * 8) % 2 === 0 }, {}]); expect(m.hits[0]).toBeGreaterThan(5); expect(m.hits[0]).toBeLessThan(40);
   });
+});
+
+describe('Land of Fighters: los ataques especiales (tecla C)', () => {
+  const use = (id: CharacterId, gap: number, foe: Partial<FighterInput> = {}) => { const m = ready([id, id === 'tony' ? 'duro' : 'tony'], gap), ev = run(m, 5.5, t => [{ power: t > 0.1 && t < 0.15 }, foe]); return { m, ev, lost: FULL - m.hp[1] }; };
+  const shots: Partial<Record<CharacterId, [string, number]>> = { red: ['missile', 5], f11: ['bullet', 30], tony: ['fire', 3], mantis: ['thorn', 5], inferno: ['bigFire', 1], ninja: ['star', 5], verde: ['star', 5], dracula: ['bat', 5], mutante: ['acid', 8], ranger: ['grenade', 5], spider: ['sting', 5] };
+  it('cada uno tiene el suyo, y tira lo que corresponde', () => {
+    for (const c of CHARACTERS) { const { ev } = use(c.id, 2.2), s = shots[c.id], out = ev.flatMap(e => (e.type === 'shot' ? [e.kind] : [])); expect(out).toEqual(s ? Array(s[1]).fill(s[0]) : []); }
+    expect(use('champ', 3).ev.some(e => e.type === 'quake')).toBe(true); expect(use('cyborg', 2).ev.some(e => e.type === 'flame')).toBe(true); expect(use('shark', 3).ev.some(e => e.type === 'leap')).toBe(true);
+  });
+  it('todos lastiman, y con la guardia sacan mucho menos', () => {
+    for (const c of CHARACTERS) if (POWERS[c.id] !== 'electric' && POWERS[c.id] !== 'aura') { const open = use(c.id, 2.2), guard = use(c.id, 2.2, { block: true }); expect(open.lost).toBeGreaterThan(4); expect(guard.lost).toBeGreaterThan(0); expect(guard.lost).toBeLessThan(open.lost * 0.45); }
+  });
+  it('Karate Man y El Duro pegan el doble durante cinco segundos', () => {
+    for (const id of ['karate', 'duro'] as const) {
+      const hit = (power: boolean, at: number) => { const m = ready([id, 'champ']); run(m, at, t => [{ power: power && t > 0.1 && t < 0.15 }, {}]); m.f[0].x = -0.45; m.f[1].x = 0.45; run(m, 0.6, once('punch')); return FULL - m.hp[1]; };
+      const plain = hit(false, 2); expect(hit(true, 2)).toBeCloseTo(plain * 2, 5); expect(hit(true, 6)).toBeCloseTo(plain, 5);
+    }
+  });
+  it('las granadas quedan pegadas y explotan a los dos segundos', () => {
+    const m = ready(['ranger', 'tony'], 2.2), at: { stick: number[]; boom: number[] } = { stick: [], boom: [] };
+    for (let t = 0; t < 5; t += DT) for (const e of run(m, DT / 2, () => [{ power: t > 0.1 && t < 0.15 }, {}])) if (e.type === 'stick' || e.type === 'boom') at[e.type].push(t);
+    expect(at.stick).toHaveLength(5); expect(at.boom).toHaveLength(5); expect(at.boom[0] - at.stick[0]).toBeGreaterThan(1.95); expect(at.boom[0] - at.stick[0]).toBeLessThan(2.2);
+  });
+  it('hay que esperar a que se recargue, y el mismo ataque no deja en el 10% y noquea a la vez', () => {
+    const m = ready(['mantis', 'tony'], 2.2), ev = run(m, 6, t => [{ power: Math.floor(t * 10) % 2 === 0 }, {}]); expect(ev.filter(e => e.type === 'shot')).toHaveLength(5); expect(m.f[0].charge).toBeGreaterThan(4);
+    const n = ready(['mantis', 'tony'], 2.2); n.hp[1] = LAST + 2; run(n, 3, once('power')); expect(n.hp[1]).toBe(LAST); expect(n.phase).toBe('fight');
+    n.f[0].charge = 0; n.f[0].x = -1; n.f[1].x = 1.2; run(n, 2, once('power')); expect(n.winner).toBe(0);
+  });
+  it('el pisotón no agarra al que está en el aire', () => { const m = ready(['champ', 'tony'], 2.2); run(m, 1.4, t => [{ power: t > 0.1 && t < 0.15 }, { jump: t > 0.3 && t < 0.35 }]); expect(m.hp[1]).toBe(FULL); });
 });
 
 describe('Land of Fighters: la máquina', () => {

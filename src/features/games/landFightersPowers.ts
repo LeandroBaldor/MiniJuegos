@@ -1,0 +1,109 @@
+// Land of Fighters: los ataques especiales (la tecla C), uno por personaje. Acá está la lógica: en qué momento del movimiento sale
+// cada proyectil, cómo vuela y cuándo pega. Las poses están en landFightersRig.ts y landFightersArms.ts, y el dibujo (misiles, fuego,
+// murciélagos…) en landFightersFx.ts. Medidas en metros y segundos.
+import { ARENA, characterOf, type Fighter, type Power } from './landFighters';
+import type { Match, MatchEvent, Side } from './landFightersMatch';
+
+export type ShotKind = 'missile' | 'bullet' | 'fire' | 'thorn' | 'bigFire' | 'star' | 'bat' | 'sting' | 'acid' | 'grenade';
+export interface Shot {
+  n: number; kind: ShotKind; move: Power; side: Side; volley: number; i: number; // i: cuál de la tanda
+  x: number; y: number; vx: number; vy: number; t: number; dir: 1 | -1;
+  stuck: { x: number; y: number; t: number; weak: boolean } | null; // la granada: pegada al rival (o en el piso) y hace cuánto
+  floor: boolean;
+}
+// Lo que sale en cada ataque y cuándo (segundos desde que empieza). `x`, `y`: de dónde, medido desde los pies.
+export const VOLLEYS: Partial<Record<Power, { kind: ShotKind; at: number[]; x: number; y: number }>> = {
+  missiles: { kind: 'missile', at: [0.56, 0.68, 0.8, 0.92, 1.04], x: -0.45, y: 1.85 },
+  barrage: { kind: 'bullet', at: Array.from({ length: 30 }, (_, i) => 0.5 + i * 0.1), x: 0.85, y: 1.36 }, // (tres segundos de disparos)
+  firePunches: { kind: 'fire', at: [0.3, 0.62, 0.94], x: 0.8, y: 1.4 },
+  mouthSpikes: { kind: 'thorn', at: [0.6, 0.72, 0.84, 0.96, 1.08], x: 0.35, y: 1.6 },
+  bigFire: { kind: 'bigFire', at: [0.76], x: 0.6, y: 1.4 },
+  starPunches: { kind: 'star', at: [0.24, 0.46, 0.68, 0.9, 0.95], x: 0.8, y: 1.4 }, // (cuatro piñas, cinco estrellas: la última tira dos)
+  bats: { kind: 'bat', at: [0.64, 0.75, 0.86, 0.97, 1.08], x: 0.2, y: 1.3 },
+  acid: { kind: 'acid', at: [0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05], x: 0.55, y: 1.4 },
+  grenades: { kind: 'grenade', at: [0.52, 0.63, 0.74, 0.85, 0.96], x: 0.8, y: 1.4 },
+  chestSpikes: { kind: 'sting', at: [0.6, 0.72, 0.84, 0.96, 1.08], x: 0.25, y: 1.25 },
+};
+export const FLAME = { from: 0.5, to: 2.05, every: 0.155, range: 2.75 }; // el lanzallamas
+export const STOMP_AT = 0.62, BUFF_AT = 0.62, BUFF_T = 5, LEAP = { from: 0.42, to: 1.02, speed: 9 }, FUSE = 2;
+// Dura en vuelo, radio con el que pega y velocidad.
+const FLIGHT: Record<ShotKind, { life: number; r: number; speed: number }> = {
+  missile: { life: 2.6, r: 0.12, speed: 8.5 }, bullet: { life: 0.75, r: 0.05, speed: 17 }, fire: { life: 1.5, r: 0.2, speed: 7.5 }, thorn: { life: 1.2, r: 0.07, speed: 11 }, bigFire: { life: 2, r: 0.36, speed: 6.2 },
+  star: { life: 1.2, r: 0.1, speed: 11.5 }, bat: { life: 3, r: 0.16, speed: 5 }, sting: { life: 1.2, r: 0.07, speed: 11 }, acid: { life: 2.5, r: 0.12, speed: 6.5 }, grenade: { life: 9, r: 0.08, speed: 6.5 },
+};
+const FALL = 9; // la gravedad del ácido y de las granadas
+// Cómo aplica el daño la pelea (`wound` en landFightersMatch.ts). `last`: el último de la tanda, el que lo voltea. `soft`: lastima sin voltear.
+export type Wound = (m: Match, side: Side, move: Power, x: number, y: number, dir: 1 | -1, o: { volley: number; last?: boolean; soft?: boolean; weak?: boolean }) => 'hit' | 'block' | 'none';
+
+const heightOf = (f: Fighter) => (f.duck ? 1.15 : 1.75), aimOf = (f: Fighter) => f.y + (f.duck ? 0.72 : 1.15);
+const touches = (foe: Fighter, x: number, y: number, r: number) => foe.hurt !== 'ko' && Math.abs(x - foe.x) < characterOf(foe.id).body * 0.62 + r && y > foe.y - r && y < foe.y + heightOf(foe) + r;
+let serial = 0;
+function launch(m: Match, side: Side, move: Power, i: number) {
+  const f = m.f[side], foe = m.f[side ? 0 : 1], v = VOLLEYS[move]!, fl = FLIGHT[v.kind], x = f.x + f.face * v.x, y = f.y + v.y, far = Math.max(0.3, (foe.x - x) * f.face), T = far / fl.speed;
+  const s: Shot = { n: ++serial, kind: v.kind, move, side, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false };
+  const drift = Math.max(-1, Math.min(1, ((i * 37) % 11) / 5 - 1)); // (cada uno sale un poco distinto, siempre igual)
+  if (v.kind === 'missile') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3 + 0.4 * drift; }
+  else if (v.kind === 'bat') { s.vx = f.face * 3; s.vy = 1.6 * drift + 0.8; }
+  else if (v.kind === 'acid' || v.kind === 'grenade') { const t = Math.max(0.28, T), aim = aimOf(foe) + 0.22 * drift; s.vx = f.face * far / t; s.vy = Math.max(-2, Math.min(4.6, (aim - y) / t + FALL * t / 2)); }
+  else if (v.kind === 'bullet') s.vy = 0.5 * drift - 0.35;
+  else s.vy = Math.max(-2.2, Math.min(2.2, (aimOf(foe) + 0.18 * drift - y) / Math.max(0.12, T))); // apunta al cuerpo
+  m.shots.push(s); m.events.push({ type: 'shot', side, kind: v.kind, x, y });
+}
+// Lo que hace el que está tirando su ataque. `was`: por dónde iba el movimiento en el paso anterior.
+function perform(m: Match, side: Side, was: number, wound: Wound) {
+  const f = m.f[side], foe = m.f[side ? 0 : 1], mv = f.move as Power, now = f.moveT, at = (t: number) => was < t && now >= t, gap = (foe.x - f.x) * f.face;
+  const v = VOLLEYS[mv]; if (v) v.at.forEach((t, i) => { if (at(t)) launch(m, side, mv, i); });
+  if (mv === 'flame') {
+    if (at(FLAME.from)) m.events.push({ type: 'flame', side });
+    for (let t = FLAME.from + 0.12, i = 0; t < FLAME.to; t += FLAME.every, i++) if (at(t) && gap > 0 && gap < Math.min(FLAME.range, 0.9 + (now - FLAME.from) * 9) && foe.y < 1.2) wound(m, side, mv, foe.x - f.face * 0.2, aimOf(foe), f.face, { volley: f.volley, soft: i % 3 !== 0, last: t + FLAME.every >= FLAME.to });
+  }
+  if (mv === 'stomp' && at(STOMP_AT)) {
+    m.events.push({ type: 'quake', side, x: f.x + f.face * 0.35 });
+    if (foe.y < 0.3) wound(m, side, mv, foe.x, foe.y + 0.5, (Math.sign(foe.x - f.x) || f.face) as 1 | -1, { volley: f.volley, last: true }); // (en el aire no lo agarra)
+  }
+  if ((mv === 'electric' || mv === 'aura') && at(BUFF_AT)) { f.buff = BUFF_T; m.events.push({ type: 'buff', side }); }
+  if (mv === 'torpedo') {
+    if (at(LEAP.from)) m.events.push({ type: 'leap', side });
+    if (!f.landed && now >= LEAP.from && now < LEAP.to && gap > -0.2 && gap < characterOf(f.id).body + characterOf(foe.id).body + 0.45 && foe.y < f.y + 1.05 && foe.hurt !== 'ko') { f.landed = true; f.vx = -f.face * 1.8; f.vy = 1.6; wound(m, side, mv, foe.x - f.face * 0.2, foe.y + 1.1, f.face, { volley: f.volley, last: true }); }
+  }
+}
+const boom = (m: Match, s: Shot, size: number) => m.events.push({ type: 'boom', kind: s.kind, x: s.x, y: s.y, size });
+function fly(m: Match, s: Shot, dt: number, wound: Wound): boolean {
+  const foe = m.f[s.side ? 0 : 1], fl = FLIGHT[s.kind], last = s.i === VOLLEYS[s.move]!.at.length - 1; s.t += dt;
+  const hit = (o: { soft?: boolean; weak?: boolean } = {}) => wound(m, s.side, s.move, s.x, s.y, s.dir, { volley: s.volley, last, ...o });
+  if (s.stuck) { // la granada, esperando
+    s.stuck.t += dt; if (!s.floor) { s.x = foe.x + s.stuck.x * foe.face; s.y = foe.y + s.stuck.y * (foe.duck ? 0.65 : 1); if (foe.hurt === 'ko') { s.floor = true; s.y = 0.08; } }
+    if (s.stuck.t < FUSE + s.i * 0.07) return true;
+    boom(m, s, 0.8); if (!s.floor || (Math.abs(foe.x - s.x) < 0.8 && foe.y < 0.7)) hit({ weak: s.stuck.weak }); return false;
+  }
+  if ((s.kind === 'missile' && s.t > 0.2 + s.i * 0.02) || s.kind === 'bat') { // buscan al rival
+    const sp = s.kind === 'missile' ? Math.min(fl.speed, 4.5 + s.t * 6) : fl.speed, a = Math.atan2(s.vy, s.vx), to = Math.atan2(aimOf(foe) - s.y, foe.x - s.x), d = Math.atan2(Math.sin(to - a), Math.cos(to - a)), turn = (s.kind === 'missile' ? 8.5 : 5.5) * dt, b = a + Math.max(-turn, Math.min(turn, d));
+    s.vx = Math.cos(b) * sp; s.vy = Math.sin(b) * sp;
+  }
+  if (s.kind === 'acid' || s.kind === 'grenade') s.vy -= FALL * dt;
+  s.x += s.vx * dt; s.y += s.vy * dt;
+  if (touches(foe, s.x, s.y, fl.r)) {
+    if (s.kind === 'grenade') { s.stuck = { x: (s.x - foe.x) * foe.face, y: (s.y - foe.y) / (foe.duck ? 0.65 : 1), t: 0, weak: foe.guard }; m.events.push({ type: 'stick', side: s.side, x: s.x, y: s.y }); return true; }
+    hit({ soft: s.kind === 'bullet' ? s.i % 4 !== 0 : s.kind === 'acid' && s.i % 2 === 1 });
+    if (s.kind === 'missile' || s.kind === 'fire' || s.kind === 'bigFire' || s.kind === 'acid') boom(m, s, s.kind === 'bigFire' ? 1.3 : s.kind === 'acid' ? 0.4 : 0.7);
+    return false;
+  }
+  if (s.y <= 0.06) {
+    if (s.kind === 'grenade') { s.y = 0.08; s.floor = true; s.stuck = { x: 0, y: 0, t: 0, weak: false }; return true; }
+    if (s.kind === 'bat') { s.y = 0.06; s.vy = Math.abs(s.vy); return true; }
+    s.y = 0.05; boom(m, s, s.kind === 'missile' ? 0.7 : s.kind === 'acid' ? 0.35 : s.kind === 'bigFire' ? 1 : 0.3); return false;
+  }
+  if (s.t > fl.life) { if (s.kind === 'missile') boom(m, s, 0.6); return false; }
+  return Math.abs(s.x) < ARENA + 2.2;
+}
+export function stepPowers(m: Match, was: [number, number], dt: number, wound: Wound) {
+  for (const s of [0, 1] as const) { const f = m.f[s]; if (f.move && isPowerMove(f) && f.moveT > was[s]) perform(m, s, was[s], wound); }
+  m.shots = m.shots.filter(s => fly(m, s, dt, wound));
+}
+const isPowerMove = (f: Fighter) => f.move !== null && f.move in POWER_TEXT;
+export const POWER_TEXT: Record<Power, string> = {
+  missiles: 'Cinco misiles de la espalda que buscan al rival', barrage: 'Dispara con los dos brazos durante 3 segundos', firePunches: 'Tres piñas con bolas de fuego', stomp: 'Un pisotón que hace temblar todo', mouthSpikes: 'Cinco pinches por la boca',
+  electric: 'Electricidad: 5 segundos con el doble de daño', bigFire: 'Una bola de fuego enorme por la boca', aura: 'Aura celeste: 5 segundos con el doble de daño', starPunches: 'Cuatro piñas y cinco estrellas ninja', flame: 'Lanzallamas con el brazo',
+  bats: 'Cinco murciélagos que buscan al rival', torpedo: 'Se lanza como un misil', acid: 'Escupe ácido', grenades: 'Cinco granadas que se pegan y explotan a los 2 segundos', chestSpikes: 'Cinco pinches desde el pecho',
+};
+export type PowerEvent = Extract<MatchEvent, { type: 'shot' | 'boom' | 'stick' | 'quake' | 'buff' | 'leap' | 'flame' }>;

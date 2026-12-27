@@ -1,9 +1,12 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import hangarUrl from './assets/land-machines/fondos/fondo-13.webp';
 import octagonoUrl from './assets/fighters/octagono.webp';
-import { ARENA, STAGES, characterOf, isSpecial, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
+import { ARENA, STAGES, characterOf, isPower, isSpecial, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
+import { createFx, type Body, type Spot, type XY } from './landFightersFx';
+import { newArms, poseArms, stepArms } from './landFightersArms';
+import type { PowerEvent, Shot } from './landFightersPowers';
 import { drawBlood, drawSplat, drawStains, goreOf, newBlood, type GorePart, pool, splash, stepBlood } from './landFightersBlood';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -104,17 +107,28 @@ function sheets(url: string, robot?: Robot): Promise<Sheets> {
 
 // Un personaje listo para dibujar. `ctx` con el origen en el piso, bajo el personaje, en metros y la Y para arriba.
 // `gore`: las salpicaduras de su propia sangre, pegadas a cada parte del cuerpo (después de `draw`, recortadas a la silueta).
-export interface Puppet { gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
+// `spot` y `bones`: dónde tiene la mano, la boca, el pecho… y sus huesos, en el mundo (para los ataques especiales).
+export interface Puppet { spot: (s: Spot, f: Fighter) => XY; bones: (f: Fighter) => [XY, XY][]; gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
 function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number, number][]) {
   ctx.lineCap = 'round'; for (const [w, c] of [[0.03, '#0b1220'], [0.016, '#7dd3fc']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; for (const l of links) { ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); } }
   for (const l of links) for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { ctx.beginPath(); ctx.arc(x, y, 0.026, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 0.008; ctx.stroke(); }
 }
+// La boca de los que escupen, en metros desde la base del cuello: [adelante, arriba].
+const MOUTH: Partial<Record<CharacterId, XY>> = { mutante: [0.4, -0.2] };
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const blender = newBlender(), sk = newSkeleton();
   const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 }, last: RobotPose | null = null;
-  const splats = goreOf(id);
+  const splats = goreOf(id), arms = newArms();
+  const world = (p: number[], f: Fighter): XY => { const m = last!, k = 1 / R.px, x = (p[0] - m.waist[0]) * k, y = (p[1] - m.waist[1]) * k, c = Math.cos(spin), s = Math.sin(spin); return [f.x + f.face * (m.waist[0] * k + x * c - y * s), f.y + m.waist[1] * k + x * s + y * c]; };
   let spin = 0, trail: { x: number; y: number; t: number }[] = []; // cuánto está girado el cuerpo entero y la estela del golpe especial
-  return { gore(ctx, f, amount) {
+  return { spot(s, f) {
+    const m = last; if (!m) return [f.x + f.face * 0.4, f.y + 1.3];
+    const lead: Side = f.face > 0 ? 'L' : 'R', rear: Side = lead === 'L' ? 'R' : 'L'; if (s === 'lead') return world(m.fist[lead], f); if (s === 'rear') return world(m.fist[rear], f);
+    const up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], c = Math.cos(m.torso), n = Math.sin(m.torso), hc = Math.cos(m.head), hn = Math.sin(m.head), [mx, my] = MOUTH[id] ?? [0.17, 0.07];
+    if (s === 'mouth') return world([neck[0] + (mx * hc - my * hn) * R.px, neck[1] + (mx * hn + my * hc) * R.px], f);
+    const [dx, dy] = s === 'chest' ? [0.16, -0.14] : [-0.5, 0.42]; return world([neck[0] + (dx * c - dy * n) * R.px, neck[1] + (dx * n + dy * c) * R.px], f);
+  }, bones(f) { const m = last; return m ? robotLinks(R, m).map(([a, b, c, d]): [XY, XY] => [world([a * R.px, b * R.px], f), world([c * R.px, d * R.px], f)]) : []; },
+  gore(ctx, f, amount) {
     const m = last; if (!m) return; const size = 800 / R.px, k = 1 / R.px, up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], crown = [neck[0] - Math.sin(m.head) * up * 0.6, neck[1] + Math.cos(m.head) * up * 0.6];
     const near: Side = f.face > 0 ? 'R' : 'L', far: Side = near === 'R' ? 'L' : 'R';
     const bones: Record<GorePart, [number[], number[]]> = { torso: [m.waist, neck], head: [neck, crown], upN: [m.shoulder[near], m.elbow[near]], foreN: [m.elbow[near], m.fist[near]], upF: [m.shoulder[far], m.elbow[far]], foreF: [m.elbow[far], m.fist[far]], thighN: [m.hip[near], m.knee[near]], shinN: [m.knee[near], m.ankle[near]], thighF: [m.hip[far], m.knee[far]], shinF: [m.knee[far], m.ankle[far]] };
@@ -125,10 +139,11 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
+    if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) ? f.move : null, dt); poseArms(m, R, f.face, arms); }
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
     last = m;
     // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
-    if (f.move === 'flipKick' || f.move === 'dropKick') spin = spinOf(f.move, f.moveT);
+    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'torpedo') spin = spinOf(f.move, f.moveT);
     else { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const lean = f.hurt && f.hurt !== 'ko' && f.flung && f.phase === 'air' ? 0.8 : 0; spin += (lean - spin) * (1 - Math.exp(-dt * 13)); if (Math.abs(spin) < 0.002) spin = 0; }
     const pivot = [m.waist[0] / R.px, m.waist[1] / R.px], near: Side = f.face > 0 ? 'R' : 'L';
     if (dt > 0) {
@@ -255,7 +270,7 @@ function impact(ctx: CanvasRenderingContext2D, s: Impact & { t: number; blocked:
 }
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
 export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number }
-export interface FighterView { hit: (i: Impact) => void; spark: (i: Impact) => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
+export interface FighterView { power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: (i: Impact) => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[]) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
   const [backdrop, puppet, other] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
@@ -263,7 +278,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const roof = octagon ? arenaRoof() : null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, tall = 0, punch = 0;
-  const blood = newBlood(); let sparks: (Impact & { t: number; blocked: boolean })[] = [], dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
+  const fx = createFx(), blood = newBlood(); let sparks: (Impact & { t: number; blocked: boolean })[] = [], dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
   const fallOffset = (o: Fighter) => Math.max(0.62, 1.85 - (ARENA + o.face * o.x));
@@ -276,10 +291,11 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
     ctx.rotate(o.face * (Math.PI / 2 * a - bounce));
   };
   return {
-    hit(i) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
+    power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.5; punch = 0.6; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
+    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); sparks.push({ ...i, t: 0, blocked: true }); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
     spark(i) { sparks.push({ ...i, t: 0, blocked: true }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
-    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; sparks = []; dust = []; },
-    render(f, foe, time, dt) {
+    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; sparks = []; dust = []; fx.clean(); },
+    render(f, foe, time, dt, shots = []) {
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
       // Al noqueado se lo ve entero, acostado.
@@ -388,7 +404,10 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.max(0, Math.min(1, flash[n] / 0.11)) * 0.85; ctx.drawImage(hot, 0, 0); ctx.restore();
       };
       const one = () => body(0, f, puppet, time), two = () => body(1, foe, other, time + 0.4);
+      const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe) }];
+      at({ x: 0 }, () => fx.under(ctx, time, bodies));
       if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
+      fx.step(dt, shots, bodies); at({ x: 0 }, () => fx.over(ctx, time, bodies, shots));
       at({ x: 0 }, () => { drawBlood(ctx, blood); sparks = sparks.filter(s => { s.t += dt; return impact(ctx, s); }); });
     },
     resize(w, h, ratio) { W = canvas.width = Math.max(1, Math.round(w * ratio)); H = canvas.height = Math.max(1, Math.round(h * ratio)); },

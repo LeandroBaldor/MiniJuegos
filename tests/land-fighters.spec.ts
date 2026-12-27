@@ -91,3 +91,18 @@ test('Land of Fighters: la sección Test, con el esqueleto y el noqueado', async
   await page.getByRole('button', { name: 'Levantar' }).click(); await expect.poll(hurt).toEqual([null, null]);
   await page.getByRole('button', { name: 'Salir al menú' }).click(); await expect(page.getByTestId('lof-mode-cpu')).toBeVisible();
 });
+
+test('Land of Fighters: el ataque especial con la tecla C y su recarga', async ({ page }) => {
+  test.setTimeout(120000); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`${BASE}#/juegos/fighters`); await page.getByTestId('lof-mode-test').click(); await expect(page.getByTestId('lof-test')).toBeVisible({ timeout: 60000 });
+  for (const id of Object.keys(NAMES)) {
+    if (id !== 'red') { await page.getByTestId('lof-test-me').selectOption(id); await expect.poll(async () => (await match(page)).ids[0], { timeout: 60000 }).toBe(id); }
+    const used = await page.evaluate(() => { const l = (window as unknown as Dev).__lof, m = l.match as unknown as { f: { move: string | null; x: number }[]; shots: unknown[] }; l.manual(); m.f[0].x = -1; m.f[1].x = 1; l.hold('power', true); l.step(0.1); l.hold('power', false); const move = m.f[0].move; l.step(4.5); return { move, left: m.shots.length }; });
+    expect(used.move).not.toBeNull(); expect(used.left).toBe(0);
+  }
+  await page.getByRole('button', { name: 'Salir al menú' }).click(); await page.getByTestId('lof-mode-cpu').click(); await page.getByTestId('lof-card-tony').click(); await page.getByTestId('lof-choose').click(); await page.getByTestId('lof-card-karate').click(); await page.getByTestId('lof-choose').click(); await page.getByTestId('lof-fight').click(); await fighting(page);
+  const bar = page.getByRole('meter', { name: 'Ataque especial de Tony' }); await expect(bar).toHaveAttribute('aria-valuenow', '100');
+  await expect.poll(async () => (await match(page)).phase, { timeout: 30000 }).toBe('fight');
+  await expect(async () => { await page.keyboard.press('c'); expect(Number(await bar.getAttribute('aria-valuenow'))).toBeLessThan(100); }).toPass({ timeout: 20000 });
+  expect(errors).toEqual([]);
+});
