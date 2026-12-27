@@ -27,7 +27,7 @@ int main(int ac,char**av){ int w=atoi(av[2]),h=atoi(av[3]); L P[8]; unsigned cha
     for(int it=0;it<iters;it++){
       float*best=malloc(N*4); for(int i=0;i<N;i++) best[i]=-1;
       unsigned char*need=calloc(N,1); for(int y=0;y<a.h;y++)for(int x=0;x<a.w;x++) if(a.d[y*a.w+x]) for(int j=-R;j<=R;j++)for(int i=-R;i<=R;i++){ int X=x+i,Y=y+j; if(X>=0&&Y>=0&&X<a.w&&Y<a.h&&dom[Y*a.w+X]) need[Y*a.w+X]=1; }
-      for(int i=0;i<N;i++) if(need[i]) best[i]=DIST(i,m[i]);
+      for(int p=0;p<N;p++) if(need[p]) best[p]=DIST(p,m[p]);
       for(int pm=0;pm<4;pm++){ int dir=pm&1?-1:1; for(int t=0;t<N;t++){ int p=dir>0?t:N-1-t; if(!need[p])continue; int x=p%a.w,y=p/a.w;
         for(int e=0;e<2;e++){ int X=x-(e?0:dir),Y=y-(e?dir:0); if(X<0||Y<0||X>=a.w||Y>=a.h)continue; int q=m[Y*a.w+X]; int qx=q%a.w+(e?0:dir),qy=q/a.w+(e?dir:0); if(qx<0||qy<0||qx>=a.w||qy>=a.h)continue; q=qy*a.w+qx; if(!ok[q]||q==m[p])continue; float d=DIST(p,q); if(d<best[p]){best[p]=d;m[p]=q;} }
         for(int r=a.w>a.h?a.w:a.h;r>=1;r/=2){ int qx=m[p]%a.w+(int)(rnd()%(2*r+1))-r,qy=m[p]/a.w+(int)(rnd()%(2*r+1))-r; if(qx<0||qy<0||qx>=a.w||qy>=a.h)continue; int q=qy*a.w+qx; if(!ok[q])continue; float d=DIST(p,q); if(d<best[p]){best[p]=d;m[p]=q;} } } }

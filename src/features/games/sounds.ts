@@ -1965,3 +1965,43 @@ export function stopKfuFireworks() {
   if (!v || !c) return;
   v.gain.gain.setTargetAtTime(0, c.currentTime, 0.15); try { v.src.stop(c.currentTime + 0.8); } catch { /* ya terminó */ }
 }
+
+// ---------------------------------------------------------------- Land of Fighters
+// Los sonidos que mandó el usuario (26/12/2026), recortados al ras para que suenen justo con el golpe; el público ya viene
+// con mucha reverberación y sin agudos, como si estuviera lejos.
+const LOF_FILES = import.meta.glob('./assets/fighters/sonidos/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const lof = (n: string) => LOF_FILES[`./assets/fighters/sonidos/${n}.mp3`];
+export function preloadLofSounds() { for (const url of Object.values(LOF_FILES)) loadSample(url); }
+const lofTurn: Record<string, number> = {};
+const lofNext = (name: string, of: number) => `${name}-${(lofTurn[name] = ((lofTurn[name] ?? -1) + 1) % of) + 1}`; // (se alternan)
+const lofPlay = (name: string, volume: number, rate = 1) => { const url = lof(name); if (url) playSample(url, volume, 0, rate); };
+const lofVary = (by: number) => 1 - by + Math.random() * by * 2;
+export function playLofHit(metal: boolean, force: number, blocked = false) { lofPlay(lofNext(metal ? 'metal' : 'persona', 2), blocked ? 0.28 : 0.7 + 0.25 * force, blocked ? 0.82 : lofVary(0.04)); }
+export function playLofSplash(force: number) { lofPlay('salpicadura', 0.55 + 0.3 * force, lofVary(0.08)); }
+let lofVoiceAt = -9;
+export function playLofPain() { const c = running(); if (!c || c.currentTime - lofVoiceAt < 0.4) return; lofVoiceAt = c.currentTime; lofPlay(lofNext('voz', 10), 0.6, lofVary(0.03)); }
+export function playLofSwing(kick: boolean) { lofPlay('velocidad', kick ? 0.6 : 0.5, kick ? 0.88 : lofVary(0.06)); }
+export function playLofServo() { lofPlay(lofNext('robot', 2), 0.4, lofVary(0.05)); }
+// robot: 1 los robots grandes, 0,45 los cyborgs, 0 los demás
+export function playLofStep(robot: number, land = false) { if (robot > 0) lofPlay(lofNext('paso-robot', 4), (land ? 0.95 : 0.65) * robot, lofVary(0.04)); else lofPlay(lofNext('paso', 4), land ? 0.6 : 0.36, lofVary(0.06)); }
+export function playLofFight() { lofPlay('fight', 1); }
+export function playLofGameOver() { unlockSounds(); lofPlay('gameover', 1); }
+// La música de la pelea y el público, en vuelta. level 0: se van apagando.
+const lofLoops: Record<string, { src: AudioBufferSourceNode; gain: GainNode } | undefined> = {};
+export function setLofLoop(name: 'musica' | 'publico', level: number) {
+  const c = running(), old = lofLoops[name];
+  if (level <= 0) { if (old && ctx) { old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.25); try { old.src.stop(ctx.currentTime + 1.5); } catch { /* ya paró */ } lofLoops[name] = undefined; } return; }
+  if (!c) return;
+  let l = old;
+  if (!l) {
+    const url = lof(name), buffer = samples.get(url); if (!(buffer instanceof AudioBuffer)) { loadSample(url); return; }
+    const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; src.loop = true; gain.gain.value = 0; src.connect(gain).connect(out(c)); src.start();
+    l = lofLoops[name] = { src, gain };
+  }
+  l.gain.gain.setTargetAtTime(level, c.currentTime, 0.5);
+}
+export function playLofBell(times = 1) {
+  const c = running(); if (!c) return;
+  for (let i = 0; i < times; i++) { const t = c.currentTime + i * 0.3; tone(c, 'triangle', 1180, 1160, t, 1.3, 0.34); tone(c, 'sine', 2790, 2760, t, 0.8, 0.14); tone(c, 'sine', 3960, 3900, t, 0.35, 0.08); burst(c, 'highpass', 4000, t, 0.03, 0.25); }
+}
+export function playLofFall() { const c = running(); if (!c) return; const t = c.currentTime; tone(c, 'sine', 95, 32, t, 0.4, 1.2); burst(c, 'lowpass', 340, t, 0.28, 0.9); }

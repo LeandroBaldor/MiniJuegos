@@ -100,3 +100,25 @@ test('Reloj: la alarma hace sonar el archivo en bucle y se corta al apagarla', a
   await page.getByRole('button', { name: 'Apagar' }).click();
   await expect.poll(async () => (await log()).at(-1)).toBe('pause');
 });
+
+test('Reloj: da la señal una sola vez en cada hora en punto, en cualquier sección', async ({ page }) => {
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(window, { log });
+    HTMLMediaElement.prototype.play = function () { log.push(`${this.loop} ${this.src}`); return Promise.resolve(); };
+  });
+  const log = () => page.evaluate(() => (window as unknown as { log: string[] }).log.filter(l => l.includes('hora')));
+  await page.clock.setFixedTime(new Date(2026, 11, 26, 7, 59, 59));
+  await page.goto(HOME);
+  await expect(page.getByRole('link', { name: 'Abrir el reloj' })).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await log()).toHaveLength(0);
+  await page.clock.setFixedTime(new Date(2026, 11, 26, 8, 0, 0));
+  await expect.poll(async () => (await log()).length).toBe(1);
+  expect((await log())[0]).toMatch(/^false .*hora.*mp3/);
+  await page.clock.setFixedTime(new Date(2026, 11, 26, 8, 0, 2));
+  await page.waitForTimeout(800);
+  expect(await log()).toHaveLength(1);
+  await page.clock.setFixedTime(new Date(2026, 11, 26, 9, 0, 0));
+  await expect.poll(async () => (await log()).length).toBe(2);
+});

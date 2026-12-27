@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { ARENA, CHARACTERS, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { newAi, think } from './landFightersAi';
+import { BLOOD, newBlood, splash, stepBlood } from './landFightersBlood';
+import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
+import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, MAX_GAP, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+
+const DT = 1 / 120, none = noFighterInput;
+const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+function run(m: Match, time: number, script: (t: number) => [Partial<FighterInput>, Partial<FighterInput>] = () => [{}, {}]) {
+  const events: MatchEvent[] = [];
+  for (let t = 0; t < time; t += DT) { const [a, b] = script(t); stepMatch(m, [{ ...none(), ...a }, { ...none(), ...b }], DT); events.push(...takeEvents(m)); }
+  return events;
+}
+const ready = (ids: [CharacterId, CharacterId] = ['tony', 'duro'], gap = 0.95) => { const m = newMatch(ids); run(m, INTRO_T + 0.1); m.f[0].x = -gap / 2; m.f[1].x = gap / 2; return m; };
+const once = (k: keyof FighterInput, extra: Partial<FighterInput> = {}) => (t: number): [Partial<FighterInput>, Partial<FighterInput>] => [{ ...extra, [k]: t > 0.1 && t < 0.15 }, {}];
+
+describe('Land of Fighters: la pelea', () => {
+  it('son 3 rounds de un minuto con la energía al 100% y, sin K.O., gana el que tiene más', () => {
+    const m = newMatch(['tony', 'champ']); expect(m.hp).toEqual([100, 100]); expect(ROUNDS).toBe(3); expect(ROUND_TIME).toBe(60);
+    run(m, INTRO_T + 0.1); expect(m.phase).toBe('fight'); m.hp = [70, 55];
+    run(m, ROUND_TIME); expect(m.phase).toBe('break'); expect(m.round).toBe(1);
+    run(m, BREAK_T + INTRO_T); expect(m.round).toBe(2); expect(m.phase).toBe('fight'); expect(m.hp).toEqual([70, 55]); // (la energía no se recupera)
+    run(m, ROUND_TIME + BREAK_T + INTRO_T); expect(m.round).toBe(3);
+    const ev = run(m, ROUND_TIME + 0.5); expect(ev.some(e => e.type === 'over')).toBe(true); expect([m.winner, m.how]).toEqual([0, 'points']); run(m, 5); expect(isDone(m)).toBe(true);
+  });
+  it('un golpe baja la energía, tira para atrás y salpica para ese lado', () => {
+    for (const k of ['punch', 'kick'] as const) {
+      const m = ready(), x = m.f[1].x, ev = run(m, 0.9, once(k)), hit = ev.find(e => e.type === 'hit');
+      expect(hit && hit.type === 'hit' && [hit.side, hit.dir]).toEqual([1, 1]); expect(m.hp[1]).toBeLessThan(FULL); expect(m.hp[0]).toBe(FULL); expect(m.f[1].x).toBeGreaterThan(x + 0.15); expect(m.hits).toEqual([1, 0]);
+    }
+  });
+  it('lejos no llega; agachado se esquiva lo alto y saltando, la patada baja', () => {
+    const far = ready(['tony', 'duro'], 2.4); expect(run(far, 0.9, once('kick')).some(e => e.type === 'hit')).toBe(false);
+    const duck = ready(); expect(run(duck, 0.9, t => [once('kick')(t)[0], { down: true }]).some(e => e.type === 'hit')).toBe(false);
+    const low = ready(); expect(run(low, 0.9, t => [once('kick', { down: true })(t)[0], { down: true }]).some(e => e.type === 'hit')).toBe(true);
+    const jump = ready(); expect(run(jump, 0.6, t => [{ down: true, kick: t > 0.1 && t < 0.15 }, { jump: t < 0.05 }]).some(e => e.type === 'hit')).toBe(false);
+  });
+  it('la guardia alta aguanta los golpes altos sin sangre ni K.O., pero no los bajos', () => {
+    const m = ready(); m.hp[1] = LAST; const ev = run(m, 0.9, t => [once('kick')(t)[0], { block: true }]); expect(ev.some(e => e.type === 'block' && e.side === 1)).toBe(true); expect(ev.some(e => e.type === 'hit')).toBe(false); expect(m.hp[1]).toBe(LAST); expect(m.phase).toBe('fight');
+    const low = ready(); expect(run(low, 0.9, t => [once('kick', { down: true })(t)[0], { block: true }]).some(e => e.type === 'hit')).toBe(true);
+    const both = ready(); expect(run(both, 0.9, t => [once('kick', { down: true })(t)[0], { block: true, down: true }]).some(e => e.type === 'hit')).toBe(false);
+  });
+  it('avisa cada paso, para los sonidos', () => { const m = ready(['red', 'tony'], 3.4); const n = run(m, 1.2, () => [{ right: true }, {}]).filter(e => e.type === 'step' && e.side === 0).length; expect(n).toBeGreaterThan(1); expect(n).toBeLessThan(5); });
+  it('la energía se frena en el 10% y el golpe siguiente es K.O.', () => {
+    const m = ready(); m.hp[1] = LAST + 0.5; const a = run(m, 1, once('kick')); expect(percent(m.hp[1])).toBe(LAST); expect(a.some(e => e.type === 'danger' && e.side === 1)).toBe(true); expect(m.phase).toBe('fight');
+    m.f[0].x = -0.45; m.f[1].x = 0.45; m.safe = [0, 0]; const b = run(m, 1, once('punch')); expect(m.hp[1]).toBe(0); expect(b.some(e => e.type === 'ko' && e.side === 1)).toBe(true); expect([m.winner, m.how, m.phase]).toEqual([0, 'ko', 'over']); expect(m.f[1].hurt).toBe('ko');
+    run(m, 5); expect(m.f[0].hurt).toBe('win'); expect(m.f[1].y).toBe(0); expect(isDone(m)).toBe(true);
+  });
+  it('si terminan iguales hay round de oro: el primero que pega, gana', () => {
+    const m = ready(); m.round = 3; m.clock = 0.2; m.hp = [60, 60]; run(m, 0.5 + BREAK_T + INTRO_T); expect(m.golden).toBe(true); expect(m.phase).toBe('fight');
+    m.f[0].x = -0.45; m.f[1].x = 0.45; run(m, 1, once('punch')); expect([m.winner, m.how]).toEqual([0, 'golden']);
+  });
+  it('no se puede pegar sin parar: después de cuatro golpes seguidos hay un respiro', () => {
+    const m = ready(['champ', 'tony']); m.f[1].x = ARENA; m.f[0].x = ARENA - 0.95;
+    run(m, 12, t => [{ right: true, punch: Math.floor(t * 8) % 2 === 0 }, {}]); expect(m.hits[0]).toBeGreaterThan(5); expect(m.hits[0]).toBeLessThan(40);
+  });
+});
+
+describe('Land of Fighters: la máquina', () => {
+  const fight = (la: number, lb: number, seed: number) => {
+    const rand = seeded(seed), n = CHARACTERS.length, a = seed % n, b = (a + 1 + (seed * 5) % (n - 1)) % n, m = newMatch([CHARACTERS[a].id, CHARACTERS[b].id]), ai = [newAi(la), newAi(lb)]; let t = 0;
+    while (!isDone(m) && t < 400) { t += DT; stepMatch(m, ([0, 1] as Side[]).map(s => (m.phase === 'fight' ? think(ai[s], m.f[s], m.f[s ? 0 : 1], { mine: m.hp[s], his: m.hp[s ? 0 : 1], left: m.clock }, DT, rand) : none())) as [FighterInput, FighterInput], DT); takeEvents(m); }
+    return { m, t };
+  };
+  it('las peleas entre máquinas terminan, con golpes de los dos lados', () => {
+    for (let i = 1; i < 9; i++) { const { m, t } = fight(1, 1, i); expect(m.winner).not.toBeNull(); expect(t).toBeLessThan(400); expect(m.hits[0]).toBeGreaterThan(5); expect(m.hits[1]).toBeGreaterThan(5); for (const f of m.f) expect(Math.abs(f.x)).toBeLessThanOrEqual(ARENA); }
+  });
+  it('bloquea seguido', () => { const m = newMatch(['tony', 'duro']), ai = newAi(1), rand = seeded(4); let n = 0; for (let t = 0; t < 40; t += DT) { const go = m.phase === 'fight'; if (go) { m.f[0].x = m.f[1].x - 1; m.hp = [90, 90]; } stepMatch(m, [{ ...none(), punch: go && Math.floor(t * 3) % 3 === 0, kick: go && Math.floor(t * 3) % 3 === 1 }, go ? think(ai, m.f[1], m.f[0], { mine: 90, his: 90, left: 30 }, DT, rand) : none()], DT); n += takeEvents(m).filter(e => e.type === 'block').length; } expect(n).toBeGreaterThan(6); });
+  it('una pelea pareja llega al segundo o al tercer round', () => { let n = 0; for (let i = 1; i < 11; i++) { const { m } = fight(1.15, 1.15, i); expect(m.round).toBeGreaterThan(1); if (m.round >= 3) n++; } expect(n).toBeGreaterThan(6); });
+  it('no se alejan más de lo que entra en la pantalla', () => { const m = ready(['tony', 'duro']); run(m, 6, () => [{ left: true }, { right: true }]); expect(Math.abs(m.f[0].x - m.f[1].x)).toBeLessThanOrEqual(MAX_GAP + 0.01); });
+  it('la difícil le gana casi siempre a la fácil', () => { let wins = 0; for (let i = 1; i < 13; i++) if (fight(2, 0, i).m.winner === 0) wins++; expect(wins).toBeGreaterThanOrEqual(10); });
+});
+
+describe('Land of Fighters: la sangre', () => {
+  it('cada uno tiene la suya', () => {
+    const of = (b: string) => CHARACTERS.filter(c => c.blood === b).map(c => c.id).sort();
+    expect(of('yellow')).toEqual(['cyborg', 'f11', 'ranger', 'red']); expect(of('green')).toEqual(['mantis', 'spider']); expect(of('black')).toEqual(['dracula']); expect(of('violet')).toEqual(['mutante']); expect(of('red')).toContain('shark'); expect(of('red')).toHaveLength(8);
+    for (const c of CHARACTERS) expect(BLOOD[c.blood]).toHaveLength(3);
+  });
+  it('sale para el lado al que retrocede el golpeado, cae y deja manchas', () => {
+    for (const dir of [1, -1]) {
+      const b = newBlood(), rand = seeded(5); splash(b, 0, 1.4, dir, 'red', 1, rand); expect(b.drops.length).toBeGreaterThan(120); expect(b.jets.length).toBeGreaterThan(4);
+      const there = b.drops.filter(d => d.vx * dir > 0).length; expect(there / b.drops.length).toBeGreaterThan(0.85);
+      for (let i = 0; i < 300; i++) stepBlood(b, 1 / 60, 4.6, rand); expect(b.drops).toHaveLength(0); expect(b.puffs).toHaveLength(0); expect(b.stains.length).toBeGreaterThan(120); expect(b.stains.reduce((s, o) => s + o.x, 0) * dir).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('Land of Fighters: el Mundial', () => {
+  it('son 16 en el cuadro, están todas las personas y no se cruzan en octavos', () => {
+    for (let s = 1; s < 25; s++) {
+      const people = CHARACTERS.slice(s % 9, (s % 9) + MAX_CUP_PLAYERS).map(c => c.id), cup = newCup(people, seeded(s)), all = cup.rounds[0].flatMap(m => [m.a, m.b]);
+      expect(new Set(all).size).toBe(16); expect(people.every(p => all.includes(p))).toBe(true); expect(cup.rounds[0].every(m => !(isHuman(cup, m.a) && isHuman(cup, m.b)))).toBe(true); expect(cup.stages[3]).toBe('octagono');
+    }
+  });
+  it('ganando las cuatro peleas se sale campeón', () => {
+    const rand = seeded(3); let cup = newCup(['shark'], rand), round = 0, done: string | null = null;
+    for (let i = 0; i < CUP_ROUNDS.length; i++) { const m = nextHumanMatch(cup, round)!; expect(m.chars[0]).toBe('shark'); expect(m.humans).toEqual([true, false]); cup = setMatch(cup, round, m.index, { score: m.flipped ? [0, 60] : [60, 0], winner: m.flipped ? 1 : 0 }); const a = advanceCup(cup, round, rand); cup = a.cup; round = a.round; done = a.done; }
+    expect(done).toBe('champion'); expect(cup.champion).toBe('shark'); expect(cupSlot(cup, 3, 0)?.won || cupSlot(cup, 3, 1)?.won).toBe(true);
+  });
+  it('si pierden todas las personas, se simula hasta el campeón', () => {
+    const rand = seeded(9); let cup = newCup(['tony', 'champ'], rand);
+    for (let i = 0; i < 2; i++) { const m = nextHumanMatch(cup, 0)!; cup = setMatch(cup, 0, m.index, { score: m.flipped ? [40, 0] : [0, 40], winner: m.flipped ? 0 : 1 }); if (i === 0) expect(advanceCup(cup, 0, rand).round).toBe(0); }
+    const a = advanceCup(cup, 0, rand); expect(a.done).toBe('out'); expect(a.cup.champion).not.toBeNull(); expect(humansIn(a.cup, 3)).toHaveLength(0);
+  });
+});
