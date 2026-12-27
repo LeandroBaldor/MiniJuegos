@@ -14,7 +14,7 @@ async function fighting(page: Page) {
 // Adelanta la pelea y la define de un golpe del jugador de la izquierda.
 const knock = (page: Page) => page.evaluate(() => {
   const l = (window as unknown as Dev).__lof, m = l.match; l.manual(); l.step(2.4); m.hp[1] = 10;
-  for (let i = 0; i < 60 && m.phase !== 'over'; i++) { m.hp[0] = 80; m.f[0].x = -0.4; m.f[1].x = 0.4; m.safe[1] = 0; l.hold('punch', true); l.step(1 / 60); l.hold('punch', false); l.step(0.25); }
+  for (let i = 0; i < 400 && m.phase !== 'over'; i++) { m.clock = 50; m.hp[0] = 80; m.f[0].x = -0.4; m.f[1].x = 0.4; m.safe[1] = 0; l.hold('punch', true); l.step(1 / 60); l.hold('punch', false); l.step(0.25); }
   l.step(6);
 });
 
