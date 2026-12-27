@@ -16,7 +16,7 @@ import { playLofBell, playLofFall, playLofFight, playLofHit, playLofPain, playLo
 export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; stage: StageId; title: string; labels: [string, string] }
 // La sección Test: el reloj no corre, la energía se recupera sola y el rival se queda quieto.
 export interface TestApi { ko: (side: Side) => void; up: () => void }
-export interface TestMode { bones: boolean; slow: boolean; guard: boolean; panel: (api: TestApi) => ReactNode }
+export interface TestMode { bones: boolean; slow: boolean; guard: boolean; music: boolean; crowd: boolean; panel: (api: TestApi) => ReactNode }
 export interface FightResult { winner: Side; how: NonNullable<Match['how']>; hp: [number, number]; hits: [number, number]; round: number }
 type Act = keyof FighterInput;
 type Owner = readonly [Side, Act];
@@ -85,7 +85,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
       size(); const ro = new ResizeObserver(size); ro.observe(el);
       let last = performance.now(), time = 0, left = 0, shown = '', bannerId = 0, fell = false, ended = false, crowd = CROWD;
       const kinds = ids.map(kindOf), metal = (s: Side) => kinds[s] === 'robot' || kinds[s] === 'cyborg';
-      const sound = () => { const on = !document.hidden && !ended; setLofLoop('musica', on ? MUSIC * (live.current.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on ? crowd : 0); }; sound(); const timer = window.setInterval(sound, 250);
+      const sound = () => { const on = !document.hidden && !ended; setLofLoop('musica', on && live.current.test?.music !== false ? MUSIC * (live.current.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on && live.current.test?.crowd !== false ? crowd : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, kind: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind, sub });
       const name = (s: Side) => characterOf(ids[s]).name;
       const show = (e: MatchEvent) => {

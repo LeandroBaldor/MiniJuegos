@@ -170,8 +170,8 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
 
 // Extender cada hueso en el plano de la lona sin cambiar el largo de la pieza.
 // El eje Y pasa a ser horizontal cuando la vista termina de rotar el cuerpo.
-// Los dos brazos quedan estirados y abiertos sobre la lona, uno para cada lado (0 = hacia los pies).
-export const FLOOR_ARMS: [near: number, far: number] = [-1.95, 2.0];
+// Los dos brazos quedan estirados sobre la lona, horizontales, por arriba de la cabeza y uno a cada lado, sin taparla (0 = hacia los pies, PI = para arriba).
+export const FLOOR_ARMS: [near: number, far: number] = [Math.PI + 0.1, Math.PI - 0.1], FLOOR_SHOULDER = 0.17; // (cuánto se separa cada hombro del medio, en metros)
 export function settleLimbs(p: RobotPose, R: Robot, face: 1 | -1, time: number) {
   const progress = (delay: number) => {
     const t = clamp((time - delay) / 0.48, 0, 1);
@@ -198,7 +198,7 @@ export function settleLimbs(p: RobotPose, R: Robot, face: 1 | -1, time: number) 
     const sign = far ? 1 : -1;
     const leg = progress(0.16), arm = progress(0.23);
     straighten(p.hip[side], p.knee[side], p.ankle[side], p.waist[0] + sign * R.px * 0.055, sign * 0.055, leg);
-    straighten(p.shoulder[side], p.elbow[side], p.fist[side], p.waist[0] + sign * R.px * 0.095,
+    straighten(p.shoulder[side], p.elbow[side], p.fist[side], p.waist[0] + sign * R.px * FLOOR_SHOULDER,
       far ? FLOOR_ARMS[1] : FLOOR_ARMS[0], arm);
     p.foot[side] = mix(p.foot[side], far ? -0.5 : -0.85, leg);
     p.reach[side] = mix(p.reach[side], 1, arm); // (las garras también quedan abiertas)

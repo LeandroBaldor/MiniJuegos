@@ -7,7 +7,7 @@ import { CHARACTERS, STAGES, type CharacterId, type StageId } from './landFighte
 
 export function LandFightersTest({ first, onExit }: { first: CharacterId; onExit: () => void }) {
   const [me, setMe] = useState<CharacterId>(first), [rival, setRival] = useState<CharacterId>(first === 'tony' ? 'karate' : 'tony'), [stage, setStage] = useState<StageId>('octagono');
-  const [bones, setBones] = useState(false), [slow, setSlow] = useState(false), [guard, setGuard] = useState(false);
+  const [bones, setBones] = useState(false), [slow, setSlow] = useState(false), [guard, setGuard] = useState(false), [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true);
   const setup = useMemo<FightSetup>(() => ({ n: 0, ids: [me, rival], two: false, level: 0, stage, title: 'TEST', labels: ['VOS', 'RIVAL QUIETO'] }), [me, rival, stage]);
   const after = (id: CharacterId) => CHARACTERS[(CHARACTERS.findIndex(c => c.id === id) + 1) % CHARACTERS.length].id;
   const list = (label: string, testid: string, value: CharacterId, on: (id: CharacterId) => void, skip?: CharacterId) => <label>{label}
@@ -19,10 +19,12 @@ export function LandFightersTest({ first, onExit }: { first: CharacterId; onExit
     {button('Esqueleto', () => setBones(b => !b), bones)}
     {button('Cámara lenta', () => setSlow(b => !b), slow)}
     {button('Rival bloquea', () => setGuard(b => !b), guard)}
+    {button('Música', () => setMusic(b => !b), music)}
+    {button('Público', () => setCrowd(b => !b), crowd)}
     {button('Noquearme', () => api.ko(0))}
     {button('Noquear al rival', () => api.ko(1))}
     {button('Levantar', api.up)}
     {button(`Fondo: ${STAGES.find(s => s.id === stage)!.name}`, () => setStage(s => (s === 'octagono' ? 'hangar' : 'octagono')))}
   </div>;
-  return <Fight key={`${me}-${rival}-${stage}`} setup={setup} onEnd={() => {}} onExit={onExit} test={{ bones, slow, guard, panel }} />;
+  return <Fight key={`${me}-${rival}-${stage}`} setup={setup} onEnd={() => {}} onExit={onExit} test={{ bones, slow, guard, music, crowd, panel }} />;
 }

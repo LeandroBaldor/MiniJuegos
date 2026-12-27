@@ -84,6 +84,7 @@ test('Land of Fighters: la sección Test, con el esqueleto y el noqueado', async
   await page.goto(`${BASE}#/juegos/fighters`); await page.getByTestId('lof-mode-test').click(); await expect(page.getByTestId('lof-test')).toBeVisible({ timeout: 60000 });
   const bones = page.getByRole('button', { name: 'Esqueleto' }); await expect(bones).toHaveAttribute('aria-pressed', 'false'); await bones.click(); await expect(bones).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('lof-test-me').selectOption('spider'); await expect.poll(async () => (await match(page)).ids[0], { timeout: 60000 }).toBe('spider'); await expect(bones).toHaveAttribute('aria-pressed', 'true'); // (el esqueleto sigue puesto)
+  for (const name of ['Música', 'Público']) { const b = page.getByRole('button', { name }); await expect(b).toHaveAttribute('aria-pressed', 'true'); await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'false'); }
   const hurt = () => page.evaluate(() => (window as unknown as Dev).__lof.match.f.map(f => f.hurt));
   await page.getByRole('button', { name: 'Noquear al rival' }).click(); await expect.poll(hurt).toEqual([null, 'ko']);
   await page.waitForTimeout(1500); expect((await match(page)).phase).toBe('fight'); expect((await match(page)).clock).toBeGreaterThan(59.9); // (no termina ni corre el reloj)
