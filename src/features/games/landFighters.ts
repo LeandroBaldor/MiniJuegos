@@ -47,7 +47,7 @@ export const MOVES: Record<Move, { time: number; hit: number; chain: number }> =
   lowKick: { time: 0.66, hit: 0.24, chain: 0.52 },
 };
 export const WALK_SPEED = 2, BACK_SPEED = 1.65, JUMP_V = 7.5, GRAVITY = 15.5, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 6.8;
-const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22, AGAIN_T = 0.6, RISE_V = 5.6, UPPER_V = 4.6, LEAP_AT = 0.12; // (LEAP_AT: cuándo despega en el gancho)
+const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22, AGAIN_T = 0.6, RISE_V = 5.6, UPPER_V = 6.1, LEAP_AT = 0.12; // (LEAP_AT: cuándo despega en el gancho)
 // El paso rápido para atrás: dos veces la flecha de atrás.
 const DASH_T = 0.2, DASH_V = 4.4, DASH_WAIT = 0.3, DOUBLE_T = 0.26; // (AGAIN_T: apretar dos veces seguidas siempre saca el segundo golpe)
 
@@ -88,6 +88,11 @@ export const newFighter = (id: CharacterId = 'tony'): Fighter => ({
   id, x: 0, y: 0, vx: 0, vy: 0, face: 1, duck: false, guard: false, again: 0, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 }, hurt: null, hurtT: 0, stun: 0, landed: false, taken: 0, dash: 0, dashWait: 0, tapped: 9,
 });
 
+
+const light = { pace: 1.22, jump: 1.115, power: 0.94, push: 0.92, tempo: 1.015 };
+const medium = { pace: 1, jump: 1, power: 1, push: 1, tempo: 1 };
+const heavy = { pace: 0.82, jump: 0.93, power: 1.24, push: 1.38, tempo: 0.9 };
+export const buildOf = (body: number) => body <= 0.46 ? light : body >= 0.52 ? heavy : medium;
 export const characterOf = (id: CharacterId) => CHARACTERS.find(c => c.id === id)!;
 const bodyOf = (id: CharacterId) => characterOf(id).body;
 export const isKick = (m: Move) => m === 'kick' || m === 'jumpKick' || m === 'airKick' || m === 'lowKick';
@@ -115,10 +120,12 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (f.hurt) { f.hurtT += dt; if (f.hurt !== 'ko' && f.hurt !== 'win' && f.hurtT >= f.stun) f.hurt = null; }
   const hurt = !!f.hurt, input = hurt ? noFighterInput() : real, down = hurt ? f.duck && f.hurt !== 'win' : input.down; // (golpeado no puede hacer nada)
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const fighter = characterOf(f.id), build = buildOf(fighter.body);
+  const pace = fighter.speed * build.pace, moveDt = dt * build.tempo;
   f.phaseT += dt; f.combo = Math.max(0, f.combo - dt); f.again = Math.max(0, f.again - dt);
 
   if (f.move) {
-    f.moveT += dt; const m = MOVES[f.move];
+    f.moveT += moveDt; const m = MOVES[f.move];
     if (f.moveT >= m.time) f.move = null;
   }
   // Mira al rival; si lo pasa por arriba se da vuelta. En medio de un golpe termina el golpe primero.
@@ -145,10 +152,10 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (f.want && (f.want.t -= dt) <= 0) f.want = null;
 
   // El gancho despega cuando sube el puño.
-  if (f.move === 'upper' && f.phase !== 'air' && f.moveT >= LEAP_AT && f.moveT - dt < LEAP_AT) { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vy = UPPER_V; f.vx = f.face * 1.3; }
+  if (f.move === 'upper' && f.phase !== 'air' && f.moveT >= LEAP_AT && f.moveT - moveDt < LEAP_AT) { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vy = UPPER_V * build.jump; f.vx = f.face * 1.3; }
   // Los pies: en el piso acelera y frena rápido; pegando no camina; en el aire conserva el envión.
-  const goal = f.dash > 0 ? -f.face * DASH_V : f.phase === 'air' ? dir * AIR_SPEED : f.phase === 'ground' && !f.move && !f.duck && !f.guard ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) * characterOf(f.id).speed : f.phase === 'crouch' ? f.vx : 0;
-  const rate = f.dash > 0 ? 60 : hurt ? (f.phase === 'air' ? 1 : 9) : f.phase === 'air' ? 5 : 14;
+  const goal = f.dash > 0 ? -f.face * DASH_V * Math.sqrt(build.pace) : f.phase === 'air' ? dir * AIR_SPEED * pace : f.phase === 'ground' && !f.move && !f.duck && !f.guard ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) * pace : f.phase === 'crouch' ? f.vx : 0;
+  const rate = f.dash > 0 ? 60 : hurt ? (f.phase === 'air' ? 1 : 9) : f.phase === 'air' ? 5 * pace : 14 * pace;
   f.vx += Math.max(-rate * dt, Math.min(rate * dt, goal - f.vx));
   const x0 = f.x; f.x = Math.max(-ARENA, Math.min(ARENA, f.x + f.vx * dt));
   // El rival ocupa su lugar: no se lo atraviesa caminando, y si se cae encima lo corre para el costado más cercano.
@@ -159,7 +166,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (Math.abs(f.x) >= ARENA) f.vx = 0;
   if (f.phase === 'ground' && !hurt) f.walked += (f.x - x0) * f.face / CHARACTERS.find(c => c.id === f.id)!.step;
 
-  if (f.phase === 'crouch' && f.phaseT >= CROUCH_T) { f.phase = 'air'; f.phaseT = 0; f.vy = JUMP_V; if (dir) f.vx = dir * AIR_SPEED; }
+  if (f.phase === 'crouch' && f.phaseT >= CROUCH_T) { f.phase = 'air'; f.phaseT = 0; f.vy = JUMP_V * build.jump; if (dir) f.vx = dir * AIR_SPEED * pace; }
   else if (f.phase === 'air') {
     f.y += f.vy * dt - GRAVITY * dt * dt / 2; f.vy -= GRAVITY * dt;
     if (f.y <= 0) { f.y = 0; f.vy = 0; f.phase = 'land'; f.phaseT = 0; f.move = null; }

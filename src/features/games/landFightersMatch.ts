@@ -1,7 +1,7 @@
 // Land of Fighters: la pelea. Tres rounds de un minuto con una sola barra de energía por luchador (de 100% para abajo).
 // Los golpes bajan la energía hasta el 10%; ahí queda a un golpe del K.O. Si nadie cae, gana el que tiene más energía; si
 // terminan iguales hay un round de oro: el primero que pega, gana.
-import { ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
+import { buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
 
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 1.25;
 // Cuánto saca cada golpe comparado con la tabla HITS: poquito, para que una pelea pareja llegue al tercer round.
@@ -60,18 +60,20 @@ function strikes(m: Match, side: Side): Move | null {
 }
 function land(m: Match, side: Side, mv: Move) {
   const other = (side ? 0 : 1) as Side, f = m.f[side], foe = m.f[other], h = HITS[mv], dir = f.face;
+  const attacker = characterOf(f.id), build = buildOf(attacker.body);
+  const power = attacker.power * build.power, push = h.push * build.push;
   f.landed = true;
   const y = Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6), f.y + h.y)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
   if (blocks(mv, f, foe)) { // la guardia aguanta: pierde muy poco, no sangra y nunca es K.O.
-    m.hp[other] = Math.max(Math.min(m.hp[other], LAST), m.hp[other] - (m.golden ? 0 : h.damage * DAMAGE * characterOf(f.id).power * BLOCKED));
-    hurtFighter(foe, 'block', dir, h.push * 0.55, 0.2); foe.taken--; m.stop = 0.03; m.events.push({ type: 'block', side: other, move: mv, x, y, dir }); return;
+    m.hp[other] = Math.max(Math.min(m.hp[other], LAST), m.hp[other] - (m.golden ? 0 : h.damage * DAMAGE * power * BLOCKED));
+    hurtFighter(foe, 'block', dir, push * 0.55, 0.2); foe.taken--; m.stop = 0.03; m.events.push({ type: 'block', side: other, move: mv, x, y, dir }); return;
   }
   m.hits[side]++;
-  const ko = m.golden || m.hp[other] <= LAST + 1e-6, damage = Math.min(m.hp[other], ko ? m.hp[other] : h.damage * DAMAGE * characterOf(f.id).power), before = m.hp[other];
+  const ko = m.golden || m.hp[other] <= LAST + 1e-6, damage = Math.min(m.hp[other], ko ? m.hp[other] : h.damage * DAMAGE * power), before = m.hp[other];
   m.hp[other] = ko ? 0 : Math.max(LAST, m.hp[other] - damage);
-  hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low' : h.y < 0.9 ? 'low' : 'high', dir, h.push * (ko ? 0.75 : 1), h.stun, ko ? 0 : h.lift);
+  hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low' : h.y < 0.9 ? 'low' : 'high', dir, push * (ko ? 0.75 : 1), h.stun, ko ? 0 : h.lift);
   // Contra la jaula no puede retroceder: el que se corre es el que pega.
-  if (Math.abs(foe.x + dir * 0.35) >= ARENA) f.vx = -dir * h.push * 0.7;
+  if (Math.abs(foe.x + dir * 0.35) >= ARENA) f.vx = -dir * push * 0.7;
   const c = m.chain[other]; c.n = c.t > 0 ? c.n + 1 : 1; c.t = CHAIN_T; if (c.n >= 4) { c.n = 0; m.safe[other] = h.stun + SAFE_T; }
   m.stop = ko ? 0.16 : h.damage > 3 ? 0.075 : 0.045;
   m.events.push({ type: 'hit', side: other, move: mv, x, y, dir, damage: before - m.hp[other], ko });

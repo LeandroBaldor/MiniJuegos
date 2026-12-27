@@ -267,7 +267,6 @@ export function LandOfFighters() {
     {fighting && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
 
     {screen === 'result' && result && setup && <div className="lof-result" role="dialog" aria-label="Resultado" style={{ backgroundImage: `url(${BACKDROP[setup.stage]})`, ['--lof-c' as string]: characterOf(setup.ids[result.winner]).color }}>
-      {(setup.two || !result.winner) && <Fireworks />}
       <div className="lof-card">
         <h2 className="lof-metal lof-metal--mid" data-testid="lof-result-title">{setup.two ? `¡Ganó ${nameOf(setup.ids[result.winner])}!` : many ? (result.winner ? `Perdió ${nameOf(setup.ids[0])}` : `¡Ganó ${nameOf(setup.ids[0])}!`) : result.winner ? 'Perdiste' : '¡Ganaste!'}</h2>
         <div className="lof-result-art">{([0, 1] as const).map(s => <figure key={s} className={result.winner === s ? 'won' : 'lost'}><img src={BODIES[setup.ids[s]]} alt="" className={s ? 'lof-flip' : ''} draggable={false} /><figcaption>{nameOf(setup.ids[s])}</figcaption></figure>)}</div>

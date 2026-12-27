@@ -40,11 +40,11 @@ describe('Land of Fighters: el luchador', () => {
     expect(top).toBeGreaterThan(1.6); expect(f.y).toBe(0); expect(f.phase).toBe('ground'); expect(f.count.jump).toBe(1);
   });
   it('dos veces piña: una directa estirada y un gancho para arriba con el otro brazo', () => {
-    const moves = new Set<string>(); let left = 0, high = 0, top = 0;
+    const moves = new Set<string>(); let left = 0, high = 0, top = 0, kneeLift = 0;
     play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 1.4, (f, s) => {
-      if (f.move) moves.add(f.move); left = Math.max(left, s.handL.pos.z); if (f.move === 'upper') { high = Math.max(high, s.handR.pos.y); top = Math.max(top, f.y); }
+      if (f.move) moves.add(f.move); left = Math.max(left, s.handL.pos.z); if (f.move === 'upper') { kneeLift = Math.max(kneeLift, s.footL.pos.y - s.footR.pos.y); high = Math.max(high, s.handR.pos.y); top = Math.max(top, f.y); }
     });
-    expect([...moves]).toEqual(['jab', 'upper']); expect(left).toBeGreaterThan(0.7); expect(high).toBeGreaterThan(1.6); expect(top).toBeGreaterThan(0.5); // (y salta)
+    expect([...moves]).toEqual(['jab', 'upper']); expect(left).toBeGreaterThan(0.7); expect(high).toBeGreaterThan(1.6); expect(top).toBeGreaterThan(1.2); expect(kneeLift).toBeGreaterThan(0.38);
   });
   it('dos veces patada: una normal y otra con la otra pierna, saltando', () => {
     const moves = new Set<string>(); let first = 0, second = 0, top = 0;

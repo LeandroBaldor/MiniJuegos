@@ -5,7 +5,7 @@
 // el pie apoyado no se corre. Las poses están escritas mirando al rival con la pierna izquierda adelante, con el
 // luchador mirando a +Z, su izquierda en +X y la altura en +Y. Al mirar para el otro lado se usa la pose espejada.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { CROUCH_T, JUMP_V, LAND_T, MOVES, isLow, type Fighter, type Hurt, type Move } from './landFighters';
+import { CROUCH_T, JUMP_V, LAND_T, MOVES, isKick, isLow, type Fighter, type Hurt, type Move } from './landFighters';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type V3 = [number, number, number];
@@ -290,6 +290,33 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
     p[at('turnR', 1)] += 0.15 * k;
   } else if (stride > 0.02) { idle(p, time); const w = p.slice(); walk(w, f.walked); for (let i = 0; i < N; i++) p[i] += (w[i] - p[i]) * stride; }
   else idle(p, time);
+  if (f.move) {
+    const { hit, time: duration } = MOVES[f.move], t = f.moveT;
+    // Carga atrás y transfiere el peso al impacto, sin estirar los huesos.
+    const load = sm(t / (hit * 0.52)) * sm((hit - t) / (hit * 0.48));
+    const drive = sm((t / hit - 0.55) / 0.45) * sm((duration - t) / ((duration - hit) * 0.85));
+    const kick = isKick(f.move);
+    p[at('hips', 2)] += 0.065 * drive - 0.075 * load;
+    p[at('hips', 1)] -= (f.move === 'upper' ? 0.1 : 0.055) * load;
+    p[at('chestR', 1)] += 0.13 * load + (kick ? -0.14 : 0.07) * drive;
+    if (kick) p[at('hipsR', 0)] += p[at('hipsR', 0)] * 0.16 * drive;
+    else {
+      const rear = f.move === 'upper' || f.move === 'lowCross';
+      p[at('chestR', 0)] += (rear ? 1 : -1) * (0.19 * drive - 0.21 * load);
+      p[at(rear ? 'handR' : 'handL', 2)] += 0.09 * drive - 0.13 * load;
+    }
+    if (f.move === 'upper' && f.phase === 'air') {
+      const lift = sm((t - 0.12) / 0.13) * sm((0.65 - t) / 0.22);
+      for (const [key, goal] of [
+        ['footL', [0.14, 0.63, 0.27]], ['footR', [-0.14, 0.11, -0.27]],
+        ['poleL', [0.12, 0.15, 1]], ['freeL', [0, 0.55, 0]], ['freeR', [0, 0.85, 0]],
+      ] as const) for (let i = 0; i < 3; i++) {
+        const j = at(key, i);
+        p[j] += (goal[i] - p[j]) * lift;
+      }
+      p[at('handR', 1)] += 0.15 * lift;
+    }
+  }
   return p;
 }
 

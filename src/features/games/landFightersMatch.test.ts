@@ -16,6 +16,23 @@ const ready = (ids: [CharacterId, CharacterId] = ['tony', 'duro'], gap = 0.95) =
 const once = (k: keyof FighterInput, extra: Partial<FighterInput> = {}) => (t: number): [Partial<FighterInput>, Partial<FighterInput>] => [{ ...extra, [k]: t > 0.1 && t < 0.15 }, {}];
 
 describe('Land of Fighters: la pelea', () => {
+  it('el pesado pega y empuja más, el liviano corre y salta más', () => {
+    const sample = (id: CharacterId) => {
+      const m = ready([id, 'champ']);
+      run(m, 0.7, once('punch'));
+      const race = ready([id, 'champ'], 5);
+      run(race, 0.5, () => [{ right: true }, {}]);
+      const x = race.f[0].x;
+      run(race, 0.7, once('jump'));
+      return { damage: FULL - m.hp[1], push: m.f[1].x, x, height: race.f[0].y };
+    };
+    const big = sample('red'), small = sample('tony');
+    expect(big.damage).toBeGreaterThan(small.damage * 1.3);
+    expect(big.push).toBeGreaterThan(small.push);
+    expect(small.x).toBeGreaterThan(big.x);
+    expect(small.height).toBeGreaterThan(big.height * 1.3);
+  });
+
   it('son 3 rounds de un minuto con la energía al 100% y, sin K.O., gana el que tiene más', () => {
     const m = newMatch(['tony', 'champ']); expect(m.hp).toEqual([100, 100]); expect(ROUNDS).toBe(3); expect(ROUND_TIME).toBe(60);
     run(m, INTRO_T + 0.1); expect(m.phase).toBe('fight'); m.hp = [70, 55];
