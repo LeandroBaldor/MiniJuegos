@@ -128,7 +128,7 @@ describe('Land of Fighters: el luchador', () => {
 
 describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAWN[id]] as const))('Land of Fighters: %s', (id, R) => {
   const free = { L: 0, R: 0 }, long = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  it('termina con ambos brazos y piernas extendidos, sin alargar las piezas', () => {
+  it('termina con los dos brazos estirados y abiertos en el piso y las piernas extendidas, sin alargar las piezas', () => {
     for (const face of [1, -1] as const) {
       const sk = newSkeleton(), f = newFighter(id);
       f.face = face; f.hurt = 'ko'; f.hurtT = 2;
@@ -142,8 +142,9 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
       settleLimbs(p, R, face, f.hurtT);
       limbs.forEach(([a, , c], i) => {
         expect(long(a, c)).toBeCloseTo(lengths[i], 5);
-        expect(Math.abs(a[0] - c[0])).toBeLessThan(0.1 * lengths[i]);
+        const wide = Math.abs(a[0] - c[0]) / lengths[i]; if (i % 2) expect(wide).toBeLessThan(0.1); else expect(wide).toBeGreaterThan(0.85); // (acostado, el costado es el eje X)
       });
+      expect((p.fist.L[0] - p.waist[0]) * (p.fist.R[0] - p.waist[0])).toBeLessThan(0); // (uno para cada lado)
     }
   });
   it('sus piezas no se estiran y se dobla siempre para el lado que corresponde', () => {

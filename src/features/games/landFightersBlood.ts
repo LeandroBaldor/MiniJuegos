@@ -85,3 +85,36 @@ export function drawBlood(ctx: CanvasRenderingContext2D, b: BloodFx) {
     if (d.r > 0.014) { ctx.fillStyle = c[2]; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(d.x - d.r * 0.25, d.y + d.r * 0.35, d.r * 0.26, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
   }
 }
+
+// ------------------------------------------------------------------ La sangre sobre el cuerpo del noqueado
+export type GorePart = 'torso' | 'head' | 'upN' | 'foreN' | 'upF' | 'foreF' | 'thighN' | 'shinN' | 'thighF' | 'shinF';
+// Una salpicadura: en qué parte del cuerpo, a qué altura del hueso (`u`) y corrida hacia el costado (`v`, en metros). `blobs`: manchas
+// desparejas; `runs`: chorreados; `dots`: gotitas alrededor.
+export interface Splat { part: GorePart; u: number; v: number; at: number; dark: boolean; turn: number; blobs: { x: number; y: number; rx: number; ry: number; a: number }[]; runs: { x: number; y: number; long: number; w: number; bend: number }[]; dots: { x: number; y: number; r: number }[] }
+const GORE: [part: GorePart, n: number, wide: number, reach: number][] = [['torso', 17, 0.25, 1], ['torso', 18, 0.6, 1], ['head', 6, 0.14, 1.1], ['upN', 5, 0.09, 1], ['foreN', 6, 0.09, 1.2], ['upF', 5, 0.09, 1], ['foreF', 6, 0.09, 1.2], ['thighN', 7, 0.14, 1], ['shinN', 9, 0.12, 1.35], ['thighF', 6, 0.14, 1], ['shinF', 9, 0.12, 1.35]];
+export function goreOf(id: string): Splat[] { // (siempre las mismas para cada luchador)
+  let seed = [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7); const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed >>> 8) / 16777216; };
+  return GORE.flatMap(([part, n, wide, reach]) => Array.from({ length: n }, (_, i) => {
+    const r = 0.011 + 0.034 * rand() ** 2.2, many = (k: number) => Array.from({ length: k });
+    return { part, u: (i + 0.1 + 0.8 * rand()) / n * reach, v: (rand() - 0.5) * 2 * wide, at: rand() * 0.6, dark: rand() < 0.45, turn: rand() * 6.2832,
+      blobs: many(5).map((__, j) => { const a = rand() * 6.2832, d = j ? r * (0.5 + 0.9 * rand()) : 0, q = r * (j ? 0.25 + 0.45 * rand() : 0.8); return { x: Math.cos(a) * d * 1.5, y: Math.sin(a) * d, rx: q * (1 + 0.9 * rand()), ry: q * (0.5 + 0.4 * rand()), a: a }; }),
+      runs: many(rand() < 0.55 ? 2 : 1).map(() => ({ x: (rand() - 0.5) * r * 1.4, y: (rand() - 0.5) * r, long: r * (1.6 + 3.4 * rand()), w: 0.0025 + r * 0.16 * rand(), bend: (rand() - 0.5) * r })),
+      dots: many(16).map(() => { const a = rand() * 6.2832, d = r + 0.09 * rand() ** 1.5; return { x: Math.cos(a) * d * 1.5, y: Math.sin(a) * d, r: 0.0018 + 0.0075 * rand() ** 3 }; }) };
+  }));
+}
+// Se dibuja con el eje X a lo largo del hueso, para el lado de los pies o las manos: los chorreados corren para ahí.
+export function drawSplat(ctx: CanvasRenderingContext2D, s: Splat, blood: Blood, amount: number) {
+  const k = Math.max(0, Math.min(1, (amount - s.at) / 0.4)); if (!k) return; const c = BLOOD[blood], base = ctx.globalAlpha;
+  const shape = (grow: number, color: string) => {
+    ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineCap = 'round';
+    ctx.save(); ctx.rotate(s.turn); ctx.beginPath();
+    for (const b of s.blobs) { const x = b.x * k, y = b.y * k, rx = b.rx * k + grow; ctx.moveTo(x + rx * Math.cos(b.a), y + rx * Math.sin(b.a)); ctx.ellipse(x, y, rx, b.ry * k + grow, b.a, 0, 7); }
+    for (const d of s.dots) { const q = d.r * k + grow * 0.5; ctx.moveTo(d.x + q, d.y); ctx.arc(d.x, d.y, q, 0, 7); }
+    ctx.fill(); ctx.restore();
+    for (const r of s.runs) { ctx.lineWidth = 2 * (r.w + grow * 0.7); ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.quadraticCurveTo(r.x + r.long * 0.5 * k, r.y + r.bend, r.x + r.long * k, r.y + r.bend * 0.6); ctx.stroke(); }
+  };
+  ctx.globalAlpha = base * 0.92; shape(0.0028, blood === 'black' ? '#4a4560' : c[0]); // (un borde, para que se note sobre cualquier color)
+  ctx.globalAlpha = base * (s.dark ? 0.45 : 0.9); shape(0, c[1]);
+  if (!s.dark) { const b = s.blobs[0]; ctx.globalAlpha = base * 0.55; ctx.fillStyle = c[2]; ctx.beginPath(); ctx.ellipse(-b.rx * 0.2, b.ry * 0.3, b.rx * 0.35 * k, b.ry * 0.16 * k, 0.3, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = base;
+}

@@ -221,3 +221,12 @@
   .lof-bar:has(button) .lof-wip { display: none; } .lof .kv-col { font-size: .42rem; letter-spacing: 0; } .lof-bar + .lof-cup { justify-content: space-evenly; }
   .lof-pick { order: -1; } .lof-keys-two { gap: .5rem; } .lof-result-art { gap: .6rem; } .lof-card { padding: 1rem .8rem; }
 }
+
+/* La sección Test (para probar movimientos; después se borra) */
+.lof-test { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: none; }
+.lof-test > * { pointer-events: auto; font: 700 12px/1 system-ui, sans-serif; color: #e2e8f0; background: rgba(8, 14, 32, .82); border: 1px solid #475569; border-radius: 8px; min-height: 34px; padding: 0 10px; }
+.lof-test label { display: inline-flex; align-items: center; gap: 6px; padding-right: 4px; }
+.lof-test select { font: inherit; color: #fff; background: #0f1b3a; border: 0; border-radius: 6px; min-height: 28px; max-width: 130px; }
+.lof-test button { cursor: pointer; }
+.lof-test button[aria-pressed='true'] { background: #facc15; border-color: #facc15; color: #111827; }
+@media (orientation: portrait) { .lof-test { top: 58px; } }

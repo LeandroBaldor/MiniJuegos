@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Fireworks } from './Fireworks';
 import { Controls, Fight, type FightResult, type FightSetup } from './LandFightersFight';
+import { LandFightersTest } from './LandFightersTest';
 import { CupBoard, CupPlayers } from './LandFightersCupBoard';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { useJoystick } from './joystick';
@@ -20,7 +21,7 @@ import hangarBg from './assets/land-machines/fondos/fondo-13.webp';
 import './landFighters.css';
 
 type Mode = 'cpu' | 'two' | 'cup';
-type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion';
+type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'test';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'], BACKDROP: Record<StageId, string> = { octagono: octagonBg, hangar: hangarBg };
 const MENU_VOL = 1.1, COLS = 6, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
@@ -79,7 +80,7 @@ export function LandOfFighters() {
   const [players, setPlayers] = useState<CharacterId[]>([]), [cup, setCup] = useState<FightersCup>(() => newCup(['red'])), [round, setRound] = useState(0), [reveal, setReveal] = useState(0), [cupOut, setCupOut] = useState(false);
   const [setup, setSetup] = useState<FightSetup | null>(null), [result, setResult] = useState<FightResult | null>(null), [record, setRecord] = useState(readLofRecord);
   const cupMatch = useRef<{ index: number; flipped: boolean } | null>(null), menuRef = useRef<HTMLDivElement>(null);
-  const fighting = screen === 'fight', fit = useFitScreen({ grips: fighting && !setup?.two });
+  const fighting = screen === 'fight' || screen === 'test', fit = useFitScreen({ grips: fighting && !setup?.two });
   const [vp, setVp] = useState(fitViewport);
   useEffect(() => { const on = () => setVp(fitViewport()); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, [fighting]);
   const world = mode === 'cup', two = mode === 'two', next = world ? nextHumanMatch(cup, round) : null;
@@ -140,7 +141,7 @@ export function LandOfFighters() {
   // ---------------------------------------------------------------- Teclado de los menús
   const cupFresh = round === 0 && cup.rounds[0].every(m => m.w === null);
   useEffect(() => {
-    if (screen === 'fight' || screen === 'result' || screen === 'champion') return;
+    if (screen === 'fight' || screen === 'test' || screen === 'result' || screen === 'champion') return;
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.code, go = k === 'Enter' || k === 'NumpadEnter' || k === 'Space', back = k === 'Escape' || k === 'Backspace';
@@ -200,6 +201,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-go" data-testid="lof-mode-two" onClick={() => open('two')}>👥 Multijugador<small>jugador contra jugador</small></button>
             <button type="button" className="lof-go" data-testid="lof-mode-cup" onClick={() => open('cup')}>🏆 Mundial<small>uno o varios contra la máquina</small></button>
             <button type="button" className="lof-ghost" onClick={() => setScreen('controls')}>Controles</button>
+            <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => { unlockSounds(); setScreen('test'); }}>🧪 Test</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
           <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el otro brazo. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro y los ninjas patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
@@ -264,7 +266,8 @@ export function LandOfFighters() {
       </div>
     </>}
 
-    {fighting && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
+    {screen === 'test' && <LandFightersTest first={p1} onExit={home} />}
+    {screen === 'fight' && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
 
     {screen === 'result' && result && setup && <div className="lof-result" role="dialog" aria-label="Resultado" style={{ backgroundImage: `url(${BACKDROP[setup.stage]})`, ['--lof-c' as string]: characterOf(setup.ids[result.winner]).color }}>
       <div className="lof-card">

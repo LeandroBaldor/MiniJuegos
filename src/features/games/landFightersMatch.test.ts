@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARENA, CHARACTERS, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
-import { BLOOD, newBlood, splash, stepBlood } from './landFightersBlood';
+import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
 import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 
@@ -108,6 +108,7 @@ describe('Land of Fighters: la sangre', () => {
     expect(of('yellow')).toEqual(['cyborg', 'f11', 'ranger', 'red']); expect(of('green')).toEqual(['mantis', 'spider']); expect(of('black')).toEqual(['dracula']); expect(of('violet')).toEqual(['mutante']); expect(of('red')).toContain('shark'); expect(of('red')).toHaveLength(8);
     for (const c of CHARACTERS) expect(BLOOD[c.blood]).toHaveLength(3);
   });
+  it('el noqueado queda salpicado en todo el cuerpo, siempre igual', () => { for (const c of CHARACTERS) { const g = goreOf(c.id); expect(new Set(g.map(s => s.part)).size).toBe(10); expect(goreOf(c.id)).toEqual(g); } });
   it('sale para el lado al que retrocede el golpeado, cae y deja manchas', () => {
     for (const dir of [1, -1]) {
       const b = newBlood(), rand = seeded(5); splash(b, 0, 1.4, dir, 'red', 1, rand); expect(b.drops.length).toBeGreaterThan(120); expect(b.jets.length).toBeGreaterThan(4);

@@ -4,7 +4,7 @@ import octagonoUrl from './assets/fighters/octagono.webp';
 import { ARENA, STAGES, characterOf, isSpecial, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
-import { drawBlood, drawStains, newBlood, pool, splash, stepBlood } from './landFightersBlood';
+import { drawBlood, drawSplat, drawStains, goreOf, newBlood, type GorePart, pool, splash, stepBlood } from './landFightersBlood';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 function load(url: string) {
@@ -103,20 +103,30 @@ function sheets(url: string, robot?: Robot): Promise<Sheets> {
 }
 
 // Un personaje listo para dibujar. `ctx` con el origen en el piso, bajo el personaje, en metros y la Y para arriba.
-export interface Puppet { draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
+// `gore`: las salpicaduras de su propia sangre, pegadas a cada parte del cuerpo (después de `draw`, recortadas a la silueta).
+export interface Puppet { gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
 function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number, number][]) {
   ctx.lineCap = 'round'; for (const [w, c] of [[0.03, '#0b1220'], [0.016, '#7dd3fc']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; for (const l of links) { ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); } }
   for (const l of links) for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { ctx.beginPath(); ctx.arc(x, y, 0.026, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 0.008; ctx.stroke(); }
 }
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const blender = newBlender(), sk = newSkeleton();
-  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 };
+  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 }, last: RobotPose | null = null;
+  const splats = goreOf(id);
   let spin = 0, trail: { x: number; y: number; t: number }[] = []; // cuánto está girado el cuerpo entero y la estela del golpe especial
-  return { draw(ctx, f, time, dt, bones) {
+  return { gore(ctx, f, amount) {
+    const m = last; if (!m) return; const size = 800 / R.px, k = 1 / R.px, up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], crown = [neck[0] - Math.sin(m.head) * up * 0.6, neck[1] + Math.cos(m.head) * up * 0.6];
+    const near: Side = f.face > 0 ? 'R' : 'L', far: Side = near === 'R' ? 'L' : 'R';
+    const bones: Record<GorePart, [number[], number[]]> = { torso: [m.waist, neck], head: [neck, crown], upN: [m.shoulder[near], m.elbow[near]], foreN: [m.elbow[near], m.fist[near]], upF: [m.shoulder[far], m.elbow[far]], foreF: [m.elbow[far], m.fist[far]], thighN: [m.hip[near], m.knee[near]], shinN: [m.knee[near], m.ankle[near]], thighF: [m.hip[far], m.knee[far]], shinF: [m.knee[far], m.ankle[far]] };
+    ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(m.waist[0] * k, m.waist[1] * k); ctx.rotate(spin); ctx.translate(-m.waist[0] * k, -m.waist[1] * k); }
+    for (const s of splats) { const [a, b] = bones[s.part], dx = (b[0] - a[0]) * k, dy = (b[1] - a[1]) * k; ctx.save(); ctx.translate(a[0] * k + dx * s.u, a[1] * k + dy * s.u); ctx.rotate(Math.atan2(dy, dx)); ctx.scale(size, size); ctx.translate(0, s.v); drawSplat(ctx, s, characterOf(id).blood, amount); ctx.restore(); }
+    ctx.restore();
+  }, draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
+    last = m;
     // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
     if (f.move === 'flipKick' || f.move === 'dropKick') spin = spinOf(f.move, f.moveT);
     else { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const lean = f.hurt && f.hurt !== 'ko' && f.flung && f.phase === 'air' ? 0.8 : 0; spin += (lean - spin) * (1 - Math.exp(-dt * 13)); if (Math.abs(spin) < 0.002) spin = 0; }
@@ -364,7 +374,12 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       const reel = (o: Fighter) => { if (o.hurt !== 'high' && o.hurt !== 'low') return; const u = Math.min(1, o.hurtT / o.stun), k = u < 0.18 ? u / 0.18 : Math.max(0, 1 - (u - 0.18) / 0.82); ctx.rotate(o.face * (o.hurt === 'high' ? 0.2 : -0.07) * k * k); };
       const body = (n: 0 | 1, o: Fighter, p: Puppet, t: number) => {
         const place = () => { ctx.translate(0, o.y); fallen(o); reel(o); };
-        at(o, () => { place(); p.draw(ctx, o, t, dt, n === 0 && bones); });
+        if (o.hurt === 'ko' && !bones) { // el noqueado: el cuerpo entero salpicado con su sangre
+          if (hot.width !== W || hot.height !== H) { hot.width = W; hot.height = H; }
+          hotCtx.setTransform(1, 0, 0, 1, 0, 0); hotCtx.globalCompositeOperation = 'source-over'; hotCtx.clearRect(0, 0, W, H); hotCtx.imageSmoothingQuality = 'high';
+          at(o, () => { place(); hotCtx.setTransform(ctx.getTransform()); p.draw(hotCtx, o, t, dt); hotCtx.globalCompositeOperation = 'source-atop'; p.gore(hotCtx, o, Math.min(1, o.hurtT / 0.55)); });
+          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(hot, 0, 0); ctx.restore();
+        } else at(o, () => { place(); p.draw(ctx, o, t, dt, bones); });
         if (flash[n] <= 0) return;
         flash[n] -= dt; if (hot.width !== W || hot.height !== H) { hot.width = W; hot.height = H; }
         hotCtx.setTransform(1, 0, 0, 1, 0, 0); hotCtx.globalCompositeOperation = 'source-over'; hotCtx.clearRect(0, 0, W, H);
