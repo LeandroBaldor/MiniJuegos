@@ -21,6 +21,7 @@ import './landFighters.css';
 
 type Mode = 'cpu' | 'two' | 'cup';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion';
+const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'], BACKDROP: Record<StageId, string> = { octagono: octagonBg, hangar: hangarBg };
 const MENU_VOL = 1.1, COLS = 6, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
@@ -120,7 +121,7 @@ export function LandOfFighters() {
       const m = nextHumanMatch(cup, round); if (!m) return; cupMatch.current = { index: m.index, flipped: m.flipped };
       const label = (c: CharacterId) => (!isHuman(cup, c) ? 'MÁQUINA' : cup.humans.length > 1 ? `JUGADOR ${playerNo(cup, c)}` : 'VOS');
       setSetup({ n: Date.now(), ids: m.chars, two: m.humans[1], level: cupLevel(round), stage: cup.stages[round], title: `MUNDIAL · ${CUP_ROUNDS[round].toUpperCase()}`, labels: [label(m.chars[0]), label(m.chars[1])] });
-    } else { cupMatch.current = null; setSetup({ n: Date.now(), ids: [p1, p2], two: mode === 'two', level: difficulty, stage, title: mode === 'two' ? 'MULTIJUGADOR' : `PELEA · ${DIFFICULTY[difficulty].toUpperCase()}`, labels: mode === 'two' ? ['JUGADOR 1', 'JUGADOR 2'] : ['VOS', 'MÁQUINA'] }); }
+    } else { cupMatch.current = null; setSetup({ n: Date.now(), ids: [p1, p2], two: mode === 'two', level: LEVELS[difficulty], stage, title: mode === 'two' ? 'MULTIJUGADOR' : `PELEA · ${DIFFICULTY[difficulty].toUpperCase()}`, labels: mode === 'two' ? ['JUGADOR 1', 'JUGADOR 2'] : ['VOS', 'MÁQUINA'] }); }
     setScreen('fight');
   }, [mode, cup, round, p1, p2, difficulty, stage]);
   const end = (r: FightResult) => {
@@ -201,7 +202,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-ghost" onClick={() => setScreen('controls')}>Controles</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
-          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho con el otro brazo. Dos veces patada: una normal y otra saltando con la otra pierna. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
+          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el otro brazo. Dos veces patada: una normal y otra saltando con la otra pierna. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
           <button type="button" className="lof-go" onClick={() => setScreen('title')} autoFocus>Volver</button></div>}
       </div>
     </>}

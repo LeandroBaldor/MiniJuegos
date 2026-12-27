@@ -37,14 +37,14 @@ describe('Land of Fighters: el luchador', () => {
   });
   it('salta y vuelve al piso', () => {
     let top = 0; const f = play(tap('jump', 0.1), 1.6, g => { top = Math.max(top, g.y); });
-    expect(top).toBeGreaterThan(0.75); expect(f.y).toBe(0); expect(f.phase).toBe('ground'); expect(f.count.jump).toBe(1);
+    expect(top).toBeGreaterThan(1.6); expect(f.y).toBe(0); expect(f.phase).toBe('ground'); expect(f.count.jump).toBe(1);
   });
   it('dos veces piña: una directa estirada y un gancho para arriba con el otro brazo', () => {
-    const moves = new Set<string>(); let left = 0, high = 0;
+    const moves = new Set<string>(); let left = 0, high = 0, top = 0;
     play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 1.4, (f, s) => {
-      if (f.move) moves.add(f.move); left = Math.max(left, s.handL.pos.z); if (f.move === 'upper') high = Math.max(high, s.handR.pos.y);
+      if (f.move) moves.add(f.move); left = Math.max(left, s.handL.pos.z); if (f.move === 'upper') { high = Math.max(high, s.handR.pos.y); top = Math.max(top, f.y); }
     });
-    expect([...moves]).toEqual(['jab', 'upper']); expect(left).toBeGreaterThan(0.7); expect(high).toBeGreaterThan(1.7);
+    expect([...moves]).toEqual(['jab', 'upper']); expect(left).toBeGreaterThan(0.7); expect(high).toBeGreaterThan(1.6); expect(top).toBeGreaterThan(0.5); // (y salta)
   });
   it('dos veces patada: una normal y otra con la otra pierna, saltando', () => {
     const moves = new Set<string>(); let first = 0, second = 0, top = 0;
@@ -52,6 +52,10 @@ describe('Land of Fighters: el luchador', () => {
       if (g.move) moves.add(g.move); if (g.move === 'kick') first = Math.max(first, s.footL.pos.y - s.footR.pos.y); if (g.move === 'jumpKick') { second = Math.max(second, s.footR.pos.y - s.footL.pos.y); top = Math.max(top, g.y); }
     });
     expect([...moves]).toEqual(['kick', 'jumpKick']); expect(first).toBeGreaterThan(1); expect(second).toBeGreaterThan(0.7); expect(top).toBeGreaterThan(0.6); expect(f.y).toBe(0); expect(f.phase).toBe('ground');
+  });
+  it('dos veces la flecha de atrás: un paso rápido para atrás, sin darse vuelta', () => {
+    const f = play(t => ({ left: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }), 0.7, g => expect(g.face).toBe(1)); expect(f.x).toBeLessThan(-0.7); expect(f.x).toBeGreaterThan(-1.6);
+    const slow = play(t => ({ left: (t > 0.1 && t < 0.15) || (t > 0.8 && t < 0.85) }), 1.2); expect(slow.x).toBeGreaterThan(-0.4);
   });
   it('bloquea con la guardia alta mientras se mantiene, sin caminar', () => {
     let hands = 9; const f = play(t => ({ block: t > 0.2 && t < 1.2, right: t > 0.4 && t < 1.2 }), 1.6, (g, s, t) => { if (t > 0.7 && t < 1.1) { expect(g.guard).toBe(true); hands = Math.min(hands, s.handL.pos.y - s.neck.pos.y, s.handR.pos.y - s.neck.pos.y); } });

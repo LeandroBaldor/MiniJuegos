@@ -3,7 +3,7 @@ import { ARENA, CHARACTERS, noFighterInput, type CharacterId, type FighterInput 
 import { newAi, think } from './landFightersAi';
 import { BLOOD, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
-import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, MAX_GAP, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 
 const DT = 1 / 120, none = noFighterInput;
 const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -67,6 +67,8 @@ describe('Land of Fighters: la máquina', () => {
     for (let i = 1; i < 9; i++) { const { m, t } = fight(1, 1, i); expect(m.winner).not.toBeNull(); expect(t).toBeLessThan(400); expect(m.hits[0]).toBeGreaterThan(5); expect(m.hits[1]).toBeGreaterThan(5); for (const f of m.f) expect(Math.abs(f.x)).toBeLessThanOrEqual(ARENA); }
   });
   it('bloquea seguido', () => { const m = newMatch(['tony', 'duro']), ai = newAi(1), rand = seeded(4); let n = 0; for (let t = 0; t < 40; t += DT) { const go = m.phase === 'fight'; if (go) { m.f[0].x = m.f[1].x - 1; m.hp = [90, 90]; } stepMatch(m, [{ ...none(), punch: go && Math.floor(t * 3) % 3 === 0, kick: go && Math.floor(t * 3) % 3 === 1 }, go ? think(ai, m.f[1], m.f[0], { mine: 90, his: 90, left: 30 }, DT, rand) : none()], DT); n += takeEvents(m).filter(e => e.type === 'block').length; } expect(n).toBeGreaterThan(6); });
+  it('una pelea pareja llega al segundo o al tercer round', () => { let n = 0; for (let i = 1; i < 11; i++) { const { m } = fight(1.15, 1.15, i); expect(m.round).toBeGreaterThan(1); if (m.round >= 3) n++; } expect(n).toBeGreaterThan(6); });
+  it('no se alejan más de lo que entra en la pantalla', () => { const m = ready(['tony', 'duro']); run(m, 6, () => [{ left: true }, { right: true }]); expect(Math.abs(m.f[0].x - m.f[1].x)).toBeLessThanOrEqual(MAX_GAP + 0.01); });
   it('la difícil le gana casi siempre a la fácil', () => { let wins = 0; for (let i = 1; i < 13; i++) if (fight(2, 0, i).m.winner === 0) wins++; expect(wins).toBeGreaterThanOrEqual(10); });
 });
 

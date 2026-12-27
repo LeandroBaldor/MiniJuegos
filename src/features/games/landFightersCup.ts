@@ -61,4 +61,4 @@ export function cupSlot(cup: FightersCup, c: number, k: number) {
   const char = k % 2 ? m.b : m.a; return { char, score: k % 2 ? m.sb : m.sa, won: m.w === char, lost: m.w !== null && m.w !== char };
 }
 // La dificultad de la máquina va subiendo en cada fase.
-export const cupLevel = (round: number) => [0.4, 0.85, 1.3, 1.8][round] ?? 1.8;
+export const cupLevel = (round: number) => [0.7, 1.1, 1.55, 2][round] ?? 2;

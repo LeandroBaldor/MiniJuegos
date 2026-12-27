@@ -6,7 +6,7 @@
 export type Blood = 'red' | 'yellow' | 'green' | 'black' | 'violet';
 export type CharacterId = 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro' | 'ninja' | 'cyborg' | 'dracula' | 'verde' | 'shark' | 'mutante' | 'ranger' | 'spider';
 export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number; body: number; blood: Blood; power: number; speed: number; reach: [number, number]; color: string }[] = [
-  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95, body: 0.62, blood: 'yellow', power: 1.17, speed: 0.9, reach: [1.15, 1.12], color: '#ef4444' },
+  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95, body: 0.62, blood: 'yellow', power: 1.25, speed: 0.9, reach: [1.15, 1.12], color: '#ef4444' },
   { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.26, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
   { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 1.05, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
   { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.12, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
@@ -18,9 +18,9 @@ export const CHARACTERS: { id: CharacterId; name: string; text: string; step: nu
   { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1, body: 0.52, blood: 'yellow', power: 1.12, speed: 0.94, reach: [1.09, 1.13], color: '#a855f7' },
   { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.14, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
   { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 1.04, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
-  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1, body: 0.52, blood: 'red', power: 1.08, speed: 0.95, reach: [1.13, 1.16], color: '#60a5fa' },
-  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1, body: 0.56, blood: 'violet', power: 1.02, speed: 0.9, reach: [1.19, 1.18], color: '#c084fc' },
-  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.12, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
+  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1, body: 0.52, blood: 'red', power: 1, speed: 0.95, reach: [1.13, 1.16], color: '#60a5fa' },
+  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1, body: 0.56, blood: 'violet', power: 0.95, speed: 0.9, reach: [1.19, 1.18], color: '#c084fc' },
+  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.18, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
   { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1, body: 0.54, blood: 'green', power: 1.16, speed: 1.02, reach: [1.06, 1.15], color: '#f97316' },
 ];
 // Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
@@ -31,13 +31,13 @@ export const kindOf = (id: CharacterId): Kind => KINDS[id];
 export type StageId = 'octagono' | 'hangar';
 export const STAGES: { id: StageId; name: string; dim: number }[] = [{ id: 'octagono', name: 'Octágono', dim: 0.06 }, { id: 'hangar', name: 'Hangar', dim: 0.3 }];
 export type Move = 'jab' | 'upper' | 'kick' | 'jumpKick' | 'airPunch' | 'airKick' | 'lowJab' | 'lowCross' | 'lowKick';
-export interface FighterInput { left: boolean; right: boolean; jump: boolean; down: boolean; punch: boolean; kick: boolean; block: boolean }
+export interface FighterInput { left: boolean; right: boolean; jump: boolean; down: boolean; punch: boolean; kick: boolean; block: boolean; dash?: boolean }
 export const noFighterInput = (): FighterInput => ({ left: false, right: false, jump: false, down: false, punch: false, kick: false, block: false });
 
 // Cuánto dura cada golpe, cuándo pega y desde cuándo se puede encadenar otro.
 export const MOVES: Record<Move, { time: number; hit: number; chain: number }> = {
   jab: { time: 0.42, hit: 0.13, chain: 0.22 },
-  upper: { time: 0.66, hit: 0.2, chain: 0.5 }, // el gancho para arriba, con el otro brazo
+  upper: { time: 0.78, hit: 0.2, chain: 0.5 }, // el gancho para arriba, con el otro brazo y saltando
   kick: { time: 0.86, hit: 0.34, chain: 0.5 },
   jumpKick: { time: 0.7, hit: 0.2, chain: 0.7 }, // la segunda patada: con la otra pierna y saltando
   airPunch: { time: 0.5, hit: 0.19, chain: 0.36 },
@@ -46,15 +46,17 @@ export const MOVES: Record<Move, { time: number; hit: number; chain: number }> =
   lowCross: { time: 0.52, hit: 0.17, chain: 0.34 },
   lowKick: { time: 0.66, hit: 0.24, chain: 0.52 },
 };
-export const WALK_SPEED = 1.75, BACK_SPEED = 1.4, JUMP_V = 5.7, GRAVITY = 14, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 3.9;
-const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22, AGAIN_T = 0.6, RISE_V = 4.7; // (AGAIN_T: apretar dos veces seguidas siempre saca el segundo golpe)
+export const WALK_SPEED = 2, BACK_SPEED = 1.65, JUMP_V = 7.5, GRAVITY = 15.5, CROUCH_T = 0.11, LAND_T = 0.26, ARENA = 6.8;
+const AIR_SPEED = 2.6, COMBO_T = 0.55, BUFFER_T = 0.22, AGAIN_T = 0.6, RISE_V = 5.6, UPPER_V = 4.6, LEAP_AT = 0.12; // (LEAP_AT: cuándo despega en el gancho)
+// El paso rápido para atrás: dos veces la flecha de atrás.
+const DASH_T = 0.2, DASH_V = 4.4, DASH_WAIT = 0.3, DOUBLE_T = 0.26; // (AGAIN_T: apretar dos veces seguidas siempre saca el segundo golpe)
 
 // Lo que hace cada golpe al que lo recibe: daño (en % de energía), empujón (m/s) y cuánto queda sentido (s). `y`: a qué altura pega.
-export const HITS: Record<Move, { damage: number; push: number; stun: number; y: number }> = {
+export const HITS: Record<Move, { damage: number; push: number; stun: number; y: number; lift?: number }> = { // lift: lo levanta del piso
   jab: { damage: 2.1, push: 2.1, stun: 0.34, y: 1.42 },
-  upper: { damage: 4.2, push: 3.6, stun: 0.5, y: 1.5 },
+  upper: { damage: 4.2, push: 2.6, stun: 0.56, y: 1.35, lift: 3.6 },
   kick: { damage: 4.6, push: 5.2, stun: 0.55, y: 1.45 },
-  jumpKick: { damage: 5, push: 5.6, stun: 0.6, y: 0.95 },
+  jumpKick: { damage: 5, push: 4, stun: 0.62, y: 0.95, lift: 3 },
   airPunch: { damage: 3.4, push: 3.8, stun: 0.44, y: 1.3 },
   airKick: { damage: 4.4, push: 5.2, stun: 0.52, y: 1.1 },
   lowJab: { damage: 1.7, push: 2.1, stun: 0.32, y: 0.98 },
@@ -80,9 +82,10 @@ export interface Fighter {
   hurt: Hurt | null; hurtT: number; stun: number; // qué le pasa, desde cuándo y cuánto dura
   landed: boolean; // el golpe que está tirando ya pegó
   taken: number; // golpes recibidos
+  dash: number; dashWait: number; tapped: number; // el paso rápido para atrás: cuánto le queda, cuánto falta para otro y hace cuánto tocó la flecha
 }
 export const newFighter = (id: CharacterId = 'tony'): Fighter => ({
-  id, x: 0, y: 0, vx: 0, vy: 0, face: 1, duck: false, guard: false, again: 0, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 }, hurt: null, hurtT: 0, stun: 0, landed: false, taken: 0,
+  id, x: 0, y: 0, vx: 0, vy: 0, face: 1, duck: false, guard: false, again: 0, phase: 'ground', phaseT: 0, move: null, moveT: 0, walked: 0, combo: 0, want: null, prev: noFighterInput(), count: { punch: 0, kick: 0, jump: 0 }, hurt: null, hurtT: 0, stun: 0, landed: false, taken: 0, dash: 0, dashWait: 0, tapped: 9,
 });
 
 export const characterOf = (id: CharacterId) => CHARACTERS.find(c => c.id === id)!;
@@ -93,15 +96,21 @@ export const isLow = (m: Move) => m === 'lowJab' || m === 'lowCross' || m === 'l
 function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.landed = false; if (move === 'upper' || move === 'lowCross') f.vx = f.face * 2.2; f.count[isKick(move) ? 'kick' : 'punch']++; }
 
 // Recibe un golpe: se corta lo que estaba haciendo y sale para atrás. `dir`: para dónde lo empujan.
-export function hurtFighter(f: Fighter, kind: Hurt, dir: number, push: number, stun: number) {
-  f.move = null; f.want = null; f.combo = 0; f.again = 0; f.guard = kind === 'block'; f.hurt = kind; f.hurtT = 0; f.stun = stun; f.taken++; f.vx = dir * push;
+export function hurtFighter(f: Fighter, kind: Hurt, dir: number, push: number, stun: number, lift = 0) {
+  f.move = null; f.want = null; f.combo = 0; f.again = 0; f.guard = kind === 'block'; f.hurt = kind; f.hurtT = 0; f.stun = stun; f.taken++; f.vx = dir * push; f.dash = 0;
   if (kind === 'ko') { f.phase = 'air'; f.phaseT = 0; f.vy = Math.max(f.vy, 2.6); f.y = Math.max(f.y, 0.01); f.duck = false; }
+  else if (lift) { f.phase = 'air'; f.phaseT = 0; f.vy = lift; f.y = Math.max(f.y, 0.01); f.duck = false; }
   else if (f.phase === 'crouch' || f.phase === 'land') { f.phase = 'ground'; f.phaseT = 0; }
 }
 
 // `foe`: el rival. Sin rival mira siempre a la derecha.
 export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pick<Fighter, 'id' | 'x' | 'y'> & { hurt?: Hurt | null }) {
   for (const k of ['punch', 'kick', 'jump'] as const) if (real[k] && !f.prev[k]) f.want = { kind: k, t: k !== 'jump' && f.move ? AGAIN_T : BUFFER_T };
+  const behind = f.face > 0 ? 'left' : 'right'; f.tapped += dt; f.dash = Math.max(0, f.dash - dt); f.dashWait = Math.max(0, f.dashWait - dt);
+  if (real.dash || (real[behind] && !f.prev[behind])) {
+    if ((real.dash || f.tapped < DOUBLE_T) && f.phase === 'ground' && !f.move && !f.hurt && !real.down && f.dashWait <= 0) { f.dash = DASH_T; f.dashWait = DASH_T + DASH_WAIT; f.guard = false; }
+    f.tapped = 0;
+  }
   f.prev = { ...real };
   if (f.hurt) { f.hurtT += dt; if (f.hurt !== 'ko' && f.hurt !== 'win' && f.hurtT >= f.stun) f.hurt = null; }
   const hurt = !!f.hurt, input = hurt ? noFighterInput() : real, down = hurt ? f.duck && f.hurt !== 'win' : input.down; // (golpeado no puede hacer nada)
@@ -117,8 +126,8 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (!f.move && !hurt && Math.abs(gap) > 0.04) f.face = gap > 0 ? 1 : -1;
   const grounded = f.phase === 'ground' || f.phase === 'land';
   f.duck = f.move ? isLow(f.move) : grounded && down;
-  f.guard = f.hurt === 'block' || (!hurt && !f.move && grounded && real.block); // (con la guardia alta no camina; puede agacharse)
-  const free = !hurt && (!f.move || f.moveT >= MOVES[f.move].chain);
+  f.guard = f.hurt === 'block' || (!hurt && !f.move && grounded && real.block && f.dash <= 0); // (con la guardia alta no camina; puede agacharse)
+  const free = !hurt && f.dash <= 0 && (!f.move || f.moveT >= MOVES[f.move].chain);
   if (f.want && free) {
     const { kind } = f.want;
     if (grounded) {
@@ -135,9 +144,11 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   }
   if (f.want && (f.want.t -= dt) <= 0) f.want = null;
 
+  // El gancho despega cuando sube el puño.
+  if (f.move === 'upper' && f.phase !== 'air' && f.moveT >= LEAP_AT && f.moveT - dt < LEAP_AT) { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vy = UPPER_V; f.vx = f.face * 1.3; }
   // Los pies: en el piso acelera y frena rápido; pegando no camina; en el aire conserva el envión.
-  const goal = f.phase === 'air' ? dir * AIR_SPEED : f.phase === 'ground' && !f.move && !f.duck && !f.guard ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) * characterOf(f.id).speed : f.phase === 'crouch' ? f.vx : 0;
-  const rate = hurt ? (f.phase === 'air' ? 1 : 9) : f.phase === 'air' ? 5 : 14;
+  const goal = f.dash > 0 ? -f.face * DASH_V : f.phase === 'air' ? dir * AIR_SPEED : f.phase === 'ground' && !f.move && !f.duck && !f.guard ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) * characterOf(f.id).speed : f.phase === 'crouch' ? f.vx : 0;
+  const rate = f.dash > 0 ? 60 : hurt ? (f.phase === 'air' ? 1 : 9) : f.phase === 'air' ? 5 : 14;
   f.vx += Math.max(-rate * dt, Math.min(rate * dt, goal - f.vx));
   const x0 = f.x; f.x = Math.max(-ARENA, Math.min(ARENA, f.x + f.vx * dt));
   // El rival ocupa su lugar: no se lo atraviesa caminando, y si se cae encima lo corre para el costado más cercano.

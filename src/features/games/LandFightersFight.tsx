@@ -8,7 +8,7 @@ import { padKey, useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
 import { characterOf, isKick, kindOf, noFighterInput, type CharacterId, type FighterInput, type StageId } from './landFighters';
 import { newAi, think } from './landFightersAi';
-import { FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+import { DAMAGE, FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 import type { FighterView } from './landFightersView';
 import { FACES } from './landFightersPics';
 import { playLofBell, playLofFall, playLofFight, playLofHit, playLofPain, playLofServo, playLofSplash, playLofStep, playLofSwing, preloadLofSounds, setLofLoop } from './sounds';
@@ -29,7 +29,7 @@ export function ownerOf(code: string, two: boolean): Owner | null {
   if (!two) { const a = MOVE_ARROWS[code] ?? MOVE_WASD[code] ?? HIT_KEYS[code]; return a ? [0, a] : null; }
   const l = LEFT_KEYS[code], r = RIGHT_KEYS[code]; return l ? [0, l] : r ? [1, r] : null;
 }
-const STEP = 1 / 120, MUSIC = 0.3, CROWD = 0.3;
+const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3;
 // Cuánto pesa el paso metálico: los robots grandes, fuerte; los cyborgs, menos.
 const STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
 interface Hud { hp: [number, number]; clock: number; round: number; golden: boolean; phase: Match['phase'] }
@@ -82,7 +82,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft);
         else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.5 }); }
         else if (e.type === 'hit') {
-          const force = Math.max(0.55, Math.min(1.5, (e.ko ? 5.6 : e.damage) / 3.6));
+          const force = Math.max(0.55, Math.min(1.5, (e.ko ? 5.6 : e.damage / DAMAGE) / 3.6));
           v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force }); playLofHit(metal(e.side), force); playLofSplash(force); if (kinds[e.side] === 'human' || kinds[e.side] === 'cyborg') playLofPain(); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
         } else if (e.type === 'ko') { say('K.O.', 'ko', `${name(e.side ? 0 : 1)} noqueó a ${name(e.side)}`); crowd = 0.75; }
         else if (e.type === 'warning') playLofBell(1);
@@ -139,7 +139,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
   const who = (s: Side) => { const c = characterOf(ids[s]), hp = hud.hp[s], low = hp <= LAST && hp > 0; return <div className={`lof-hud-side lof-hud-side--${s + 1}${low ? ' lof-hud-side--low' : ''}`}>
     <img src={FACES[ids[s]]} alt="" draggable={false} />
     <div><span className="lof-hud-name"><b>{c.name}</b><small>{low ? '¡A UN GOLPE DEL K.O.!' : labels[s]}</small></span>
-      <div key={hurt[s]} className={`lof-life${hurt[s] ? ' lof-life--hit' : ''}`} role="meter" aria-label={`Energía de ${c.name}`} aria-valuemin={0} aria-valuemax={FULL} aria-valuenow={hp}><i style={{ width: `${hp}%` }} /><em style={{ [s ? 'right' : 'left']: `${LAST}%` }} /><span data-testid={`lof-life-${s}`}>{hp}%</span></div></div>
+      <div key={hurt[s]} className={`lof-life${hurt[s] ? ' lof-life--hit' : ''}`} role="meter" aria-label={`Energía de ${c.name}`} aria-valuemin={0} aria-valuemax={FULL} aria-valuenow={hp}><u style={{ width: `${hp}%` }} /><i style={{ width: `${hp}%` }} /><em style={{ [s ? 'right' : 'left']: `${LAST}%` }} /><span data-testid={`lof-life-${s}`}>{hp}%</span></div></div>
   </div>; };
   const pad = (s: Side) => <div className={`lof-pad lof-pad--${s + 1}`} aria-label={`Controles del jugador ${s + 1}`}>
     <div className="lof-pad-move">{([['jump', '▲'], ['left', '◀'], ['down', '▼'], ['right', '▶']] as const).map(([a, t]) => <button key={a} type="button" className={`lof-pad-${a}`} aria-label={`${{ jump: 'Saltar', left: 'Izquierda', down: 'Agacharse', right: 'Derecha' }[a]} (jugador ${s + 1})`} {...hold(a, s)}>{t}</button>)}</div>
@@ -160,7 +160,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       {banner && state !== 'loading' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando la pelea…</h2></div></div>}
       {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}
-      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={two} /><p>Son {ROUNDS} rounds de {ROUND_TIME / 60} minuto. La guardia alta aguanta los golpes altos, pero no los bajos (salvo agachado). Agachado esquivás los golpes altos y saltando, los bajos. Con {LAST}% de energía quedás a un golpe del K.O.</p>
+      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={two} /><p>Son {ROUNDS} rounds de {ROUND_TIME / 60} minuto. La guardia alta aguanta los golpes altos, pero no los bajos (salvo agachado). Agachado esquivás los golpes altos y saltando, los bajos. Dos veces la flecha de atrás: paso rápido para atrás. Con {LAST}% de energía quedás a un golpe del K.O.</p>
         <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Abandonar</button><button type="button" className="lof-go" autoFocus onClick={togglePause}>Seguir</button></div></div></div>}
       {two && touch && <div className="lof-pads">{pad(0)}{pad(1)}</div>}
     </div>
