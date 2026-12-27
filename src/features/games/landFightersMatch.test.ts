@@ -47,6 +47,13 @@ describe('Land of Fighters: la pelea', () => {
       expect(hit && hit.type === 'hit' && [hit.side, hit.dir]).toEqual([1, 1]); expect(m.hp[1]).toBeLessThan(FULL); expect(m.hp[0]).toBe(FULL); expect(m.f[1].x).toBeGreaterThan(x + 0.15); expect(m.hits).toEqual([1, 0]);
     }
   });
+  it('los golpes especiales conectan, sacan más energía y mandan más lejos', () => {
+    const combo = (id: CharacterId, key: 'punch' | 'kick') => { const m = ready([id, 'karate']), ev = run(m, 2.4, t => [{ [key]: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }, {}]); return { lost: FULL - m.hp[1], far: m.f[1].x, moves: ev.flatMap(e => (e.type === 'hit' ? [e.move] : [])) }; };
+    const plain = combo('inferno', 'kick'), hook = combo('dracula', 'punch');
+    for (const id of ['tony', 'duro', 'ninja', 'verde'] as const) { const c = combo(id, 'kick'); expect(c.moves).toEqual(['kick', 'flipKick']); expect(c.lost).toBeGreaterThan(plain.lost); }
+    for (const id of ['mantis', 'spider'] as const) { const c = combo(id, 'kick'); expect(c.moves).toEqual(['kick', 'dropKick']); expect(c.lost).toBeGreaterThan(plain.lost); expect(c.far).toBeGreaterThan(plain.far + 1); }
+    for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante'] as const) { const c = combo(id, 'punch'); expect(c.moves).toEqual(['jab', 'upper', 'slam']); expect(c.lost).toBeGreaterThan(hook.lost * 1.3); expect(c.far).toBeGreaterThan(hook.far + 2); }
+  });
   it('lejos no llega; agachado se esquiva lo alto y saltando, la patada baja', () => {
     const far = ready(['tony', 'duro'], 2.4); expect(run(far, 0.9, once('kick')).some(e => e.type === 'hit')).toBe(false);
     const duck = ready(); expect(run(duck, 0.9, t => [once('kick')(t)[0], { down: true }]).some(e => e.type === 'hit')).toBe(false);

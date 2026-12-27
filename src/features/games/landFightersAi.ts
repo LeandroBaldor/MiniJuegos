@@ -1,7 +1,7 @@
 // Land of Fighters: el rival que maneja la máquina. Aprieta los mismos botones que una persona. Tiene reflejos: ve venir la
 // piña o la patada y bloquea, da un paso rápido para atrás, se agacha o salta, y enseguida contesta. Si el otro erra un golpe,
 // lo castiga; si está con la guardia alta, le pega abajo. `level`: 0 fácil, 1 normal, 2 difícil (con valores intermedios).
-import { MOVES, isKick, isLow, noFighterInput, type Fighter, type FighterInput } from './landFighters';
+import { MOVES, isKick, isSpecial, isLow, noFighterInput, type Fighter, type FighterInput } from './landFighters';
 import { reachOf } from './landFightersMatch';
 
 type Button = 'punch' | 'kick' | 'jump';
@@ -22,7 +22,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
   // Reflejos: ve venir el golpe (los niveles más difíciles, antes).
   if (foe.move && id !== ai.seen && foe.moveT >= by(l, 0.1, 0.055, 0.025)) {
     ai.seen = id; const mv = foe.move, late = foe.moveT > MOVES[mv].hit;
-    if (!late && !me.move && me.phase !== 'air' && d < reachOf(foe.id, mv, me.id) + 0.3) {
+    if (!late && !me.move && me.phase !== 'air' && d < reachOf(foe.id, mv, me.id) + (isSpecial(mv) ? 0.9 : 0.3)) {
       const back = by(l, 0.12, 0.3, 0.42) * (isKick(mv) ? 1.35 : 0.8), cover = by(l, 0.42, 0.66, 0.86) + (careful ? 0.1 : 0), r = rand(); ai.queue = []; ai.walk = 0;
       if (r < back && me.dashWait <= 0) { ai.dash = true; ai.t = 0.22; if (rand() < by(l, 0.2, 0.55, 0.85)) answer(MOVES[mv].hit + 0.02); }
       else if (rand() < cover) {
@@ -53,7 +53,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
       else if (foe.duck) { if (r < 0.5) push('kick', true, 0); else if (r < 0.8) { push('jump', false, 0); push('kick', false, 0.6); } else ai.dash = true; }
       else if (r < 0.2) push(near && rand() < 0.5 ? 'punch' : 'kick', true, 0);
       else if (near && r < 0.72) { push('punch', false, 0); if (rand() < by(l, 0.3, 0.65, 0.9)) push('punch', false, 0.18); }
-      else { push('kick', false, 0); if (rand() < by(l, 0.12, 0.35, 0.5)) push('kick', false, 0.25); }
+      else { push('kick', false, 0); if (rand() < by(l, 0.15, 0.42, 0.6)) push('kick', false, 0.25); }
     } else { // aguanta: guardia, o se va para atrás
       const r = rand(); if (r < 0.22) ai.dash = true; else if (r < 0.4) ai.walk = -1; else { ai.block = 0.35 + rand() * 0.45; ai.t = Math.max(ai.t, ai.block); }
     }

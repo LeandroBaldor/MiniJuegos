@@ -106,6 +106,35 @@ const CLIPS: Record<Move, Clip> = {
     [0.3, { hipsR: [-0.1, 0.3, 0], chestR: [0.45, 0.34, -0.05], handR: [0, -0.18, 1.01], elbR: [-0.8, -0.1, 0], thR: [1, 0.1, 0] }],
     [0.5, { hipsR: [-0.72, 0.1, 0], chestR: [0.16, 0.16, 0], handR: [-0.08, -0.095, 0.2], elbR: [-0.62, -1, 0.05], thR: [0.45, 0.85, -0.35], handL: [0.03, -0.055, 0.36], elbL: [0.35, -1, -0.05] }],
   ],
+  // La patada con vuelta: la pierna cercana sube estirada desde abajo mientras el cuerpo gira entero hacia atrás (el giro: `spinOf`).
+  flipKick: [
+    [0, {}],
+    [0.07, { hips: [0, 0.78, -0.02], hipsR: [-0.6, 0.2, 0], chestR: [0.1, 0.25, 0], footR: [-0.12, 0.1, -0.32], poleR: [-0.2, 0.3, 1], freeR: [0.3, 0.6, 0], footL: [0.1, 0.022, 0.12], handL: [0.16, -0.12, 0.28], handR: [-0.2, -0.2, 0.08] }],
+    [0.2, { hips: [0, 0.96, 0.05], hipsR: [0.1, -0.2, 0], chestR: [0, -0.1, 0], look: [0, -0.1, 0], footR: [-0.04, 0.62, 0.95], poleR: [0, 0.8, 0.5], freeR: [0, 0.8, 0], footL: [0.1, 0.12, -0.1], poleL: [0, 0.3, 1], freeL: [0, 0.8, 0], handL: [0.3, -0.25, 0.05], handR: [-0.3, -0.3, -0.05] }],
+    [0.3, { hipsR: [0.2, -0.3, 0], chestR: [0, -0.3, 0], look: [0, -0.4, 0], footR: [-0.02, 1.5, 0.85], poleR: [0.2, 0.9, 0.2], freeR: [0, 0.8, 0], footL: [0.1, 0.22, 0.05], poleL: [0, 0.4, 1], freeL: [0, 0.8, 0], handL: [0.3, -0.05, 0.12], handR: [-0.32, -0.1, 0.05] }],
+    [0.46, { hips: [0, 0.95, 0.02], hipsR: [0, -0.15, 0], chestR: [0, -0.1, 0], look: [0, -0.3, 0], footR: [-0.04, 1.25, 0.9], freeR: [0, 0.8, 0], footL: [0.1, 0.5, 0.3], poleL: [0, 0.5, 1], freeL: [0, 0.7, 0] }],
+    [0.64, { hips: [0, 0.94, 0], hipsR: [-0.4, 0.2, 0], chestR: [0.1, 0.25, 0], look: [0, 0.1, 0], footR: [-0.13, 0.5, 0.12], poleR: [-0.2, 0.5, 0.9], freeR: [0, 0.6, 0], footL: [0.11, 0.42, 0.28], freeL: [0, 0.6, 0], handL: [0.14, -0.12, 0.34], handR: [-0.18, -0.16, 0.22] }],
+    [0.86, { hips: [0, 0.9, 0], hipsR: [-0.66, 0.14, 0], footR: [-0.15, 0.06, -0.18], poleR: [-0.5, 0.1, 0.9], freeR: [0.8, 0.4, 0], footL: [0.11, 0.05, 0.26], freeL: [0.8, 0.3, 0], handL: [0.05, -0.06, 0.34], handR: [-0.12, -0.1, 0.2] }],
+  ],
+  // El martillazo: desde arriba del gancho carga el puño por detrás de la cabeza y lo baja, con todo el cuerpo, sobre el rival.
+  slam: [
+    [0, {}],
+    [0.08, { hips: [0, 0.95, 0], hipsR: [-0.35, -0.15, 0], chestR: [-0.1, -0.32, 0], look: [0, 0.1, 0], handR: [-0.12, 0.55, 0.02], elbR: [-0.6, 0.2, 0.9], thR: [0.7, 0.2, -0.8], handL: [0.12, -0.02, 0.32] }],
+    [0.21, { hips: [0, 0.94, 0.08], hipsR: [0.1, 0.34, 0], chestR: [0.5, 0.46, -0.05], look: [0, 0.35, 0], handR: [0, -0.22, 0.98], elbR: [-0.7, 0.4, 0], thR: [1, 0.1, 0], handL: [0.2, -0.2, 0.05], elbL: [0.7, -0.6, -0.5] }],
+    [0.3, { hips: [0, 0.92, 0.08], hipsR: [0.15, 0.5, 0], chestR: [0.55, 0.62, -0.05], look: [0, 0.45, 0], handR: [0.02, -0.62, 0.74], elbR: [-0.7, 0.3, 0.3], thR: [1, 0.1, 0], handL: [0.22, -0.25, -0.1] }],
+    [0.4, { hipsR: [0.1, 0.45, 0], chestR: [0.5, 0.55, 0], handR: [0.02, -0.62, 0.68], elbR: [-0.7, 0.2, 0], thR: [1, 0.1, 0], handL: [0.2, -0.2, 0.05] }],
+    [0.56, { hips: [0, 0.88, 0], hipsR: [-0.6, 0.16, 0], chestR: [0.16, 0.2, 0], look: [-0.06, 0.1, 0], handR: [-0.1, -0.12, 0.24], elbR: [-0.62, -1, 0.05], thR: [0.45, 0.85, -0.35], handL: [0.03, -0.06, 0.35], elbL: [0.35, -1, -0.05] }],
+  ],
+  // Las dos piernas juntas: las recoge contra el pecho y las estira de golpe, con el cuerpo acostado en el aire (`spinOf`).
+  dropKick: [
+    [0, {}],
+    [0.06, { hips: [0, 0.76, -0.02], hipsR: [-0.5, 0.3, 0], chestR: [0.1, 0.3, 0], handL: [0.1, -0.2, 0.25], handR: [-0.12, -0.24, 0.15] }],
+    [0.16, { hips: [0, 0.96, 0], hipsR: [-0.2, 0.15, 0], chestR: [0, 0.2, 0], look: [0, 0.3, 0], footL: [0.1, 0.72, 0.36], footR: [-0.1, 0.66, 0.34], poleL: [0, 0.8, 0.8], poleR: [0, 0.8, 0.8], freeL: [0, 0.2, 0], freeR: [0, 0.2, 0] }],
+    [0.24, { hips: [0, 0.96, 0.04], hipsR: [-0.1, -0.05, 0], chestR: [0, 0.05, 0], look: [0, 0.35, 0], footL: [0.08, 0.2, 0.42], footR: [-0.08, 0.15, 0.3], poleL: [0, 0.8, 0.5], poleR: [0, 0.8, 0.5], freeL: [0, 0.1, 0], freeR: [0, 0.1, 0], handL: [0.3, -0.1, 0.12], handR: [-0.3, -0.2, -0.05], elbL: [0.9, -0.5, -0.4], elbR: [-0.9, -0.5, -0.4] }],
+    [0.4, { hips: [0, 0.96, 0.04], hipsR: [-0.1, -0.05, 0], chestR: [0, 0.05, 0], look: [0, 0.35, 0], footL: [0.08, 0.2, 0.42], footR: [-0.08, 0.15, 0.3], poleL: [0, 0.8, 0.5], poleR: [0, 0.8, 0.5], freeL: [0, 0.1, 0], freeR: [0, 0.1, 0], handL: [0.3, -0.05, 0.1], handR: [-0.3, -0.15, -0.08] }],
+    [0.58, { hips: [0, 0.94, 0], hipsR: [-0.5, 0.2, 0], chestR: [0.1, 0.25, 0], look: [0, 0.15, 0], footL: [0.11, 0.4, 0.3], footR: [-0.13, 0.36, 0], poleL: [0, 0.5, 1], poleR: [-0.3, 0.4, 0.9], freeL: [0.1, 0.5, 0], freeR: [0.1, 0.5, 0], handL: [0.12, -0.12, 0.33], handR: [-0.16, -0.14, 0.2], elbL: [0.5, -0.9, 0], elbR: [-0.7, -0.9, 0] }],
+    [0.78, { hips: [0, 0.9, 0], hipsR: [-0.68, 0.14, 0], footL: [0.11, 0.05, 0.27], footR: [-0.15, 0.06, -0.18], freeL: [0.8, 0.3, 0], freeR: [0.8, 0.4, 0] }],
+  ],
   // Agachado: las piñas van a la panza y la patada barre las piernas.
   lowJab: [
     [0, low],
@@ -264,6 +293,12 @@ function guardUp(p: Flat, low = false) {
   set('handL', [0.05, 0.13, 0.24]); set('handR', [-0.07, 0.12, 0.22]); set('elbL', [0.3, -1, 0.35]); set('elbR', [-0.35, -1, 0.35]); set('thL', [-0.6, 0.5, -0.6]); set('thR', [0.6, 0.5, -0.6]);
   set('look', [0, 0.3, 0]); p[at('chestR', 1)] = low ? 0.4 : 0.3; if (!low) p[at('hips', 1)] -= 0.025;
 }
+// Cuánto gira el cuerpo entero hacia atrás, en radianes: la vuelta de 360° y la patada acostada en el aire.
+export function spinOf(move: Move | null, t: number): number {
+  if (move === 'flipKick') { const u = Math.max(0, Math.min(1, (t - 0.1) / 0.72)); return TAU * (u < 0.14 ? u * u * 3.2 : 0.06272 + (1 - 0.06272) * (1 - (1 - (u - 0.14) / 0.86) ** 1.55)); }
+  if (move === 'dropKick') return 1.12 * sm((t - 0.07) / 0.15) * sm((0.66 - t) / 0.26);
+  return 0;
+}
 // La pose que le toca al luchador según lo que está haciendo.
 export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(f.vx) / 0.7)): Flat {
   const p = (f.move ? isLow(f.move) : f.duck) ? LOW.slice() : BASE.slice();
@@ -301,7 +336,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
     p[at('chestR', 1)] += 0.13 * load + (kick ? -0.14 : 0.07) * drive;
     if (kick) p[at('hipsR', 0)] += p[at('hipsR', 0)] * 0.16 * drive;
     else {
-      const rear = f.move === 'upper' || f.move === 'lowCross';
+      const rear = f.move === 'upper' || f.move === 'slam' || f.move === 'lowCross';
       p[at('chestR', 0)] += (rear ? 1 : -1) * (0.19 * drive - 0.21 * load);
       p[at(rear ? 'handR' : 'handL', 2)] += 0.09 * drive - 0.13 * load;
     }
@@ -324,7 +359,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, guard: 24, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 34, dropKick: 30, guard: 24, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;

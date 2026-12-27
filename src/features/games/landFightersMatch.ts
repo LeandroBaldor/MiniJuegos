@@ -1,7 +1,7 @@
 // Land of Fighters: la pelea. Tres rounds de un minuto con una sola barra de energía por luchador (de 100% para abajo).
 // Los golpes bajan la energía hasta el 10%; ahí queda a un golpe del K.O. Si nadie cae, gana el que tiene más energía; si
 // terminan iguales hay un round de oro: el primero que pega, gana.
-import { buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
+import { buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
 
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 1.25;
 // Cuánto saca cada golpe comparado con la tabla HITS: poquito, para que una pelea pareja llegue al tercer round.
@@ -44,7 +44,8 @@ export const reachOf = (id: CharacterId, move: Move, foe: CharacterId) => charac
 // ¿El golpe pasa de largo? Agachado se esquivan los golpes altos y saltando, los bajos.
 export function dodged(move: Move, me: Fighter, foe: Fighter): boolean {
   if (isLow(move)) return foe.y > (move === 'lowKick' ? 0.25 : 0.7);
-  if (move === 'jumpKick') return foe.duck;
+  if (move === 'jumpKick' || move === 'flipKick' || move === 'dropKick') return foe.duck;
+  if (move === 'slam') return false; // (baja de arriba: agacharse no alcanza)
   if (move === 'airPunch' || move === 'airKick') return foe.duck ? me.y > (move === 'airKick' ? 0.75 : 0.35) : Math.abs(me.y - foe.y) > 1.2;
   return foe.duck || foe.y > 0.75;
 }
@@ -53,7 +54,7 @@ export const blocks = (move: Move, me: Fighter, foe: Fighter) => foe.guard && (f
 function strikes(m: Match, side: Side): Move | null {
   const f = m.f[side], foe = m.f[side ? 0 : 1], mv = f.move;
   if (!mv || f.landed || foe.hurt === 'ko' || m.safe[side ? 0 : 1] > 0) return null;
-  const { hit } = MOVES[mv], air = mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper';
+  const { hit } = MOVES[mv], air = mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
   if (f.moveT < hit || f.moveT > hit + (air ? AIR_WINDOW : HIT_WINDOW)) return null;
   const ahead = (foe.x - f.x) * f.face; if (ahead < -0.1 || ahead > reachOf(f.id, mv, foe.id)) return null;
   return dodged(mv, f, foe) ? null : mv;
@@ -61,7 +62,9 @@ function strikes(m: Match, side: Side): Move | null {
 function land(m: Match, side: Side, mv: Move) {
   const other = (side ? 0 : 1) as Side, f = m.f[side], foe = m.f[other], h = HITS[mv], dir = f.face;
   const attacker = characterOf(f.id), build = buildOf(attacker.body);
-  const power = attacker.power * build.power, push = h.push * build.push;
+  // Si ya apretó el segundo golpe, el primero lo deja cerca para que el otro llegue; el gancho de los pesados lo levanta y lo espera arriba.
+  const follow = mv === 'kick' && f.want?.kind === 'kick' ? 0.35 : mv === 'upper' && specialOf(f.id) === 'slam' ? 0.35 : 1;
+  const power = attacker.power * build.power, push = h.push * build.push * follow;
   f.landed = true;
   const y = Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6), f.y + h.y)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
   if (blocks(mv, f, foe)) { // la guardia aguanta: pierde muy poco, no sangra y nunca es K.O.
@@ -71,11 +74,11 @@ function land(m: Match, side: Side, mv: Move) {
   m.hits[side]++;
   const ko = m.golden || m.hp[other] <= LAST + 1e-6, damage = Math.min(m.hp[other], ko ? m.hp[other] : h.damage * DAMAGE * power), before = m.hp[other];
   m.hp[other] = ko ? 0 : Math.max(LAST, m.hp[other] - damage);
-  hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low' : h.y < 0.9 ? 'low' : 'high', dir, push * (ko ? 0.75 : 1), h.stun, ko ? 0 : h.lift);
+  hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low' : h.y < 0.9 ? 'low' : 'high', dir, push * (ko ? 0.75 : 1), h.stun, ko ? 0 : mv === 'upper' && specialOf(f.id) === 'slam' ? 5.2 : h.lift); foe.flung = !ko && isSpecial(mv);
   // Contra la jaula no puede retroceder: el que se corre es el que pega.
   if (Math.abs(foe.x + dir * 0.35) >= ARENA) f.vx = -dir * push * 0.7;
   const c = m.chain[other]; c.n = c.t > 0 ? c.n + 1 : 1; c.t = CHAIN_T; if (c.n >= 4) { c.n = 0; m.safe[other] = h.stun + SAFE_T; }
-  m.stop = ko ? 0.16 : h.damage > 3 ? 0.075 : 0.045;
+  m.stop = ko ? 0.16 : isSpecial(mv) ? 0.12 : h.damage > 3 ? 0.075 : 0.045;
   m.events.push({ type: 'hit', side: other, move: mv, x, y, dir, damage: before - m.hp[other], ko });
   if (ko) { m.events.push({ type: 'ko', side: other }); finish(m, side, m.golden ? 'golden' : 'ko'); }
   else if (before > LAST && m.hp[other] <= LAST) m.events.push({ type: 'danger', side: other });

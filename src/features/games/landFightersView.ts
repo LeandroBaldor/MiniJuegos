@@ -1,9 +1,9 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import hangarUrl from './assets/land-machines/fondos/fondo-13.webp';
 import octagonoUrl from './assets/fighters/octagono.webp';
-import { ARENA, STAGES, characterOf, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
+import { ARENA, STAGES, characterOf, isSpecial, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
-import { SIDES, blend, newBlender, newSkeleton, solve, unflat, type Side } from './landFightersRig';
+import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
 import { drawBlood, drawStains, newBlood, pool, splash, stepBlood } from './landFightersBlood';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -111,12 +111,26 @@ function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const blender = newBlender(), sk = newSkeleton();
   const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 };
+  let spin = 0, trail: { x: number; y: number; t: number }[] = []; // cuánto está girado el cuerpo entero y la estela del golpe especial
   return { draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
-    ctx.save(); ctx.scale(f.face, 1); ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
+    // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
+    if (f.move === 'flipKick' || f.move === 'dropKick') spin = spinOf(f.move, f.moveT);
+    else { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const lean = f.hurt && f.hurt !== 'ko' && f.flung && f.phase === 'air' ? 0.8 : 0; spin += (lean - spin) * (1 - Math.exp(-dt * 13)); if (Math.abs(spin) < 0.002) spin = 0; }
+    const pivot = [m.waist[0] / R.px, m.waist[1] / R.px], near: Side = f.face > 0 ? 'R' : 'L';
+    if (dt > 0) {
+      trail = trail.filter(p => (p.t += dt) < 0.2);
+      if (f.move && isSpecial(f.move) && f.moveT > 0.09 && f.moveT < (f.move === 'slam' ? 0.33 : 0.44)) { const tip = f.move === 'slam' ? m.fist[near] : m.ankle[near], x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); }
+    }
+    if (trail.length > 1) {
+      ctx.save(); ctx.translate(-f.x, -f.y); ctx.lineCap = 'round';
+      for (let i = 1; i < trail.length; i++) { const a = trail[i - 1], b = trail[i], k = 1 - b.t / 0.2; ctx.strokeStyle = `rgba(255,244,214,${0.5 * k * k})`; ctx.lineWidth = 0.02 + 0.2 * k; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(pivot[0], pivot[1]); ctx.rotate(spin); ctx.translate(-pivot[0], -pivot[1]); } ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
   } };
 }
 function robotLinks(R: Robot, m: RobotPose): [number, number, number, number][] {

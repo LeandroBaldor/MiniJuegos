@@ -1,12 +1,12 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
-import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, step, type Skeleton } from './landFightersRig';
+import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
 import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
 
 const DT = 1 / 60;
-function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}, foe?: { id: Fighter['id']; x: number; y: number }) {
-  const f = newFighter(), b = newBlender(), s = newSkeleton();
+function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}, foe?: { id: Fighter['id']; x: number; y: number }, id: Fighter['id'] = 'tony') {
+  const f = newFighter(id), b = newBlender(), s = newSkeleton();
   for (let t = 0; t < time; t += DT) { stepFighter(f, { ...noFighterInput(), ...script(t) }, DT, foe); solve(blend(b, f, t, DT), s); each(f, s, t, b.yaw); }
   return f;
 }
@@ -50,8 +50,29 @@ describe('Land of Fighters: el luchador', () => {
     const moves = new Set<string>(); let first = 0, second = 0, top = 0;
     const f = play(t => ({ kick: (t > 0.1 && t < 0.15) || (t > 0.24 && t < 0.29) }), 2, (g, s) => {
       if (g.move) moves.add(g.move); if (g.move === 'kick') first = Math.max(first, s.footL.pos.y - s.footR.pos.y); if (g.move === 'jumpKick') { second = Math.max(second, s.footR.pos.y - s.footL.pos.y); top = Math.max(top, g.y); }
-    });
+    }, undefined, 'inferno');
     expect([...moves]).toEqual(['kick', 'jumpKick']); expect(first).toBeGreaterThan(1); expect(second).toBeGreaterThan(0.7); expect(top).toBeGreaterThan(0.6); expect(f.y).toBe(0); expect(f.phase).toBe('ground');
+  });
+  it('la patada con vuelta: salta, gira 360° hacia atrás y cae parado', () => {
+    for (const id of ['tony', 'karate', 'duro', 'ninja', 'verde'] as const) {
+      const moves = new Set<string>(); let spin = 0, top = 0, back = true;
+      const f = play(t => ({ kick: (t > 0.1 && t < 0.15) || (t > 0.24 && t < 0.29) }), 2, g => { if (g.move) moves.add(g.move); if (g.move === 'flipKick') { const s = spinOf(g.move, g.moveT); back &&= s >= spin - 1e-9; spin = s; top = Math.max(top, g.y); } }, undefined, id);
+      expect([...moves]).toEqual(['kick', 'flipKick']); expect(back).toBe(true); expect(spin).toBeGreaterThan(Math.PI * 1.97); expect(top).toBeGreaterThan(1); expect(f.phase).toBe('ground'); expect(f.y).toBe(0);
+    }
+  });
+  it('la patada voladora de Mantis y Spider es con las dos piernas juntas', () => {
+    for (const id of ['mantis', 'spider'] as const) {
+      const moves = new Set<string>(); let apart = 9;
+      play(t => ({ kick: (t > 0.1 && t < 0.15) || (t > 0.24 && t < 0.29) }), 2, (g, s) => { if (g.move) moves.add(g.move); if (g.move === 'dropKick' && g.moveT > 0.24 && g.moveT < 0.36) { apart = Math.abs(s.footL.pos.z - s.footR.pos.z); expect(g.phase).toBe('air'); } }, undefined, id);
+      expect([...moves]).toEqual(['kick', 'dropKick']); expect(apart).toBeLessThan(0.2);
+    }
+  });
+  it('los pesados, después del gancho, bajan el brazo', () => {
+    for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante'] as const) {
+      const moves = new Set<string>(); let high = 0, low = 9;
+      play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 2, (g, s) => { if (g.move) moves.add(g.move); if (g.move === 'upper') high = Math.max(high, s.handR.pos.y); if (g.move === 'slam') low = Math.min(low, s.handR.pos.y); }, undefined, id);
+      expect([...moves]).toEqual(['jab', 'upper', 'slam']); expect(high - low).toBeGreaterThan(0.6);
+    }
   });
   it('dos veces la flecha de atrás: un paso rápido para atrás, sin darse vuelta', () => {
     const f = play(t => ({ left: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }), 0.7, g => expect(g.face).toBe(1)); expect(f.x).toBeLessThan(-0.7); expect(f.x).toBeGreaterThan(-1.6);
