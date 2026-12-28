@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, CHARACTERS, POWERS, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
@@ -98,12 +98,13 @@ describe('Land of Fighters: los ataques especiales (tecla C)', () => {
     }
   });
   it('las granadas quedan pegadas y explotan a los dos segundos', () => {
-    const m = ready(['ranger', 'tony'], 2.2), at: { stick: number[]; boom: number[] } = { stick: [], boom: [] };
-    for (let t = 0; t < 5; t += DT) for (const e of run(m, DT / 2, () => [{ power: t > 0.1 && t < 0.15 }, {}])) if (e.type === 'stick' || e.type === 'boom') at[e.type].push(t);
+    const m = ready(['ranger', 'tony'], 2.2), high: number[] = [], at: { stick: number[]; boom: number[] } = { stick: [], boom: [] };
+    for (let t = 0; t < 5; t += DT) for (const e of run(m, DT / 2, () => [{ power: t > 0.1 && t < 0.15 }, {}])) if (e.type === 'stick' || e.type === 'boom') { at[e.type].push(t); if (e.type === 'stick') high.push(e.y); }
+    expect(Math.max(...high) - Math.min(...high)).toBeGreaterThan(0.9); // (repartidas por todo el cuerpo)
     expect(at.stick).toHaveLength(5); expect(at.boom).toHaveLength(5); expect(at.boom[0] - at.stick[0]).toBeGreaterThan(1.95); expect(at.boom[0] - at.stick[0]).toBeLessThan(2.2);
   });
   it('hay que esperar a que se recargue, y el mismo ataque no deja en el 10% y noquea a la vez', () => {
-    const m = ready(['mantis', 'tony'], 2.2), ev = run(m, 6, t => [{ power: Math.floor(t * 10) % 2 === 0 }, {}]); expect(ev.filter(e => e.type === 'shot')).toHaveLength(5); expect(m.f[0].charge).toBeGreaterThan(4);
+    const m = ready(['mantis', 'tony'], 2.2), ev = run(m, 6, t => [{ power: Math.floor(t * 10) % 2 === 0 }, {}]); expect(ev.filter(e => e.type === 'shot')).toHaveLength(5); expect(m.f[0].charge).toBeGreaterThan(13); expect(POWER_WAIT).toBe(20);
     const n = ready(['mantis', 'tony'], 2.2); n.hp[1] = LAST + 2; run(n, 3, once('power')); expect(n.hp[1]).toBe(LAST); expect(n.phase).toBe('fight');
     n.f[0].charge = 0; n.f[0].x = -1; n.f[1].x = 1.2; run(n, 2, once('power')); expect(n.winner).toBe(0);
   });

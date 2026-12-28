@@ -277,8 +277,9 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const octagon = stage === 'octagono';
   const roof = octagon ? arenaRoof() : null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, tall = 0, punch = 0;
+  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0;
   const fx = createFx(), blood = newBlood(); let sparks: (Impact & { t: number; blocked: boolean })[] = [], dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
+  const halo = document.createElement('canvas'), haloCtx = halo.getContext('2d')!, glowed = document.createElement('canvas'), glowedCtx = glowed.getContext('2d')!;
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
   const fallOffset = (o: Fighter) => Math.max(0.62, 1.85 - (ARENA + o.face * o.x));
@@ -291,7 +292,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
     ctx.rotate(o.face * (Math.PI / 2 * a - bounce));
   };
   return {
-    power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.5; punch = 0.6; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
+    power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
     hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); sparks.push({ ...i, t: 0, blocked: true }); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
     spark(i) { sparks.push({ ...i, t: 0, blocked: true }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; sparks = []; dust = []; fx.clean(); },
@@ -405,10 +406,30 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       };
       const one = () => body(0, f, puppet, time), two = () => body(1, foe, other, time + 0.4);
       const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe) }];
+      // El doble de daño: un resplandor pegado al contorno de la figura, por detrás (celeste El Duro; azul y a los saltos Karate Man).
+      const Q = 0.3, glowing = (o: Fighter, p: Puppet, t: number) => {
+        if (o.buff <= 0 || o.hurt === 'ko') return; const hw = Math.ceil(W * Q), hh = Math.ceil(H * Q); if (halo.width !== hw || halo.height !== hh) { halo.width = hw; halo.height = hh; }
+        haloCtx.setTransform(1, 0, 0, 1, 0, 0); haloCtx.globalCompositeOperation = 'source-over'; haloCtx.clearRect(0, 0, hw, hh);
+        at(o, () => { ctx.translate(0, o.y); reel(o); const T = ctx.getTransform(); haloCtx.setTransform(T.a * Q, T.b * Q, T.c * Q, T.d * Q, T.e * Q, T.f * Q); p.draw(haloCtx, o, t, 0); });
+        const el = o.id === 'karate', beat = Math.floor(time * 16), fade = Math.min(1, o.buff / 0.5) * (o.buff < 1 ? 0.6 + 0.4 * Math.sin(time * 24) : 1), k = fade * (el ? 0.35 + 0.65 * Math.abs(Math.sin(beat * 12.9898) * 43758.5 % 1) : 0.9 + 0.1 * Math.sin(time * 9));
+        haloCtx.setTransform(1, 0, 0, 1, 0, 0); haloCtx.globalCompositeOperation = 'source-in'; haloCtx.fillStyle = el ? '#3f6bff' : '#22bfff'; haloCtx.fillRect(0, 0, hw, hh);
+        // Las copias corridas se suman en chico y al final se agranda una sola vez (así no traba los celulares).
+        if (glowed.width !== hw || glowed.height !== hh) { glowed.width = hw; glowed.height = hh; } glowedCtx.globalCompositeOperation = 'source-over'; glowedCtx.clearRect(0, 0, hw, hh); glowedCtx.globalCompositeOperation = 'lighter';
+        const x0 = Math.max(0, Math.floor((W / 2 + (o.x - camX) * m - 1.8 * m) * Q)), x1 = Math.min(hw, Math.ceil(x0 + 3.6 * m * Q)); if (x1 <= x0) return;
+        for (const [r, a, n] of (el ? [[0.03, 0.12, 8], [0.075, 0.05, 10]] : [[0.035, 0.15, 8], [0.085, 0.085, 12], [0.15, 0.045, 14]]) as [number, number, number][]) for (let i = 0; i < n; i++) { const q = i / n * 6.2832, d = r * m * Q * (1 + 0.22 * Math.sin(time * 11 + i * 2.1)); glowedCtx.globalAlpha = a * k; glowedCtx.drawImage(halo, x0, 0, x1 - x0, hh, x0 + Math.cos(q) * d, Math.sin(q) * d - (el ? 0 : r * m * Q * 0.45), x1 - x0, hh); }
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glowed, x0, 0, x1 - x0, hh, x0 / Q, 0, (x1 - x0) / Q, hh / Q);
+        ctx.restore();
+      };
+      glowing(foe, other, time + 0.4); glowing(f, puppet, time);
       at({ x: 0 }, () => fx.under(ctx, time, bodies));
       if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
       fx.step(dt, shots, bodies); at({ x: 0 }, () => fx.over(ctx, time, bodies, shots));
       at({ x: 0 }, () => { drawBlood(ctx, blood); sparks = sparks.filter(s => { s.t += dt; return impact(ctx, s); }); });
+      // El pisotón: tiembla la cámara entera (el fondo, el piso y los dos), primero fuerte y después se va calmando.
+      quake = Math.max(0, quake - dt); if (quake > 0 && !reducedMotion.matches) {
+        const q = quake / 1.25, a = H * 0.034 * q * q, dx = a * (Math.sin(time * 71) + 0.5 * Math.sin(time * 113 + 1)) * 0.75, dy = a * (Math.sin(time * 83 + 2) + 0.5 * Math.cos(time * 127)), turn = 0.011 * q * q * Math.sin(time * 59), pad = 1 + 2.4 * (a * 1.6 + Math.abs(turn) * W * 0.5) / H;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.translate(W / 2 + dx, H / 2 + dy); ctx.rotate(turn); ctx.scale(pad, pad); ctx.drawImage(canvas, -W / 2, -H / 2); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      }
     },
     resize(w, h, ratio) { W = canvas.width = Math.max(1, Math.round(w * ratio)); H = canvas.height = Math.max(1, Math.round(h * ratio)); },
     setBones(on) { bones = on; },

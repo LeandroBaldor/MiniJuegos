@@ -6,13 +6,13 @@ import { TouchGrips } from './TouchGrips';
 import { pixelRatio } from './fitScreen';
 import { padKey, useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
-import { POWERS, characterOf, hurtFighter, isKick, isPower, newFighter, kindOf, noFighterInput, waitOf, type CharacterId, type FighterInput, type StageId } from './landFighters';
+import { POWERS, POWER_WAIT, characterOf, hurtFighter, isKick, isPower, newFighter, kindOf, noFighterInput, type CharacterId, type FighterInput, type StageId } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { POWER_TEXT, type PowerEvent } from './landFightersPowers';
 import { DAMAGE, FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 import type { FighterView } from './landFightersView';
 import { FACES } from './landFightersPics';
-import { playLofBell, playLofFall, playLofFight, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, preloadLofSounds, setLofLoop } from './sounds';
+import { keepLofPower, playLofBell, playLofFall, playLofFight, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, preloadLofSounds, setLofLoop } from './sounds';
 
 export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; stage: StageId; title: string; labels: [string, string] }
 // La sección Test: el reloj no corre, la energía se recupera sola y el rival se queda quieto.
@@ -38,7 +38,7 @@ const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3;
 const STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
 interface Hud { charge: [number, number]; buff: [boolean, boolean]; hp: [number, number]; clock: number; round: number; golden: boolean; phase: Match['phase'] }
 interface Banner { id: number; text: string; sub?: string; kind: 'round' | 'go' | 'ko' | 'end' }
-const hudOf = (m: Match): Hud => ({ charge: m.f.map(f => Math.floor((1 - f.charge / waitOf(f.id)) * 25) / 25) as [number, number], buff: m.f.map(f => f.buff > 0) as [boolean, boolean], hp: [percent(m.hp[0]), percent(m.hp[1])], clock: Math.ceil(m.clock), round: m.round, golden: m.golden, phase: m.phase });
+const hudOf = (m: Match): Hud => ({ charge: m.f.map(f => Math.floor((1 - f.charge / POWER_WAIT) * 25) / 25) as [number, number], buff: m.f.map(f => f.buff > 0) as [boolean, boolean], hp: [percent(m.hp[0]), percent(m.hp[1])], clock: Math.ceil(m.clock), round: m.round, golden: m.golden, phase: m.phase });
 
 // Las teclas de cada uno, para la ayuda.
 export function Controls({ two }: { two: boolean }) {
@@ -89,14 +89,15 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
       const sound = () => { const on = !document.hidden && !ended; setLofLoop('musica', on && live.current.test?.music !== false ? MUSIC * (live.current.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on && live.current.test?.crowd !== false ? crowd : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, kind: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind, sub });
       const name = (s: Side) => characterOf(ids[s]).name;
-      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type); };
+      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type, 'side' in e ? e.side : 0); };
+      const servo = (s: Side) => { if (metal(s)) playLofServo(kinds[s] === 'cyborg'); };
       const show = (e: MatchEvent) => {
         if (e.type === 'round') { say(e.golden ? 'ROUND DE ORO' : `ROUND ${e.round}`, 'round', e.golden ? 'El primero que pega, gana' : e.round === ROUNDS ? 'Último round' : undefined); crowd = CROWD; }
         else if (e.type === 'fight') { say('¡A PELEAR!', 'go'); playLofFight(); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 850); }
         else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame') power(e);
-        else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches') { if (kinds[e.side] === 'robot') playLofServo(); }
-        else if (e.type === 'swing') { playLofSwing(isKick(e.move)); if (kinds[e.side] === 'robot') playLofServo(); }
-        else if (e.type === 'jump') { if (kinds[e.side] === 'robot') playLofServo(); }
+        else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
+        else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
+        else if (e.type === 'jump') { servo(e.side); }
         else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft);
         else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.5 }); }
         else if (e.type === 'hit' && e.soft) v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.22 });
@@ -117,6 +118,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
           else if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock, threat: match.shots.some(s => s.side === 0 && !s.stuck) }, STEP);
           stepMatch(match, got, STEP); for (const e of takeEvents(match)) show(e);
         }
+        for (const s of [0, 1] as const) { const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || (f.buff > 0 && f.hurt !== 'ko')); }
         const loser = match.f.find(f => f.hurt === 'ko'); if (!loser) fell = false; if (loser && !fell && loser.hurtT > 0.52) { fell = true; playLofFall(); }
         const key = JSON.stringify(hudOf(match)); if (key !== shown) { shown = key; setHud(hudOf(match)); }
         if (isDone(match) && !ended) { ended = true; live.current.onEnd({ winner: match.winner!, how: match.how!, hp: [percent(match.hp[0]), percent(match.hp[1])], hits: [...match.hits], round: match.round }); }
@@ -124,7 +126,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
       };
       const loop = (now: number) => {
         frame = requestAnimationFrame(loop);
-        const dt = live.current.state === 'paused' ? 0 : Math.min(0.05, Math.max(0, now - last) / 1000); last = now;
+        const dt = live.current.state === 'paused' ? 0 : Math.min(0.05, Math.max(0, now - last) / 1000); last = now; if (live.current.state === 'paused') { keepLofPower(0, false); keepLofPower(1, false); }
         const real = dt ? advance(dt) : 0; v.setBones(!!live.current.test?.bones); v.render(match.f[0], match.f[1], time, real, match.shots);
       };
       if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
@@ -134,7 +136,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
       frame = requestAnimationFrame(loop); setState('playing');
       clean = () => { ro.disconnect(); clearInterval(timer); };
     }).catch(() => { if (!gone) setState('error'); });
-    return () => { gone = true; cancelAnimationFrame(frame); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
+    return () => { gone = true; cancelAnimationFrame(frame); keepLofPower(0, false); keepLofPower(1, false); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
   }, [ids, level, match, stage, two, touch, testing]);
 
   useEffect(() => {

@@ -31,6 +31,8 @@ const FLIGHT: Record<ShotKind, { life: number; r: number; speed: number }> = {
   missile: { life: 2.6, r: 0.12, speed: 8.5 }, bullet: { life: 0.75, r: 0.05, speed: 17 }, fire: { life: 1.5, r: 0.2, speed: 7.5 }, thorn: { life: 1.2, r: 0.07, speed: 11 }, bigFire: { life: 2, r: 0.36, speed: 6.2 },
   star: { life: 1.2, r: 0.1, speed: 11.5 }, bat: { life: 3, r: 0.16, speed: 5 }, sting: { life: 1.2, r: 0.07, speed: 11 }, acid: { life: 2.5, r: 0.12, speed: 6.5 }, grenade: { life: 9, r: 0.08, speed: 6.5 },
 };
+// Las granadas se reparten por el cuerpo: a qué altura (de 0 a 1) se pega cada una.
+export const GRENADE_AT = [0.74, 0.36, 0.84, 0.56, 0.16];
 const FALL = 9; // la gravedad del ácido y de las granadas
 // Cómo aplica el daño la pelea (`wound` en landFightersMatch.ts). `last`: el último de la tanda, el que lo voltea. `soft`: lastima sin voltear.
 export type Wound = (m: Match, side: Side, move: Power, x: number, y: number, dir: 1 | -1, o: { volley: number; last?: boolean; soft?: boolean; weak?: boolean }) => 'hit' | 'block' | 'none';
@@ -44,7 +46,7 @@ function launch(m: Match, side: Side, move: Power, i: number) {
   const drift = Math.max(-1, Math.min(1, ((i * 37) % 11) / 5 - 1)); // (cada uno sale un poco distinto, siempre igual)
   if (v.kind === 'missile') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3 + 0.4 * drift; }
   else if (v.kind === 'bat') { s.vx = f.face * 3; s.vy = 1.6 * drift + 0.8; }
-  else if (v.kind === 'acid' || v.kind === 'grenade') { const t = Math.max(0.28, T), aim = aimOf(foe) + 0.22 * drift; s.vx = f.face * far / t; s.vy = Math.max(-2, Math.min(4.6, (aim - y) / t + FALL * t / 2)); }
+  else if (v.kind === 'acid' || v.kind === 'grenade') { const t = Math.max(0.28, T), aim = v.kind === 'grenade' ? foe.y + heightOf(foe) * GRENADE_AT[i] : aimOf(foe) + 0.22 * drift; s.vx = f.face * far / t; s.vy = Math.max(-3.4, Math.min(4.6, (aim - y) / t + FALL * t / 2)); }
   else if (v.kind === 'bullet') s.vy = 0.5 * drift - 0.35;
   else s.vy = Math.max(-2.2, Math.min(2.2, (aimOf(foe) + 0.18 * drift - y) / Math.max(0.12, T))); // apunta al cuerpo
   m.shots.push(s); m.events.push({ type: 'shot', side, kind: v.kind, x, y });

@@ -1971,7 +1971,7 @@ export function stopKfuFireworks() {
 // con mucha reverberación y sin agudos, como si estuviera lejos.
 const LOF_FILES = import.meta.glob('./assets/fighters/sonidos/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const lof = (n: string) => LOF_FILES[`./assets/fighters/sonidos/${n}.mp3`];
-export function preloadLofSounds() { for (const url of Object.values(LOF_FILES)) loadSample(url); }
+export function preloadLofSounds() { for (const url of [...Object.values(LOF_FILES), invBazookaBoomUrl]) loadSample(url); }
 const lofTurn: Record<string, number> = {};
 const lofNext = (name: string, of: number) => `${name}-${(lofTurn[name] = ((lofTurn[name] ?? -1) + 1) % of) + 1}`; // (se alternan)
 const lofPlay = (name: string, volume: number, rate = 1) => { const url = lof(name); if (url) playSample(url, volume, 0, rate); };
@@ -1981,32 +1981,36 @@ export function playLofSplash(force: number) { lofPlay('salpicadura', 0.55 + 0.3
 let lofVoiceAt = -9;
 export function playLofPain() { const c = running(); if (!c || c.currentTime - lofVoiceAt < 0.4) return; lofVoiceAt = c.currentTime; lofPlay(lofNext('voz', 10), 0.6, lofVary(0.03)); }
 export function playLofSwing(kick: boolean) { lofPlay('velocidad', kick ? 0.6 : 0.5, kick ? 0.88 : lofVary(0.06)); }
-export function playLofServo() { lofPlay(lofNext('robot', 2), 0.4, lofVary(0.05)); }
+// Los movimientos de los robots y, más suave, de los cyborgs. Si está el archivo `robots-cyborgs` (el pedido del usuario), usa ese.
+export function playLofServo(cyborg = false) { const k = cyborg ? 0.6 : 1; if (lof('robots-cyborgs')) lofPlay('robots-cyborgs', 0.7 * k, lofVary(0.05)); else lofPlay(lofNext('robot', 2), 0.4 * k, lofVary(0.05)); }
 // robot: 1 los robots grandes, 0,45 los cyborgs, 0 los demás
 export function playLofStep(robot: number, land = false) { if (robot > 0) lofPlay(lofNext('paso-robot', 4), (land ? 0.95 : 0.65) * robot, lofVary(0.04)); else lofPlay(lofNext('paso', 4), land ? 0.6 : 0.36, lofVary(0.06)); }
-// Los ataques especiales (la tecla C): disparos, fuego, explosiones, electricidad…
-const lofAt: Record<string, number> = {};
-export function playLofPower(what: string) {
-  const c = running(); if (!c) return; const t = c.currentTime, v = () => 0.92 + Math.random() * 0.16; if (t - (lofAt[what] ?? -9) < (what === 'shot-acid' || what === 'boom-acid' ? 0.09 : 0.03)) return; lofAt[what] = t;
-  const boom = (k: number) => { tone(c, 'sine', 130 * v(), 34, t, 0.45 * k + 0.15, 1.1 * k); burst(c, 'lowpass', 900 * v(), t, 0.4 * k + 0.1, 1.1 * k); burst(c, 'highpass', 2200, t, 0.09, 0.35 * k); };
+// Los ataques especiales (la tecla C), con los sonidos del usuario (`ataque-…`, 27/12/2026), recortados para que caigan justo con
+// el movimiento. Los de Red Destroyer y Ranger todavía no llegaron: están hechos con código. Las explosiones, las de Invasión.
+// `long`: suena mientras dura el ataque (ver `keepLofPower`).
+const LOF_POWER: Record<string, { file: string; volume: number; every?: number; long?: boolean; vary?: number }> = {
+  'shot-star': { file: 'ataque-ninja', volume: 0.9, vary: 0.05 }, quake: { file: 'ataque-champ', volume: 1.5 }, flame: { file: 'ataque-cyborg', volume: 1, long: true }, 'shot-bat': { file: 'ataque-dracula', volume: 0.95, every: 2 },
+  aura: { file: 'ataque-duro', volume: 1, long: true }, leap: { file: 'ataque-shark', volume: 1 }, 'shot-bullet': { file: 'ataque-f11', volume: 1, every: 3.4, long: true }, 'shot-bigFire': { file: 'ataque-inferno', volume: 1.1 },
+  electric: { file: 'ataque-karate', volume: 0.85, long: true }, 'start-mouthSpikes': { file: 'ataque-mantis', volume: 1 }, 'shot-acid': { file: 'ataque-mutante', volume: 1.1, every: 1 }, 'shot-sting': { file: 'ataque-spider', volume: 0.7, vary: 0.05 }, 'shot-fire': { file: 'ataque-tony', volume: 0.85, vary: 0.04 },
+};
+const lofAt: Record<string, number> = {}, lofLong: ({ src: AudioBufferSourceNode; gain: GainNode } | undefined)[] = [];
+export function playLofPower(what: string, side: 0 | 1) {
+  const c = running(); if (!c) return; const t = c.currentTime, own = LOF_POWER[what], key = `${what}${side}`, v = () => 0.92 + Math.random() * 0.16;
+  if (t - (lofAt[key] ?? -9) < (own?.every ?? (what === 'boom-acid' ? 0.09 : 0.03))) return; lofAt[key] = t;
+  if (own) {
+    if (!own.long) { lofPlay(own.file, own.volume, lofVary(own.vary ?? 0)); return; }
+    keepLofPower(side, false); const url = lof(own.file), buffer = samples.get(url); if (!(buffer instanceof AudioBuffer)) { loadSample(url); return; }
+    const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = own.volume; src.connect(gain).connect(out(c)); src.start(); lofLong[side] = { src, gain }; return;
+  }
+  const boom = (k: number) => { if (playSample(invBazookaBoomUrl, k)) return; tone(c, 'sine', 130 * v(), 34, t, 0.45 * k + 0.15, 1.1 * k); burst(c, 'lowpass', 900 * v(), t, 0.4 * k + 0.1, 1.1 * k); };
   if (what === 'shot-missile') { burst(c, 'bandpass', 900 * v(), t, 0.45, 0.8); burst(c, 'highpass', 3000, t, 0.12, 0.3); tone(c, 'sawtooth', 190 * v(), 520, t, 0.32, 0.1); }
-  else if (what === 'shot-bullet') { burst(c, 'highpass', 1500 * v(), t, 0.055, 0.5); burst(c, 'lowpass', 520, t, 0.07, 0.7); tone(c, 'square', 210 * v(), 70, t, 0.05, 0.12); }
-  else if (what === 'shot-fire') { burst(c, 'bandpass', 620 * v(), t, 0.4, 0.95); burst(c, 'lowpass', 260, t, 0.3, 0.6); }
-  else if (what === 'shot-bigFire') { burst(c, 'lowpass', 480, t, 0.9, 1.3); burst(c, 'bandpass', 900, t, 0.6, 0.7); tone(c, 'sawtooth', 78, 42, t, 0.7, 0.4); }
-  else if (what === 'shot-thorn' || what === 'shot-sting') { burst(c, 'bandpass', 2600 * v(), t, 0.09, 0.8); tone(c, 'triangle', 720 * v(), 260, t, 0.1, 0.22); }
-  else if (what === 'shot-star') { burst(c, 'highpass', 4200 * v(), t, 0.11, 0.45); tone(c, 'triangle', 2700 * v(), 1900, t, 0.16, 0.13); }
-  else if (what === 'shot-bat') { for (let i = 0; i < 3; i++) tone(c, 'square', (2900 + 500 * i) * v(), 3900, t + i * 0.055, 0.05, 0.045); for (let i = 0; i < 4; i++) burst(c, 'lowpass', 500, t + i * 0.06, 0.05, 0.4); }
-  else if (what === 'shot-acid') { burst(c, 'bandpass', 700 * v(), t, 0.13, 0.7); tone(c, 'sine', 240 * v(), 480, t, 0.1, 0.22); }
   else if (what === 'shot-grenade') { burst(c, 'lowpass', 700, t, 0.1, 0.9); tone(c, 'sine', 210 * v(), 90, t, 0.13, 0.6); }
   else if (what === 'stick') { tone(c, 'square', 1250, 1250, t, 0.05, 0.1); burst(c, 'bandpass', 1800, t, 0.05, 0.5); }
-  else if (what === 'boom-missile' || what === 'boom-grenade') boom(0.9); else if (what === 'boom-bigFire') boom(1.2); else if (what === 'boom-fire') boom(0.6);
+  else if (what === 'boom-missile' || what === 'boom-grenade') boom(0.75); else if (what === 'boom-bigFire') boom(1.1); else if (what === 'boom-fire') boom(0.45);
   else if (what === 'boom-acid') { burst(c, 'highpass', 3200 * v(), t, 0.4, 0.22); burst(c, 'lowpass', 600, t, 0.08, 0.5); }
-  else if (what === 'quake') { tone(c, 'sine', 88, 24, t, 1.1, 1.6); burst(c, 'lowpass', 210, t, 1, 1.7); burst(c, 'lowpass', 1200, t, 0.16, 0.9); }
-  else if (what === 'electric') { for (let i = 0; i < 9; i++) { const at = t + i * 0.06 + Math.random() * 0.03; burst(c, 'highpass', 2600 + Math.random() * 2500, at, 0.05, 0.5); tone(c, 'sawtooth', 110 + Math.random() * 90, 60, at, 0.06, 0.2); } }
-  else if (what === 'aura') { tone(c, 'sine', 180, 720, t, 0.7, 0.35); tone(c, 'triangle', 270, 1080, t, 0.7, 0.18); burst(c, 'bandpass', 1300, t, 0.7, 0.5); }
-  else if (what === 'leap') { burst(c, 'bandpass', 800, t, 0.5, 1); tone(c, 'sawtooth', 120, 420, t, 0.35, 0.14); }
-  else if (what === 'flame') { for (let i = 0; i < 8; i++) burst(c, 'lowpass', 700 + Math.random() * 500, t + i * 0.19, 0.3, 0.75); burst(c, 'bandpass', 1500, t, 1.5, 0.4); }
 }
+// Si el ataque se corta (lo golpearon, pausa, salir), su sonido también.
+export function keepLofPower(side: 0 | 1, on: boolean) { const l = lofLong[side]; if (on || !l) return; lofLong[side] = undefined; if (!ctx) return; l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05); try { l.src.stop(ctx.currentTime + 0.4); } catch { /* ya paró */ } if (lofAt['shot-bullet' + side]) lofAt['shot-bullet' + side] = -9; }
 export function playLofFight() { lofPlay('fight', 1); }
 export function playLofGameOver() { unlockSounds(); lofPlay('gameover', 1); }
 // La música de la pelea y el público, en vuelta. level 0: se van apagando.
