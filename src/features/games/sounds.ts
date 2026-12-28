@@ -2011,7 +2011,21 @@ export function playLofPower(what: string, side: 0 | 1) {
 }
 // Si el ataque se corta (lo golpearon, pausa, salir), su sonido también.
 export function keepLofPower(side: 0 | 1, on: boolean) { const l = lofLong[side]; if (on || !l) return; lofLong[side] = undefined; if (!ctx) return; l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05); try { l.src.stop(ctx.currentTime + 0.4); } catch { /* ya paró */ } if (lofAt['shot-bullet' + side]) lofAt['shot-bullet' + side] = -9; }
-export function playLofFight() { lofPlay('fight', 1); }
+// El conteo antes de cada round ("3, 2, 1, FIGHT!") y las voces de los luchadores (varias frases por personaje: se eligen al azar sin repetir la última).
+const LOF_VOICES = import.meta.glob('./assets/fighters/voces/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const lofVoices = (id: string) => Object.keys(LOF_VOICES).filter(k => k.startsWith(`./assets/fighters/voces/${id}-`)).map(k => LOF_VOICES[k]);
+export function preloadLofVoices(ids: readonly string[]) { for (const id of ids) for (const url of lofVoices(id)) loadSample(url); }
+export const lofCountReady = () => samples.get(lof('conteo')) instanceof AudioBuffer;
+const lofSaid: Record<string, string> = {}, lofSpeech: Record<string, { src: AudioBufferSourceNode; gain: GainNode; end: number } | undefined> = {};
+function lofSay(key: string, url: string, volume: number) {
+  const c = running(), buffer = samples.get(url); if (!c || !(buffer instanceof AudioBuffer)) { loadSample(url); return; }
+  hushLof(key); const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = volume; src.connect(gain).connect(out(c)); src.start(); lofSpeech[key] = { src, gain, end: c.currentTime + buffer.duration };
+}
+export function playLofCount() { lofSay('conteo', lof('conteo'), 1); }
+export function playLofVoice(id: string, side: 0 | 1) { const all = lofVoices(id), other = all.filter(u => u !== lofSaid[id]), from = other.length ? other : all; if (!from.length) return; const url = from[Math.floor(Math.random() * from.length)]; lofSaid[id] = url; lofSay(`voz${side}`, url, 0.95); }
+// Corta las voces y el conteo (pausa, salir).
+export function hushLof(key?: string) { for (const k of key ? [key] : Object.keys(lofSpeech)) { const l = lofSpeech[k]; lofSpeech[k] = undefined; if (!l || !ctx) continue; l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); try { l.src.stop(ctx.currentTime + 0.3); } catch { /* ya paró */ } } }
+const lofTalking = () => !!ctx && Object.values(lofSpeech).some(l => l && l.end > ctx!.currentTime);
 export function playLofGameOver() { unlockSounds(); lofPlay('gameover', 1); }
 // La música de la pelea y el público, en vuelta. level 0: se van apagando.
 const lofLoops: Record<string, { src: AudioBufferSourceNode; gain: GainNode } | undefined> = {};
@@ -2025,10 +2039,10 @@ export function setLofLoop(name: 'musica' | 'publico', level: number) {
     const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; src.loop = true; gain.gain.value = 0; src.connect(gain).connect(out(c)); src.start();
     l = lofLoops[name] = { src, gain };
   }
-  l.gain.gain.setTargetAtTime(level, c.currentTime, 0.5);
+  const quiet = lofTalking(); l.gain.gain.setTargetAtTime(level * (quiet ? 0.5 : 1), c.currentTime, quiet ? 0.12 : 0.5); // (baja un poco cuando habla alguien)
 }
-export function playLofBell(times = 1) {
+export function playLofBell(times = 1, k = 1) {
   const c = running(); if (!c) return;
-  for (let i = 0; i < times; i++) { const t = c.currentTime + i * 0.3; tone(c, 'triangle', 1180, 1160, t, 1.3, 0.34); tone(c, 'sine', 2790, 2760, t, 0.8, 0.14); tone(c, 'sine', 3960, 3900, t, 0.35, 0.08); burst(c, 'highpass', 4000, t, 0.03, 0.25); }
+  for (let i = 0; i < times; i++) { const t = c.currentTime + i * 0.3; tone(c, 'triangle', 1180, 1160, t, 1.3, 0.34 * k); tone(c, 'sine', 2790, 2760, t, 0.8, 0.14 * k); tone(c, 'sine', 3960, 3900, t, 0.35, 0.08 * k); burst(c, 'highpass', 4000, t, 0.03, 0.25 * k); }
 }
 export function playLofFall() { const c = running(); if (!c) return; const t = c.currentTime; tone(c, 'sine', 95, 32, t, 0.4, 1.2); burst(c, 'lowpass', 340, t, 0.28, 0.9); }

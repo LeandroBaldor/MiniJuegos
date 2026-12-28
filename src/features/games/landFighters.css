@@ -166,6 +166,7 @@
 .lof-banner { position: absolute; left: 0; right: 0; top: 17%; z-index: 4; color: #fff; font: 900 clamp(2rem, 7vw, 5.6rem)/1.05 var(--lof-font); letter-spacing: .06em; text-align: center; text-shadow: 0 0 18px #3b82f6, 0 4px 0 #0b1a3a, 0 8px 18px #000; pointer-events: none; animation: lofBanner .32s ease-out; }
 .lof-banner small { display: block; margin-top: .5rem; color: var(--lof-gold2); font-size: clamp(.85rem, 2vw, 1.4rem); text-shadow: 0 2px 6px #000, 0 0 10px #000; }
 .lof-banner--end { font-size: clamp(1.4rem, 4.4vw, 3.4rem); }
+.lof-banner--count { font-size: clamp(4.5rem, 17vw, 12rem); }
 .lof-banner--go { color: #fde68a; }
 .lof-banner--ko { color: #f87171; font-size: clamp(3.4rem, 13vw, 10rem); text-shadow: 0 0 22px #ef4444, 0 6px 0 #3a0b0b, 0 10px 22px #000; }
 @keyframes lofBanner { from { opacity: 0; transform: scale(1.8); } }

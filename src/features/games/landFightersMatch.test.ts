@@ -3,7 +3,7 @@ import { ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
-import { BREAK_T, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+import { BREAK_T, COUNT, COUNT_AT, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, TALK_EVERY, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 
 const DT = 1 / 120, none = noFighterInput;
 const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -40,6 +40,21 @@ describe('Land of Fighters: la pelea', () => {
     run(m, BREAK_T + INTRO_T); expect(m.round).toBe(2); expect(m.phase).toBe('fight'); expect(m.hp).toEqual([70, 55]); // (la energía no se recupera)
     run(m, ROUND_TIME + BREAK_T + INTRO_T); expect(m.round).toBe(3);
     const ev = run(m, ROUND_TIME + 0.5); expect(ev.some(e => e.type === 'over')).toBe(true); expect([m.winner, m.how]).toEqual([0, 'points']); run(m, 5); expect(m.f[1].hurt).toBe('ko'); expect(m.f[1].y).toBe(0); expect(isDone(m)).toBe(true);
+  });
+  it('antes de cada round cuenta 3, 2, 1, FIGHT y recién ahí suena la campana', () => {
+    const m = newMatch(['tony', 'champ']);
+    for (let round = 1; round <= ROUNDS; round++) {
+      expect(m.round).toBe(round); const ev = run(m, INTRO_T - 0.05 - m.phaseT); expect(m.phase).toBe('intro');
+      expect(ev.filter(e => e.type === 'count').map(e => (e as { n: number }).n)).toEqual([3, 2, 1]); expect(ev[ev.length - 1].type).toBe('fight'); expect(COUNT_AT + COUNT[3]).toBeLessThan(INTRO_T);
+      expect(run(m, 0.1).some(e => e.type === 'start')).toBe(true); expect(m.phase).toBe('fight');
+      if (round < ROUNDS) { run(m, ROUND_TIME); run(m, BREAK_T - m.phaseT + 0.005); }
+    }
+  });
+  it('cada luchador habla cada 15 segundos, por turnos, en los tres rounds', () => {
+    const m = newMatch(['tony', 'champ']), said: [number, number][] = []; run(m, INTRO_T + 0.01);
+    while (m.phase === 'fight') { for (const e of run(m, 0.1)) if (e.type === 'talk') said.push([e.side, m.phaseT]); }
+    expect(said.map(x => x[0])).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
+    for (let i = 2; i < said.length; i++) expect(said[i][1] - said[i - 2][1]).toBeCloseTo(TALK_EVERY, 0);
   });
   it('un golpe baja la energía, tira para atrás y salpica para ese lado', () => {
     for (const k of ['punch', 'kick'] as const) {

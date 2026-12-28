@@ -7,12 +7,16 @@ import { buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, i
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 1.25;
 // Cuánto saca cada golpe comparado con la tabla HITS: poquito, para que una pelea pareja llegue al tercer round.
 export const DAMAGE = 0.45;
-export const INTRO_T = 2.3, FIGHT_AT = 1.45, BREAK_T = 3.4, KO_T = 4, POINTS_T = 3.6;
+// Antes de cada round: el cartel, el conteo grabado (COUNT_AT: cuándo arranca; COUNT: en qué momento de la grabación dice 3, 2, 1 y FIGHT) y, al terminar, la campana.
+export const COUNT_AT = 1, COUNT = [0.06, 1.15, 2.05, 2.86] as const, INTRO_T = COUNT_AT + 3.8;
+// Las voces: cada luchador habla cada 15 segundos, turnándose para no pisarse (TALK_AT: la primera vez de cada uno).
+export const TALK_EVERY = 15, TALK_AT = [2, 9.5] as const;
+export const BREAK_T = 3.4, KO_T = 4, POINTS_T = 3.6;
 const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55, BLOCKED = 0.12, BLOCKED_POWER = 0.3, PACE = 0.72, SLAM_DOWN = 0.32; // (PACE: metros por paso; SLAM_DOWN: cuándo empieza a bajar el brazo después del gancho)
 
 export type Side = 0 | 1;
 export type MatchEvent =
-  | { type: 'round'; round: number; golden: boolean } | { type: 'fight' } | { type: 'bell' } | { type: 'warning' }
+  | { type: 'round'; round: number; golden: boolean } | { type: 'count'; n: number } | { type: 'fight' } | { type: 'start' } | { type: 'talk'; side: Side } | { type: 'bell' } | { type: 'warning' }
   | { type: 'swing'; side: Side; move: Move }
   | { type: 'step'; side: Side; soft: boolean } | { type: 'jump'; side: Side }
   | { type: 'block'; side: Side; move: Move; x: number; y: number; dir: number } // side: el que bloqueó
@@ -117,8 +121,9 @@ export const isDone = (m: Match) => m.phase === 'over' && m.phaseT >= overTime(m
 export function stepMatch(m: Match, inputs: [FighterInput, FighterInput], dt: number) {
   if (m.stop > 0) { m.stop -= dt; return; }
   const was = m.phaseT; m.phaseT += dt;
-  if (m.phase === 'intro') { if (was < FIGHT_AT && m.phaseT >= FIGHT_AT) m.events.push({ type: 'fight' }); if (m.phaseT >= INTRO_T - 0.4) { m.phase = 'fight'; m.phaseT = 0; } }
+  if (m.phase === 'intro') { COUNT.forEach((at, i) => { if (was < COUNT_AT + at && m.phaseT >= COUNT_AT + at) m.events.push(i < 3 ? { type: 'count', n: 3 - i } : { type: 'fight' }); }); if (m.phaseT >= INTRO_T) { m.phase = 'fight'; m.phaseT = 0; m.events.push({ type: 'start' }); } }
   else if (m.phase === 'fight') {
+    for (const s of [0, 1] as const) if (Math.floor((was - TALK_AT[s]) / TALK_EVERY) < Math.floor((m.phaseT - TALK_AT[s]) / TALK_EVERY) && m.phaseT >= TALK_AT[s]) m.events.push({ type: 'talk', side: s });
     if (!m.golden) {
       const old = m.clock; m.clock = Math.max(0, m.clock - dt); if (old > 10 && m.clock <= 10) m.events.push({ type: 'warning' });
       if (m.clock <= 0) {
