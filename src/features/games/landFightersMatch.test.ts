@@ -83,7 +83,7 @@ describe('Land of Fighters: la pelea', () => {
 
 describe('Land of Fighters: los ataques especiales (tecla C)', () => {
   const use = (id: CharacterId, gap: number, foe: Partial<FighterInput> = {}) => { const m = ready([id, id === 'tony' ? 'duro' : 'tony'], gap), ev = run(m, 5.5, t => [{ power: t > 0.1 && t < 0.15 }, foe]); return { m, ev, lost: FULL - m.hp[1] }; };
-  const shots: Partial<Record<CharacterId, [string, number]>> = { red: ['missile', 5], f11: ['bullet', 30], tony: ['fire', 3], mantis: ['thorn', 5], inferno: ['bigFire', 1], ninja: ['star', 5], verde: ['star', 5], dracula: ['bat', 5], mutante: ['acid', 8], ranger: ['grenade', 5], spider: ['sting', 5] };
+  const shots: Partial<Record<CharacterId, [string, number]>> = { red: ['missile', 5], f11: ['bullet', 30], tony: ['fire', 5], mantis: ['thorn', 5], inferno: ['bigFire', 1], ninja: ['star', 5], verde: ['star', 5], dracula: ['bat', 5], mutante: ['acid', 8], ranger: ['grenade', 5], spider: ['sting', 5] };
   it('cada uno tiene el suyo, y tira lo que corresponde', () => {
     for (const c of CHARACTERS) { const { ev } = use(c.id, 2.2), s = shots[c.id], out = ev.flatMap(e => (e.type === 'shot' ? [e.kind] : [])); expect(out).toEqual(s ? Array(s[1]).fill(s[0]) : []); }
     expect(use('champ', 3).ev.some(e => e.type === 'quake')).toBe(true); expect(use('cyborg', 2).ev.some(e => e.type === 'flame')).toBe(true); expect(use('shark', 3).ev.some(e => e.type === 'leap')).toBe(true);
@@ -91,10 +91,10 @@ describe('Land of Fighters: los ataques especiales (tecla C)', () => {
   it('todos lastiman, y con la guardia sacan mucho menos', () => {
     for (const c of CHARACTERS) if (POWERS[c.id] !== 'electric' && POWERS[c.id] !== 'aura') { const open = use(c.id, 2.2), guard = use(c.id, 2.2, { block: true }); expect(open.lost).toBeGreaterThan(4); expect(guard.lost).toBeGreaterThan(0); expect(guard.lost).toBeLessThan(open.lost * 0.45); }
   });
-  it('Karate Man y El Duro pegan el doble durante cinco segundos', () => {
+  it('Karate Man y El Duro pegan el doble durante diez segundos', () => {
     for (const id of ['karate', 'duro'] as const) {
       const hit = (power: boolean, at: number) => { const m = ready([id, 'champ']); run(m, at, t => [{ power: power && t > 0.1 && t < 0.15 }, {}]); m.f[0].x = -0.45; m.f[1].x = 0.45; run(m, 0.6, once('punch')); return FULL - m.hp[1]; };
-      const plain = hit(false, 2); expect(hit(true, 2)).toBeCloseTo(plain * 2, 5); expect(hit(true, 6)).toBeCloseTo(plain, 5);
+      const plain = hit(false, 2); for (const at of [2, 9.5]) expect(hit(true, at)).toBeCloseTo(plain * 2, 5); expect(hit(true, 11)).toBeCloseTo(plain, 5);
     }
   });
   it('las granadas quedan pegadas y explotan a los dos segundos', () => {

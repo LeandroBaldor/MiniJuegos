@@ -83,14 +83,14 @@ const CLIPS: Record<Move, Clip> = {
     [0.31, { handL: [0.03, 0.035, 0.4], thL: [-0.5, 0.8, -0.3], elbL: [0.4, -1, 0], footL: [0.1, 0.04, 0.36] }],
     [0.42, back],
   ],
-  // El gancho: se hunde sobre la pierna de atrás, gira la cadera y el puño de atrás sube derecho por delante de la cara del rival.
+  // El gancho: se hunde sobre la pierna de adelante y el puño de adelante baja a la cintura; la cadera gira y lo sube derecho por delante de la cara del rival.
   upper: [
     [0, back],
-    [0.09, { hips: [-0.01, 0.79, 0], hipsR: [-0.95, 0.24, 0], chestR: [-0.12, 0.34, 0.12], handR: [-0.16, -0.42, 0.2], elbR: [-0.6, -0.8, -0.4], thR: [0.5, 0.3, 0.8], handL: [0.05, -0.02, 0.24], look: [0, 0.1, 0] }],
-    [0.16, { handR: [-0.08, -0.12, 0.46], elbR: [-0.4, -1, 0.1], hips: [0.02, 0.87, 0.1], hipsR: [-0.1, 0.05, 0], chestR: [0.35, 0.05, -0.05], turnR: [-0.2, 0.7, 0], poleR: [0.05, 0, 1] }],
-    [0.2, { handR: [0.01, 0.24, 0.62], elbR: [-0.35, -1, 0.3], thR: [0.7, 0.2, -0.8], hips: [0.03, 0.935, 0.12], hipsR: [0.18, -0.06, 0], chestR: [0.55, -0.12, -0.08], turnR: [-0.1, 0.95, 0], handL: [0.09, 0.055, 0.21], elbL: [0.55, -1, 0], look: [0.05, -0.14, 0] }],
-    [0.32, { handR: [0.02, 0.36, 0.55], elbR: [-0.35, -1, 0.3], thR: [0.7, 0.2, -0.8], hips: [0.03, 0.945, 0.12], hipsR: [0.2, -0.08, 0], chestR: [0.55, -0.16, -0.08], turnR: [-0.1, 0.98, 0], handL: [0.09, -0.08, 0.16], look: [0.05, -0.18, 0] }],
-    [0.48, { handR: [-0.06, 0.02, 0.3], elbR: [-0.6, -1, 0.05], hips: [0.01, 0.9, 0.03], hipsR: [-0.42, 0.06, 0], chestR: [0.25, 0.1, 0] }],
+    [0.09, { hips: [0.02, 0.79, 0.04], hipsR: [-0.4, 0.24, 0], chestR: [0.3, 0.34, -0.1], handL: [0.1, -0.46, 0.26], elbL: [0.5, -0.8, -0.4], thL: [-0.5, 0.3, 0.8], handR: [-0.08, 0.02, 0.2], look: [0, 0.1, 0] }],
+    [0.16, { handL: [0.06, -0.12, 0.5], elbL: [0.35, -1, 0.1], hips: [0.02, 0.87, 0.1], hipsR: [-0.8, 0.05, 0], chestR: [-0.1, 0.05, 0.05], turnR: [-0.8, 0.7, 0], poleR: [-0.4, 0, 1] }],
+    [0.2, { handL: [0.02, 0.38, 0.52], elbL: [0.3, -1, 0.3], thL: [-0.7, 0.2, -0.8], hips: [0.02, 0.935, 0.12], hipsR: [-1, -0.06, 0], chestR: [-0.32, -0.12, 0.08], turnR: [-0.9, 0.95, 0], handR: [-0.1, 0.03, 0.18], look: [0.02, -0.14, 0] }],
+    [0.32, { handL: [0.02, 0.54, 0.4], elbL: [0.3, -1, 0.3], thL: [-0.7, 0.2, -0.8], hips: [0.02, 0.945, 0.12], hipsR: [-1.02, -0.08, 0], chestR: [-0.34, -0.16, 0.08], turnR: [-0.9, 0.98, 0], handR: [-0.1, -0.08, 0.16], look: [0.02, -0.18, 0] }],
+    [0.48, { handL: [0.04, 0.02, 0.4], elbL: [0.4, -1, 0], hips: [0.01, 0.9, 0.03], hipsR: [-0.82, 0.06, 0], chestR: [0, 0.1, 0] }],
     [0.66, back],
   ],
   // Patada alta de costado con la pierna de adelante: carga el peso atrás, sube la rodilla, gira la cadera y estira.
@@ -130,14 +130,16 @@ const CLIPS: Record<Move, Clip> = {
     [0.64, { hips: [0, 0.94, 0], hipsR: [-0.4, 0.2, 0], chestR: [0.1, 0.25, 0], look: [0, 0.1, 0], footR: [-0.13, 0.5, 0.12], poleR: [-0.2, 0.5, 0.9], freeR: [0, 0.6, 0], footL: [0.11, 0.42, 0.28], freeL: [0, 0.6, 0], handL: [0.14, -0.12, 0.34], handR: [-0.18, -0.16, 0.22] }],
     [0.86, { hips: [0, 0.9, 0], hipsR: [-0.66, 0.14, 0], footR: [-0.15, 0.06, -0.18], poleR: [-0.5, 0.1, 0.9], freeR: [0.8, 0.4, 0], footL: [0.11, 0.05, 0.26], freeL: [0.8, 0.3, 0], handL: [0.05, -0.06, 0.34], handR: [-0.12, -0.1, 0.2] }],
   ],
-  // El martillazo: desde arriba del gancho carga el puño por detrás de la cabeza y lo baja, con todo el cuerpo, sobre el rival.
+  // El martillazo: con el mismo brazo del gancho, arriba de todo se arquea y lleva el puño por detrás de la cabeza, queda un instante
+  // suspendido y lo baja en un arco grande, doblando todo el cuerpo, hasta terminar agazapado. El brazo va en landFightersArms.ts.
   slam: [
     [0, {}],
-    [0.08, { hips: [0, 0.95, 0], hipsR: [-0.35, -0.15, 0], chestR: [-0.1, -0.32, 0], look: [0, 0.1, 0], handR: [-0.12, 0.55, 0.02], elbR: [-0.6, 0.2, 0.9], thR: [0.7, 0.2, -0.8], handL: [0.12, -0.02, 0.32] }],
-    [0.21, { hips: [0, 0.94, 0.08], hipsR: [0.1, 0.34, 0], chestR: [0.5, 0.46, -0.05], look: [0, 0.35, 0], handR: [0, -0.22, 0.98], elbR: [-0.7, 0.4, 0], thR: [1, 0.1, 0], handL: [0.2, -0.2, 0.05], elbL: [0.7, -0.6, -0.5] }],
-    [0.3, { hips: [0, 0.92, 0.08], hipsR: [0.15, 0.5, 0], chestR: [0.55, 0.62, -0.05], look: [0, 0.45, 0], handR: [0.02, -0.62, 0.74], elbR: [-0.7, 0.3, 0.3], thR: [1, 0.1, 0], handL: [0.22, -0.25, -0.1] }],
-    [0.4, { hipsR: [0.1, 0.45, 0], chestR: [0.5, 0.55, 0], handR: [0.02, -0.62, 0.68], elbR: [-0.7, 0.2, 0], thR: [1, 0.1, 0], handL: [0.2, -0.2, 0.05] }],
-    [0.56, { hips: [0, 0.88, 0], hipsR: [-0.6, 0.16, 0], chestR: [0.16, 0.2, 0], look: [-0.06, 0.1, 0], handR: [-0.1, -0.12, 0.24], elbR: [-0.62, -1, 0.05], thR: [0.45, 0.85, -0.35], handL: [0.03, -0.06, 0.35], elbL: [0.35, -1, -0.05] }],
+    [0.18, { hips: [0, 0.95, -0.02], hipsR: [-0.6, -0.2, 0], chestR: [0.2, -0.4, 0], look: [0, 0.15, 0], handL: [0.08, 0.55, 0.1], thL: [-0.7, 0.2, -0.8], handR: [-0.1, -0.02, 0.3] }],
+    [0.28, { hips: [0, 0.95, -0.03], hipsR: [-0.55, -0.26, 0], chestR: [0.25, -0.46, 0], look: [0, 0.2, 0], handL: [0.08, 0.55, 0.08], thL: [-0.7, 0.2, -0.8] }],
+    [0.48, { hips: [0, 0.9, 0.08], hipsR: [-0.95, 0.34, 0], chestR: [-0.3, 0.44, 0.05], look: [0, 0.3, 0], handL: [0.03, -0.1, 1], elbL: [0.7, 0.4, 0], thL: [-1, 0.1, 0], handR: [-0.2, -0.2, 0.05] }],
+    [0.62, { hips: [0, 0.78, 0.1], hipsR: [-1, 0.52, 0], chestR: [-0.35, 0.66, 0.05], look: [0, 0.3, 0], handL: [0.03, -0.62, 0.74], elbL: [0.7, 0.3, 0.3], thL: [-1, 0.1, 0], footL: [0.12, 0.022, 0.42], footR: [-0.16, 0.022, -0.3], turnR: [-1, 0.6, 0], handR: [-0.22, -0.25, -0.05] }],
+    [0.78, { hips: [0, 0.76, 0.09], hipsR: [-1, 0.5, 0], chestR: [-0.33, 0.62, 0], look: [0, 0.2, 0], handL: [0.03, -0.62, 0.7], thL: [-1, 0.1, 0], footL: [0.12, 0.022, 0.42], footR: [-0.16, 0.022, -0.3], turnR: [-1, 0.6, 0], handR: [-0.2, -0.2, 0.05] }],
+    [1.02, back],
   ],
   // Las dos piernas juntas: las recoge contra el pecho y las estira de golpe, con el cuerpo acostado en el aire (`spinOf`).
   dropKick: [
@@ -159,7 +161,7 @@ const CLIPS: Record<Move, Clip> = {
     [0.44, { ...PLANTED, hips: [0, 0.82, 0.04], hipsR: [-0.25, 0.16, 0], chestR: [0.12, 0.2, 0], handL: [0.12, 0.07, 1.02], handR: [-0.1, -0.17, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }],
     [3.45, { ...PLANTED, hips: [0, 0.82, -0.02], hipsR: [-0.25, 0.12, 0], chestR: [0.12, 0.14, 0], handL: [0.12, 0.08, 1.02], handR: [-0.1, -0.16, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }], [3.85, back],
   ],
-  firePunches: flurry([0.3, 0.62, 0.94], 1.4),
+  firePunches: flurry([0.3, 0.57, 0.84, 1.11, 1.38], 1.8),
   starPunches: flurry([0.24, 0.46, 0.68, 0.9], 1.35),
   stomp: [ // carga el peso atrás, levanta la rodilla hasta el pecho y la descarga con todo el cuerpo
     [0, back], [0.18, { hips: [-0.02, 0.83, -0.07], hipsR: [-0.7, 0.18, 0], chestR: [0.1, 0.24, 0], handL: [0.1, -0.2, 0.3], handR: [-0.14, -0.22, 0.18] }],
@@ -421,7 +423,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
     p[at('chestR', 1)] += 0.13 * load + (kick ? -0.14 : 0.07) * drive;
     if (kick) p[at('hipsR', 0)] += p[at('hipsR', 0)] * 0.16 * drive;
     else {
-      const rear = f.move === 'upper' || f.move === 'slam' || f.move === 'lowCross';
+      const rear = f.move === 'lowCross';
       p[at('chestR', 0)] += (rear ? 1 : -1) * (0.19 * drive - 0.21 * load);
       p[at(rear ? 'handR' : 'handL', 2)] += 0.09 * drive - 0.13 * load;
     }
@@ -434,7 +436,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
         const j = at(key, i);
         p[j] += (goal[i] - p[j]) * lift;
       }
-      p[at('handR', 1)] += 0.15 * lift;
+      p[at('handL', 1)] += 0.15 * lift;
     }
   }
   return p;
@@ -444,7 +446,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 34, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;

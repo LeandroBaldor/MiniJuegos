@@ -139,7 +139,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
-    if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) ? f.move : null, dt); poseArms(m, R, f.face, arms); }
+    if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) || f.move === 'slam' ? f.move : null, dt); poseArms(m, R, f.face, arms); }
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
     last = m;
     // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
@@ -148,7 +148,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     const pivot = [m.waist[0] / R.px, m.waist[1] / R.px], near: Side = f.face > 0 ? 'R' : 'L';
     if (dt > 0) {
       trail = trail.filter(p => (p.t += dt) < 0.2);
-      if (f.move && isSpecial(f.move) && f.moveT > 0.09 && f.moveT < (f.move === 'slam' ? 0.33 : 0.44)) { const tip = f.move === 'slam' ? m.fist[near] : m.ankle[near], x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); }
+      if (f.move && isSpecial(f.move) && f.moveT > (f.move === 'slam' ? 0.27 : 0.09) && f.moveT < (f.move === 'slam' ? 0.66 : 0.44)) { const tip = f.move === 'slam' ? m.fist[near === 'R' ? 'L' : 'R'] : m.ankle[near], x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); }
     }
     if (trail.length > 1) {
       ctx.save(); ctx.translate(-f.x, -f.y); ctx.lineCap = 'round';

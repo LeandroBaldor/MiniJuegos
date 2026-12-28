@@ -15,7 +15,7 @@ export interface Shot {
 export const VOLLEYS: Partial<Record<Power, { kind: ShotKind; at: number[]; x: number; y: number }>> = {
   missiles: { kind: 'missile', at: [0.56, 0.68, 0.8, 0.92, 1.04], x: -0.45, y: 1.85 },
   barrage: { kind: 'bullet', at: Array.from({ length: 30 }, (_, i) => 0.5 + i * 0.1), x: 0.85, y: 1.36 }, // (tres segundos de disparos)
-  firePunches: { kind: 'fire', at: [0.3, 0.62, 0.94], x: 0.8, y: 1.4 },
+  firePunches: { kind: 'fire', at: [0.3, 0.57, 0.84, 1.11, 1.38], x: 0.8, y: 1.4 },
   mouthSpikes: { kind: 'thorn', at: [0.6, 0.72, 0.84, 0.96, 1.08], x: 0.35, y: 1.6 },
   bigFire: { kind: 'bigFire', at: [0.76], x: 0.6, y: 1.4 },
   starPunches: { kind: 'star', at: [0.24, 0.46, 0.68, 0.9, 0.95], x: 0.8, y: 1.4 }, // (cuatro piñas, cinco estrellas: la última tira dos)
@@ -25,7 +25,7 @@ export const VOLLEYS: Partial<Record<Power, { kind: ShotKind; at: number[]; x: n
   chestSpikes: { kind: 'sting', at: [0.6, 0.72, 0.84, 0.96, 1.08], x: 0.25, y: 1.25 },
 };
 export const FLAME = { from: 0.5, to: 2.05, every: 0.155, range: 2.75 }; // el lanzallamas
-export const STOMP_AT = 0.62, BUFF_AT = 0.62, BUFF_T = 5, LEAP = { from: 0.42, to: 1.02, speed: 9 }, FUSE = 2;
+export const STOMP_AT = 0.62, BUFF_AT = 0.62, BUFF_T = 10, LEAP = { from: 0.42, to: 1.02, speed: 9 }, FUSE = 2;
 // Dura en vuelo, radio con el que pega y velocidad.
 const FLIGHT: Record<ShotKind, { life: number; r: number; speed: number }> = {
   missile: { life: 2.6, r: 0.12, speed: 8.5 }, bullet: { life: 0.75, r: 0.05, speed: 17 }, fire: { life: 1.5, r: 0.2, speed: 7.5 }, thorn: { life: 1.2, r: 0.07, speed: 11 }, bigFire: { life: 2, r: 0.36, speed: 6.2 },
@@ -104,8 +104,8 @@ export function stepPowers(m: Match, was: [number, number], dt: number, wound: W
 }
 const isPowerMove = (f: Fighter) => f.move !== null && f.move in POWER_TEXT;
 export const POWER_TEXT: Record<Power, string> = {
-  missiles: 'Cinco misiles de la espalda que buscan al rival', barrage: 'Dispara con los dos brazos durante 3 segundos', firePunches: 'Tres piñas con bolas de fuego', stomp: 'Un pisotón que hace temblar todo', mouthSpikes: 'Cinco pinches por la boca',
-  electric: 'Electricidad: 5 segundos con el doble de daño', bigFire: 'Una bola de fuego enorme por la boca', aura: 'Aura celeste: 5 segundos con el doble de daño', starPunches: 'Cuatro piñas y cinco estrellas ninja', flame: 'Lanzallamas con el brazo',
+  missiles: 'Cinco misiles de la espalda que buscan al rival', barrage: 'Dispara con los dos brazos durante 3 segundos', firePunches: 'Cinco piñas con cinco bolas de fuego', stomp: 'Un pisotón que hace temblar todo', mouthSpikes: 'Cinco pinches por la boca',
+  electric: 'Electricidad: 10 segundos con el doble de daño', bigFire: 'Una bola de fuego enorme por la boca', aura: 'Aura celeste: 10 segundos con el doble de daño', starPunches: 'Cuatro piñas y cinco estrellas ninja', flame: 'Lanzallamas con el brazo',
   bats: 'Cinco murciélagos que buscan al rival', torpedo: 'Se lanza como un misil', acid: 'Escupe ácido', grenades: 'Cinco granadas que se pegan y explotan a los 2 segundos', chestSpikes: 'Cinco pinches desde el pecho',
 };
 export type PowerEvent = Extract<MatchEvent, { type: 'shot' | 'boom' | 'stick' | 'quake' | 'buff' | 'leap' | 'flame' }>;

@@ -6,7 +6,9 @@ import type { Side } from './landFightersRig';
 
 // [segundos, cuánto manda (0 = la pose común), brazo cercano, antebrazo cercano, brazo de atrás, antebrazo de atrás]
 export type Arms = [t: number, k: number, upN: number, foreN: number, upF: number, foreF: number];
-const CLIPS: Partial<Record<Power, Arms[]>> = {
+const CLIPS: Partial<Record<Power | 'slam', Arms[]>> = {
+  // El golpe hacia abajo después del gancho: el puño de adelante pasa por detrás de la cabeza y baja en un arco grande, estirado.
+  slam: [[0, 0, 0.5, 1.9, 2.4, 3], [0.17, 1, 0.5, 1.9, 2.85, 3.7], [0.28, 1, 0.55, 1.95, 2.95, 3.95], [0.48, 1, -0.1, 1.1, 1.65, 1.75], [0.62, 1, -0.5, 0.5, 0.85, 0.8], [0.78, 1, -0.45, 0.6, 0.8, 0.75], [1.02, 0, 0.3, 1.8, 0.6, 2]],
   // Se agacha, junta los puños atrás y se inclina: la espalda queda apuntando para arriba.
   missiles: [[0, 0, 0.3, 1.8, 0.6, 2], [0.24, 1, 0.5, 2.1, 0.8, 2.2], [0.5, 1, -0.75, 0.35, -0.35, 0.8], [1.1, 1, -0.7, 0.4, -0.3, 0.85], [1.6, 0, 0.3, 1.8, 0.6, 2]],
   // Los brazos cuelgan mientras se agacha y suben estirados hasta arriba.
@@ -27,7 +29,7 @@ const CLIPS: Partial<Record<Power, Arms[]>> = {
   flame: [[0, 0, 0.3, 1.8, 0.2, 1.2], [0.24, 0.9, 0.2, 1.9, -0.5, 1.3], [0.42, 0, 0.3, 1.9, 1.2, 1.5]],
 };
 const smooth = (u: number) => u * u * (3 - 2 * u);
-export function armsAt(move: Power, t: number): Arms | null {
+export function armsAt(move: Power | 'slam', t: number): Arms | null {
   const c = CLIPS[move]; if (!c || t >= c[c.length - 1][0]) return null;
   let j = 0; while (j < c.length - 2 && t > c[j + 1][0]) j++;
   const a = c[j], b = c[j + 1], u = smooth(Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0])))); return a.map((v, i) => v + (b[i] - v) * u) as Arms;
@@ -35,7 +37,7 @@ export function armsAt(move: Power, t: number): Arms | null {
 // La mezcla: si el golpe se corta, los brazos vuelven solos a su lugar.
 export interface ArmState { k: number; a: [number, number, number, number] }
 export const newArms = (): ArmState => ({ k: 0, a: [0, 0, 0, 0] });
-export function stepArms(s: ArmState, f: Fighter, power: Power | null, dt: number) {
+export function stepArms(s: ArmState, f: Fighter, power: Power | 'slam' | null, dt: number) {
   const now = power && armsAt(power, f.moveT);
   if (now) { s.k = now[1]; s.a = [now[2], now[3], now[4], now[5]]; } else { s.k *= Math.exp(-dt * 16); if (s.k < 0.004) s.k = 0; }
 }

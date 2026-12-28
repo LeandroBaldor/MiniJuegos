@@ -131,7 +131,7 @@ function muzzle(ctx: Ctx, b: Body) {
   const { f } = b;
   if (f.move === 'barrage' && f.moveT > 0.5 && f.moveT < 3.5) { const u = ((f.moveT - 0.5) % 0.1) / 0.1, i = Math.floor((f.moveT - 0.5) / 0.1), [x, y] = b.spot(i % 2 ? 'rear' : 'lead'); if (u < 0.6) { const k = 1 - u / 0.6; puff(ctx, '#fff3b8', x + f.face * 0.12, y, 0.3 * k + 0.08, 0.95 * k); ctx.globalAlpha = k; ctx.fillStyle = '#fffbe0'; ctx.beginPath(); for (let j = 0; j < 10; j++) { const a = (j / 10) * TAU, r = (j % 2 ? 0.05 : 0.14 + 0.1 * Math.abs(Math.cos(a))) * k; ctx[j ? 'lineTo' : 'moveTo'](x + f.face * 0.14 + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); ctx.fill(); } }
   if (f.move === 'bigFire' && f.moveT > 0.2 && f.moveT < 0.86) { const k = Math.min(1, (f.moveT - 0.2) / 0.5), [x, y] = b.spot('mouth'); puff(ctx, '#ff8a1e', x, y, 0.34 * k, 0.8 * k); puff(ctx, '#fff0b0', x, y, 0.16 * k, k); }
-  if ((f.move === 'firePunches') && f.moveT < 1.05) for (const s of ['lead', 'rear'] as const) { const [x, y] = b.spot(s); puff(ctx, '#ff8a1e', x, y, 0.24, 0.55 * Math.min(1, f.moveT * 6)); puff(ctx, '#ffe08a', x, y, 0.11, 0.6 * Math.min(1, f.moveT * 6)); }
+  if ((f.move === 'firePunches') && f.moveT < 1.48) for (const s of ['lead', 'rear'] as const) { const [x, y] = b.spot(s); puff(ctx, '#ff8a1e', x, y, 0.24, 0.55 * Math.min(1, f.moveT * 6)); puff(ctx, '#ffe08a', x, y, 0.11, 0.6 * Math.min(1, f.moveT * 6)); }
   if (f.move === 'flame' && f.moveT > 0.35 && f.moveT < FLAME.to) { const [x, y] = b.spot('lead'); puff(ctx, '#8fd0ff', x + f.face * 0.08, y, 0.1, 0.9); }
 }
 // Un cuadro de la secuencia y el siguiente fundidos, para que no salte.

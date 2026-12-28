@@ -39,10 +39,10 @@ describe('Land of Fighters: el luchador', () => {
     let top = 0; const f = play(tap('jump', 0.1), 1.6, g => { top = Math.max(top, g.y); });
     expect(top).toBeGreaterThan(1.6); expect(f.y).toBe(0); expect(f.phase).toBe('ground'); expect(f.count.jump).toBe(1);
   });
-  it('dos veces piña: una directa estirada y un gancho para arriba con el otro brazo', () => {
+  it('dos veces piña: una directa estirada y un gancho para arriba con el brazo de adelante', () => {
     const moves = new Set<string>(); let left = 0, high = 0, top = 0, kneeLift = 0;
     play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 1.4, (f, s) => {
-      if (f.move) moves.add(f.move); left = Math.max(left, s.handL.pos.z); if (f.move === 'upper') { kneeLift = Math.max(kneeLift, s.footL.pos.y - s.footR.pos.y); high = Math.max(high, s.handR.pos.y); top = Math.max(top, f.y); }
+      if (f.move) moves.add(f.move); left = Math.max(left, s.handL.pos.z); if (f.move === 'upper') { kneeLift = Math.max(kneeLift, s.footL.pos.y - s.footR.pos.y); high = Math.max(high, s.handL.pos.y); top = Math.max(top, f.y); }
     });
     expect([...moves]).toEqual(['jab', 'upper']); expect(left).toBeGreaterThan(0.7); expect(high).toBeGreaterThan(1.6); expect(top).toBeGreaterThan(1.2); expect(kneeLift).toBeGreaterThan(0.38);
   });
@@ -70,7 +70,7 @@ describe('Land of Fighters: el luchador', () => {
   it('los pesados, después del gancho, bajan el brazo', () => {
     for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante'] as const) {
       const moves = new Set<string>(); let high = 0, low = 9;
-      play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 2, (g, s) => { if (g.move) moves.add(g.move); if (g.move === 'upper') high = Math.max(high, s.handR.pos.y); if (g.move === 'slam') low = Math.min(low, s.handR.pos.y); }, undefined, id);
+      play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 2, (g, s) => { if (g.move) moves.add(g.move); if (g.move === 'upper') high = Math.max(high, s.handL.pos.y); if (g.move === 'slam') low = Math.min(low, s.handL.pos.y); }, undefined, id);
       expect([...moves]).toEqual(['jab', 'upper', 'slam']); expect(high - low).toBeGreaterThan(0.6);
     }
   });
