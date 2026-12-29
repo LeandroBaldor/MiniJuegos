@@ -1,5 +1,5 @@
 // Land of Fighters: el dibujo de las cajas del entrenamiento (madera con esquineros de metal) y el "+1" de cada una que se rompe.
-import { CRATE, type Crate } from './landFightersTraining';
+import type { Crate } from './landFightersTraining';
 
 type Ctx = CanvasRenderingContext2D;
 const SIZE = 256, TONES = [['#b07a3f', '#8f5d2b'], ['#a36d36', '#815226'], ['#ba8448', '#976332'], ['#9c6a3a', '#7a4d26']] as const;
@@ -34,10 +34,8 @@ function crateArt() {
 }
 export function drawCrates(ctx: Ctx, crates: readonly Crate[]) {
   const pics = crateArt(); ctx.save();
-  for (const c of crates) { // la sombra en el piso: se achica mientras cae
-    const low = Math.min(...crates.filter(o => Math.abs(o.x - c.x) < 0.3).map(o => o.y)); if (c.y > low + 0.01) continue; const k = Math.max(0.25, 1 - c.y / 7); ctx.fillStyle = `rgba(0,0,0,${0.5 * k})`; ctx.beginPath(); ctx.ellipse(c.x, -0.02, 0.66 * k, 0.09 * k, 0, 0, 7); ctx.fill();
-  }
-  for (const c of crates) { const q = c.shook < 0.16 ? Math.sin(c.shook / 0.16 * Math.PI) * 0.05 : 0; ctx.save(); ctx.translate(c.x, c.y); ctx.scale(1 + q, -(1 - q)); ctx.drawImage(pics[c.look], -CRATE / 2, -CRATE, CRATE, CRATE); ctx.restore(); } // (al apoyarse se aplasta apenas)
+  for (const c of crates) { const h = c.y - c.side / 2; if (h > 0.5 && c.vy > -2) continue; const k = Math.max(0.2, 1 - Math.max(0, h) / 6.5), wide = c.side * (Math.abs(Math.cos(c.a)) + Math.abs(Math.sin(c.a))) * 0.62; ctx.fillStyle = `rgba(0,0,0,${0.5 * k * k})`; ctx.beginPath(); ctx.ellipse(c.x, -0.02, wide * k, 0.09 * k, 0, 0, 7); ctx.fill(); } // la sombra en el piso
+  for (const c of crates) { ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a); ctx.scale(1, -1); ctx.drawImage(pics[c.look], -c.side / 2, -c.side / 2, c.side, c.side); ctx.restore(); }
   ctx.restore();
 }
 export interface Pop { x: number; y: number; t: number }

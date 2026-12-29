@@ -9,13 +9,13 @@ export const CHARACTERS: { id: CharacterId; name: string; text: string; step: nu
   { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 1.09, body: 0.71, blood: 'yellow', power: 1.09, speed: 0.9, reach: [1.25, 1.22], color: '#ef4444' },
   { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.42, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
   { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 1.08, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
-  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.25, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
+  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.33, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
   { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.32, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
   { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44, blood: 'red', power: 1.4, speed: 1.1, reach: [0.98, 1.13], color: '#e2e8f0' },
   { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 1.4, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
   { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44, blood: 'red', power: 1.3, speed: 1.06, reach: [1.01, 1.15], color: '#fb7185' },
   { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 1.2, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
-  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1.15, body: 0.6, blood: 'yellow', power: 0.99, speed: 0.94, reach: [1.25, 1.3], color: '#a855f7' },
+  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1.15, body: 0.6, blood: 'yellow', power: 1.04, speed: 0.94, reach: [1.25, 1.3], color: '#a855f7' },
   { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.52, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
   { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 1.17, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
   { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1.15, body: 0.6, blood: 'red', power: 0.86, speed: 0.95, reach: [1.3, 1.33], color: '#60a5fa' },
@@ -39,7 +39,7 @@ export type Power = 'missiles' | 'barrage' | 'firePunches' | 'stomp' | 'mouthSpi
 export const POWERS: Record<CharacterId, Power> = { red: 'missiles', f11: 'barrage', tony: 'firePunches', champ: 'stomp', mantis: 'mouthSpikes', karate: 'electric', inferno: 'bigFire', duro: 'aura', ninja: 'starPunches', cyborg: 'flame', dracula: 'bats', verde: 'starPunches', shark: 'torpedo', mutante: 'acid', ranger: 'grenades', spider: 'chestSpikes' };
 const POWER_SET = new Set<string>(Object.values(POWERS));
 export const isPower = (m: Move | null): m is Power => m !== null && POWER_SET.has(m);
-export const POWER_WAIT = 20; // cuánto tarda en recargarse, en segundos (lo pidió el usuario)
+export const POWER_WAIT = 15; // cuánto tarda en recargarse, en segundos (lo pidió el usuario)
 // El golpe especial de cada uno. flipKick: la segunda patada es con la pierna de adelante del plano y una vuelta entera hacia atrás.
 // slam: después del gancho baja el brazo sobre el rival. dropKick: la segunda patada es saltando y con las dos piernas.
 export type Special = 'flipKick' | 'slam' | 'dropKick';

@@ -7,28 +7,30 @@ import { pixelRatio } from './fitScreen';
 import { useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
 import { Controls, ownerOf } from './LandFightersFight';
-import { POWERS, POWER_WAIT, characterOf, isKick, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { CHARACTERS, POWERS, POWER_WAIT, characterOf, isKick, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { COUNT_AT, ROUNDS } from './landFightersMatch';
 import { FACES } from './landFightersPics';
 import { POWER_TEXT } from './landFightersPowers';
-import { newTraining, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
+import { getUp, knockOut, newTraining, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
 import type { FighterView } from './landFightersView';
-import { hushLof, keepLofPower, lofCountReady, playLofBell, playLofCount, playLofPower, playLofServo, playLofStep, playLofSwing, playLofVoice, playWinFanfare, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
+import { hushLof, keepLofPower, lofCountReady, playLofBell, playLofCount, playLofFall, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, playLofVoice, playWinFanfare, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
 
 type Act = keyof FighterInput;
-const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3, STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
+const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3, SLOW = 0.22, STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
 interface Hud { score: number; clock: number; round: number; charge: number; buff: boolean }
 interface Banner { id: number; text: string; sub?: string; kind: 'round' | 'count' | 'go' | 'end' }
 const hudOf = (t: Training): Hud => ({ score: t.score, clock: Math.ceil(t.clock), round: t.round, charge: Math.floor((1 - t.f.charge / POWER_WAIT) * 25) / 25, buff: t.f.buff > 0 });
 const boxes = (n: number) => `${n} ${n === 1 ? 'caja' : 'cajas'}`;
 
+// Arriba está el menú que tenía la sección Test: jugador, cámara lenta, música, público, noquearse y levantarse (sin lo del rival, que ya no hay).
 // `best`: el récord antes de empezar. `onScore`: avisa los puntos al terminar.
-export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgain }: { id: CharacterId; best: number; onScore: (score: number) => void; onExit: () => void; onPick: () => void; onAgain: () => void }) {
+export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgain, onPlayer }: { id: CharacterId; best: number; onScore: (score: number) => void; onExit: () => void; onPick: () => void; onAgain: () => void; onPlayer: (id: CharacterId) => void }) {
   const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), training = useMemo(() => newTraining(id), [id]);
   const input = useRef<FighterInput>(noFighterInput()), tapped = useRef(new Set<Act>()); // (un toque muy corto también cuenta)
   const [state, setState] = useState<'loading' | 'playing' | 'paused' | 'done' | 'error'>('loading'), [hud, setHud] = useState<Hud>(() => hudOf(training)), [banner, setBanner] = useState<Banner | null>(null);
-  const [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true), [record] = useState(best);
-  const live = useRef({ state, onScore, music, crowd }); useEffect(() => { live.current = { state, onScore, music, crowd }; });
+  const [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true), [slow, setSlow] = useState(false), [record] = useState(best);
+  const live = useRef({ state, onScore, music, crowd, slow }); useEffect(() => { live.current = { state, onScore, music, crowd, slow }; });
+  const floor = useRef<{ ko: () => void; up: () => void } | null>(null);
   const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
   useJoystick(state === 'error' || state === 'done' ? 'menu' : state === 'loading' ? 'playing' : state, JOY.fighters);
 
@@ -56,11 +58,15 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
         else if (e.type === 'bell') { playLofBell(3); say(t.phase === 'over' ? '¡TIEMPO!' : `FIN DEL ROUND ${t.round}`, 'end', `Rompiste ${boxes(t.rounds[t.round - 1])}`); }
         else if (e.type === 'talk') playLofVoice(id, 0, 0);
         else if (e.type === 'crate') { v.power({ type: 'boom', kind: 'missile', x: e.x, y: e.y, size: 0.72 }, 1); v.point(e.x, e.y); playLofPower('boom-missile', 0); } // la explosión del juego
-        else if (e.type === 'thud') playLofStep(0, false);
+        else if (e.type === 'thud') playLofStep(0, e.speed < 4); // (las que caen fuerte suenan más)
         else if (e.type === 'jump') servo();
         else if (e.type === 'step') playLofStep(STEPS[kind], e.soft);
         else if (e.type === 'swing') { if (e.move in POWER_TEXT && e.move !== 'firePunches' && e.move !== 'starPunches') playLofPower(`start-${e.move}`, 0); else playLofSwing(isKick(e.move)); servo(); }
         else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type, 0); }
+      };
+      floor.current = {
+        ko: () => { const f = t.f; if (f.hurt === 'ko' || t.phase === 'over') return; const metal = kind === 'robot' || kind === 'cyborg'; v.hit({ x: f.x, y: f.y + 1.45, dir: -f.face, victim: id, force: 1.5 }); knockOut(t); playLofHit(metal, 1.5); playLofSplash(1.5); if (kind === 'human' || kind === 'cyborg') playLofPain(); window.setTimeout(() => { if (!gone) playLofFall(); }, 650); },
+        up: () => { getUp(t); v.clean(); },
       };
       const advance = (dt: number) => {
         time += dt; left += dt;
@@ -73,7 +79,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       const draw = (dt: number) => v.render(t.f, t.ghost, time, dt, t.shots, t.crates);
       const loop = (now: number) => {
         frame = requestAnimationFrame(loop);
-        const dt = live.current.state === 'paused' ? 0 : Math.min(t.phase === 'intro' ? 0.3 : 0.05, Math.max(0, now - last) / 1000); last = now; // (en el conteo no se saltea tiempo: el cartel va con la voz)
+        const dt = live.current.state === 'paused' ? 0 : Math.min(t.phase === 'intro' ? 0.3 : 0.05, Math.max(0, now - last) / 1000) * (live.current.slow && t.phase !== 'intro' ? SLOW : 1); last = now; // (en el conteo no se saltea tiempo: el cartel va con la voz)
         if (live.current.state === 'paused') { hushLof(); keepLofPower(0, false); if (t.phase === 'intro' && t.phaseT > COUNT_AT) t.phaseT = COUNT_AT; } // (si pausan en pleno conteo, al volver se cuenta de nuevo)
         draw(dt ? advance(dt) : 0);
       };
@@ -105,7 +111,8 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
     onPointerUp: () => press(a, false), onPointerCancel: () => press(a, false), onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
   const extra = <><button type="button" className="kf-cast" aria-label="Patada" {...hold('kick')}>🦵</button><button type="button" className={`kf-cast lof-power-key${hud.charge >= 1 ? '' : ' kf-cast--off'}`} aria-label="Ataque especial" {...hold('power')}>⚡</button></>;
-  const c = characterOf(id), toggle = (text: string, value: boolean, on: (v: boolean) => void) => <button type="button" aria-pressed={value} onClick={() => on(!value)}>{text}</button>;
+  const c = characterOf(id);
+  const button = (text: string, on: () => void, pressed?: boolean) => <button type="button" aria-pressed={pressed} onClick={e => { e.currentTarget.blur(); on(); }}>{text}</button>;
 
   return <>
     {state !== 'done' && <TouchGrips actionLabel="👊" actionKey="z" extra={extra} />}
@@ -120,10 +127,13 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
     <div className="runner-stage lof-stage" ref={stageRef}>
       <canvas ref={canvasRef} className="lof-canvas" role="img" aria-label={`Entrenamiento de ${c.name} en el octágono`} data-testid="lof-canvas" />
       {banner && state !== 'loading' && state !== 'done' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
+      {(state === 'playing' || state === 'loading') && <div className="lof-test" role="group" aria-label="Opciones del entrenamiento" data-testid="lof-test">
+        <label>Jugador <select value={id} data-testid="lof-test-me" onChange={e => { e.currentTarget.blur(); onPlayer(e.target.value as CharacterId); }}>{CHARACTERS.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+        {button('Cámara lenta', () => setSlow(b => !b), slow)}{button('Música', () => setMusic(b => !b), music)}{button('Público', () => setCrowd(b => !b), crowd)}{button('Noquearme', () => floor.current?.ko())}{button('Levantar', () => floor.current?.up())}
+      </div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando el entrenamiento…</h2></div></div>}
       {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}
       {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={false} /><p>Cada caja que rompés es 1 punto. Son {ROUNDS} rounds de 1 minuto. Podés saltar arriba de las cajas y pegar desde ahí. {c.name}, con la C: {POWER_TEXT[POWERS[id]].toLowerCase()} (acá va siempre hacia adelante).</p>
-        <div className="lof-chips" role="group" aria-label="Sonido">{toggle('Música', music, setMusic)}{toggle('Público', crowd, setCrowd)}</div>
         <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Abandonar</button><button type="button" className="lof-go" autoFocus onClick={togglePause}>Seguir</button></div></div></div>}
       {state === 'done' && <div className="runner-overlay" role="dialog" aria-label="Resultado"><div className="lof-card lof-trained"><h2 className="lof-metal lof-metal--mid">¡Entrenamiento terminado!</h2>
         <p className="lof-trained-score"><b data-testid="lof-final">{hud.score}</b> {hud.score === 1 ? 'punto' : 'puntos'}</p>{hud.score > record && <p className="lof-trained-best">⭐ ¡Nuevo récord!</p>}

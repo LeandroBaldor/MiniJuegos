@@ -207,7 +207,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => open('train')}>🥊 Entrenamiento</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
-          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro y los ninjas patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Con la C sale el ataque especial de cada uno (tarda 20 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
+          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro y los ninjas patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Con la C sale el ataque especial de cada uno (tarda 15 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
           <h3>Los ataques especiales</h3><ul className="lof-powers">{CHARACTERS.map(c => <li key={c.id}><b>{c.name}</b> {POWER_TEXT[POWERS[c.id]]}</li>)}</ul>
           <button type="button" className="lof-go" onClick={() => setScreen('title')} autoFocus>Volver</button></div>}
       </div>
@@ -273,7 +273,7 @@ export function LandOfFighters() {
       </div>
     </>}
 
-    {screen === 'training' && <LandFightersTraining key={bout} id={p1} best={record.train} onExit={home} onPick={() => open('train')} onAgain={startTraining}
+    {screen === 'training' && <LandFightersTraining key={bout} id={p1} best={record.train} onExit={home} onPick={() => open('train')} onAgain={startTraining} onPlayer={id => { setP1(id); startTraining(); }}
       onScore={n => { saveRecord(o => ({ ...o, train: Math.max(o.train, n) })); setRecord(readLofRecord()); }} />}
     {screen === 'fight' && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
 

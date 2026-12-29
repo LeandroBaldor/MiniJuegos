@@ -234,6 +234,13 @@
 }
 
 /* La sección Entrenamiento */
+.lof-test { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: none; }
+.lof-test > * { pointer-events: auto; font: 700 12px/1 system-ui, sans-serif; color: #e2e8f0; background: rgba(8, 14, 32, .82); border: 1px solid #475569; border-radius: 8px; min-height: 34px; padding: 0 10px; }
+.lof-test label { display: inline-flex; align-items: center; gap: 6px; padding-right: 4px; }
+.lof-test select { font: inherit; color: #fff; background: #0f1b3a; border: 0; border-radius: 6px; min-height: 28px; max-width: 130px; }
+.lof-test button { cursor: pointer; }
+.lof-test button[aria-pressed='true'] { background: #facc15; border-color: #facc15; color: #111827; }
+@media (orientation: portrait) { .lof-test { top: 58px; } }
 .lof-points { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1; }
 .lof-points small { color: #a9c4d8; font: 800 .62rem var(--lof-font); letter-spacing: .12em; }
 .lof-points b { color: #ffe27a; font: 900 2.1rem/1 var(--lof-font); text-shadow: 0 2px 0 #5b3306; animation: lofPoint .22s ease-out; }

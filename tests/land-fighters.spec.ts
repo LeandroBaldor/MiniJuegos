@@ -90,10 +90,14 @@ test('Land of Fighters: el Entrenamiento, con un solo luchador, cajas que explot
   await expect(page.getByRole('img', { name: 'Entrenamiento de Karate Man en el octágono' })).toBeVisible(); await expect(page.getByTestId('lof-score')).toHaveText('0');
   await expect(page.getByTestId('lof-banner')).toHaveText('3', { timeout: 20000 }); await expect(page.getByTestId('lof-banner')).toHaveText('FIGHT!', { timeout: 20000 });
   await page.waitForFunction(() => (window as unknown as Train).__lof.training.phase === 'fight', null, { timeout: 20000 });
-  await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible(); const music = page.getByRole('button', { name: 'Música' }); await expect(music).toHaveAttribute('aria-pressed', 'true'); await music.click(); await expect(music).toHaveAttribute('aria-pressed', 'false'); await page.keyboard.press('p');
+  const menu = page.getByTestId('lof-test'), music = menu.getByRole('button', { name: 'Música' }); await expect(music).toHaveAttribute('aria-pressed', 'true'); await music.click(); await expect(music).toHaveAttribute('aria-pressed', 'false');
+  for (const name of ['Público', 'Cámara lenta', 'Noquearme', 'Levantar']) await expect(menu.getByRole('button', { name })).toBeVisible(); await menu.getByRole('button', { name: 'Noquearme' }).click();
+  await page.waitForFunction(() => (window as unknown as { __lof: { training: { f: { hurt: string | null } } } }).__lof.training.f.hurt === 'ko'); await menu.getByRole('button', { name: 'Levantar' }).click();
+  await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'Pausa' })).toBeVisible(); await page.keyboard.press('p');
   await expect(async () => { await page.keyboard.down('ArrowRight'); await page.waitForTimeout(200); await page.keyboard.up('ArrowRight'); await page.keyboard.press('z'); await page.waitForTimeout(400); expect(Number(await page.getByTestId('lof-score').textContent())).toBeGreaterThan(0); }).toPass({ timeout: 40000 }); // (camina y rompe)
   const total = await page.evaluate(() => { const l = (window as unknown as Train).__lof; l.manual(); for (let r = 1; r <= 3; r++) { l.training.clock = 0.05; l.step(r < 3 ? 9 : 3.5); } return l.training.score; });
   await expect(page.getByTestId('lof-final')).toHaveText(String(total)); await page.getByTestId('lof-train-again').click(); await trainingOn(page); await expect(page.getByTestId('lof-score')).toHaveText('0'); await expect(page.getByText(`Récord ${total}`)).toBeVisible();
+  await page.getByTestId('lof-test-me').selectOption('mantis'); await expect(page.getByRole('img', { name: 'Entrenamiento de Mantis en el octágono' })).toBeVisible(); await trainingOn(page);
   await page.getByRole('button', { name: 'Salir al menú' }).click(); await expect(page.getByTestId('lof-mode-cpu')).toBeVisible(); expect(errors).toEqual([]);
 });
 
