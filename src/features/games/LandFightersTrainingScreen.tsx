@@ -1,6 +1,6 @@
 // Land of Fighters: la pantalla del Entrenamiento. Un solo luchador en el octágono, las cajas que caen, el puntaje, los tres
 // rounds con su conteo y el resultado. La lógica está en landFightersTraining.ts.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { GamePad } from './GamePad';
 import { TouchGrips } from './TouchGrips';
 import { pixelRatio } from './fitScreen';
@@ -25,7 +25,8 @@ const boxes = (n: number) => `${n} ${n === 1 ? 'caja' : 'cajas'}`;
 // Arriba está el menú que tenía la sección Test: jugador, cámara lenta, música, público, noquearse y levantarse (sin lo del rival, que ya no hay).
 // `best`: el récord antes de empezar. `onScore`: avisa los puntos al terminar.
 export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgain, onPlayer }: { id: CharacterId; best: number; onScore: (score: number) => void; onExit: () => void; onPick: () => void; onAgain: () => void; onPlayer: (id: CharacterId) => void }) {
-  const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), training = useMemo(() => newTraining(id), [id]);
+  const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), [training] = useState(() => newTraining(id));
+  const change = useRef<(next: CharacterId) => void>(() => {});
   const input = useRef<FighterInput>(noFighterInput()), tapped = useRef(new Set<Act>()); // (un toque muy corto también cuenta)
   const [state, setState] = useState<'loading' | 'playing' | 'paused' | 'done' | 'error'>('loading'), [hud, setHud] = useState<Hud>(() => hudOf(training)), [banner, setBanner] = useState<Banner | null>(null);
   const [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true), [slow, setSlow] = useState(false), [record] = useState(best);
@@ -39,13 +40,34 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
   const togglePause = useCallback(() => { rest(); setState(s => (s === 'playing' ? 'paused' : s === 'paused' ? 'playing' : s)); }, [rest]);
 
   useEffect(() => {
+    let id = training.f.id;
     preloadLofSounds(); preloadLofVoices([id]); let frame = 0, gone = false, clean = () => {};
-    void import('./landFightersView').then(async ({ createFighterView }) => {
+    void import('./landFightersView').then(async ({ createFighterView, loadPuppet }) => {
       const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
-      const v: FighterView = await createFighterView(canvas, id, id, 'octagono'); if (gone) return;
+      const [v]: [FighterView, void] = await Promise.all([
+        createFighterView(canvas, id, id, 'octagono'),
+        import('./landFightersCrates').then(m => m.prepareCrate()),
+      ]); if (gone) return;
       const size = () => v.resize(el.clientWidth, el.clientHeight, Math.min(pixelRatio(touch ? 1.5 : 2), 2200 / Math.max(1, el.clientWidth)));
       size(); const ro = new ResizeObserver(size); ro.observe(el);
-      let last = performance.now(), time = 0, left = 0, shown = '', bannerId = 0, ended = false; const kind = kindOf(id), t = training;
+      let last = performance.now(), time = 0, left = 0, shown = '', bannerId = 0, ended = false; const t = training;
+      let kind = kindOf(id), request = 0;
+      change.current = async next => {
+        const ticket = ++request;
+        if (next === id) return;
+        preloadLofVoices([next]);
+        try {
+          const model = await loadPuppet(next);
+          if (gone || ticket !== request || t.phase === 'over') return;
+          id = next;
+          kind = kindOf(next);
+          t.f.id = t.ghost.id = next;
+          v.setPlayer(next, model);
+          onPlayer(next);
+        } catch {
+          if (!gone && ticket === request) setState('error');
+        }
+      };
       const sound = () => { const on = !document.hidden && !ended, l = live.current; setLofLoop('musica', on && l.music ? MUSIC * (l.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on && l.crowd ? CROWD : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, k: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind: k, sub });
       const servo = () => { if (kind === 'robot' || kind === 'cyborg') playLofServo(kind === 'cyborg'); };
@@ -92,7 +114,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       clean = () => { ro.disconnect(); clearInterval(timer); };
     }).catch(() => { if (!gone) setState('error'); });
     return () => { gone = true; cancelAnimationFrame(frame); keepLofPower(0, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
-  }, [id, training, touch]);
+  }, [onPlayer, training, touch]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -128,7 +150,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       <canvas ref={canvasRef} className="lof-canvas" role="img" aria-label={`Entrenamiento de ${c.name} en el octágono`} data-testid="lof-canvas" />
       {banner && state !== 'loading' && state !== 'done' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
       {(state === 'playing' || state === 'loading') && <div className="lof-test" role="group" aria-label="Opciones del entrenamiento" data-testid="lof-test">
-        <label>Jugador <select value={id} data-testid="lof-test-me" onChange={e => { e.currentTarget.blur(); onPlayer(e.target.value as CharacterId); }}>{CHARACTERS.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+        <label>Jugador <select disabled={state === 'loading'} value={id} data-testid="lof-test-me" onChange={e => { e.currentTarget.blur(); change.current(e.target.value as CharacterId); }}>{CHARACTERS.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
         {button('Cámara lenta', () => setSlow(b => !b), slow)}{button('Música', () => setMusic(b => !b), music)}{button('Público', () => setCrowd(b => !b), crowd)}{button('Noquearme', () => floor.current?.ko())}{button('Levantar', () => floor.current?.up())}
       </div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando el entrenamiento…</h2></div></div>}

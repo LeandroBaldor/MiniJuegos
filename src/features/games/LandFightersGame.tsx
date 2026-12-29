@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Fireworks } from './Fireworks';
 import { Controls, Fight, type FightResult, type FightSetup } from './LandFightersFight';
-import { LandFightersTraining } from './LandFightersTraining';
+import { LandFightersTraining } from './LandFightersTrainingScreen';
 import { CupBoard, CupPlayers } from './LandFightersCupBoard';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { useJoystick } from './joystick';
@@ -204,7 +204,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-go" data-testid="lof-mode-two" onClick={() => open('two')}>👥 Multijugador<small>jugador contra jugador</small></button>
             <button type="button" className="lof-go" data-testid="lof-mode-cup" onClick={() => open('cup')}>🏆 Mundial<small>uno o varios contra la máquina</small></button>
             <button type="button" className="lof-ghost" onClick={() => setScreen('controls')}>Controles</button>
-            <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => open('train')}>🥊 Entrenamiento</button>
+            <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => { setMode('train'); startTraining(); }}>🥊 Entrenamiento</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
           <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro y los ninjas patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Con la C sale el ataque especial de cada uno (tarda 15 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
@@ -273,7 +273,7 @@ export function LandOfFighters() {
       </div>
     </>}
 
-    {screen === 'training' && <LandFightersTraining key={bout} id={p1} best={record.train} onExit={home} onPick={() => open('train')} onAgain={startTraining} onPlayer={id => { setP1(id); startTraining(); }}
+    {screen === 'training' && <LandFightersTraining key={bout} id={p1} best={record.train} onExit={home} onPick={() => open('train')} onAgain={startTraining} onPlayer={setP1}
       onScore={n => { saveRecord(o => ({ ...o, train: Math.max(o.train, n) })); setRecord(readLofRecord()); }} />}
     {screen === 'fight' && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
 
