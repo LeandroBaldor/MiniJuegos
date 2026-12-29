@@ -33,6 +33,8 @@ export function ownerOf(code: string, two: boolean): Owner | null {
   if (!two) { const a = MOVE_ARROWS[code] ?? MOVE_WASD[code] ?? HIT_KEYS[code]; return a ? [0, a] : null; }
   const l = LEFT_KEYS[code], r = RIGHT_KEYS[code]; return l ? [0, l] : r ? [1, r] : null;
 }
+// Los ataques que explotan: ahí se ve solo la explosión, sin la estrella del golpe.
+const BLASTS = new Set<string>(['missiles', 'firePunches', 'bigFire', 'grenades']);
 const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3;
 // Cuánto pesa el paso metálico: los robots grandes, fuerte; los cyborgs, menos.
 const STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
@@ -102,11 +104,11 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }
         else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft);
-        else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.5 }); }
-        else if (e.type === 'hit' && e.soft) v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.22 });
+        else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], bare: BLASTS.has(e.move), force: 0.5 }); }
+        else if (e.type === 'hit' && e.soft) v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], bare: BLASTS.has(e.move), force: 0.22 });
         else if (e.type === 'hit') {
           const force = Math.max(0.55, Math.min(2, (e.ko ? 5.6 : e.damage / DAMAGE) / 3.6));
-          v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force }); playLofHit(metal(e.side), force); playLofSplash(force); if (kinds[e.side] === 'human' || kinds[e.side] === 'cyborg') playLofPain(); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
+          v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], bare: BLASTS.has(e.move), force }); playLofHit(metal(e.side), force); playLofSplash(force); if (kinds[e.side] === 'human' || kinds[e.side] === 'cyborg') playLofPain(); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
         } else if (e.type === 'ko') { say('K.O.', 'ko', `${name(e.side ? 0 : 1)} noqueó a ${name(e.side)}`); crowd = 0.75; }
         else if (e.type === 'warning') playLofBell(1);
         else if (e.type === 'bell') { playLofBell(3); if (match.phase === 'break') { const [a, b] = [percent(match.hp[0]), percent(match.hp[1])]; say(`FIN DEL ROUND ${match.round}`, 'end', match.round < ROUNDS ? `${name(0)} ${a}% · ${name(1)} ${b}%` : '¡Empate! Se define en el round de oro'); } }

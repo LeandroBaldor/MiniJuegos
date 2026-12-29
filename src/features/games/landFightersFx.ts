@@ -47,9 +47,8 @@ export function createFx(): Fx {
   // La explosión es la de Invasión: la secuencia de la bazooka, con el destello, la onda y las brasas que saltan.
   const blast = (x: number, y: number, size: number, look: 'fire' | 'acid') => {
     if (look === 'acid') { for (let i = 0; i < 16 + 22 * size; i++) { const a = rnd(0, TAU), v = rnd(0.4, 3.4) * size; add(look, x + Math.cos(a) * 0.06, y + Math.sin(a) * 0.06, Math.cos(a) * v, Math.sin(a) * v, rnd(0.1, 0.26) * size, rnd(0.2, 0.5), '', -7, 1.5); } rings.push({ x, y, t: 0, life: 0.28, r: 0.75 * size, flat: 1, color: '#d2ff6a' }); return; }
+    // Solo la explosión de Invasión, sin aro ni chispas (pedido del usuario).
     booms.push({ x, y, size, t: 0, turn: rnd(-0.5, 0.5) });
-    for (let i = 0; i < 20 * size; i++) { const a = rnd(0, TAU), v = rnd(2, 7.5) * size; add('spark', x, y, Math.cos(a) * v, Math.sin(a) * v + 0.8, rnd(0.007, 0.014), rnd(0.3, 0.75), i % 3 ? '#fb923c' : '#ffe08a', -8); }
-    rings.push({ x, y, t: 0, life: 0.3, r: 1.25 * size, flat: 1, color: '#ffffff' });
   };
   const quake = (x: number) => {
     for (let i = 0; i < 60; i++) { const d = Math.random() < 0.5 ? -1 : 1, v = rnd(0.6, 5.5); add('dust', x + d * rnd(0, 0.3), rnd(0, 0.08), d * v, rnd(0.2, 1.7), rnd(0.08, 0.2), rnd(0.35, 0.9), '#aab0bd', -1.5, 2.2); }

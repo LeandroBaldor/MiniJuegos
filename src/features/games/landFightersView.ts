@@ -245,6 +245,7 @@ function arenaRoof() {
   return roof;
 }
 
+// (Los ataques que explotan no lo llevan, `bare`: ahí va solo la explosión.)
 // El impacto: una estrella que estalla, un anillo que se abre y rayos para el lado del golpe. En los de metal saltan chispas; si
 // bloqueó, es más chico y azulado. Devuelve false cuando termina.
 function impact(ctx: CanvasRenderingContext2D, s: Impact & { t: number; blocked: boolean }): boolean {
@@ -269,7 +270,7 @@ function impact(ctx: CanvasRenderingContext2D, s: Impact & { t: number; blocked:
   ctx.restore(); return true;
 }
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
-export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number }
+export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number; bare?: boolean }
 export interface FighterView { power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: (i: Impact) => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[]) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
@@ -293,8 +294,8 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   };
   return {
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
-    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); sparks.push({ ...i, t: 0, blocked: true }); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
-    spark(i) { sparks.push({ ...i, t: 0, blocked: true }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
+    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); if (!i.bare) sparks.push({ ...i, t: 0, blocked: true }); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); if (!i.bare) sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
+    spark(i) { if (!i.bare) sparks.push({ ...i, t: 0, blocked: true }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; sparks = []; dust = []; fx.clean(); },
     render(f, foe, time, dt, shots = []) {
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
