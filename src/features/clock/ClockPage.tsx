@@ -82,19 +82,36 @@ function dayText(days: number[]) {
   return WEEK.filter(d => days.includes(d)).map(d => DAYS[d].slice(0, 3)).join(' ');
 }
 
-// El casillero arranca siempre en PM (07:00 PM), también después de agregar o cambiar una alarma.
-const START_TIME = '19:00';
+// La hora de la alarma, siempre de 00:00 a 23:59. No se usa el casillero de hora del navegador porque muestra AM y PM
+// según el idioma de la compu. Al completar la hora pasa solo a los minutos.
+function TimeField({ value, onChange }: { value: string; onChange: (time: string) => void }) {
+  const [draft, setDraft] = useState<{ i: number; text: string } | null>(null);
+  const minutes = useRef<HTMLInputElement>(null);
+  const parts = value.split(':'), tops = [23, 59];
+  const put = (i: number, n: number) => onChange(parts.map((p, k) => k === i ? two(n) : p).join(':'));
+  const change = (i: number, typed: string) => {
+    const digits = typed.replace(/\D/g, '').slice(-2), n = Math.min(tops[i], Number(digits));
+    setDraft({ i, text: Number(digits) > tops[i] ? two(n) : digits });
+    put(i, n);
+    if (i === 0 && (digits.length === 2 || n > 2)) minutes.current?.focus();
+  };
+  return <div className="ck-time" role="group" aria-label="Hora de la alarma, de 00:00 a 23:59">
+    {['Hora de la alarma', 'Minutos de la alarma'].map((name, i) => <span key={name}>{i > 0 && ':'}<input ref={i ? minutes : undefined} inputMode="numeric" autoComplete="off" aria-label={name}
+      value={draft?.i === i ? draft.text : parts[i]} onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} onBlur={() => setDraft(null)} onChange={e => change(i, e.target.value)}
+      onKeyDown={e => { const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0, size = tops[i] + 1; if (d) { e.preventDefault(); setDraft(null); put(i, (Number(parts[i]) + d + size) % size); } }} /></span>)}
+  </div>;
+}
 
 function Alarms() {
   const { alarms, snooze } = useClock();
   const [editing, setEditing] = useState<string | null>(null);
-  const [time, setTime] = useState(START_TIME);
+  const [time, setTime] = useState('07:00');
   const [days, setDays] = useState<number[]>([]);
   const edit = (a: Alarm) => { setEditing(a.id); setTime(a.time); setDays(a.days); };
-  const done = () => { setEditing(null); setTime(START_TIME); setDays([]); };
+  const done = () => { setEditing(null); setDays([]); };
   return <>
-    <form className="ck-form" onSubmit={e => { e.preventDefault(); if (!time) return; saveAlarm(editing, time, days); done(); }}>
-      <input className="ck-time" type="time" required aria-label="Hora de la alarma" value={time} onChange={e => setTime(e.target.value)} />
+    <form className="ck-form" onSubmit={e => { e.preventDefault(); saveAlarm(editing, time, days); done(); }}>
+      <TimeField value={time} onChange={setTime} />
       <div className="ck-days" role="group" aria-label="Días en que se repite">
         {WEEK.map(d => <button key={d} type="button" aria-pressed={days.includes(d)} aria-label={DAYS[d]} title={DAYS[d]}
           onClick={() => setDays(l => l.includes(d) ? l.filter(x => x !== d) : [...l, d])}>{d === 3 ? 'X' : DAYS[d][0]}</button>)}

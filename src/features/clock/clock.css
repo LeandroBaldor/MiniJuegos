@@ -249,3 +249,8 @@
 @media(min-width:961px) and (max-width:1250px){.ck .ck-tool--cronometro .ck-btn{padding:.35rem .45rem}.ck .ck-tool--cronometro .ck-actions{gap:.3rem}.ck-laps li{gap:.3rem;font-size:15px;white-space:nowrap}}
 @media(max-width:700px){.ck .ck-date{font-family:"Reloj Puntos Chica",monospace}}
 @media(max-height:560px){.ck .ck-date{font-family:"Reloj Puntos Chica",monospace}}
+
+/* La hora de la alarma: dos casilleros (hora y minutos) adentro de un mismo recuadro. */
+.ck .ck-time{display:inline-flex;align-items:center}
+.ck .ck-time input{width:1.5em;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;color:inherit;font:inherit;text-align:center;user-select:text}
+.ck .ck-time input:focus{outline:none;background:#19c8ff40}

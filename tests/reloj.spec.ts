@@ -37,12 +37,15 @@ test('Reloj: se abre tocando el reloj, ocupa toda la pantalla, muestra día, fec
 test('Reloj: la alarma suena en otra sección, se pospone y se apaga', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 25, 7, 29, 50));
   await page.goto(CLOCK);
-  // El casillero arranca en PM, y vuelve a PM después de agregar una alarma.
-  const time = page.getByLabel('Hora de la alarma');
-  await expect(time).toHaveValue('19:00');
-  await time.fill('07:30');
+  // La hora va de 00:00 a 23:59, sin AM ni PM, y se escribe de corrido.
+  const hour = page.getByLabel('Hora de la alarma', { exact: true }), minutes = page.getByLabel('Minutos de la alarma');
+  const write = async (digits: string) => { await hour.click(); await page.keyboard.type(digits); };
+  await write('2359'); await expect(hour).toHaveValue('23'); await expect(minutes).toHaveValue('59');
+  await minutes.press('ArrowUp'); await expect(minutes).toHaveValue('00');
+  await write('0005'); await expect(hour).toHaveValue('00'); await expect(minutes).toHaveValue('05');
+  await write('2975'); await expect(hour).toHaveValue('23'); await expect(minutes).toHaveValue('59');
+  await write('0730'); await expect(hour).toHaveValue('07'); await expect(minutes).toHaveValue('30');
   await page.getByRole('button', { name: 'Agregar' }).click();
-  await expect(time).toHaveValue('19:00');
   await expect(page.getByRole('switch', { name: 'Alarma de las 07:30' })).toHaveAttribute('aria-checked', 'true');
   await page.goto(HOME);
   const ring = page.getByRole('alertdialog');
