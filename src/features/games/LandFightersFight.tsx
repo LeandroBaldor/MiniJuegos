@@ -12,7 +12,7 @@ import { POWER_TEXT, type PowerEvent } from './landFightersPowers';
 import { COUNT_AT, DAMAGE, FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 import type { FighterView } from './landFightersView';
 import { FACES } from './landFightersPics';
-import { hushLof, keepLofPower, lofCountReady, playLofBell, playLofCount, playLofFall, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, playLofVoice, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
+import { hushLof, keepLofPower, lofCountReady, panLofVoice, playLofBell, playLofCount, playLofFall, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, playLofVoice, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
 
 export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; stage: StageId; title: string; labels: [string, string] }
 // La sección Test: el reloj no corre, la energía se recupera sola y el rival se queda quieto.
@@ -33,8 +33,6 @@ export function ownerOf(code: string, two: boolean): Owner | null {
   if (!two) { const a = MOVE_ARROWS[code] ?? MOVE_WASD[code] ?? HIT_KEYS[code]; return a ? [0, a] : null; }
   const l = LEFT_KEYS[code], r = RIGHT_KEYS[code]; return l ? [0, l] : r ? [1, r] : null;
 }
-// Los ataques que explotan: ahí se ve solo la explosión, sin la estrella del golpe.
-const BLASTS = new Set<string>(['missiles', 'firePunches', 'bigFire', 'grenades']);
 const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3;
 // Cuánto pesa el paso metálico: los robots grandes, fuerte; los cyborgs, menos.
 const STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
@@ -75,12 +73,13 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
     void import('./landFightersView').then(async ({ createFighterView }) => {
       const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
       const v: FighterView = await createFighterView(canvas, ids[0], ids[1], stage); if (gone) return;
+      const panOf = (s: Side) => (match.f[s].x === match.f[s ? 0 : 1].x ? (s ? 1 : -1) : match.f[s].x < match.f[s ? 0 : 1].x ? -1 : 1); // la voz sale del lado donde está parado: -1 izquierda, 1 derecha
       if (testing) setTestApi({
         up: () => { for (const s of [0, 1] as const) { const f = match.f[s]; if (f.hurt === 'ko') match.f[s] = { ...newFighter(f.id), x: f.x, face: f.face, count: f.count, taken: f.taken }; } match.hp = [FULL, FULL]; v.clean(); },
         ko: side => {
           const f = match.f[side]; if (f.hurt === 'ko') return; const dir = -f.face, k = kindOf(f.id);
           v.hit({ x: f.x, y: f.y + 1.45, dir, victim: f.id, force: 1.5 }); hurtFighter(f, 'ko', dir, 4, 1);
-          playLofHit(k === 'robot' || k === 'cyborg', 1.5); playLofSplash(1.5); if (k === 'human' || k === 'cyborg') playLofPain();
+          playLofHit(k === 'robot' || k === 'cyborg', 1.5); playLofSplash(1.5); if (k === 'human' || k === 'cyborg') playLofPain(panOf(side));
         },
       });
       if (testing && match.phase === 'intro') { match.phase = 'fight'; match.phaseT = 0; match.events = []; }
@@ -96,7 +95,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
       const show = (e: MatchEvent) => {
         if (e.type === 'round') { say(e.golden ? 'ROUND DE ORO' : `ROUND ${e.round}`, 'round', e.golden ? 'El primero que pega, gana' : e.round === ROUNDS ? 'Último round' : undefined); crowd = CROWD; }
         else if (e.type === 'count') { say(String(e.n), 'count'); if (e.n === 3) playLofCount(); }
-        else if (e.type === 'talk') { if (match.f[e.side].hurt !== 'ko') playLofVoice(ids[e.side], e.side); }
+        else if (e.type === 'talk') { if (match.f[e.side].hurt !== 'ko') playLofVoice(ids[e.side], e.side, panOf(e.side)); }
         else if (e.type === 'start') playLofBell(1, 1.7); // (la campana, cuando termina de decir FIGHT)
         else if (e.type === 'fight') { say('FIGHT!', 'go'); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 950); }
         else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame') power(e);
@@ -104,11 +103,11 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }
         else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft);
-        else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], bare: BLASTS.has(e.move), force: 0.5 }); }
-        else if (e.type === 'hit' && e.soft) v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], bare: BLASTS.has(e.move), force: 0.22 });
+        else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark(); }
+        else if (e.type === 'hit' && e.soft) v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.22 });
         else if (e.type === 'hit') {
           const force = Math.max(0.55, Math.min(2, (e.ko ? 5.6 : e.damage / DAMAGE) / 3.6));
-          v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], bare: BLASTS.has(e.move), force }); playLofHit(metal(e.side), force); playLofSplash(force); if (kinds[e.side] === 'human' || kinds[e.side] === 'cyborg') playLofPain(); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
+          v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force }); playLofHit(metal(e.side), force); playLofSplash(force); if (kinds[e.side] === 'human' || kinds[e.side] === 'cyborg') playLofPain(panOf(e.side)); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
         } else if (e.type === 'ko') { say('K.O.', 'ko', `${name(e.side ? 0 : 1)} noqueó a ${name(e.side)}`); crowd = 0.75; }
         else if (e.type === 'warning') playLofBell(1);
         else if (e.type === 'bell') { playLofBell(3); if (match.phase === 'break') { const [a, b] = [percent(match.hp[0]), percent(match.hp[1])]; say(`FIN DEL ROUND ${match.round}`, 'end', match.round < ROUNDS ? `${name(0)} ${a}% · ${name(1)} ${b}%` : '¡Empate! Se define en el round de oro'); } }
@@ -123,7 +122,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
           else if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock, threat: match.shots.some(s => s.side === 0 && !s.stuck) }, STEP);
           stepMatch(match, got, STEP); for (const e of takeEvents(match)) show(e);
         }
-        for (const s of [0, 1] as const) { const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || (f.buff > 0 && f.hurt !== 'ko')); }
+        for (const s of [0, 1] as const) { panLofVoice(s, panOf(s)); const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || (f.buff > 0 && f.hurt !== 'ko')); }
         const loser = match.f.find(f => f.hurt === 'ko'); if (!loser) fell = false; if (loser && !fell && loser.hurtT > 0.52) { fell = true; playLofFall(); }
         const key = JSON.stringify(hudOf(match)); if (key !== shown) { shown = key; setHud(hudOf(match)); }
         if (isDone(match) && !ended) { ended = true; live.current.onEnd({ winner: match.winner!, how: match.how!, hp: [percent(match.hp[0]), percent(match.hp[1])], hits: [...match.hits], round: match.round }); }

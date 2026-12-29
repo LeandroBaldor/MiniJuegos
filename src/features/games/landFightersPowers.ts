@@ -1,7 +1,7 @@
 // Land of Fighters: los ataques especiales (la tecla C), uno por personaje. Acá está la lógica: en qué momento del movimiento sale
 // cada proyectil, cómo vuela y cuándo pega. Las poses están en landFightersRig.ts y landFightersArms.ts, y el dibujo (misiles, fuego,
 // murciélagos…) en landFightersFx.ts. Medidas en metros y segundos.
-import { ARENA, characterOf, type Fighter, type Power } from './landFighters';
+import { ARENA, characterOf, growOf, type Fighter, type Power } from './landFighters';
 import type { Match, MatchEvent, Side } from './landFightersMatch';
 
 export type ShotKind = 'missile' | 'bullet' | 'fire' | 'thorn' | 'bigFire' | 'star' | 'bat' | 'sting' | 'acid' | 'grenade';
@@ -24,7 +24,8 @@ export const VOLLEYS: Partial<Record<Power, { kind: ShotKind; at: number[]; x: n
   grenades: { kind: 'grenade', at: [0.52, 0.63, 0.74, 0.85, 0.96], x: 0.8, y: 1.4 },
   chestSpikes: { kind: 'sting', at: [0.6, 0.72, 0.84, 0.96, 1.08], x: 0.25, y: 1.25 },
 };
-export const FLAME = { from: 0.5, to: 2.05, every: 0.155, range: 2.75 }; // el lanzallamas
+// El lanzallamas: llega hasta el rival esté donde esté. `front`: hasta dónde llegó el fuego a los t segundos de prenderlo.
+export const FLAME = { from: 0.5, to: 2.05, every: 0.155 }, frontOf = (t: number) => 0.9 + t * 15;
 export const STOMP_AT = 0.62, BUFF_AT = 0.62, BUFF_T = 10, LEAP = { from: 0.42, to: 1.02, speed: 9 }, FUSE = 2;
 // Dura en vuelo, radio con el que pega y velocidad.
 const FLIGHT: Record<ShotKind, { life: number; r: number; speed: number }> = {
@@ -37,11 +38,11 @@ const FALL = 9; // la gravedad del ácido y de las granadas
 // Cómo aplica el daño la pelea (`wound` en landFightersMatch.ts). `last`: el último de la tanda, el que lo voltea. `soft`: lastima sin voltear.
 export type Wound = (m: Match, side: Side, move: Power, x: number, y: number, dir: 1 | -1, o: { volley: number; last?: boolean; soft?: boolean; weak?: boolean }) => 'hit' | 'block' | 'none';
 
-const heightOf = (f: Fighter) => (f.duck ? 1.15 : 1.75), aimOf = (f: Fighter) => f.y + (f.duck ? 0.72 : 1.15);
+const heightOf = (f: Fighter) => (f.duck ? 1.15 : 1.75) * growOf(f.id), aimOf = (f: Fighter) => f.y + (f.duck ? 0.72 : 1.15) * growOf(f.id);
 const touches = (foe: Fighter, x: number, y: number, r: number) => foe.hurt !== 'ko' && Math.abs(x - foe.x) < characterOf(foe.id).body * 0.62 + r && y > foe.y - r && y < foe.y + heightOf(foe) + r;
 let serial = 0;
 function launch(m: Match, side: Side, move: Power, i: number) {
-  const f = m.f[side], foe = m.f[side ? 0 : 1], v = VOLLEYS[move]!, fl = FLIGHT[v.kind], x = f.x + f.face * v.x, y = f.y + v.y, far = Math.max(0.3, (foe.x - x) * f.face), T = far / fl.speed;
+  const f = m.f[side], foe = m.f[side ? 0 : 1], v = VOLLEYS[move]!, fl = FLIGHT[v.kind], g = growOf(f.id), x = f.x + f.face * v.x * g, y = f.y + v.y * g, far = Math.max(0.3, (foe.x - x) * f.face), T = far / fl.speed;
   const s: Shot = { n: ++serial, kind: v.kind, move, side, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false };
   const drift = Math.max(-1, Math.min(1, ((i * 37) % 11) / 5 - 1)); // (cada uno sale un poco distinto, siempre igual)
   if (v.kind === 'missile') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3 + 0.4 * drift; }
@@ -57,7 +58,7 @@ function perform(m: Match, side: Side, was: number, wound: Wound) {
   const v = VOLLEYS[mv]; if (v) v.at.forEach((t, i) => { if (at(t)) launch(m, side, mv, i); });
   if (mv === 'flame') {
     if (at(FLAME.from)) m.events.push({ type: 'flame', side });
-    for (let t = FLAME.from + 0.12, i = 0; t < FLAME.to; t += FLAME.every, i++) if (at(t) && gap > 0 && gap < Math.min(FLAME.range, 0.9 + (now - FLAME.from) * 9) && foe.y < 1.2) wound(m, side, mv, foe.x - f.face * 0.2, aimOf(foe), f.face, { volley: f.volley, soft: i % 3 !== 0, last: t + FLAME.every >= FLAME.to });
+    for (let t = FLAME.from + 0.12, i = 0; t < FLAME.to; t += FLAME.every, i++) if (at(t) && gap > 0 && gap < frontOf(now - FLAME.from) && foe.y < 1.2) wound(m, side, mv, foe.x - f.face * 0.2, aimOf(foe), f.face, { volley: f.volley, soft: i % 3 !== 0, last: t + FLAME.every >= FLAME.to });
   }
   if (mv === 'stomp' && at(STOMP_AT)) {
     m.events.push({ type: 'quake', side, x: f.x + f.face * 0.35 });

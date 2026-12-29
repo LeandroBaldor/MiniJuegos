@@ -1979,7 +1979,9 @@ const lofVary = (by: number) => 1 - by + Math.random() * by * 2;
 export function playLofHit(metal: boolean, force: number, blocked = false) { lofPlay(lofNext(metal ? 'metal' : 'persona', 2), blocked ? 0.28 : 0.7 + 0.25 * force, blocked ? 0.82 : lofVary(0.04)); }
 export function playLofSplash(force: number) { lofPlay('salpicadura', 0.55 + 0.3 * force, lofVary(0.08)); }
 let lofVoiceAt = -9;
-export function playLofPain() { const c = running(); if (!c || c.currentTime - lofVoiceAt < 0.4) return; lofVoiceAt = c.currentTime; lofPlay(lofNext('voz', 10), 0.6, lofVary(0.03)); }
+export function playLofPain(pan = 0) { const c = running(); if (!c || c.currentTime - lofVoiceAt < 0.4) return; lofVoiceAt = c.currentTime; const buffer = samples.get(lof(lofNext('voz', 10))); if (!(buffer instanceof AudioBuffer)) return; const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; src.playbackRate.value = lofVary(0.03); gain.gain.value = 0.6; src.connect(gain).connect(lofPan(c, pan)); src.start(); }
+// Un canal: -1 suena solo en el parlante izquierdo; 1, solo en el derecho.
+function lofPan(c: AudioContext, pan: number): AudioNode { if (!pan || !c.createStereoPanner) return out(c); const p = c.createStereoPanner(); p.pan.value = pan; p.connect(out(c)); return p; }
 export function playLofSwing(kick: boolean) { lofPlay('velocidad', kick ? 0.6 : 0.5, kick ? 0.88 : lofVary(0.06)); }
 // Los movimientos de los robots y, más suave, de los cyborgs. Si está el archivo `robots-cyborgs` (el pedido del usuario), usa ese.
 export function playLofServo(cyborg = false) { const k = cyborg ? 0.6 : 1; if (lof('robots-cyborgs')) lofPlay('robots-cyborgs', 0.7 * k, lofVary(0.05)); else lofPlay(lofNext('robot', 2), 0.4 * k, lofVary(0.05)); }
@@ -2016,13 +2018,17 @@ const LOF_VOICES = import.meta.glob('./assets/fighters/voces/*.mp3', { eager: tr
 const lofVoices = (id: string) => Object.keys(LOF_VOICES).filter(k => k.startsWith(`./assets/fighters/voces/${id}-`)).map(k => LOF_VOICES[k]);
 export function preloadLofVoices(ids: readonly string[]) { for (const id of ids) for (const url of lofVoices(id)) loadSample(url); }
 export const lofCountReady = () => samples.get(lof('conteo')) instanceof AudioBuffer;
-const lofSaid: Record<string, string> = {}, lofSpeech: Record<string, { src: AudioBufferSourceNode; gain: GainNode; end: number } | undefined> = {};
-function lofSay(key: string, url: string, volume: number) {
+const lofSaid: Record<string, string> = {}, lofSpeech: Record<string, { src: AudioBufferSourceNode; gain: GainNode; to: AudioNode; pan: number; end: number } | undefined> = {};
+function lofSay(key: string, url: string, volume: number, pan = 0) {
   const c = running(), buffer = samples.get(url); if (!c || !(buffer instanceof AudioBuffer)) { loadSample(url); return; }
-  hushLof(key); const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = volume; src.connect(gain).connect(out(c)); src.start(); lofSpeech[key] = { src, gain, end: c.currentTime + buffer.duration };
+  hushLof(key); const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = volume; const to = lofPan(c, pan); src.connect(gain).connect(to); src.start(); lofSpeech[key] = { src, gain, to, pan, end: c.currentTime + buffer.duration };
 }
 export function playLofCount() { lofSay('conteo', lof('conteo'), 1); }
-export function playLofVoice(id: string, side: 0 | 1) { const all = lofVoices(id), other = all.filter(u => u !== lofSaid[id]), from = other.length ? other : all; if (!from.length) return; const url = from[Math.floor(Math.random() * from.length)]; lofSaid[id] = url; lofSay(`voz${side}`, url, 0.95); }
+// Los que tienen que hablar mucho más bajo que el resto (lo pidió el usuario).
+const LOF_QUIET: Record<string, number> = { ninja: 0.22, verde: 0.22 };
+export function playLofVoice(id: string, side: 0 | 1, pan: number) { const all = lofVoices(id), other = all.filter(u => u !== lofSaid[id]), from = other.length ? other : all; if (!from.length) return; const url = from[Math.floor(Math.random() * from.length)]; lofSaid[id] = url; lofSay(`voz${side}`, url, 1.15 * (LOF_QUIET[id] ?? 1), pan); }
+// Si se cruzan mientras hablan, la voz cambia de parlante con el personaje.
+export function panLofVoice(side: 0 | 1, pan: number) { const l = lofSpeech[`voz${side}`]; if (!l || !ctx || l.pan === pan || !(l.to instanceof StereoPannerNode)) return; l.pan = pan; l.to.pan.setTargetAtTime(pan, ctx.currentTime, 0.08); }
 // Corta las voces y el conteo (pausa, salir).
 export function hushLof(key?: string) { for (const k of key ? [key] : Object.keys(lofSpeech)) { const l = lofSpeech[k]; lofSpeech[k] = undefined; if (!l || !ctx) continue; l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); try { l.src.stop(ctx.currentTime + 0.3); } catch { /* ya paró */ } } }
 const lofTalking = () => !!ctx && Object.values(lofSpeech).some(l => l && l.end > ctx!.currentTime);

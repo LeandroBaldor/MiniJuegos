@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { characterOf, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
@@ -50,6 +50,10 @@ describe('Land of Fighters: la pelea', () => {
       if (round < ROUNDS) { run(m, ROUND_TIME); run(m, BREAK_T - m.phaseT + 0.005); }
     }
   });
+  it('el lanzallamas de Cyborg Heart llega al rival aunque esté en la otra punta', () => {
+    const m = ready(['cyborg', 'tony'], 13); const ev = run(m, 2.6, once('power'));
+    expect(ev.some(e => e.type === 'hit' && e.side === 1 && e.move === 'flame')).toBe(true); expect(m.hp[1]).toBeLessThan(100);
+  });
   it('cada luchador habla cada 15 segundos, por turnos, en los tres rounds', () => {
     const m = newMatch(['tony', 'champ']), said: [number, number][] = []; run(m, INTRO_T + 0.01);
     while (m.phase === 'fight') { for (const e of run(m, 0.1)) if (e.type === 'talk') said.push([e.side, m.phaseT]); }
@@ -62,8 +66,9 @@ describe('Land of Fighters: la pelea', () => {
       expect(hit && hit.type === 'hit' && [hit.side, hit.dir]).toEqual([1, 1]); expect(m.hp[1]).toBeLessThan(FULL); expect(m.hp[0]).toBe(FULL); expect(m.f[1].x).toBeGreaterThan(x + 0.15); expect(m.hits).toEqual([1, 0]);
     }
   });
+  // (sin contar la fuerza de cada uno, que se usa para emparejarlos)
   it('los golpes especiales conectan, sacan más energía y mandan más lejos', () => {
-    const combo = (id: CharacterId, key: 'punch' | 'kick') => { const m = ready([id, 'karate']), ev = run(m, 2.4, t => [{ [key]: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }, {}]); return { lost: FULL - m.hp[1], far: m.f[1].x, moves: ev.flatMap(e => (e.type === 'hit' ? [e.move] : [])) }; };
+    const combo = (id: CharacterId, key: 'punch' | 'kick') => { const m = ready([id, 'karate']), ev = run(m, 2.4, t => [{ [key]: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }, {}]); return { lost: (FULL - m.hp[1]) / characterOf(id).power, far: m.f[1].x, moves: ev.flatMap(e => (e.type === 'hit' ? [e.move] : [])) }; };
     const plain = combo('inferno', 'kick'), hook = combo('dracula', 'punch');
     for (const id of ['tony', 'duro', 'ninja', 'verde'] as const) { const c = combo(id, 'kick'); expect(c.moves).toEqual(['kick', 'flipKick']); expect(c.lost).toBeGreaterThan(plain.lost); }
     for (const id of ['mantis', 'spider'] as const) { const c = combo(id, 'kick'); expect(c.moves).toEqual(['kick', 'dropKick']); expect(c.lost).toBeGreaterThan(plain.lost); expect(c.far).toBeGreaterThan(plain.far + 1); }

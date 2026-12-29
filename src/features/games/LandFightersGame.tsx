@@ -11,7 +11,7 @@ import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
 import { POWER_TEXT } from './landFightersPowers';
-import { POWERS, CHARACTERS, STAGES, characterOf, newFighter, noFighterInput, stepFighter, type CharacterId, type StageId } from './landFighters';
+import { POWERS, CHARACTERS, STAGES, characterOf, growOf, newFighter, noFighterInput, stepFighter, type CharacterId, type StageId } from './landFighters';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupLevel, isHuman, newCup, nextHumanMatch, playerNo, setMatch, type FightersCup } from './landFightersCup';
 import { ROUNDS } from './landFightersMatch';
 import { BODIES, FACES } from './landFightersPics';
@@ -48,7 +48,7 @@ function Big({ id, flip = false }: { id: CharacterId; flip?: boolean }) {
           const i = noFighterInput(); if ((next -= dt) <= 0) { next = n % 3 === 0 ? 0.3 : 1.7; i[n++ % 3 === 2 ? 'kick' : 'punch'] = true; }
           while (left >= 1 / 120) { left -= 1 / 120; stepFighter(f, i, 1 / 120, foe); f.x = 0; i.punch = i.kick = false; }
           const w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-          const m = Math.min(h / 2.55, w / 2.1); ctx.setTransform(m, 0, 0, -m, w * (flip ? 0.55 : 0.45), h * 0.93); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(-9, -9, 18, 18);
+          const m = Math.min(h / 2.55, w / 2.1) / growOf(id); ctx.setTransform(m, 0, 0, -m, w * (flip ? 0.55 : 0.45), h * 0.93); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(-9, -9, 18, 18);
           drawShadow(ctx, id, 0); puppet.draw(ctx, f, time, dt);
         };
         frame = requestAnimationFrame(loop); setReady(id);
@@ -61,7 +61,7 @@ function Big({ id, flip = false }: { id: CharacterId; flip?: boolean }) {
 const pct = (v: number, lo: number, hi: number) => Math.round(35 + 62 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
 function Stats({ id }: { id: CharacterId }) {
   const c = characterOf(id);
-  return <div className="lof-stats">{([['FUERZA', pct(c.power, 0.93, 1.2)], ['VELOCIDAD', pct(c.speed, 0.9, 1.12)], ['ALCANCE', pct(c.reach[0] + c.reach[1], 2.1, 2.45)]] as const).map(([n, v]) => <div key={n} aria-label={`${n} ${v}`}><span>{n}</span><i><b style={{ width: `${v}%` }} /></i><em>{v}</em></div>)}</div>;
+  return <div className="lof-stats">{([['FUERZA', pct(c.power, 0.65, 1.66)], ['VELOCIDAD', pct(c.speed, 0.9, 1.12)], ['ALCANCE', pct(c.reach[0] + c.reach[1], 2.1, 2.84)]] as const).map(([n, v]) => <div key={n} aria-label={`${n} ${v}`}><span>{n}</span><i><b style={{ width: `${v}%` }} /></i><em>{v}</em></div>)}</div>;
 }
 // El fondo de la portada: los 16 luchadores, la mitad de cada lado, enfrentados.
 const CROWD: CharacterId[][][] = [

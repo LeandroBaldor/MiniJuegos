@@ -1,7 +1,7 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import hangarUrl from './assets/land-machines/fondos/fondo-13.webp';
 import octagonoUrl from './assets/fighters/octagono.webp';
-import { ARENA, STAGES, characterOf, isPower, isSpecial, kindOf, type CharacterId, type Fighter, type StageId } from './landFighters';
+import { ARENA, STAGES, characterOf, growOf, isPower, isSpecial, type CharacterId, type Fighter, type StageId } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
 import { createFx, type Body, type Spot, type XY } from './landFightersFx';
@@ -124,9 +124,9 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   return { spot(s, f) {
     const m = last; if (!m) return [f.x + f.face * 0.4, f.y + 1.3];
     const lead: Side = f.face > 0 ? 'L' : 'R', rear: Side = lead === 'L' ? 'R' : 'L'; if (s === 'lead') return world(m.fist[lead], f); if (s === 'rear') return world(m.fist[rear], f);
-    const up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], c = Math.cos(m.torso), n = Math.sin(m.torso), hc = Math.cos(m.head), hn = Math.sin(m.head), [mx, my] = MOUTH[id] ?? [0.17, 0.07];
+    const up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], c = Math.cos(m.torso), n = Math.sin(m.torso), hc = Math.cos(m.head), hn = Math.sin(m.head), g = growOf(id), [mx, my] = (MOUTH[id] ?? [0.17, 0.07]).map(v => v * g);
     if (s === 'mouth') return world([neck[0] + (mx * hc - my * hn) * R.px, neck[1] + (mx * hn + my * hc) * R.px], f);
-    const [dx, dy] = s === 'chest' ? [0.16, -0.14] : [-0.5, 0.42]; return world([neck[0] + (dx * c - dy * n) * R.px, neck[1] + (dx * n + dy * c) * R.px], f);
+    const [dx, dy] = (s === 'chest' ? [0.16, -0.14] : [-0.5, 0.42]).map(v => v * g); return world([neck[0] + (dx * c - dy * n) * R.px, neck[1] + (dx * n + dy * c) * R.px], f);
   }, bones(f) { const m = last; return m ? robotLinks(R, m).map(([a, b, c, d]): [XY, XY] => [world([a * R.px, b * R.px], f), world([c * R.px, d * R.px], f)]) : []; },
   gore(ctx, f, amount) {
     const m = last; if (!m) return; const size = 800 / R.px, k = 1 / R.px, up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], crown = [neck[0] - Math.sin(m.head) * up * 0.6, neck[1] + Math.cos(m.head) * up * 0.6];
@@ -245,33 +245,9 @@ function arenaRoof() {
   return roof;
 }
 
-// (Los ataques que explotan no lo llevan, `bare`: ahí va solo la explosión.)
-// El impacto: una estrella que estalla, un anillo que se abre y rayos para el lado del golpe. En los de metal saltan chispas; si
-// bloqueó, es más chico y azulado. Devuelve false cuando termina.
-function impact(ctx: CanvasRenderingContext2D, s: Impact & { t: number; blocked: boolean }): boolean {
-  const life = s.blocked ? 0.18 : 0.3, k = s.t / life; if (k >= 1) return false;
-  const F = s.blocked ? 0.5 : 0.75 + 0.4 * s.force, out = 1 - (1 - k) ** 3, noise = (i: number) => { const v = Math.sin(i * 127.1 + s.x * 311.7 + s.y * 74.7) * 43758.5; return v - Math.floor(v); };
-  const kind = kindOf(s.victim), metal = kind === 'robot' || kind === 'cyborg', [core, warm, ring] = s.blocked ? ['#ffffff', '#93c5fd', '#bfdbfe'] : ['#ffffff', '#ffd54a', '#fff1c2'];
-  ctx.save(); ctx.translate(s.x, s.y); ctx.globalCompositeOperation = 'lighter';
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.62 * F); glow.addColorStop(0, warm); glow.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.55 * (1 - k) ** 2; ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, 0.62 * F, 0, 7); ctx.fill();
-  ctx.globalCompositeOperation = 'source-over';
-  if (k < 0.5) { // la estrella
-    const q = 1 - k / 0.5; for (const [size, color] of [[1, warm], [0.62, core]] as const) { ctx.globalAlpha = Math.min(1, q * 1.6); ctx.fillStyle = color; ctx.beginPath(); for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.2832 + noise(3), r = (i % 2 ? 0.1 : 0.2 + 0.2 * noise(i)) * F * size * (0.55 + 0.75 * out); ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); }
-  }
-  ctx.globalAlpha = 0.8 * (1 - k); ctx.strokeStyle = ring; ctx.lineWidth = 0.05 * F * (1 - k) + 0.004; ctx.beginPath(); ctx.ellipse(0, 0, (0.1 + 0.42 * out) * F, (0.12 + 0.5 * out) * F, 0, 0, 7); ctx.stroke();
-  ctx.lineCap = 'round';
-  for (let i = 0; i < (s.blocked ? 7 : 15); i++) { // los rayos, casi todos hacia donde sale despedido
-    const back = i % 5 === 0, a = (noise(i) - 0.5) * (back ? 6 : 1.9), c = Math.cos(a) * s.dir, n = Math.sin(a), r0 = (0.14 + (0.5 + 0.5 * noise(i + 40)) * out) * F, r1 = r0 + (0.1 + 0.3 * noise(i + 80)) * F * (1 - k);
-    ctx.globalAlpha = 0.9 * (1 - k); ctx.strokeStyle = i % 3 ? core : warm; ctx.lineWidth = 0.02 * (1 - k) * F + 0.003; ctx.beginPath(); ctx.moveTo(c * r0, n * r0); ctx.lineTo(c * r1, n * r1); ctx.stroke();
-  }
-  if (metal) for (let i = 0; i < 22; i++) { // chispas del metal, que caen
-    const a = (noise(i + 200) - 0.35) * 2.4, v = (1.5 + 4 * noise(i + 230)) * F, x = Math.cos(a) * v * s.dir * s.t, y = Math.sin(a) * v * s.t - 4.5 * s.t * s.t; ctx.globalAlpha = 1 - k; ctx.strokeStyle = i % 2 ? '#ffb020' : '#fff6c8'; ctx.lineWidth = 0.012; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - Math.cos(a) * s.dir * 0.09, y - Math.sin(a) * 0.09); ctx.stroke();
-  }
-  ctx.restore(); return true;
-}
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
-export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number; bare?: boolean }
-export interface FighterView { power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: (i: Impact) => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[]) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
+export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number }
+export interface FighterView { power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[]) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
   const [backdrop, puppet, other] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
@@ -279,7 +255,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const roof = octagon ? arenaRoof() : null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0;
-  const fx = createFx(), blood = newBlood(); let sparks: (Impact & { t: number; blocked: boolean })[] = [], dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
+  const fx = createFx(), blood = newBlood(); let dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
   const halo = document.createElement('canvas'), haloCtx = halo.getContext('2d')!, glowed = document.createElement('canvas'), glowedCtx = glowed.getContext('2d')!;
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
@@ -294,9 +270,9 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   };
   return {
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
-    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); if (!i.bare) sparks.push({ ...i, t: 0, blocked: true }); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); if (!i.bare) sparks.push({ ...i, t: 0, blocked: false }); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
-    spark(i) { if (!i.bare) sparks.push({ ...i, t: 0, blocked: true }); shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
-    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; sparks = []; dust = []; fx.clean(); },
+    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
+    spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
+    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; fx.clean(); },
     render(f, foe, time, dt, shots = []) {
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
@@ -425,7 +401,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       at({ x: 0 }, () => fx.under(ctx, time, bodies));
       if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
       fx.step(dt, shots, bodies); at({ x: 0 }, () => fx.over(ctx, time, bodies, shots));
-      at({ x: 0 }, () => { drawBlood(ctx, blood); sparks = sparks.filter(s => { s.t += dt; return impact(ctx, s); }); });
+      at({ x: 0 }, () => { drawBlood(ctx, blood); });
       // El pisotón: tiembla la cámara entera (el fondo, el piso y los dos), primero fuerte y después se va calmando.
       quake = Math.max(0, quake - dt); if (quake > 0 && !reducedMotion.matches) {
         const q = quake / 1.25, a = H * 0.034 * q * q, dx = a * (Math.sin(time * 71) + 0.5 * Math.sin(time * 113 + 1)) * 0.75, dy = a * (Math.sin(time * 83 + 2) + 0.5 * Math.cos(time * 127)), turn = 0.011 * q * q * Math.sin(time * 59), pad = 1 + 2.4 * (a * 1.6 + Math.abs(turn) * W * 0.5) / H;

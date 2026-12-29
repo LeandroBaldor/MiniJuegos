@@ -6,23 +6,26 @@
 export type Blood = 'red' | 'yellow' | 'green' | 'black' | 'violet';
 export type CharacterId = 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro' | 'ninja' | 'cyborg' | 'dracula' | 'verde' | 'shark' | 'mutante' | 'ranger' | 'spider';
 export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number; body: number; blood: Blood; power: number; speed: number; reach: [number, number]; color: string }[] = [
-  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 0.95, body: 0.62, blood: 'yellow', power: 1.08, speed: 0.9, reach: [1.15, 1.12], color: '#ef4444' },
-  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.21, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
-  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 1, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
-  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.18, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
-  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.22, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
+  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 1.09, body: 0.71, blood: 'yellow', power: 1.09, speed: 0.9, reach: [1.25, 1.22], color: '#ef4444' },
+  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.42, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
+  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 1.08, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
+  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.25, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
+  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.32, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
   { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44, blood: 'red', power: 1.4, speed: 1.1, reach: [0.98, 1.13], color: '#e2e8f0' },
-  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 1.17, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
+  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 1.4, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
   { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44, blood: 'red', power: 1.3, speed: 1.06, reach: [1.01, 1.15], color: '#fb7185' },
-  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 1.05, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
-  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1, body: 0.52, blood: 'yellow', power: 1.32, speed: 0.94, reach: [1.09, 1.13], color: '#a855f7' },
-  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.36, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
-  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 1.1, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
-  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1, body: 0.52, blood: 'red', power: 1, speed: 0.95, reach: [1.13, 1.16], color: '#60a5fa' },
-  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1, body: 0.56, blood: 'violet', power: 0.91, speed: 0.9, reach: [1.19, 1.18], color: '#c084fc' },
-  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.48, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
-  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1, body: 0.54, blood: 'green', power: 1.18, speed: 1.02, reach: [1.06, 1.15], color: '#f97316' },
+  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 1.2, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
+  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1.15, body: 0.6, blood: 'yellow', power: 0.99, speed: 0.94, reach: [1.25, 1.3], color: '#a855f7' },
+  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.52, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
+  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 1.17, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
+  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1.15, body: 0.6, blood: 'red', power: 0.86, speed: 0.95, reach: [1.3, 1.33], color: '#60a5fa' },
+  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1.2, body: 0.67, blood: 'violet', power: 0.72, speed: 0.9, reach: [1.43, 1.42], color: '#c084fc' },
+  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.66, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
+  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1.15, body: 0.62, blood: 'green', power: 0.97, speed: 1.02, reach: [1.22, 1.32], color: '#f97316' },
 ];
+// Los que el usuario pidió agrandar, comparados con su dibujo original (`step`, `body` y `reach` ya están con ese tamaño).
+export const GROW: Partial<Record<CharacterId, number>> = { red: 1.15, cyborg: 1.15, shark: 1.15, spider: 1.15, mutante: 1.2 };
+export const growOf = (id: CharacterId) => GROW[id] ?? 1;
 // Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
 // Qué es cada uno, para los sonidos: los robots y los cyborgs son de metal; los humanos y los cyborgs gritan.
 export type Kind = 'human' | 'cyborg' | 'robot' | 'creature';
@@ -84,7 +87,7 @@ export const HITS: Record<Move, { damage: number; push: number; stun: number; y:
   slam: { damage: 4.4, push: 5.6, stun: 1.05, y: 1.4, lift: 3.4 },
   dropKick: { damage: 7.6, push: 7.4, stun: 1, y: 0.85, lift: 3.4 },
   // Los de la tecla C: el daño es de cada proyectil (no depende de la fuerza del personaje); `lift`, solo con el último.
-  missiles: { damage: 3, push: 1.4, stun: 0.34, y: 1.2, lift: 3.4 }, barrage: { damage: 0.72, push: 0.7, stun: 0.16, y: 1.3 }, firePunches: { damage: 2.7, push: 1.8, stun: 0.42, y: 1.3, lift: 3 }, stomp: { damage: 14, push: 2.4, stun: 1.1, y: 0.4, lift: 6.4 }, mouthSpikes: { damage: 3.3, push: 1.1, stun: 0.3, y: 1.3, lift: 2.4 },
+  missiles: { damage: 2.6, push: 1.4, stun: 0.34, y: 1.2, lift: 3.4 }, barrage: { damage: 0.72, push: 0.7, stun: 0.16, y: 1.3 }, firePunches: { damage: 2.7, push: 1.8, stun: 0.42, y: 1.3, lift: 3 }, stomp: { damage: 14, push: 2.4, stun: 1.1, y: 0.4, lift: 6.4 }, mouthSpikes: { damage: 3.3, push: 1.1, stun: 0.3, y: 1.3, lift: 2.4 },
   electric: { damage: 0, push: 0, stun: 0, y: 1 }, bigFire: { damage: 15, push: 6.5, stun: 1.1, y: 1.2, lift: 4 }, aura: { damage: 0, push: 0, stun: 0, y: 1 }, starPunches: { damage: 2.4, push: 1.1, stun: 0.3, y: 1.3, lift: 2.4 }, flame: { damage: 2.1, push: 0.8, stun: 0.3, y: 1.2, lift: 2.6 },
   bats: { damage: 3.3, push: 1, stun: 0.3, y: 1.3, lift: 2.4 }, torpedo: { damage: 12.5, push: 7.5, stun: 1.1, y: 1.1, lift: 3.6 }, acid: { damage: 1.8, push: 0.9, stun: 0.3, y: 1.3, lift: 2.2 }, grenades: { damage: 3.9, push: 1.6, stun: 0.4, y: 1.1, lift: 4 }, chestSpikes: { damage: 3.3, push: 1.1, stun: 0.3, y: 1.3, lift: 2.4 },
 };

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
+import { GROW, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
 import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
 
@@ -165,7 +165,7 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
   });
   it('parado apoya los dos pies en el piso y tiene el tamaño que corresponde', () => {
     const s = newSkeleton(); solve(poseFor(newFighter(id), 0), s); const m = robotPose(R, s, 1, free, 1.3);
-    expect(m.ankle.L[1]).toBeGreaterThan(R.ankle - 20); expect(m.ankle.L[1]).toBeLessThan(R.ankle + 40); const tall = (m.waist[1] + R.at.waist[1] - R.at.neck[1]) / R.px; expect(tall).toBeGreaterThan(1.25); expect(tall).toBeLessThan(1.9);
+    expect(m.ankle.L[1]).toBeGreaterThan(R.ankle - 20); expect(m.ankle.L[1]).toBeLessThan(R.ankle + 40); const tall = (m.waist[1] + R.at.waist[1] - R.at.neck[1]) / R.px; expect(tall).toBeGreaterThan(1.25); expect(tall).toBeLessThan(1.9 * (GROW[id] ?? 1));
   });
   it('mantiene los codos del mismo lado durante cada ataque en ambas direcciones', () => {
     for (const face of [-1, 1] as const) for (const move of Object.keys(MOVES) as Move[]) {

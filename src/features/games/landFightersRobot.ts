@@ -34,7 +34,7 @@ import rangerUrl from './assets/fighters/ranger.webp';
 import ranger from './assets/fighters/ranger.json';
 import spiderUrl from './assets/fighters/spider.webp';
 import spider from './assets/fighters/spider.json';
-import type { CharacterId } from './landFighters';
+import { GROW, type CharacterId } from './landFighters';
 export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
 import { LEN, type Side, type Skeleton } from './landFightersRig';
 
@@ -45,6 +45,7 @@ const ROBOT_PX = 560;
 export interface Robot {
   url: string; atlas: Atlas;
   px: number; // píxeles del dibujo por metro (menos = más grande)
+  base?: number; // los agrandados: el `px` con el que se arma la pose, así solo cambia el tamaño
   wide: number; // cuánto abre las piernas en guardia
   drawn?: boolean; // dibujado en guardia: cada brazo y cada muslo son los suyos con sus medidas originales
   soft?: boolean; // de carne: el pie va debajo de la pierna
@@ -113,6 +114,7 @@ export const DRAWN: Record<CharacterId, Robot> = {
   ranger: drawn(rangerUrl, ranger, { solid: true, px: 660, wide: 1.4, twist: [60, 40], guard: [-0.1, -0.28], drop: 40, shadow: 0.66 }),
   spider: drawn(spiderUrl, spider, { solid: true, px: 610, wide: 1.4, twist: [50, 30], guard: [-0.05, -0.3], drop: 50, shadow: 0.8, open: [0.85, 1.35] }),
 };
+for (const [id, k] of Object.entries(GROW) as [CharacterId, number][]) { const r = DRAWN[id]; r.base = r.px; r.px /= k; r.shadow *= k; }
 const rot = ([x, y]: P, a: number): P => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 const add = (a: P, b: P): P => [a[0] + b[0], a[1] + b[1]], sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), up = (p: P, o: P): P => [p[0] - o[0], o[1] - p[1]]; // del dibujo a "para arriba"
@@ -125,7 +127,7 @@ export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1, max = 0.
 export interface RobotPose { hip: Record<Side, P>; knee: Record<Side, P>; ankle: Record<Side, P>; shoulder: Record<Side, P>; elbow: Record<Side, P>; fist: Record<Side, P>; reach: Record<Side, number>; foot: Record<Side, number>; waist: P; torso: number; hips: number; head: number; twist: number }
 // De la pose del esqueleto a las medidas del robot. `free`: cuánto está suelto cada pie (0 = apoyado); `wide`: abre la guardia.
 export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Side, number>, wide: number, block = 0): RobotPose {
-  const ART = R.at, U = R.px / ROBOT_PX, LEG = (R.thigh + R.shin) / 0.855; // píxeles por metro de la pose
+  const ART = R.at, U = (R.base ?? R.px) / ROBOT_PX, LEG = (R.thigh + R.shin) / 0.855; // píxeles por metro de la pose
   const at = (v: Vector3): P => [v.z, v.y], far: Side = face > 0 ? 'L' : 'R', F = new Vector3(0, 0, 1);
   const spine = sub(at(sk.neck.pos), at(sk.pelvis.pos)), torso = clamp(-(Math.atan2(spine[0], spine[1]) - 0.2) * 0.8, -0.75, 0.9), hips = torso * 0.45;
   const chest = F.clone().applyQuaternion(sk.chest.rot), twist = clamp(Math.sin(Math.atan2(chest.x * face, chest.z) + 0.56), -0.9, 0.9);
@@ -155,6 +157,7 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     const fore = (isFar ? R.foreF : R.foreN) * slide, ARM = (upper + fore) / 0.62;
     // La guardia más baja y abierta que la del esqueleto, para que se vea el pecho; al pegar va derecho.
     const g = 1 - clamp((Math.hypot(...h) - 0.42) / 0.14, 0, 1) * (1 - block); h[0] += isFar ? 0 : R.guard[0] * g; h[1] += (isFar ? R.guardF : R.guard[1]) * g + (isFar ? 0.04 : R.guard[1] < -0.2 ? 0.08 : -0.05) * block; h[0] += isFar ? 0 : 0.11 * block;
+    if (R.base) h[1] -= ((R.base / R.px) - 1) * 1.1 * full * clamp(1 - Math.abs(h[1]) / 0.3, 0, 1); // (los agrandados pegan un poco para abajo: si no, el puño les pasa por arriba a los demás)
     // Al cerrar la guardia el codo sigue por debajo del puño. Evitar invertir
     // la solución de la articulación cuando la muñeca cruza el hombro.
     const minReach = isFar ? 0.13 : 0.065;
