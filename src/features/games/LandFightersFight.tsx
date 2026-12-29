@@ -15,9 +15,9 @@ import { FACES } from './landFightersPics';
 import { hushLof, keepLofPower, lofCountReady, panLofVoice, playLofBell, playLofCount, playLofFall, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, playLofVoice, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
 
 export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; stage: StageId; title: string; labels: [string, string] }
-// La sección Test: el reloj no corre, la energía se recupera sola y el rival se queda quieto.
+// La sección Entrenamiento: el reloj no corre, la energía se recupera sola y el rival se queda quieto.
 export interface TestApi { ko: (side: Side) => void; up: () => void }
-export interface TestMode { bones: boolean; slow: boolean; guard: boolean; music: boolean; crowd: boolean; panel: (api: TestApi) => ReactNode }
+export interface TestMode { slow: boolean; guard: boolean; music: boolean; crowd: boolean; panel: (api: TestApi) => ReactNode }
 export interface FightResult { winner: Side; how: NonNullable<Match['how']>; hp: [number, number]; hits: [number, number]; round: number }
 type Act = keyof FighterInput;
 type Owner = readonly [Side, Act];
@@ -133,7 +133,7 @@ export function Fight({ setup, onEnd, onExit, test }: { setup: FightSetup; onEnd
         const dt = live.current.state === 'paused' ? 0 : Math.min(match.phase === 'intro' ? 0.3 : 0.05, Math.max(0, now - last) / 1000); last = now; // (en el conteo no se saltea tiempo: el cartel va con la voz)
         if (live.current.state === 'paused') { hushLof(); if (match.phase === 'intro' && match.phaseT > COUNT_AT) match.phaseT = COUNT_AT; // (si pausan en pleno conteo, al volver se cuenta de nuevo)
           keepLofPower(0, false); keepLofPower(1, false); }
-        const real = dt ? advance(dt) : 0; v.setBones(!!live.current.test?.bones); v.render(match.f[0], match.f[1], time, real, match.shots);
+        const real = dt ? advance(dt) : 0; v.render(match.f[0], match.f[1], time, real, match.shots);
       };
       if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
         match, view: v, fighter: () => match.f[0], foe: () => match.f[1], hold: (a: Act, on: boolean, side: Side = 0) => { input.current[side][a] = on; if (on) tapped.current[side].add(a); },

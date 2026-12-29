@@ -233,7 +233,7 @@
   .lof-pick { order: -1; } .lof-keys-two { gap: .5rem; } .lof-result-art { gap: .6rem; } .lof-card { padding: 1rem .8rem; }
 }
 
-/* La sección Test (para probar movimientos; después se borra) */
+/* La sección Entrenamiento */
 .lof-test { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: none; }
 .lof-test > * { pointer-events: auto; font: 700 12px/1 system-ui, sans-serif; color: #e2e8f0; background: rgba(8, 14, 32, .82); border: 1px solid #475569; border-radius: 8px; min-height: 34px; padding: 0 10px; }
 .lof-test label { display: inline-flex; align-items: center; gap: 6px; padding-right: 4px; }
