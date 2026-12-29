@@ -1,0 +1,136 @@
+// Land of Fighters: la pantalla del Entrenamiento. Un solo luchador en el octágono, las cajas que caen, el puntaje, los tres
+// rounds con su conteo y el resultado. La lógica está en landFightersTraining.ts.
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { GamePad } from './GamePad';
+import { TouchGrips } from './TouchGrips';
+import { pixelRatio } from './fitScreen';
+import { useJoystick } from './joystick';
+import { JOY } from './joystickProfiles';
+import { Controls, ownerOf } from './LandFightersFight';
+import { POWERS, POWER_WAIT, characterOf, isKick, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { COUNT_AT, ROUNDS } from './landFightersMatch';
+import { FACES } from './landFightersPics';
+import { POWER_TEXT } from './landFightersPowers';
+import { newTraining, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
+import type { FighterView } from './landFightersView';
+import { hushLof, keepLofPower, lofCountReady, playLofBell, playLofCount, playLofPower, playLofServo, playLofStep, playLofSwing, playLofVoice, playWinFanfare, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
+
+type Act = keyof FighterInput;
+const STEP = 1 / 120, MUSIC = 0.45, CROWD = 0.3, STEPS = { robot: 1, cyborg: 0.45, human: 0, creature: 0 } as const;
+interface Hud { score: number; clock: number; round: number; charge: number; buff: boolean }
+interface Banner { id: number; text: string; sub?: string; kind: 'round' | 'count' | 'go' | 'end' }
+const hudOf = (t: Training): Hud => ({ score: t.score, clock: Math.ceil(t.clock), round: t.round, charge: Math.floor((1 - t.f.charge / POWER_WAIT) * 25) / 25, buff: t.f.buff > 0 });
+const boxes = (n: number) => `${n} ${n === 1 ? 'caja' : 'cajas'}`;
+
+// `best`: el récord antes de empezar. `onScore`: avisa los puntos al terminar.
+export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgain }: { id: CharacterId; best: number; onScore: (score: number) => void; onExit: () => void; onPick: () => void; onAgain: () => void }) {
+  const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), training = useMemo(() => newTraining(id), [id]);
+  const input = useRef<FighterInput>(noFighterInput()), tapped = useRef(new Set<Act>()); // (un toque muy corto también cuenta)
+  const [state, setState] = useState<'loading' | 'playing' | 'paused' | 'done' | 'error'>('loading'), [hud, setHud] = useState<Hud>(() => hudOf(training)), [banner, setBanner] = useState<Banner | null>(null);
+  const [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true), [record] = useState(best);
+  const live = useRef({ state, onScore, music, crowd }); useEffect(() => { live.current = { state, onScore, music, crowd }; });
+  const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
+  useJoystick(state === 'error' || state === 'done' ? 'menu' : state === 'loading' ? 'playing' : state, JOY.fighters);
+
+  const press = useCallback((a: Act, on: boolean) => { if (on && live.current.state !== 'playing') return; input.current[a] = on; if (on) tapped.current.add(a); }, []);
+  const rest = useCallback(() => { input.current = noFighterInput(); tapped.current.clear(); }, []);
+  const togglePause = useCallback(() => { rest(); setState(s => (s === 'playing' ? 'paused' : s === 'paused' ? 'playing' : s)); }, [rest]);
+
+  useEffect(() => {
+    preloadLofSounds(); preloadLofVoices([id]); let frame = 0, gone = false, clean = () => {};
+    void import('./landFightersView').then(async ({ createFighterView }) => {
+      const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
+      const v: FighterView = await createFighterView(canvas, id, id, 'octagono'); if (gone) return;
+      const size = () => v.resize(el.clientWidth, el.clientHeight, Math.min(pixelRatio(touch ? 1.5 : 2), 2200 / Math.max(1, el.clientWidth)));
+      size(); const ro = new ResizeObserver(size); ro.observe(el);
+      let last = performance.now(), time = 0, left = 0, shown = '', bannerId = 0, ended = false; const kind = kindOf(id), t = training;
+      const sound = () => { const on = !document.hidden && !ended, l = live.current; setLofLoop('musica', on && l.music ? MUSIC * (l.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on && l.crowd ? CROWD : 0); }; sound(); const timer = window.setInterval(sound, 250);
+      const say = (text: string, k: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind: k, sub });
+      const servo = () => { if (kind === 'robot' || kind === 'cyborg') playLofServo(kind === 'cyborg'); };
+      const show = (e: TrainingEvent) => {
+        if (e.type === 'round') { v.clean(); say(`ROUND ${e.round}`, 'round', e.round === 1 ? '¡Rompé todas las cajas que puedas!' : e.round === ROUNDS ? 'Último round' : undefined); }
+        else if (e.type === 'count') { say(String(e.n), 'count'); if (e.n === 3) playLofCount(); }
+        else if (e.type === 'fight') { say('FIGHT!', 'go'); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 950); }
+        else if (e.type === 'start') playLofBell(1, 1.7); // (la campana, cuando termina de decir FIGHT)
+        else if (e.type === 'warning') playLofBell(1);
+        else if (e.type === 'bell') { playLofBell(3); say(t.phase === 'over' ? '¡TIEMPO!' : `FIN DEL ROUND ${t.round}`, 'end', `Rompiste ${boxes(t.rounds[t.round - 1])}`); }
+        else if (e.type === 'talk') playLofVoice(id, 0, 0);
+        else if (e.type === 'crate') { v.power({ type: 'boom', kind: 'missile', x: e.x, y: e.y, size: 0.72 }, 1); v.point(e.x, e.y); playLofPower('boom-missile', 0); } // la explosión del juego
+        else if (e.type === 'thud') playLofStep(0, false);
+        else if (e.type === 'jump') servo();
+        else if (e.type === 'step') playLofStep(STEPS[kind], e.soft);
+        else if (e.type === 'swing') { if (e.move in POWER_TEXT && e.move !== 'firePunches' && e.move !== 'starPunches') playLofPower(`start-${e.move}`, 0); else playLofSwing(isKick(e.move)); servo(); }
+        else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type, 0); }
+      };
+      const advance = (dt: number) => {
+        time += dt; left += dt;
+        while (left >= STEP) { left -= STEP; const i = { ...input.current }; for (const a of tapped.current) i[a] = true; tapped.current.clear(); stepTraining(t, i, STEP); for (const e of takeTraining(t)) show(e); }
+        const f = t.f; keepLofPower(0, t.phase === 'fight' && (f.move === 'barrage' || f.move === 'flame' || f.buff > 0));
+        const key = JSON.stringify(hudOf(t)); if (key !== shown) { shown = key; setHud(hudOf(t)); }
+        if (trainingDone(t) && !ended) { ended = true; setBanner(null); setState('done'); live.current.onScore(t.score); playWinFanfare(); }
+        return dt;
+      };
+      const draw = (dt: number) => v.render(t.f, t.ghost, time, dt, t.shots, t.crates);
+      const loop = (now: number) => {
+        frame = requestAnimationFrame(loop);
+        const dt = live.current.state === 'paused' ? 0 : Math.min(t.phase === 'intro' ? 0.3 : 0.05, Math.max(0, now - last) / 1000); last = now; // (en el conteo no se saltea tiempo: el cartel va con la voz)
+        if (live.current.state === 'paused') { hushLof(); keepLofPower(0, false); if (t.phase === 'intro' && t.phaseT > COUNT_AT) t.phaseT = COUNT_AT; } // (si pausan en pleno conteo, al volver se cuenta de nuevo)
+        draw(dt ? advance(dt) : 0);
+      };
+      if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
+        training: t, view: v, hold: (a: Act, on: boolean) => { input.current[a] = on; if (on) tapped.current.add(a); }, manual: () => cancelAnimationFrame(frame), step: (s: number) => { for (let n = 0; n < s - 1e-6; n += 1 / 60) draw(advance(1 / 60)); },
+      };
+      const from = performance.now(); while (!lofCountReady() && performance.now() - from < 2500) await new Promise(r => setTimeout(r, 60)); // (que el primer conteo ya esté cargado)
+      if (gone) { ro.disconnect(); clearInterval(timer); return; }
+      last = performance.now(); frame = requestAnimationFrame(loop); setState('playing');
+      clean = () => { ro.disconnect(); clearInterval(timer); };
+    }).catch(() => { if (!gone) setState('error'); });
+    return () => { gone = true; cancelAnimationFrame(frame); keepLofPower(0, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
+  }, [id, training, touch]);
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; const down = e.type === 'keydown', now = live.current.state;
+      if (down && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); togglePause(); return; }
+      const o = ownerOf(e.code, false); if (!o || now === 'done' || (down && now !== 'playing')) return;
+      e.preventDefault(); if (!e.repeat) press(o[1], down);
+    };
+    const hide = () => { if (document.hidden) { rest(); setState(s => (s === 'playing' ? 'paused' : s)); } };
+    window.addEventListener('keydown', on); window.addEventListener('keyup', on); window.addEventListener('blur', rest); document.addEventListener('visibilitychange', hide);
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('keyup', on); window.removeEventListener('blur', rest); document.removeEventListener('visibilitychange', hide); };
+  }, [press, rest, togglePause]);
+
+  const hold = (a: Act) => ({
+    onPointerDown: (e: RPointerEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); press(a, true); },
+    onPointerUp: () => press(a, false), onPointerCancel: () => press(a, false), onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+  const extra = <><button type="button" className="kf-cast" aria-label="Patada" {...hold('kick')}>🦵</button><button type="button" className={`kf-cast lof-power-key${hud.charge >= 1 ? '' : ' kf-cast--off'}`} aria-label="Ataque especial" {...hold('power')}>⚡</button></>;
+  const c = characterOf(id), toggle = (text: string, value: boolean, on: (v: boolean) => void) => <button type="button" aria-pressed={value} onClick={() => on(!value)}>{text}</button>;
+
+  return <>
+    {state !== 'done' && <TouchGrips actionLabel="👊" actionKey="z" extra={extra} />}
+    <div className="lof-hud lof-hud--training">
+      <div className="lof-hud-side lof-hud-side--1"><img src={FACES[id]} alt="" draggable={false} />
+        <div><span className="lof-hud-name"><b>{c.name}</b></span>
+          <div className={`lof-charge${hud.charge >= 1 ? ' lof-charge--ready' : ''}${hud.buff ? ' lof-charge--buff' : ''}`} role="meter" aria-label={`Ataque especial de ${c.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hud.charge * 100)}><i style={{ width: `${hud.charge * 100}%` }} /><span>{hud.buff ? 'DOBLE FUERZA' : hud.charge >= 1 ? '⚡ ESPECIAL LISTO' : ''}</span></div></div></div>
+      <div className="lof-hud-mid"><span>ENTRENAMIENTO</span><strong className={hud.clock <= 10 ? 'lof-hurry' : ''} data-testid="lof-clock">{hud.clock}</strong><small data-testid="lof-round">ROUND {hud.round}</small><span className="lof-dots" aria-hidden="true">{Array.from({ length: ROUNDS }, (_, i) => <i key={i} className={i < hud.round - 1 ? 'done' : i === hud.round - 1 ? 'now' : ''} />)}</span></div>
+      <div className="lof-points"><small>PUNTOS</small><b key={hud.score} data-testid="lof-score">{hud.score}</b>{record > 0 && <span>Récord {record}</span>}</div>
+      <div className="lof-tools"><button type="button" className="lof-pause" aria-label={state === 'paused' ? 'Seguir' : 'Pausa'} onClick={e => { e.currentTarget.blur(); togglePause(); }}>{state === 'paused' ? '▶' : '❚❚'}</button><button type="button" className="runner-back lof-pause" aria-label="Salir al menú" title="Salir al menú" onClick={onExit}>⌂</button></div>
+    </div>
+    <div className="runner-stage lof-stage" ref={stageRef}>
+      <canvas ref={canvasRef} className="lof-canvas" role="img" aria-label={`Entrenamiento de ${c.name} en el octágono`} data-testid="lof-canvas" />
+      {banner && state !== 'loading' && state !== 'done' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
+      {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando el entrenamiento…</h2></div></div>}
+      {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}
+      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={false} /><p>Cada caja que rompés es 1 punto. Son {ROUNDS} rounds de 1 minuto. Podés saltar arriba de las cajas y pegar desde ahí. {c.name}, con la C: {POWER_TEXT[POWERS[id]].toLowerCase()} (acá va siempre hacia adelante).</p>
+        <div className="lof-chips" role="group" aria-label="Sonido">{toggle('Música', music, setMusic)}{toggle('Público', crowd, setCrowd)}</div>
+        <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Abandonar</button><button type="button" className="lof-go" autoFocus onClick={togglePause}>Seguir</button></div></div></div>}
+      {state === 'done' && <div className="runner-overlay" role="dialog" aria-label="Resultado"><div className="lof-card lof-trained"><h2 className="lof-metal lof-metal--mid">¡Entrenamiento terminado!</h2>
+        <p className="lof-trained-score"><b data-testid="lof-final">{hud.score}</b> {hud.score === 1 ? 'punto' : 'puntos'}</p>{hud.score > record && <p className="lof-trained-best">⭐ ¡Nuevo récord!</p>}
+        <table className="lof-table"><tbody>{training.rounds.map((n, i) => <tr key={i}><th>ROUND {i + 1}</th><td><b>{boxes(n)}</b></td></tr>)}</tbody></table>
+        <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Menú</button><button type="button" className="lof-ghost" onClick={onPick}>Elegir luchador</button><button type="button" className="lof-go" data-pad-start data-testid="lof-train-again" onClick={onAgain} autoFocus>Otra vez ▶</button></div></div></div>}
+    </div>
+    {state !== 'done' && <GamePad action={{ hold: hold('punch'), label: 'Piña' }} actionLabel="👊" extra={<div className="lof-extra">{extra}</div>}
+      dirs={{ left: { hold: hold('left'), aria: 'Izquierda' }, right: { hold: hold('right'), aria: 'Derecha' }, up: { hold: hold('jump'), aria: 'Saltar' }, down: { hold: hold('down'), aria: 'Agacharse' } }} />}
+  </>;
+}

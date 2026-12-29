@@ -7,6 +7,8 @@ import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side
 import { createFx, type Body, type Spot, type XY } from './landFightersFx';
 import { newArms, poseArms, stepArms } from './landFightersArms';
 import type { PowerEvent, Shot } from './landFightersPowers';
+import { drawCrates, drawPops, type Pop } from './landFightersCrates';
+import type { Crate } from './landFightersTraining';
 import { drawBlood, drawSplat, drawStains, goreOf, newBlood, type GorePart, pool, splash, stepBlood } from './landFightersBlood';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -247,14 +249,15 @@ function arenaRoof() {
 
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
 export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number }
-export interface FighterView { power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[]) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
+// Con `crates` (el entrenamiento) el segundo luchador no se dibuja. `point`: el "+1" de una caja rota.
+export interface FighterView { power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
   const [backdrop, puppet, other] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
   const octagon = stage === 'octagono';
   const roof = octagon ? arenaRoof() : null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0;
+  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0, roomy = 0, pops: Pop[] = [];
   const fx = createFx(), blood = newBlood(); let dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
   const halo = document.createElement('canvas'), haloCtx = halo.getContext('2d')!, glowed = document.createElement('canvas'), glowedCtx = glowed.getContext('2d')!;
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
@@ -272,21 +275,25 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
     hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
     spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
-    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; fx.clean(); },
-    render(f, foe, time, dt, shots = []) {
+    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; fx.clean(); },
+    point(x, y) { pops.push({ x, y, t: 0 }); },
+    render(f, foe, time, dt, shots = [], crates) {
+      const solo = !!crates;
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
       // Al noqueado se lo ve entero, acostado.
-      const ends = [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
+      const ends = solo ? [f.x - 2.2, f.x + 2.2] : [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
       const apart = high - low + 1.9; span = span ? span + (apart - span) * Math.min(1, dt * 5) : apart;
-      punch = Math.max(0, punch - dt * 5.5); const top0 = Math.max(f.y, foe.y); tall += (Math.max(0, top0 - 0.7) - tall) * Math.min(1, dt * 9); // (en los saltos altos se aleja un poco, así se lo ve entero; en cada golpe se acerca un instante)
+      punch = Math.max(0, punch - dt * 5.5); const top0 = solo ? f.y : Math.max(f.y, foe.y); tall += (Math.max(0, top0 - 0.7) - tall) * Math.min(1, dt * 9); // (en los saltos altos se aleja un poco, así se lo ve entero; en cada golpe se acerca un instante)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
       let m: number, floor: number, lift = 0;
       if (octagon && roof) {
-        const zoom = reducedMotion.matches ? 1 : 1 + 0.045 * punch * punch;
+        const zoom = reducedMotion.matches || solo ? 1 : 1 + 0.045 * punch * punch;
         const frame = Math.max(1120, Math.min(1530, W / H * 740));
         // La escala abarca toda la simulación: cuerpos, distancias, sombras y golpes.
-        m = Math.min(0.7 * 210 * Math.min(W * zoom / frame, H / 661), W / Math.max(span, apart), H * 0.88 / (top0 + 2.53));
+        m = Math.min(0.7 * 210 * Math.min(W * zoom / frame, H / 661), W / Math.max(span, apart), H * 0.88 / (solo ? 1 : top0 + 2.53));
+        // En el entrenamiento entra la pila de cajas entera; si se sube arriba de todo, se aleja de a poco.
+        const need = Math.max(4.35, top0 + 2.5), base = H * (W > H ? 0.76 : 0.58); roomy = roomy ? roomy + (need - roomy) * Math.min(1, dt * 7) : need; if (solo) m = Math.min(m, H * (W > H ? 0.76 : 0.7) / roomy);
         camX += ((low + high) / 2 - camX) * Math.min(1, dt * 6);
         const margin = W / (2 * m) - 0.95;
         camX = Math.min(low + margin, Math.max(high - margin, camX));
@@ -298,8 +305,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         const left = -slack - camX * m;
         const bh = Math.min(bw * 0.55, Math.max(H, m * 818 / 147));
         const scale = bh / backdrop.naturalHeight;
-        const base = H * (W > H ? 0.76 : 0.58);
-        const rise = Math.max(0, (top0 + 2.53) * m - base);
+        const rise = Math.max(0, (solo ? roomy : top0 + 2.53) * m - base);
         floor = base + rise;
         const top = floor - 553 * scale;
         if (top > 0) {
@@ -348,9 +354,9 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       }
       stepBlood(blood, dt, ARENA + 0.75); shake = Math.max(0, shake - dt * 2.6); const jolt = reducedMotion.matches ? 0 : shake * shake * 0.12 * m, jx = Math.sin(time * 91) * jolt, jy = Math.cos(time * 77) * jolt * 0.6;
       const at = (o: { x: number }, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m + jx, floor + lift + jy); ctx.scale(m, -m); draw(); ctx.restore(); };
-      for (const o of [f, foe]) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
+      const all = solo ? [f] : [foe, f]; for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
       at({ x: 0 }, () => drawStains(ctx, blood));
-      for (const o of [foe, f]) at(o, () => {
+      for (const o of all) at(o, () => {
         if (o.hurt === 'ko') {
           const k = Math.min(1, o.hurtT / 0.6);
           ctx.translate(o.face * (fallOffset(o) - 1.15) * k, 0);
@@ -360,6 +366,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       });
       // Tierra que levantan los pies cuando lo empujan o cae.
       for (const [n, o] of [[0, f], [1, foe]] as const) {
+        if (n && solo) continue;
         const v = dt > 0 && !Number.isNaN(lastX[n]) ? (o.x - lastX[n]) / dt : 0; lastX[n] = o.x;
         if (o.phase !== 'air' && Math.abs(v) > 2 && dt > 0 && dust.length < 70) dust.push({ x: o.x + (Math.random() - 0.5) * 0.5, y: 0.03, vx: v * 0.15, vy: 0.25 + Math.random() * 0.5, r: 0.06 + Math.random() * 0.08, t: 0 });
       }
@@ -397,11 +404,13 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glowed, x0, 0, x1 - x0, hh, x0 / Q, 0, (x1 - x0) / Q, hh / Q);
         ctx.restore();
       };
-      glowing(foe, other, time + 0.4); glowing(f, puppet, time);
+      if (crates) at({ x: 0 }, () => drawCrates(ctx, crates));
+      if (!solo) glowing(foe, other, time + 0.4); glowing(f, puppet, time);
       at({ x: 0 }, () => fx.under(ctx, time, bodies));
-      if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
+      if (solo) one(); else if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
       fx.step(dt, shots, bodies); at({ x: 0 }, () => fx.over(ctx, time, bodies, shots));
       at({ x: 0 }, () => { drawBlood(ctx, blood); });
+      if (pops.length) { for (const p of pops) p.t += dt; pops = pops.filter(p => p.t < 0.8); at({ x: 0 }, () => drawPops(ctx, pops)); }
       // El pisotón: tiembla la cámara entera (el fondo, el piso y los dos), primero fuerte y después se va calmando.
       quake = Math.max(0, quake - dt); if (quake > 0 && !reducedMotion.matches) {
         const q = quake / 1.25, a = H * 0.034 * q * q, dx = a * (Math.sin(time * 71) + 0.5 * Math.sin(time * 113 + 1)) * 0.75, dy = a * (Math.sin(time * 83 + 2) + 0.5 * Math.cos(time * 127)), turn = 0.011 * q * q * Math.sin(time * 59), pad = 1 + 2.4 * (a * 1.6 + Math.abs(turn) * W * 0.5) / H;

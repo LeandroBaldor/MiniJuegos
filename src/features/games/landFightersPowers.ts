@@ -28,13 +28,13 @@ export const VOLLEYS: Partial<Record<Power, { kind: ShotKind; at: number[]; x: n
 export const FLAME = { from: 0.5, to: 2.05, every: 0.155 }, frontOf = (t: number) => 0.9 + t * 15;
 export const STOMP_AT = 0.62, BUFF_AT = 0.62, BUFF_T = 10, LEAP = { from: 0.42, to: 1.02, speed: 9 }, FUSE = 2;
 // Dura en vuelo, radio con el que pega y velocidad.
-const FLIGHT: Record<ShotKind, { life: number; r: number; speed: number }> = {
+export const FLIGHT: Record<ShotKind, { life: number; r: number; speed: number }> = {
   missile: { life: 2.6, r: 0.12, speed: 8.5 }, bullet: { life: 0.75, r: 0.05, speed: 17 }, fire: { life: 1.5, r: 0.2, speed: 7.5 }, thorn: { life: 1.2, r: 0.07, speed: 11 }, bigFire: { life: 2, r: 0.36, speed: 6.2 },
   star: { life: 1.2, r: 0.1, speed: 11.5 }, bat: { life: 3, r: 0.16, speed: 5 }, sting: { life: 1.2, r: 0.07, speed: 11 }, acid: { life: 2.5, r: 0.12, speed: 6.5 }, grenade: { life: 9, r: 0.08, speed: 6.5 },
 };
 // Las granadas se reparten por el cuerpo: a qué altura (de 0 a 1) se pega cada una.
 export const GRENADE_AT = [0.74, 0.36, 0.84, 0.56, 0.16];
-const FALL = 9; // la gravedad del ácido y de las granadas
+export const FALL = 9; // la gravedad del ácido y de las granadas
 // Cómo aplica el daño la pelea (`wound` en landFightersMatch.ts). `last`: el último de la tanda, el que lo voltea. `soft`: lastima sin voltear.
 export type Wound = (m: Match, side: Side, move: Power, x: number, y: number, dir: 1 | -1, o: { volley: number; last?: boolean; soft?: boolean; weak?: boolean }) => 'hit' | 'block' | 'none';
 

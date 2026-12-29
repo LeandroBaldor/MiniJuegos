@@ -144,8 +144,8 @@ function chase(f: Fighter, foe: Pick<Fighter, 'id' | 'x'> | undefined, time: num
   if (!foe) return f.face * 1.2; const gap = (foe.x - f.x) * f.face, want = Math.max(1.12, (bodyOf(f.id) + bodyOf(foe.id)) * 1.03);
   return f.face * Math.max(0, Math.min(4.6, (gap - want) / time));
 }
-// `foe`: el rival. Sin rival mira siempre a la derecha.
-export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pick<Fighter, 'id' | 'x' | 'y'> & { hurt?: Hurt | null }) {
+// `foe`: el rival. Sin rival mira siempre a la derecha; con `loose` (el entrenamiento), para donde camina.
+export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pick<Fighter, 'id' | 'x' | 'y'> & { hurt?: Hurt | null }, loose = false) {
   for (const k of ['punch', 'kick', 'jump'] as const) if (real[k] && !f.prev[k]) f.want = { kind: k, t: k !== 'jump' && f.move ? AGAIN_T : BUFFER_T };
   if (real.power && !f.prev.power && f.charge <= 0 && !isPower(f.move)) f.want = { kind: 'power', t: f.move ? AGAIN_T : BUFFER_T };
   f.charge = Math.max(0, f.charge - dt); f.buff = Math.max(0, f.buff - dt);
@@ -168,7 +168,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   }
   // Mira al rival; si lo pasa por arriba se da vuelta. En medio de un golpe termina el golpe primero.
   const gap = foe ? foe.x - f.x : 1;
-  if (!f.move && !hurt && Math.abs(gap) > 0.04) f.face = gap > 0 ? 1 : -1;
+  if (loose) { if (!f.move && !hurt && dir) f.face = dir > 0 ? 1 : -1; } else if (!f.move && !hurt && Math.abs(gap) > 0.04) f.face = gap > 0 ? 1 : -1;
   const grounded = f.phase === 'ground' || f.phase === 'land';
   f.duck = f.move ? isLow(f.move) : grounded && down;
   f.guard = f.hurt === 'block' || (!hurt && !f.move && grounded && real.block && f.dash <= 0); // (con la guardia alta no camina; puede agacharse)

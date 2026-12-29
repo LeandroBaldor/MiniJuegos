@@ -234,11 +234,15 @@
 }
 
 /* La sección Entrenamiento */
-.lof-test { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: none; }
-.lof-test > * { pointer-events: auto; font: 700 12px/1 system-ui, sans-serif; color: #e2e8f0; background: rgba(8, 14, 32, .82); border: 1px solid #475569; border-radius: 8px; min-height: 34px; padding: 0 10px; }
-.lof-test label { display: inline-flex; align-items: center; gap: 6px; padding-right: 4px; }
-.lof-test select { font: inherit; color: #fff; background: #0f1b3a; border: 0; border-radius: 6px; min-height: 28px; max-width: 130px; }
-.lof-test button { cursor: pointer; }
-.lof-test button[aria-pressed='true'] { background: #facc15; border-color: #facc15; color: #111827; }
-@media (orientation: portrait) { .lof-test { top: 58px; } }
+.lof-points { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1; }
+.lof-points small { color: #a9c4d8; font: 800 .62rem var(--lof-font); letter-spacing: .12em; }
+.lof-points b { color: #ffe27a; font: 900 2.1rem/1 var(--lof-font); text-shadow: 0 2px 0 #5b3306; animation: lofPoint .22s ease-out; }
+.lof-points span { color: #a9c4d8; font: 700 .62rem var(--lof-font); white-space: nowrap; }
+@keyframes lofPoint { from { transform: scale(1.35); } }
+.lof-train-info { box-sizing: border-box; width: 100%; max-width: 360px; padding: 1rem 1.1rem; border: 1px solid #b98a3c; border-radius: 12px; background: linear-gradient(#1d1408ee, #0b1020ee); color: #e2e8f0; font-size: .92rem; }
+.lof-train-info h2 { margin: 0 0 .5rem; color: #ffe27a; font: 900 1.15rem var(--lof-font); }
+.lof-train-info p { margin: .4rem 0; } .lof-train-info ul { margin: .4rem 0; padding-left: 1.1rem; } .lof-train-info li { margin: .25rem 0; } .lof-train-info b { color: #ffe27a; }
+.lof-trained { max-width: 460px; text-align: center; } .lof-trained p { margin: .35rem 0; } .lof-trained .lof-table { margin: .5rem auto; }
+.lof-trained-score { font: 800 1.1rem var(--lof-font); } .lof-trained-score b { display: block; color: #ffe27a; font: 900 3.6rem/1 var(--lof-font); } .lof-trained-best { color: #ffe27a; font: 900 1rem var(--lof-font); }
+@media (orientation: portrait) { .lof-train-info { order: 3; max-width: 420px; flex: 0 0 auto; } }
 .lof-powers { margin: .3rem 0 1rem; padding: 0; list-style: none; text-align: left; columns: 2 260px; font-size: .85rem; } .lof-powers li { margin: 0 0 .3rem; break-inside: avoid; } .lof-powers b { color: #67e8f9; }

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Fireworks } from './Fireworks';
 import { Controls, Fight, type FightResult, type FightSetup } from './LandFightersFight';
-import { LandFightersTest } from './LandFightersTest';
+import { LandFightersTraining } from './LandFightersTraining';
 import { CupBoard, CupPlayers } from './LandFightersCupBoard';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { useJoystick } from './joystick';
@@ -21,17 +21,17 @@ import octagonBg from './assets/fighters/octagono.webp';
 import hangarBg from './assets/land-machines/fondos/fondo-13.webp';
 import './landFighters.css';
 
-type Mode = 'cpu' | 'two' | 'cup';
-type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'test';
+type Mode = 'cpu' | 'two' | 'cup' | 'train';
+type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'training';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'], BACKDROP: Record<StageId, string> = { octagono: octagonBg, hangar: hangarBg };
 const MENU_VOL = 1.1, COLS = 6, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
 const REC_KEY = 'escritorio-personal-juegos:land-fighters';
-export interface LofRecord { wins: number; losses: number; cups: number }
+export interface LofRecord { wins: number; losses: number; cups: number; train: number }
 export function readLofRecord(): LofRecord {
-  try { return { wins: 0, losses: 0, cups: 0, ...(JSON.parse(localStorage.getItem(REC_KEY) ?? '{}') as Partial<LofRecord>) }; } catch { return { wins: 0, losses: 0, cups: 0 }; }
+  try { return { wins: 0, losses: 0, cups: 0, train: 0, ...(JSON.parse(localStorage.getItem(REC_KEY) ?? '{}') as Partial<LofRecord>) }; } catch { return { wins: 0, losses: 0, cups: 0, train: 0 }; }
 }
 function saveRecord(f: (r: LofRecord) => LofRecord) { try { localStorage.setItem(REC_KEY, JSON.stringify(f(readLofRecord()))); } catch { /* sin almacenamiento */ } }
 
@@ -81,10 +81,10 @@ export function LandOfFighters() {
   const [players, setPlayers] = useState<CharacterId[]>([]), [cup, setCup] = useState<FightersCup>(() => newCup(['red'])), [round, setRound] = useState(0), [reveal, setReveal] = useState(0), [cupOut, setCupOut] = useState(false);
   const [setup, setSetup] = useState<FightSetup | null>(null), [result, setResult] = useState<FightResult | null>(null), [record, setRecord] = useState(readLofRecord);
   const cupMatch = useRef<{ index: number; flipped: boolean } | null>(null), menuRef = useRef<HTMLDivElement>(null);
-  const fighting = screen === 'fight' || screen === 'test', fit = useFitScreen({ grips: fighting && !setup?.two });
+  const fighting = screen === 'fight' || screen === 'training', fit = useFitScreen({ grips: fighting && !setup?.two });
   const [vp, setVp] = useState(fitViewport);
   useEffect(() => { const on = () => setVp(fitViewport()); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, [fighting]);
-  const world = mode === 'cup', two = mode === 'two', next = world ? nextHumanMatch(cup, round) : null;
+  const world = mode === 'cup', two = mode === 'two', train = mode === 'train', [bout, setBout] = useState(0), next = world ? nextHumanMatch(cup, round) : null;
   useEffect(() => { const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, []);
 
   // La música del menú de Land of Warriors, solo en los menús: la pelea tiene la suya, en LandFightersFight.tsx (los navegadores la dejan sonar después del primer toque).
@@ -101,14 +101,16 @@ export function LandOfFighters() {
   const open = (m: Mode) => { unlockSounds(); setMode(m); setPick(0); setCursor(indexOf(p1)); if (m === 'cup') setPlayers([]); setScreen('select'); };
   const mark = useCallback((i: number) => { setCursor(i); if (i === RANDOM) return; if (pick === 0) setP1(CHARACTERS[i].id); else setP2(CHARACTERS[i].id); }, [pick]);
   const random = useCallback(() => { const list = CHARACTERS.map((_, i) => i).filter(i => i !== cursor && (pick === 0 || CHARACTERS[i].id !== p1) && !(world && players.includes(CHARACTERS[i].id))); mark(list[Math.floor(Math.random() * list.length)]); }, [cursor, pick, p1, world, players, mark]);
+  const startTraining = useCallback(() => { unlockSounds(); setBout(n => n + 1); setScreen('training'); }, []);
   const choose = useCallback((i: number) => {
     if (i === RANDOM) { random(); return; }
     const id = CHARACTERS[i].id;
+    if (train) { setP1(id); startTraining(); return; }
     if (world) { setPlayers(l => (l.includes(id) ? l.filter(c => c !== id) : l.length < MAX_CUP_PLAYERS ? [...l, id] : l)); return; }
     if (pick === 0) { setP1(id); const other = p2 === id ? CHARACTERS[(i + 1) % CHARACTERS.length].id : p2; setP2(other); setCursor(indexOf(other)); setPick(1); return; }
     if (id === p1) return; // (los dos no pueden usar el mismo: no se sabría quién es quién)
     setP2(id); setScreen('stage');
-  }, [random, world, pick, p1, p2]);
+  }, [random, world, train, startTraining, pick, p1, p2]);
   const backFromSelect = useCallback(() => { if (pick === 1) { setPick(0); setCursor(indexOf(p1)); } else setScreen('title'); }, [pick, p1]);
   const startCup = useCallback(() => {
     const list = players.length ? players : [cursor === RANDOM ? p1 : CHARACTERS[cursor].id];
@@ -142,7 +144,7 @@ export function LandOfFighters() {
   // ---------------------------------------------------------------- Teclado de los menús
   const cupFresh = round === 0 && cup.rounds[0].every(m => m.w === null);
   useEffect(() => {
-    if (screen === 'fight' || screen === 'test' || screen === 'result' || screen === 'champion') return;
+    if (screen === 'fight' || screen === 'training' || screen === 'result' || screen === 'champion') return;
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.code, go = k === 'Enter' || k === 'NumpadEnter' || k === 'Space', back = k === 'Escape' || k === 'Backspace';
@@ -202,7 +204,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-go" data-testid="lof-mode-two" onClick={() => open('two')}>👥 Multijugador<small>jugador contra jugador</small></button>
             <button type="button" className="lof-go" data-testid="lof-mode-cup" onClick={() => open('cup')}>🏆 Mundial<small>uno o varios contra la máquina</small></button>
             <button type="button" className="lof-ghost" onClick={() => setScreen('controls')}>Controles</button>
-            <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => { unlockSounds(); setScreen('test'); }}>🥊 Entrenamiento</button>
+            <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => open('train')}>🥊 Entrenamiento</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
           <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro y los ninjas patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Con la C sale el ataque especial de cada uno (tarda 20 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
@@ -212,15 +214,15 @@ export function LandOfFighters() {
     </>}
 
     {screen === 'select' && <>
-      {bar(world ? `Mundial: elegí los jugadores (hasta ${MAX_CUP_PLAYERS})` : two ? `Jugador ${pick + 1}: elegí tu luchador` : pick === 0 ? 'Elegí tu luchador' : 'Elegí al rival', backFromSelect)}
-      <div className={`lof-select lof-select--pick${pick + 1}${world ? ' lof-select--cup' : ''}`} data-testid="lof-select">
+      {bar(train ? 'Entrenamiento: elegí tu luchador' : world ? `Mundial: elegí los jugadores (hasta ${MAX_CUP_PLAYERS})` : two ? `Jugador ${pick + 1}: elegí tu luchador` : pick === 0 ? 'Elegí tu luchador' : 'Elegí al rival', backFromSelect)}
+      <div className={`lof-select lof-select--pick${pick + 1}${world ? ' lof-select--cup' : ''}${train ? ' lof-select--train' : ''}`} data-testid="lof-select">
         {box(0, left, world ? (left && players.includes(left) ? `JUGADOR ${players.indexOf(left) + 1}` : players.length < MAX_CUP_PLAYERS ? `¿JUGADOR ${players.length + 1}?` : 'COMPLETO') : who(0))}
         <div className="lof-middle">
           <div className="lof-grid" role="group" aria-label="Luchadores">
             {CHARACTERS.map((c, i) => {
               const one = world ? players.includes(c.id) : pick === 0 ? cursor === i : c.id === p1, other = !world && pick === 1 && cursor === i, taken = !world && pick === 1 && c.id === p1;
               return <button key={c.id} type="button" data-testid={`lof-card-${c.id}`} aria-label={`Elegir ${c.name}`} aria-pressed={cursor === i} disabled={taken} style={{ ['--lof-c' as string]: c.color }}
-                className={`lof-cell${cursor === i ? ' lof-cell--cursor' : ''}${one ? ' lof-cell--1' : ''}${other ? ' lof-cell--2' : ''}`} onClick={() => { if (cursor === i) choose(i); else mark(i); }}>
+                className={`lof-cell${cursor === i ? ' lof-cell--cursor' : ''}${one ? ' lof-cell--1' : ''}${other ? ' lof-cell--2' : ''}`} onClick={() => { if (cursor === i && !train) choose(i); else mark(i); }}>
                 <img src={FACES[c.id]} alt="" draggable={false} /><span>{c.name}</span>
                 {world ? players.includes(c.id) && <i className="lof-tag" data-testid={`lof-player-${players.indexOf(c.id) + 1}`}>J{players.indexOf(c.id) + 1}</i> : <>{one && <i className="lof-tag">1</i>}{other && <i className="lof-tag lof-tag--2">{two ? '2' : 'CPU'}</i>}</>}
               </button>;
@@ -231,11 +233,14 @@ export function LandOfFighters() {
             {world ? <>
               <button type="button" className="lof-ghost kf-secondary" data-testid="lof-toggle-player" disabled={!shown || (!players.includes(shown) && players.length >= MAX_CUP_PLAYERS)} onClick={() => choose(cursor)}>{shown ? `${players.includes(shown) ? 'Sacar' : 'Agregar'} a ${nameOf(shown)}` : 'Agregar'}</button>
               <button type="button" className="lof-go" data-pad-start data-testid="lof-start-cup" onClick={startCup}>{players.length > 1 ? `Empezar el mundial (${players.length} jugadores) ▶` : 'Empezar el mundial ▶'}</button>
-            </> : <button type="button" className="lof-go" data-pad-start data-testid="lof-choose" disabled={!shown || (pick === 1 && shown === p1)} onClick={() => choose(cursor)}>{shown ? `Elegir a ${nameOf(shown)} ▶` : 'Elegí uno'}</button>}
+            </> : train ? <button type="button" className="lof-go" data-pad-start data-testid="lof-start-training" disabled={!shown} onClick={() => choose(cursor)}>Iniciar entrenamiento ▶</button> : <button type="button" className="lof-go" data-pad-start data-testid="lof-choose" disabled={!shown || (pick === 1 && shown === p1)} onClick={() => choose(cursor)}>{shown ? `Elegir a ${nameOf(shown)} ▶` : 'Elegí uno'}</button>}
           </div>
-          <p className="lof-tip">{world ? <><span className="lof-tip-keys">Flechas para moverte · ENTER agrega o saca al luchador · </span>Cada uno juega sus peleas contra la máquina (y entre ustedes desde cuartos)</> : <><span className="lof-tip-keys">Flechas para moverte · ENTER para elegir · o </span>tocá la cara (dos veces para elegir)</>}</p>
+          <p className="lof-tip">{train ? <><span className="lof-tip-keys">Flechas para moverte · ENTER para iniciar · o </span>tocá la cara de tu luchador</> : world ? <><span className="lof-tip-keys">Flechas para moverte · ENTER agrega o saca al luchador · </span>Cada uno juega sus peleas contra la máquina (y entre ustedes desde cuartos)</> : <><span className="lof-tip-keys">Flechas para moverte · ENTER para elegir · o </span>tocá la cara (dos veces para elegir)</>}</p>
         </div>
-        {world ? <CupPlayers players={players} /> : box(1, right, who(1))}
+        {world ? <CupPlayers players={players} /> : train ? <div className="lof-train-info"><h2>📦 Rompé las cajas</h2>
+          <p>Caen de arriba y se van apilando. Pegales con piñas, patadas o el ataque especial, que va siempre hacia adelante.</p>
+          <ul><li><b>1 punto</b> por cada caja</li><li><b>{ROUNDS} rounds</b> de 1 minuto</li><li>Podés <b>saltar arriba</b> de las cajas</li></ul>
+          <p className="lof-train-best">{record.train ? <>Tu récord: <b>{record.train}</b></> : 'Todavía no tenés récord'}</p></div> : box(1, right, who(1))}
       </div>
     </>}
 
@@ -268,7 +273,8 @@ export function LandOfFighters() {
       </div>
     </>}
 
-    {screen === 'test' && <LandFightersTest first={p1} onExit={home} />}
+    {screen === 'training' && <LandFightersTraining key={bout} id={p1} best={record.train} onExit={home} onPick={() => open('train')} onAgain={startTraining}
+      onScore={n => { saveRecord(o => ({ ...o, train: Math.max(o.train, n) })); setRecord(readLofRecord()); }} />}
     {screen === 'fight' && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
 
     {screen === 'result' && result && setup && <div className="lof-result" role="dialog" aria-label="Resultado" style={{ backgroundImage: `url(${BACKDROP[setup.stage]})`, ['--lof-c' as string]: characterOf(setup.ids[result.winner]).color }}>
