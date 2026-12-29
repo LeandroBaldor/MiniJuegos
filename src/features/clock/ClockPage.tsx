@@ -82,13 +82,16 @@ function dayText(days: number[]) {
   return WEEK.filter(d => days.includes(d)).map(d => DAYS[d].slice(0, 3)).join(' ');
 }
 
+// El casillero arranca siempre en PM (07:00 PM), también después de agregar o cambiar una alarma.
+const START_TIME = '19:00';
+
 function Alarms() {
   const { alarms, snooze } = useClock();
   const [editing, setEditing] = useState<string | null>(null);
-  const [time, setTime] = useState('07:00');
+  const [time, setTime] = useState(START_TIME);
   const [days, setDays] = useState<number[]>([]);
   const edit = (a: Alarm) => { setEditing(a.id); setTime(a.time); setDays(a.days); };
-  const done = () => { setEditing(null); setDays([]); };
+  const done = () => { setEditing(null); setTime(START_TIME); setDays([]); };
   return <>
     <form className="ck-form" onSubmit={e => { e.preventDefault(); if (!time) return; saveAlarm(editing, time, days); done(); }}>
       <input className="ck-time" type="time" required aria-label="Hora de la alarma" value={time} onChange={e => setTime(e.target.value)} />
