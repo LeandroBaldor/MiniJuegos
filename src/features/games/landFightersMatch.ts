@@ -22,7 +22,7 @@ export type MatchEvent =
   | { type: 'block'; side: Side; move: Move; x: number; y: number; dir: number } // side: el que bloqueó
   | { type: 'hit'; side: Side; move: Move; x: number; y: number; dir: number; damage: number; ko: boolean; soft?: boolean } // side: el que lo recibe. soft: lo lastima sin moverlo
   | { type: 'shot'; side: Side; kind: ShotKind; x: number; y: number } | { type: 'boom'; kind: ShotKind; x: number; y: number; size: number } | { type: 'stick'; side: Side; x: number; y: number }
-  | { type: 'quake'; side: Side; x: number } | { type: 'buff' | 'leap' | 'flame'; side: Side }
+  | { type: 'quake'; side: Side; x: number } | { type: 'buff' | 'leap' | 'flame' | 'laser' | 'shock'; side: Side } | { type: 'bolt'; side: Side; x: number; y: number } // (shock: el que quedó electrocutado)
   | { type: 'danger'; side: Side } | { type: 'ko'; side: Side } | { type: 'over'; winner: Side };
 export interface Match {
   f: [Fighter, Fighter]; hp: [number, number];

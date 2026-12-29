@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHARACTERS, POWERS, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
+import { CHARACTERS, POWERS, isBuff, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
 import { INTRO_T, ROUNDS, ROUND_TIME } from './landFightersMatch';
 import { CRATE, MOST, WALL, ZONE, addCrate, getUp, knockOut, newTraining, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
 
@@ -66,11 +66,12 @@ describe('Land of Fighters: entrenamiento', () => {
       const t = ready(id, false); t.f.x = x; run(t, 20, s => ({ punch: s % 1 < 0.05, kick: s % 1 > 0.6 && s % 1 < 0.65 })); expect(t.score, `${id} en ${x}`).toBeGreaterThan(3);
     }
   });
+  it('se puede apagar la caída de cajas y volver a prenderla', () => { const t = ready('tony', false); run(t, 2); const n = t.crates.length; expect(n).toBeGreaterThan(5); t.rain = false; run(t, 5); expect(t.crates.length).toBe(n); t.rain = true; run(t, 3); expect(t.crates.length).toBeGreaterThan(n); });
   it('se puede noquear y levantar', () => { const t = ready('tony'); knockOut(t); run(t, 1.5, { right: true, punch: true }); expect(t.f.hurt).toBe('ko'); expect(t.f.count.punch).toBe(0); getUp(t); expect(t.f.hurt).toBeNull(); run(t, 0.4, { right: true }); expect(t.f.walked).toBeGreaterThan(0.2); });
   it('los ataques especiales van siempre hacia adelante y rompen cajas, para los dos lados', () => {
     for (const { id } of CHARACTERS) for (const face of [1, -1] as const) {
       const t = ready(id); t.f.face = face; for (const x of [-3.6, -2.7, -1.8, 1.8, 2.7, 3.6]) pile(t, x, 3);
-      const buff = POWERS[id] === 'electric' || POWERS[id] === 'aura';
+      const buff = isBuff(POWERS[id]);
       run(t, 5, s => ({ power: s < 0.05, punch: buff && s > 1.3 && s < 1.35, left: buff && s > 1.4 && face < 0, right: buff && s > 1.4 && face > 0 }));
       if (buff) { expect(t.f.buff).toBeGreaterThan(3); run(t, 0.7, tap('punch')); }
       expect(t.score, id).toBeGreaterThanOrEqual(buff ? 2 : 3); expect(t.shots.length).toBe(0);

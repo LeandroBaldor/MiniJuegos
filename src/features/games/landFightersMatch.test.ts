@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { characterOf, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { characterOf, isBuff, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
@@ -72,7 +72,7 @@ describe('Land of Fighters: la pelea', () => {
     const plain = combo('inferno', 'kick'), hook = combo('dracula', 'punch');
     for (const id of ['tony', 'duro', 'ninja', 'verde'] as const) { const c = combo(id, 'kick'); expect(c.moves).toEqual(['kick', 'flipKick']); expect(c.lost).toBeGreaterThan(plain.lost); }
     for (const id of ['mantis', 'spider'] as const) { const c = combo(id, 'kick'); expect(c.moves).toEqual(['kick', 'dropKick']); expect(c.lost).toBeGreaterThan(plain.lost); expect(c.far).toBeGreaterThan(plain.far + 1); }
-    for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante'] as const) { const c = combo(id, 'punch'); expect(c.moves).toEqual(['jab', 'upper', 'slam']); expect(c.lost).toBeGreaterThan(hook.lost * 1.3); expect(c.far).toBeGreaterThan(hook.far + 2); }
+    for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante', 'destroyer', 'frank', 'thor'] as const) { const c = combo(id, 'punch'); expect(c.moves).toEqual(['jab', 'upper', 'slam']); expect(c.lost).toBeGreaterThan(hook.lost * 1.3); expect(c.far).toBeGreaterThan(hook.far + 2); }
   });
   it('lejos no llega; agachado se esquiva lo alto y saltando, la patada baja', () => {
     const far = ready(['tony', 'duro'], 2.4); expect(run(far, 0.9, once('kick')).some(e => e.type === 'hit')).toBe(false);
@@ -103,16 +103,26 @@ describe('Land of Fighters: la pelea', () => {
 
 describe('Land of Fighters: los ataques especiales (tecla C)', () => {
   const use = (id: CharacterId, gap: number, foe: Partial<FighterInput> = {}) => { const m = ready([id, id === 'tony' ? 'duro' : 'tony'], gap), ev = run(m, 5.5, t => [{ power: t > 0.1 && t < 0.15 }, foe]); return { m, ev, lost: FULL - m.hp[1] }; };
-  const shots: Partial<Record<CharacterId, [string, number]>> = { red: ['missile', 5], f11: ['bullet', 30], tony: ['fire', 5], mantis: ['thorn', 5], inferno: ['bigFire', 1], ninja: ['star', 5], verde: ['star', 5], dracula: ['bat', 5], mutante: ['acid', 8], ranger: ['grenade', 5], spider: ['sting', 5] };
+  const shots: Partial<Record<CharacterId, [string, number]>> = { red: ['missile', 5], f11: ['bullet', 30], tony: ['fire', 5], mantis: ['thorn', 5], inferno: ['bigFire', 1], ninja: ['star', 5], verde: ['star', 5], dracula: ['bat', 5], mutante: ['acid', 8], ranger: ['grenade', 5], dragon: ['dragon', 1], spider: ['sting', 5] };
   it('cada uno tiene el suyo, y tira lo que corresponde', () => {
     for (const c of CHARACTERS) { const { ev } = use(c.id, 2.2), s = shots[c.id], out = ev.flatMap(e => (e.type === 'shot' ? [e.kind] : [])); expect(out).toEqual(s ? Array(s[1]).fill(s[0]) : []); }
     expect(use('champ', 3).ev.some(e => e.type === 'quake')).toBe(true); expect(use('cyborg', 2).ev.some(e => e.type === 'flame')).toBe(true); expect(use('shark', 3).ev.some(e => e.type === 'leap')).toBe(true);
   });
   it('todos lastiman, y con la guardia sacan mucho menos', () => {
-    for (const c of CHARACTERS) if (POWERS[c.id] !== 'electric' && POWERS[c.id] !== 'aura') { const open = use(c.id, 2.2), guard = use(c.id, 2.2, { block: true }); expect(open.lost).toBeGreaterThan(4); expect(guard.lost).toBeGreaterThan(0); expect(guard.lost).toBeLessThan(open.lost * 0.45); }
+    for (const c of CHARACTERS) if (!isBuff(POWERS[c.id])) { const open = use(c.id, 2.2), guard = use(c.id, 2.2, { block: true }); expect(open.lost).toBeGreaterThan(4); expect(guard.lost).toBeGreaterThan(0); expect(guard.lost).toBeLessThan(open.lost * 0.45); }
   });
-  it('Karate Man y El Duro pegan el doble durante diez segundos', () => {
-    for (const id of ['karate', 'duro'] as const) {
+  it('el láser de Black Destroyer llega desde la otra punta y se esquiva saltando', () => {
+    const { ev, lost } = use('destroyer', 8); expect(ev.filter(e => e.type === 'laser')).toHaveLength(1); expect(lost).toBeGreaterThan(4);
+    const m = ready(['destroyer', 'tony'], 3); m.f[1].y = 6.5; m.f[1].phase = 'air'; run(m, 0.75, t => [{ power: t < 0.05 }, {}]); expect(m.hp[1]).toBe(FULL);
+  });
+  it('los rayos de Thor lo dejan electrocutado dos segundos, sin poder moverse; con la guardia, no', () => {
+    const go = (foe: Partial<FighterInput>) => { const m = ready(['thor', 'tony'], 3); let bolts = 0, shocked = 0; const x: number[] = []; for (let t = 0; t < 5; t += DT) { const ev = run(m, DT / 2, () => [{ power: t < 0.05 }, t > 1.4 ? { ...foe, left: true, punch: Math.floor(t * 10) % 2 === 0 } : foe]); bolts += ev.filter(e => e.type === 'bolt').length; if (m.f[1].shock > 0) { shocked += DT; if (t > 1.4) { x.push(m.f[1].x); expect(m.f[1].move).toBeNull(); expect(m.f[1].hurt).not.toBeNull(); } } } return { m, bolts, shocked, x }; };
+    const a = go({}); expect(a.bolts).toBe(3); expect(a.shocked).toBeGreaterThan(2); expect(a.shocked).toBeLessThan(2.7); expect(Math.max(...a.x) - Math.min(...a.x)).toBeLessThan(0.05);
+    const b = go({ block: true }); expect(b.bolts).toBe(3); expect(b.shocked).toBe(0);
+  });
+  it('si le pegan mientras está electrocutado, sigue electrocutado', () => { const m = ready(['thor', 'tony'], 1.1); run(m, 5, t => [{ power: t < 0.05, punch: t > 1.8 && t < 1.85 }, {}]); expect(m.hits[0]).toBeGreaterThan(3); expect(m.f[1].shock).toBe(0); expect(m.f[1].hurt).toBeNull(); });
+  it('Karate Man, El Duro y Frankenstein pegan el doble durante diez segundos', () => {
+    for (const id of ['karate', 'duro', 'frank'] as const) {
       const hit = (power: boolean, at: number) => { const m = ready([id, 'champ']); run(m, at, t => [{ power: power && t > 0.1 && t < 0.15 }, {}]); m.f[0].x = -0.45; m.f[1].x = 0.45; run(m, 0.6, once('punch')); return FULL - m.hp[1]; };
       const plain = hit(false, 2); for (const at of [2, 9.5]) expect(hit(true, at)).toBeCloseTo(plain * 2, 5); expect(hit(true, 11)).toBeCloseTo(plain, 5);
     }
@@ -141,7 +151,7 @@ describe('Land of Fighters: la máquina', () => {
     for (let i = 1; i < 9; i++) { const { m, t } = fight(1, 1, i); expect(m.winner).not.toBeNull(); expect(t).toBeLessThan(400); expect(m.hits[0]).toBeGreaterThan(5); expect(m.hits[1]).toBeGreaterThan(5); for (const f of m.f) expect(Math.abs(f.x)).toBeLessThanOrEqual(ARENA); }
   });
   it('bloquea seguido', () => { const m = newMatch(['tony', 'duro']), ai = newAi(1), rand = seeded(4); let n = 0; for (let t = 0; t < 40; t += DT) { const go = m.phase === 'fight'; if (go) { m.f[0].x = m.f[1].x - 1; m.hp = [90, 90]; } stepMatch(m, [{ ...none(), punch: go && Math.floor(t * 3) % 3 === 0, kick: go && Math.floor(t * 3) % 3 === 1 }, go ? think(ai, m.f[1], m.f[0], { mine: 90, his: 90, left: 30 }, DT, rand) : none()], DT); n += takeEvents(m).filter(e => e.type === 'block').length; } expect(n).toBeGreaterThan(6); });
-  it('una pelea pareja llega al segundo o al tercer round', () => { let n = 0; for (let i = 1; i < 11; i++) { const { m } = fight(1.15, 1.15, i); expect(m.round).toBeGreaterThan(1); if (m.round >= 3) n++; } expect(n).toBeGreaterThan(6); });
+  it('una pelea pareja llega al segundo o al tercer round', () => { let n = 0; for (let i = 1; i < 21; i++) { const { m } = fight(1.15, 1.15, i); expect(m.round).toBeGreaterThan(1); if (m.round >= 3) n++; } expect(n).toBeGreaterThan(12); });
   it('permite ocupar ambas puntas de la arena y recorrerla en sentido inverso', () => {
     const m = ready(['tony', 'duro']);
     run(m, 6, () => [{ left: true }, { right: true }]);
@@ -155,7 +165,7 @@ describe('Land of Fighters: la máquina', () => {
 describe('Land of Fighters: la sangre', () => {
   it('cada uno tiene la suya', () => {
     const of = (b: string) => CHARACTERS.filter(c => c.blood === b).map(c => c.id).sort();
-    expect(of('yellow')).toEqual(['cyborg', 'f11', 'ranger', 'red']); expect(of('green')).toEqual(['mantis', 'spider']); expect(of('black')).toEqual(['dracula']); expect(of('violet')).toEqual(['mutante']); expect(of('red')).toContain('shark'); expect(of('red')).toHaveLength(8);
+    expect(of('yellow')).toEqual(['cyborg', 'destroyer', 'f11', 'ranger', 'red']); expect(of('green')).toEqual(['frank', 'mantis', 'spider']); expect(of('black')).toEqual(['dracula']); expect(of('violet')).toEqual(['mutante']); expect(of('red')).toContain('shark'); expect(of('red')).toHaveLength(10);
     for (const c of CHARACTERS) expect(BLOOD[c.blood]).toHaveLength(3);
   });
   it('el noqueado queda salpicado en todo el cuerpo, siempre igual', () => { for (const c of CHARACTERS) { const g = goreOf(c.id); expect(new Set(g.map(s => s.part)).size).toBe(10); expect(goreOf(c.id)).toEqual(g); } });

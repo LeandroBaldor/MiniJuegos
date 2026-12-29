@@ -25,7 +25,7 @@ type Mode = 'cpu' | 'two' | 'cup' | 'train';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'training';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'], BACKDROP: Record<StageId, string> = { octagono: octagonBg, hangar: hangarBg };
-const MENU_VOL = 1.1, COLS = 6, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
+const MENU_VOL = 1.1, COLS = 7, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
 const REC_KEY = 'escritorio-personal-juegos:land-fighters';
@@ -48,7 +48,7 @@ function Big({ id, flip = false }: { id: CharacterId; flip?: boolean }) {
           const i = noFighterInput(); if ((next -= dt) <= 0) { next = n % 3 === 0 ? 0.3 : 1.7; i[n++ % 3 === 2 ? 'kick' : 'punch'] = true; }
           while (left >= 1 / 120) { left -= 1 / 120; stepFighter(f, i, 1 / 120, foe); f.x = 0; i.punch = i.kick = false; }
           const w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-          const m = Math.min(h / 2.55, w / 2.1) / growOf(id); ctx.setTransform(m, 0, 0, -m, w * (flip ? 0.55 : 0.45), h * 0.93); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(-9, -9, 18, 18);
+          const m = Math.min(h / 2.55, w / 2.1) / growOf(id) * (id === 'destroyer' ? 0.87 : 1); ctx.setTransform(m, 0, 0, -m, w * (flip ? 0.55 : 0.45), h * 0.93); ctx.imageSmoothingQuality = 'high'; ctx.clearRect(-9, -9, 18, 18);
           drawShadow(ctx, id, 0); puppet.draw(ctx, f, time, dt);
         };
         frame = requestAnimationFrame(loop); setReady(id);
@@ -63,14 +63,14 @@ function Stats({ id }: { id: CharacterId }) {
   const c = characterOf(id);
   return <div className="lof-stats">{([['FUERZA', pct(c.power, 0.65, 1.66)], ['VELOCIDAD', pct(c.speed, 0.9, 1.12)], ['ALCANCE', pct(c.reach[0] + c.reach[1], 2.1, 2.84)]] as const).map(([n, v]) => <div key={n} aria-label={`${n} ${v}`}><span>{n}</span><i><b style={{ width: `${v}%` }} /></i><em>{v}</em></div>)}</div>;
 }
-// El fondo de la portada: los 16 luchadores, la mitad de cada lado, enfrentados.
+// El fondo de la portada: los 20 luchadores, la mitad de cada lado, enfrentados.
 const CROWD: CharacterId[][][] = [
-  [['inferno', 'mantis'], ['ranger', 'tony', 'spider'], ['red', 'karate', 'champ']],
-  [['ninja', 'cyborg'], ['mutante', 'duro', 'f11'], ['verde', 'dracula', 'shark']],
+  [['inferno', 'frank', 'mantis'], ['ranger', 'tony', 'spider'], ['dragon', 'red', 'karate', 'champ']],
+  [['ninja', 'cyborg', 'verde'], ['mutante', 'duro', 'f11'], ['thor', 'destroyer', 'dracula', 'shark']],
 ];
 function Crowd() {
   return <div className="lof-crowd" aria-hidden="true">{CROWD.map((rows, s) => <div key={s} className={`lof-crowd-side lof-crowd-side--${s}`}>
-    {rows.map((row, r) => <div key={r} className={`lof-crowd-row lof-crowd-row--${r}${row.length === 2 ? ' lof-crowd-row--two' : ''}`}>{row.map((id, n) => <img key={id} src={BODIES[id]} alt="" draggable={false} className={s ? 'lof-flip' : ''} style={{ animationDelay: `${-((n + r * 3 + s * 5) * 0.41) % 2.6}s` }} />)}</div>)}
+    {rows.map((row, r) => <div key={r} className={`lof-crowd-row lof-crowd-row--${r}${row.length === 4 ? ' lof-crowd-row--four' : ''}`}>{row.map((id, n) => <img key={id} src={BODIES[id]} alt="" draggable={false} className={s ? 'lof-flip' : ''} style={{ animationDelay: `${-((n + r * 3 + s * 5) * 0.41) % 2.6}s` }} />)}</div>)}
   </div>)}</div>;
 }
 
@@ -223,7 +223,7 @@ export function LandOfFighters() {
               const one = world ? players.includes(c.id) : pick === 0 ? cursor === i : c.id === p1, other = !world && pick === 1 && cursor === i, taken = !world && pick === 1 && c.id === p1;
               return <button key={c.id} type="button" data-testid={`lof-card-${c.id}`} aria-label={`Elegir ${c.name}`} aria-pressed={cursor === i} disabled={taken} style={{ ['--lof-c' as string]: c.color }}
                 className={`lof-cell${cursor === i ? ' lof-cell--cursor' : ''}${one ? ' lof-cell--1' : ''}${other ? ' lof-cell--2' : ''}`} onClick={() => { if (cursor === i && !train) choose(i); else mark(i); }}>
-                <img src={FACES[c.id]} alt="" draggable={false} /><span>{c.name}</span>
+                <img src={FACES[c.id]} alt="" draggable={false} /><span className={c.id === 'frank' ? 'lof-cell-long' : undefined}>{c.name}</span>
                 {world ? players.includes(c.id) && <i className="lof-tag" data-testid={`lof-player-${players.indexOf(c.id) + 1}`}>J{players.indexOf(c.id) + 1}</i> : <>{one && <i className="lof-tag">1</i>}{other && <i className="lof-tag lof-tag--2">{two ? '2' : 'CPU'}</i>}</>}
               </button>;
             })}

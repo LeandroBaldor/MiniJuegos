@@ -26,6 +26,8 @@ def disc(c,r,soft=8): return np.clip((r-np.hypot(xx-c[0],yy-c[1]))/soft+.5,0,1)
 PL={k:poly(v,C.get('ink',False) and k not in C.get('tight',[])) for k,v in C['poly'].items()}
 if 'red' in C: # las puntas de la vincha: solo lo rojo
     R=rgb; red=((R[...,0]>55)&(R[...,0]>R[...,1]*2.1)&(R[...,0]>R[...,2]*2.1)).astype(np.uint8); red=cv2.morphologyEx(cv2.morphologyEx(red,cv2.MORPH_CLOSE,E(9)),cv2.MORPH_OPEN,E(5)); PL['hang']=PL['hang']*cv2.GaussianBlur(cv2.dilate(red,E(5)).astype(np.float32),(0,0),1)
+if 'blond' in C: # el pelo que cae sobre otra pieza: solo lo rubio
+    R=rgb; gold=((R[...,0]>R[...,2]*1.3)&(R[...,0]>70)&(R[...,1]>R[...,2]*1.02)).astype(np.uint8); gold=cv2.morphologyEx(gold,cv2.MORPH_CLOSE,E(5)); PL['head']=PL['head']*np.where(xx<C['blond'],cv2.GaussianBlur(gold.astype(np.float32),(0,0),.8),1)
 rE,rEF,rK,rA=C['r']; M={k:v.copy() for k,v in PL.items() if k not in('armN','armF','foreN','foreF')}
 for s,r in(('N',rE),('F',rEF)):
     fo=PL['fore'+s]; arm=PL['arm'+s]=np.maximum(PL['arm'+s],fo); d=disc(P['el'+s],r); M['up'+s]=arm*np.maximum(1-fo,d); M['fore'+s]=arm*np.maximum(fo,d)

@@ -5,8 +5,8 @@
 // el pie apoyado no se corre. Las poses están escritas mirando al rival con la pierna izquierda adelante, con el
 // luchador mirando a +Z, su izquierda en +X y la altura en +Y. Al mirar para el otro lado se usa la pose espejada.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { FLAME, VOLLEYS } from './landFightersPowers';
-import { CROUCH_T, JUMP_V, LAND_T, MOVES, isKick, isLow, isPower, type Fighter, type Hurt, type Move } from './landFighters';
+import { FLAME, LASER, VOLLEYS } from './landFightersPowers';
+import { CROUCH_T, JUMP_V, LAND_T, MOVES, isKick, isLow, isBuff, isPower, type Fighter, type Hurt, type Move } from './landFighters';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type V3 = [number, number, number];
@@ -185,6 +185,23 @@ const CLIPS: Record<Move, Clip> = {
   aura: [
     [0, back], [0.26, { ...GATHER, hips: [0, 0.76, -0.06], chestR: [0.1, 0.45, 0], look: [0, 0.3, 0] }], [0.54, { ...GATHER, hips: [0, 0.72, -0.06], chestR: [0.1, 0.52, 0], look: [0, 0.35, 0] }],
     [0.64, { ...PLANTED, hips: [0, 0.92, 0.04], hipsR: [-0.5, -0.12, 0], chestR: [0.1, -0.3, 0], look: [0, -0.25, 0] }], [0.9, { ...PLANTED, hips: [0, 0.9, 0.04], hipsR: [-0.5, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.1, 0] }], [1.1, back],
+  ],
+  darkAura: [
+    [0, back], [0.26, { ...GATHER, hips: [0, 0.76, -0.06], chestR: [0.1, 0.45, 0], look: [0, 0.3, 0] }], [0.54, { ...GATHER, hips: [0, 0.72, -0.06], chestR: [0.1, 0.52, 0], look: [0, 0.35, 0] }],
+    [0.64, { ...PLANTED, hips: [0, 0.92, 0.04], hipsR: [-0.5, -0.12, 0], chestR: [0.1, -0.3, 0], look: [0, -0.25, 0] }], [0.9, { ...PLANTED, hips: [0, 0.9, 0.04], hipsR: [-0.5, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.1, 0] }], [1.1, back],
+  ],
+  laser: [ // se echa para atrás y se inclina de golpe, con la cabeza apuntando al rival, y aguanta mientras sale el rayo
+    [0, back], [0.38, { ...PLANTED, hips: [0, 0.88, -0.14], hipsR: [-0.6, -0.12, 0], chestR: [0.1, -0.36, 0], look: [0, -0.3, 0], turnR: [-1, 0, 0] }],
+    [0.6, { ...PLANTED, hips: [0, 0.8, 0.08], hipsR: [-0.6, 0.38, 0], chestR: [0.1, 0.58, 0], look: [0, -0.2, 0], turnR: [-0.9, 0.6, 0] }], [1.52, { ...PLANTED, hips: [0, 0.8, 0.02], hipsR: [-0.6, 0.34, 0], chestR: [0.1, 0.52, 0], look: [0, -0.2, 0], turnR: [-0.9, 0.55, 0] }], [2, back],
+  ],
+  fireDragon: [ // junta las manos en la cintura y las estira juntas hacia adelante
+    [0, back], [0.42, { ...GATHER, hips: [0, 0.78, -0.13], chestR: [0.25, 0.2, 0], handL: [0.1, -0.36, 0.06], handR: [-0.12, -0.36, 0] }],
+    [0.62, { ...PLANTED, hips: [0, 0.82, 0.1], hipsR: [-0.25, 0.2, 0], chestR: [0.12, 0.24, 0], handL: [0.08, 0.02, 1.02], handR: [-0.08, -0.08, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }],
+    [1.16, { ...PLANTED, hips: [0, 0.83, 0.05], hipsR: [-0.25, 0.16, 0], chestR: [0.12, 0.2, 0], handL: [0.08, 0.03, 1.02], handR: [-0.08, -0.07, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }], [1.6, back],
+  ],
+  thunder: [ // junta fuerza agachado y se estira entero mirando al cielo
+    [0, back], [0.26, { ...GATHER, chestR: [0.1, 0.5, 0] }], [0.46, { ...PLANTED, hips: [0, 0.94, -0.03], hipsR: [-0.55, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.35, 0] }],
+    [0.58, { ...PLANTED, hips: [0, 0.95, 0], hipsR: [-0.55, -0.08, 0], chestR: [0.1, -0.24, 0], look: [0, -0.4, 0] }], [1.24, { ...PLANTED, hips: [0, 0.94, 0], hipsR: [-0.55, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.35, 0] }], [1.7, back],
   ],
   bigFire: [ // toma aire echándose para atrás y se inclina de golpe, con la cabeza hacia el rival
     [0, back], [0.4, { ...PLANTED, hips: [0, 0.9, -0.14], hipsR: [-0.6, -0.14, 0], chestR: [0.1, -0.4, 0], look: [0, -0.35, 0], turnR: [-1, 0, 0] }],
@@ -383,11 +400,12 @@ export function spinOf(move: Move | null, t: number): number {
 export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(f.vx) / 0.7)): Flat {
   const p = (f.move ? isLow(f.move) : f.duck) ? LOW.slice() : BASE.slice();
   if (f.hurt) {
-    const u = f.hurt === 'high' || f.hurt === 'low' || f.hurt === 'block' ? Math.min(1, f.hurtT / Math.max(0.01, f.stun)) : f.hurtT;
+    const u = f.hurt === 'high' || f.hurt === 'low' || f.hurt === 'block' ? (f.shock > 0 ? 0.3 + 0.12 * Math.sin(time * 47) : Math.min(1, f.hurtT / Math.max(0.01, f.stun))) : f.hurtT;
     if (f.hurt === 'win') idle(p, time * 1.6);
     if (f.phase === 'air' && f.hurt !== 'ko') { overlay(p, LEAP_T, f.vy / JUMP_V); const legs = p.slice(); overlay(p, HURT_T[f.hurt], u); for (const k of ['footL', 'footR', 'turnL', 'turnR', 'poleL', 'poleR', 'freeL', 'freeR'] as const) for (let c = 0; c < 3; c++) p[at(k, c)] = legs[at(k, c)]; return p; }
     const hips = p[at('hips', 1)], look = p[at('look', 1)]; if (f.hurt === 'block') guardUp(p); overlay(p, HURT_T[f.hurt], u);
     if (f.duck) { p[at('hips', 1)] = hips - 0.03; p[at('hipsR', 1)] += 0.12; } // (agachado queda agachado)
+    if (f.shock > 0) { const q = Math.sin(time * 83), w = Math.sin(time * 61); p[at('hips', 0)] += 0.012 * q; p[at('hips', 1)] -= 0.03; p[at('chestR', 1)] += 0.07 * w; p[at('look', 1)] += 0.12 * q; p[at('handL', 1)] += 0.05 * w; p[at('handR', 1)] -= 0.05 * q; } // (tiembla, electrocutado)
     if (f.hurt === 'win') { const b = Math.sin(time * 9); p[at('handL', 1)] += 0.05 * b; p[at('handR', 1)] -= 0.05 * b; p[at('look', 1)] += look * 0.1; }
     return p;
   }
@@ -407,11 +425,12 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
   else idle(p, time);
   if (isPower(f.move)) { // el retroceso de cada disparo y el temblor de juntar fuerza
     const t = f.moveT, shots = VOLLEYS[f.move]?.at ?? []; let kick = 0; for (const s of shots) if (t >= s && t < s + 0.16) kick = Math.max(kick, Math.exp(-(t - s) * 26));
-    const hard = f.move === 'missiles' ? 1 : f.move === 'bigFire' ? 1.6 : f.move === 'barrage' ? 0.45 : f.move === 'grenades' ? 0.8 : f.move === 'mouthSpikes' || f.move === 'chestSpikes' || f.move === 'acid' ? 0.6 : 0;
+    const hard = f.move === 'missiles' ? 1 : f.move === 'bigFire' || f.move === 'fireDragon' ? 1.6 : f.move === 'barrage' ? 0.45 : f.move === 'grenades' ? 0.8 : f.move === 'mouthSpikes' || f.move === 'chestSpikes' || f.move === 'acid' ? 0.6 : 0;
     p[at('hips', 2)] -= 0.06 * kick * hard; p[at('hips', 1)] -= (f.move === 'missiles' ? 0.06 : 0.015) * kick * hard; p[at('chestR', 1)] -= 0.12 * kick * hard;
     if (f.move === 'barrage' || f.move === 'grenades') { const n = shots.findIndex(s => t < s), left = n % 2 === 0; p[at(left ? 'handL' : 'handR', 2)] -= 0.12 * kick; p[at(left ? 'handL' : 'handR', 1)] += 0.05 * kick; }
     if (f.move === 'flame' && t > FLAME.from && t < FLAME.to) { p[at('handL', 1)] += 0.012 * Math.sin(time * 71); p[at('hips', 2)] += 0.008 * Math.sin(time * 53); }
-    if (f.move === 'electric' || f.move === 'aura') { const q = sm((t - 0.2) / 0.2) * sm((0.95 - t) / 0.2); p[at('hips', 0)] += 0.01 * q * Math.sin(time * 97); p[at('chestR', 1)] += 0.03 * q * Math.sin(time * 83); p[at('look', 1)] += 0.03 * q * Math.sin(time * 91); }
+    if (f.move === 'laser' && t > LASER.from && t < LASER.to) { p[at('hips', 2)] += 0.007 * Math.sin(time * 67); p[at('look', 1)] += 0.012 * Math.sin(time * 79); }
+    if (isBuff(f.move)) { const q = sm((t - 0.2) / 0.2) * sm((0.95 - t) / 0.2); p[at('hips', 0)] += 0.01 * q * Math.sin(time * 97); p[at('chestR', 1)] += 0.03 * q * Math.sin(time * 83); p[at('look', 1)] += 0.03 * q * Math.sin(time * 91); }
   } else if (f.move) {
     const { hit, time: duration } = MOVES[f.move], t = f.moveT;
     // Carga atrás y transfiere el peso al impacto, sin estirar los huesos.
@@ -446,7 +465,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, darkAura: 24, laser: 20, fireDragon: 24, thunder: 22, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, win: 9, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;

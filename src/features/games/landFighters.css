@@ -49,7 +49,8 @@
 .lof-crowd-row--1 { bottom: 27%; left: 3%; right: 3%; filter: brightness(.86) drop-shadow(0 6px 6px #000c); }
 .lof-crowd-row--2 { bottom: 1%; filter: drop-shadow(0 0 7px #ef4444aa) drop-shadow(0 8px 6px #000c); }
 .lof-crowd-side--1 .lof-crowd-row--2 { filter: drop-shadow(0 0 7px #3b82f6aa) drop-shadow(0 8px 6px #000c); }
-.lof-crowd-row--two { grid-template-columns: repeat(2, minmax(0, 1fr)); left: 20%; right: 20%; }
+.lof-crowd-row--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lof-crowd-row--four img { width: 190%; margin-left: -45%; }
 .lof-crowd-row img { --flip: 1; }
 .lof-crowd-row img.lof-flip { --flip: -1; }
 @keyframes lofBreath { 0%, 100% { transform: scaleX(var(--flip)) translateY(0); } 50% { transform: scaleX(var(--flip)) translateY(-4px); } }
@@ -74,11 +75,12 @@
 .lof-stats b { display: block; height: 100%; background: linear-gradient(90deg, #2d5bd8, #f5d68a); }
 .lof-stats em { font-style: normal; text-align: right; }
 .lof-middle { display: flex; flex-direction: column; align-items: center; gap: .8rem; width: 100%; min-height: 0; max-height: 100%; }
-.lof-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; box-sizing: border-box; width: min(100%, calc((100 * var(--vh) - 15rem) * 1.75)); min-width: min(100%, 300px); padding: 8px; border: 1px solid #6f8db0; border-radius: 6px; background: #050b13; box-shadow: inset 0 0 0 2px #16304d, 0 10px 30px #000a; }
+.lof-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; box-sizing: border-box; width: min(100%, calc((100 * var(--vh) - 15rem) * 2.04)); min-width: min(100%, 300px); padding: 8px; border: 1px solid #6f8db0; border-radius: 6px; background: #050b13; box-shadow: inset 0 0 0 2px #16304d, 0 10px 30px #000a; }
 .lof .lof-cell { position: relative; display: block; aspect-ratio: 1 / 1.12; min-width: 0; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--lof-c, #64748b), #91b4ce 40%); border-radius: 3px 10px 3px 3px; background: linear-gradient(140deg, color-mix(in srgb, var(--lof-c, #64748b) 38%, #050c16), #0b1b2b 75%); color: #fff; }
 .lof-cell img { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
 .lof-cell > span { position: absolute; left: 0; right: 0; bottom: 0; padding: .7em .1em .25em; background: linear-gradient(transparent, #03060ce6 55%); font: 800 .56rem/1.1 var(--lof-font); text-align: center; text-shadow: 0 1px 2px #000; }
-.lof .lof-cell--random { grid-column: span 2; aspect-ratio: auto; }
+.lof .lof-cell--random { aspect-ratio: auto; }
+.lof-cell > .lof-cell-long { font-size: .5rem; letter-spacing: -.03em; }
 .lof-cell > em { display: grid; place-items: center; height: 86%; font-size: 2.2rem; font-style: normal; }
 .lof .lof-cell:hover:not(:disabled) { border-color: var(--lof-gold2); }
 .lof .lof-cell--cursor { border-color: var(--lof-gold2); box-shadow: 0 0 0 2px var(--lof-gold2), 0 0 14px #f5d68a88; z-index: 1; }
@@ -223,7 +225,7 @@
   .lof-select--pick1:not(.lof-select--cup) .lof-pick--2, .lof-select--pick2 .lof-pick--1 { display: none; }
   .lof-pick { flex: 0 0 auto; max-width: 420px; max-height: none; } .lof-big { height: 30vh; } .lof-middle { flex: 0 0 auto; max-height: none; }
   .lof-select--cup .lof-big { height: 22vh; } .lof-select--cup .lof-stats { display: none; } .lof-players { min-height: 0; }
-  .lof-grid { width: 100%; gap: 4px; padding: 5px; } .lof-cell > span { font-size: .42rem; }
+  .lof-grid { width: 100%; gap: 4px; padding: 5px; } .lof-cell > span { font-size: .42rem; } .lof-cell > .lof-cell-long { font-size: .36rem; }
   .lof-versus { grid-template-columns: 1fr 1fr; align-content: center; } .lof-versus-mid { order: 3; grid-column: 1 / -1; } .lof-versus-mid > strong { display: none; } .lof-versus-side img { height: 24vh; }
   .lof-hud { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .4rem; padding: .35rem .4rem; } .lof-hud-side > img { display: none; } .lof-tools { position: absolute; top: 4.6rem; right: .5rem; z-index: 5; }
   .lof-hud-mid { min-width: 74px; } .lof-hud-mid > span:first-child { display: none; } .lof-hud-name { flex-direction: column !important; align-items: flex-start; gap: 0; } .lof-hud-side--2 .lof-hud-name { align-items: flex-end; } .lof-hud-name b { max-width: 100%; font-size: .72rem; } .lof-hud-name small { font-size: .5rem; }

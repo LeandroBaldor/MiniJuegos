@@ -84,7 +84,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'talk') { if (match.f[e.side].hurt !== 'ko') playLofVoice(ids[e.side], e.side, panOf(e.side)); }
         else if (e.type === 'start') playLofBell(1, 1.7); // (la campana, cuando termina de decir FIGHT)
         else if (e.type === 'fight') { say('FIGHT!', 'go'); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 950); }
-        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame') power(e);
+        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock') power(e);
         else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }
@@ -107,7 +107,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
           if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock, threat: match.shots.some(s => s.side === 0 && !s.stuck) }, STEP);
           stepMatch(match, got, STEP); for (const e of takeEvents(match)) show(e);
         }
-        for (const s of [0, 1] as const) { panLofVoice(s, panOf(s)); const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || (f.buff > 0 && f.hurt !== 'ko')); }
+        for (const s of [0, 1] as const) { panLofVoice(s, panOf(s)); const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || f.move === 'laser' || f.shock > 0 || (f.buff > 0 && f.hurt !== 'ko')); }
         const loser = match.f.find(f => f.hurt === 'ko'); if (!loser) fell = false; if (loser && !fell && loser.hurtT > 0.52) { fell = true; playLofFall(); }
         const key = JSON.stringify(hudOf(match)); if (key !== shown) { shown = key; setHud(hudOf(match)); }
         if (isDone(match) && !ended) { ended = true; live.current.onEnd({ winner: match.winner!, how: match.how!, hp: [percent(match.hp[0]), percent(match.hp[1])], hits: [...match.hits], round: match.round }); }

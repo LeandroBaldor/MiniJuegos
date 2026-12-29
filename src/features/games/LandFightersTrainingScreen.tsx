@@ -29,9 +29,9 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
   const change = useRef<(next: CharacterId) => void>(() => {});
   const input = useRef<FighterInput>(noFighterInput()), tapped = useRef(new Set<Act>()); // (un toque muy corto también cuenta)
   const [state, setState] = useState<'loading' | 'playing' | 'paused' | 'done' | 'error'>('loading'), [hud, setHud] = useState<Hud>(() => hudOf(training)), [banner, setBanner] = useState<Banner | null>(null);
-  const [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true), [slow, setSlow] = useState(false), [record] = useState(best);
+  const [music, setMusic] = useState(true), [crowd, setCrowd] = useState(true), [slow, setSlow] = useState(false), [rain, setRain] = useState(true), [record] = useState(best);
   const live = useRef({ state, onScore, music, crowd, slow }); useEffect(() => { live.current = { state, onScore, music, crowd, slow }; });
-  const floor = useRef<{ ko: () => void; up: () => void } | null>(null);
+  const floor = useRef<{ ko: () => void; up: () => void; rain: (on: boolean) => void } | null>(null);
   const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
   useJoystick(state === 'error' || state === 'done' ? 'menu' : state === 'loading' ? 'playing' : state, JOY.fighters);
 
@@ -89,11 +89,12 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       floor.current = {
         ko: () => { const f = t.f; if (f.hurt === 'ko' || t.phase === 'over') return; const metal = kind === 'robot' || kind === 'cyborg'; v.hit({ x: f.x, y: f.y + 1.45, dir: -f.face, victim: id, force: 1.5 }); knockOut(t); playLofHit(metal, 1.5); playLofSplash(1.5); if (kind === 'human' || kind === 'cyborg') playLofPain(); window.setTimeout(() => { if (!gone) playLofFall(); }, 650); },
         up: () => { getUp(t); v.clean(); },
+        rain: on => { t.rain = on; },
       };
       const advance = (dt: number) => {
         time += dt; left += dt;
         while (left >= STEP) { left -= STEP; const i = { ...input.current }; for (const a of tapped.current) i[a] = true; tapped.current.clear(); stepTraining(t, i, STEP); for (const e of takeTraining(t)) show(e); }
-        const f = t.f; keepLofPower(0, t.phase === 'fight' && (f.move === 'barrage' || f.move === 'flame' || f.buff > 0));
+        const f = t.f; keepLofPower(0, t.phase === 'fight' && (f.move === 'barrage' || f.move === 'flame' || f.move === 'laser' || f.buff > 0));
         const key = JSON.stringify(hudOf(t)); if (key !== shown) { shown = key; setHud(hudOf(t)); }
         if (trainingDone(t) && !ended) { ended = true; setBanner(null); setState('done'); live.current.onScore(t.score); playWinFanfare(); }
         return dt;
@@ -151,7 +152,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       {banner && state !== 'loading' && state !== 'done' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
       {(state === 'playing' || state === 'loading') && <div className="lof-test" role="group" aria-label="Opciones del entrenamiento" data-testid="lof-test">
         <label>Jugador <select disabled={state === 'loading'} value={id} data-testid="lof-test-me" onChange={e => { e.currentTarget.blur(); change.current(e.target.value as CharacterId); }}>{CHARACTERS.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-        {button('Cámara lenta', () => setSlow(b => !b), slow)}{button('Música', () => setMusic(b => !b), music)}{button('Público', () => setCrowd(b => !b), crowd)}{button('Noquearme', () => floor.current?.ko())}{button('Levantar', () => floor.current?.up())}
+        {button('Cámara lenta', () => setSlow(b => !b), slow)}{button('Música', () => setMusic(b => !b), music)}{button('Público', () => setCrowd(b => !b), crowd)}{button('Caída de cajas', () => { floor.current?.rain(!rain); setRain(!rain); }, rain)}{button('Noquearme', () => floor.current?.ko())}{button('Levantar', () => floor.current?.up())}
       </div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando el entrenamiento…</h2></div></div>}
       {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}

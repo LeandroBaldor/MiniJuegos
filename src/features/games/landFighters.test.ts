@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { GROW, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
+import { GROW, growOf, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
 import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
 
@@ -54,7 +54,7 @@ describe('Land of Fighters: el luchador', () => {
     expect([...moves]).toEqual(['kick', 'jumpKick']); expect(first).toBeGreaterThan(1); expect(second).toBeGreaterThan(0.7); expect(top).toBeGreaterThan(0.6); expect(f.y).toBe(0); expect(f.phase).toBe('ground');
   });
   it('la patada con vuelta: salta, gira 360° hacia atrás y cae parado', () => {
-    for (const id of ['tony', 'karate', 'duro', 'ninja', 'verde'] as const) {
+    for (const id of ['tony', 'karate', 'duro', 'ninja', 'verde', 'dragon'] as const) {
       const moves = new Set<string>(); let spin = 0, top = 0, back = true;
       const f = play(t => ({ kick: (t > 0.1 && t < 0.15) || (t > 0.24 && t < 0.29) }), 2, g => { if (g.move) moves.add(g.move); if (g.move === 'flipKick') { const s = spinOf(g.move, g.moveT); back &&= s >= spin - 1e-9; spin = s; top = Math.max(top, g.y); } }, undefined, id);
       expect([...moves]).toEqual(['kick', 'flipKick']); expect(back).toBe(true); expect(spin).toBeGreaterThan(Math.PI * 1.97); expect(top).toBeGreaterThan(1); expect(f.phase).toBe('ground'); expect(f.y).toBe(0);
@@ -68,11 +68,14 @@ describe('Land of Fighters: el luchador', () => {
     }
   });
   it('los pesados, después del gancho, bajan el brazo', () => {
-    for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante'] as const) {
+    for (const id of ['red', 'f11', 'champ', 'cyborg', 'shark', 'mutante', 'destroyer', 'frank', 'thor'] as const) {
       const moves = new Set<string>(); let high = 0, low = 9;
       play(t => ({ punch: (t > 0.1 && t < 0.15) || (t > 0.2 && t < 0.25) }), 2, (g, s) => { if (g.move) moves.add(g.move); if (g.move === 'upper') high = Math.max(high, s.handL.pos.y); if (g.move === 'slam') low = Math.min(low, s.handL.pos.y); }, undefined, id);
       expect([...moves]).toEqual(['jab', 'upper', 'slam']); expect(high - low).toBeGreaterThan(0.6);
     }
+  });
+  it('los cuatro nuevos tienen el tamaño y las habilidades de los que pidió el usuario', () => {
+    for (const [a, b] of [['destroyer', 'red'], ['dragon', 'ninja'], ['frank', 'mutante'], ['thor', 'champ']] as const) { const p = characterOf(a), q = characterOf(b); for (const k of ['step', 'body', 'power', 'speed', 'reach'] as const) expect(p[k]).toEqual(q[k]); expect(growOf(a)).toBe(growOf(b)); expect(specialOf(a)).toBe(specialOf(b)); }
   });
   it('dos veces la flecha de atrás: un paso rápido para atrás, sin darse vuelta', () => {
     const f = play(t => ({ left: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }), 0.7, g => expect(g.face).toBe(1)); expect(f.x).toBeLessThan(-0.7); expect(f.x).toBeGreaterThan(-1.6);

@@ -1,10 +1,10 @@
 // Land of Fighters: el Entrenamiento. Un solo luchador; de arriba caen cajas que se apilan en el piso y explotan al golpearlas.
 // Un punto por caja, tres rounds de un minuto (con el mismo conteo y la misma campana que la pelea). Acá está la lógica:
 // las cajas, los golpes y los ataques especiales, que siempre van hacia adelante. Medidas en metros y segundos.
-import { ARENA, HITS, MOVES, characterOf, growOf, isKick, isLow, isPower, isSpecial, hurtFighter, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move, type Power } from './landFighters';
+import { ARENA, HITS, MOVES, characterOf, growOf, isBuff, isKick, isLow, isPower, isSpecial, hurtFighter, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move, type Power } from './landFighters';
 import { blast, newWorld, reaches, shove, solid, square, stepWorld, topAt, G, type Solid, type World } from './landFightersBoxes';
 import { COUNT, COUNT_AT, INTRO_T, ROUNDS, ROUND_TIME, TALK_AT, TALK_EVERY } from './landFightersMatch';
-import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, LEAP, STOMP_AT, VOLLEYS, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
+import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, LASER, LEAP, STOMP_AT, THUNDER, VOLLEYS, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
 // SPAWN: cada cuánto cae una caja en cada round (las primeras BURST, de corrido), hasta que haya MOST. ZONE: hasta dónde camina;
 // WALL: hasta dónde ruedan. La física de las cajas (gravedad, giros, choques) está en landFightersBoxes.ts.
@@ -20,9 +20,10 @@ export interface Training {
   crates: Crate[]; world: World; shots: Aimed[]; round: number; clock: number; phase: 'intro' | 'fight' | 'break' | 'over'; phaseT: number;
   score: number; rounds: number[]; // las cajas rotas: en total y en cada round
   stop: number; next: number; fallen: number; thud: number; events: TrainingEvent[]; random: () => number;
+  rain: boolean; // ¿caen cajas? (se apaga con el botón del menú de arriba; las que ya cayeron se quedan)
 }
 export function newTraining(id: CharacterId, random: () => number = Math.random): Training {
-  return { f: newFighter(id), ghost: { ...newFighter(id), x: 6 }, crates: [], world: newWorld(), shots: [], round: 1, clock: ROUND_TIME, phase: 'intro', phaseT: 0, score: 0, rounds: [0, 0, 0], stop: 0, next: 0, fallen: 0, thud: 0, events: [{ type: 'round', round: 1 }], random };
+  return { f: newFighter(id), ghost: { ...newFighter(id), x: 6 }, crates: [], world: newWorld(), shots: [], round: 1, clock: ROUND_TIME, phase: 'intro', phaseT: 0, score: 0, rounds: [0, 0, 0], stop: 0, next: 0, fallen: 0, thud: 0, events: [{ type: 'round', round: 1 }], random, rain: true };
 }
 export const takeTraining = (t: Training) => t.events.splice(0);
 export const trainingDone = (t: Training) => t.phase === 'over' && t.phaseT >= OVER_T;
@@ -39,7 +40,7 @@ function smash(t: Training, c: Crate, power = 6.2) {
 const halfOf = (f: Fighter) => Math.min(0.42, characterOf(f.id).body * 0.68);
 
 function drop(t: Training, dt: number) { // tira una caja nueva desde arriba, girando y un poco de costado; nunca justo encima del luchador
-  if ((t.next -= dt) > 0) return; t.next = t.fallen < BURST ? 0.14 : SPAWN[t.round - 1]; if (t.crates.length >= MOST) return;
+  if (!t.rain || (t.next -= dt) > 0) return; t.next = t.fallen < BURST ? 0.14 : SPAWN[t.round - 1]; if (t.crates.length >= MOST) return;
   const rnd = (a: number, b: number) => a + t.random() * (b - a), far = (x: number) => Math.abs(x - t.f.x) > 0.8; let x = rnd(-ZONE, ZONE); for (let i = 0; i < 6 && !far(x); i++) x = rnd(-ZONE, ZONE);
   if (t.random() < 0.35) { const near = t.f.x + (t.random() < 0.5 ? -1 : 1) * rnd(0.85, 1.6); if (Math.abs(near) < WALL - 0.6) x = near; } // (una de cada tres, cerca de él)
   const c = addCrate(t, x, TOP, CRATE * rnd(0.92, 1.06)); c.a = rnd(-Math.PI, Math.PI); c.w = rnd(-4.5, 4.5); c.vx = rnd(-1.3, 1.3); c.vy = -3;
@@ -91,8 +92,16 @@ function perform(t: Training, was: number) {
     if (at(FLAME.from)) t.events.push({ type: 'flame', side: 0 });
     for (let s = FLAME.from + 0.12; s < FLAME.to; s += FLAME.every) if (at(s)) { const c = ahead(t, frontOf(now - FLAME.from), 0.1, 1.95, 1.2)[0]; if (c) smash(t, c); }
   }
+  if (mv === 'laser') { // el rayo atraviesa la fila, de a una caja
+    if (at(LASER.from)) t.events.push({ type: 'laser', side: 0 });
+    for (let s = LASER.from + 0.04; s < LASER.to; s += LASER.every) if (at(s)) { const c = ahead(t, 12, 0.1, 1.95, 1.2)[0]; if (c) smash(t, c); }
+  }
+  if (mv === 'thunder') THUNDER.forEach((s, i) => { // cada vez caen tres rayos, sobre las cajas de adelante
+    if (!at(s)) return; const list = ahead(t, 4.6, -0.5, 9, 1);
+    for (let k = 0; k < 3; k++) { const c = list.splice(Math.floor(t.random() * list.length), 1)[0]; if (c) { t.events.push({ type: 'bolt', side: 0, x: c.x, y: c.y }); smash(t, c, 7); } else if (!k) t.events.push({ type: 'bolt', side: 0, x: f.x + f.face * (1.4 + i), y: 0.02 }); }
+  });
   if (mv === 'stomp' && at(STOMP_AT)) { t.events.push({ type: 'quake', side: 0, x: f.x + f.face * 0.35 }); for (const c of ahead(t, 4.5, -0.1, 0.7, 0.4)) smash(t, c); for (const c of t.crates) shove(c, 0, (3.2 + t.random() * 1.6) / c.ix * Math.max(0, 1 - Math.abs(c.x - f.x) / 8), c.x + (t.random() - 0.5) * 0.5, c.y); } // (revienta las del piso y hace saltar a todas)
-  if ((mv === 'electric' || mv === 'aura') && at(BUFF_AT)) { f.buff = BUFF_T; t.events.push({ type: 'buff', side: 0 }); }
+  if (isBuff(mv) && at(BUFF_AT)) { f.buff = BUFF_T; t.events.push({ type: 'buff', side: 0 }); }
   if (mv === 'torpedo') { if (at(LEAP.from)) t.events.push({ type: 'leap', side: 0 }); if (now >= LEAP.from && now < LEAP.to) for (const c of ahead(t, 0.75, -0.1, 1.3, 0.6)) smash(t, c); }
 }
 const touching = (c: Crate, x: number, y: number, r: number) => reaches(c, c.side / 2, x, y, r);
@@ -115,6 +124,7 @@ function fly(t: Training, s: Aimed, dt: number): boolean {
   if (c) {
     if (s.kind === 'grenade') { s.stuck = { x: 0, y: 0, t: 0, weak: false }; s.floor = true; const k = Math.cos(c.a), q = Math.sin(c.a), dx = s.x - c.x, dy = s.y - c.y; s.on = { n: c.n, x: k * dx + q * dy, y: -q * dx + k * dy }; t.events.push({ type: 'stick', side: 0, x: s.x, y: s.y }); return true; }
     if (s.kind === 'bigFire') { boom(1.3); const { x, y } = s; for (const o of near(t, x, y, 1.5)) smash(t, o); smash(t, c); blast(t.crates, x, y, 9, 4); return false; }
+    if (s.kind === 'dragon') { for (const o of near(t, s.x, s.y, 0.85)) smash(t, o); smash(t, c); return true; } // (el dragón sigue de largo y se lleva todo)
     if (s.kind === 'bullet' && s.i % 3 !== 0) { boom(0.3); shove(c, s.dir * 0.9, 0.25, s.x, s.y); return false; } // (cada caja aguanta unos tiros, y la corren)
     if (s.kind === 'acid') boom(0.4); smash(t, c); return false;
   }

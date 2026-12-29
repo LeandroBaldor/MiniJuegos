@@ -34,6 +34,14 @@ import rangerUrl from './assets/fighters/ranger.webp';
 import ranger from './assets/fighters/ranger.json';
 import spiderUrl from './assets/fighters/spider.webp';
 import spider from './assets/fighters/spider.json';
+import destroyerUrl from './assets/fighters/destroyer.webp';
+import destroyer from './assets/fighters/destroyer.json';
+import dragonUrl from './assets/fighters/dragon.webp';
+import dragon from './assets/fighters/dragon.json';
+import frankUrl from './assets/fighters/frank.webp';
+import frank from './assets/fighters/frank.json';
+import thorUrl from './assets/fighters/thor.webp';
+import thor from './assets/fighters/thor.json';
 import { GROW, type CharacterId } from './landFighters';
 export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
 import { LEN, type Side, type Skeleton } from './landFightersRig';
@@ -113,6 +121,10 @@ export const DRAWN: Record<CharacterId, Robot> = {
   mutante: drawn(mutanteUrl, mutante, { ...HUMAN, solid: true, px: 560, wide: 1.45, twist: [90, 50], guard: [-0.12, -0.3], drop: 80, shadow: 0.85 }),
   ranger: drawn(rangerUrl, ranger, { solid: true, px: 660, wide: 1.4, twist: [60, 40], guard: [-0.1, -0.28], drop: 40, shadow: 0.66 }),
   spider: drawn(spiderUrl, spider, { solid: true, px: 610, wide: 1.4, twist: [50, 30], guard: [-0.05, -0.3], drop: 50, shadow: 0.8, open: [0.85, 1.35] }),
+  destroyer: drawn(destroyerUrl, destroyer, { solid: true, px: 492, wide: 1.5, twist: [70, 45], guard: [-0.1, -0.24], drop: 60, shadow: 0.95 }),
+  dragon: drawn(dragonUrl, dragon, { ...HUMAN, solid: true, px: 602, wide: 1.3, guard: [0, -0.16], drop: 40, shadow: 0.68 }),
+  frank: drawn(frankUrl, frank, { ...HUMAN, solid: true, px: 602, wide: 1.4, twist: [80, 45], guard: [-0.1, -0.26], drop: 70, shadow: 0.85 }),
+  thor: drawn(thorUrl, thor, { ...HUMAN, solid: true, px: 578, wide: 1.4, twist: [70, 40], guard: [-0.02, -0.18], drop: 50, shadow: 0.75 }),
 };
 for (const [id, k] of Object.entries(GROW) as [CharacterId, number][]) { const r = DRAWN[id]; r.base = r.px; r.px /= k; r.shadow *= k; }
 const rot = ([x, y]: P, a: number): P => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];

@@ -1,7 +1,6 @@
 // Land of Fighters: el Mundial, igual que el de Kombat Penales. 16 luchadores en un cuadro de octavos, cuartos, semifinal y
-// final, con los cruces sorteados al azar. Pueden jugar hasta 8 personas, cada una con su luchador, y nunca se cruzan en
-// octavos. Las peleas con alguna persona se juegan de a una, de arriba a abajo; las demás se simulan. Los
-// 16 luchadores están siempre en el cuadro.
+// final, con los cruces sorteados al azar (de los 20, entran los de las personas y el resto al azar). Pueden jugar hasta 8 personas, cada una con su luchador, y nunca se cruzan en
+// octavos. Las peleas con alguna persona se juegan de a una, de arriba a abajo; las demás se simulan.
 import { CHARACTERS, characterOf, type CharacterId, type StageId } from './landFighters';
 
 export const CUP_ROUNDS = ['Octavos de final', 'Cuartos de final', 'Semifinal', 'Final'] as const;

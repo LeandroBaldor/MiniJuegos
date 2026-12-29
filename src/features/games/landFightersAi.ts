@@ -1,7 +1,7 @@
 // Land of Fighters: el rival que maneja la máquina. Aprieta los mismos botones que una persona. Tiene reflejos: ve venir la
 // piña o la patada y bloquea, da un paso rápido para atrás, se agacha o salta, y enseguida contesta. Si el otro erra un golpe,
 // lo castiga; si está con la guardia alta, le pega abajo. `level`: 0 fácil, 1 normal, 2 difícil (con valores intermedios).
-import { MOVES, POWERS, isKick, isPower, isSpecial, isLow, noFighterInput, type Fighter, type FighterInput } from './landFighters';
+import { MOVES, POWERS, isKick, isBuff, isPower, isSpecial, isLow, noFighterInput, type Fighter, type FighterInput } from './landFighters';
 import { reachOf } from './landFightersMatch';
 
 type Button = 'punch' | 'kick' | 'jump' | 'power';
@@ -34,7 +34,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
     }
   }
   // Le tiran con el ataque especial: se cubre y no baja la guardia hasta que pasa.
-  const threat = !!state.threat || (isPower(foe.move) && foe.move !== 'electric' && foe.move !== 'aura' && foe.moveT > 0.25 && foe.moveT < MOVES[foe.move].time - 0.35);
+  const threat = !!state.threat || (isPower(foe.move) && !isBuff(foe.move) && foe.moveT > 0.25 && foe.moveT < MOVES[foe.move].time - 0.35);
   if (!threat) ai.alert = false;
   else if (!ai.alert) { ai.alert = true; if (rand() < by(l, 0.3, 0.6, 0.85)) { ai.queue = []; ai.walk = 0; ai.block = 0.7; ai.t = 0.5; if (foe.move === 'stomp' && rand() < 0.5) { ai.block = 0; push('jump', false, 0.12); } } }
   else if (ai.block > 0 && ai.block < 0.1) ai.block = 0.3;
@@ -47,7 +47,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
     ai.t = by(l, 0.66, 0.4, 0.24) * (0.6 + rand() * 0.8); ai.walk = 0;
     ai.range = rand() < 0.55 ? punch * 0.93 : kick * 0.93;
     const goes = by(l, 0.4, 0.56, 0.68) + (press ? 0.22 : 0) - (careful ? 0.22 : 0) + (me.buff > 0 ? 0.28 : 0); // (con el doble de daño sale a buscarlo)
-    const mine = POWERS[me.id], good = mine === 'flame' ? d < 6 && foe.y < 0.3 : mine === 'torpedo' ? d > 1.2 && d < 4.2 : mine === 'electric' || mine === 'aura' ? d > 1.5 : mine === 'stomp' ? foe.y < 0.1 : d > 1.25;
+    const mine = POWERS[me.id], good = mine === 'flame' ? d < 6 && foe.y < 0.3 : mine === 'torpedo' ? d > 1.2 && d < 4.2 : isBuff(mine) ? d > 1.5 : mine === 'thunder' ? foe.shock <= 0 : mine === 'stomp' ? foe.y < 0.1 : d > 1.25;
     if (me.charge <= 0 && good && !foe.guard && me.phase === 'ground' && rand() < by(l, 0.14, 0.32, 0.5)) { push('power', false, 0); ai.t = 0.4; }
     else if (d > Math.max(punch, kick)) { // lejos: se acerca, a veces saltando
       const r = rand();
