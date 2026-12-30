@@ -85,7 +85,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'talk') { if (match.f[e.side].hurt !== 'ko') playLofVoice(ids[e.side], e.side, panOf(e.side)); }
         else if (e.type === 'start') playLofBell(1, 1.7); // (la campana, cuando termina de decir FIGHT)
         else if (e.type === 'fight') { say('FIGHT!', 'go'); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 950); }
-        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock') power(e);
+        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock' || e.type === 'dock') power(e);
         else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }

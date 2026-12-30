@@ -1995,7 +1995,7 @@ const LOF_POWER: Record<string, { file: string; volume: number; every?: number; 
   aura: { file: 'ataque-duro', volume: 1, long: true }, leap: { file: 'ataque-shark', volume: 1 }, 'shot-bullet': { file: 'ataque-f11', volume: 1, every: 3.4, long: true }, 'shot-bigFire': { file: 'ataque-inferno', volume: 1.1 },
   electric: { file: 'ataque-karate', volume: 0.85, long: true }, 'start-mouthSpikes': { file: 'ataque-mantis', volume: 1 }, 'shot-acid': { file: 'ataque-mutante', volume: 1.1, every: 1 }, 'shot-sting': { file: 'ataque-spider', volume: 0.7, vary: 0.05 }, 'shot-fire': { file: 'ataque-tony', volume: 0.85, vary: 0.04 },
   // Los cuatro nuevos usan sonidos que ya estaban (el láser y los truenos, más abajo).
-  darkAura: { file: 'ataque-duro', volume: 1, long: true }, 'shot-dragon': { file: 'ataque-inferno', volume: 1.1 }, shock: { file: 'ataque-karate', volume: 0.85, long: true },
+  dock: { file: 'metal-2', volume: 0.55, vary: 0.05 }, 'shot-dragon': { file: 'ataque-inferno', volume: 1.1 }, shock: { file: 'ataque-karate', volume: 0.85, long: true },
 };
 const lofAt: Record<string, number> = {}, lofLong: ({ src: AudioBufferSourceNode; gain: GainNode } | undefined)[] = [];
 export function playLofPower(what: string, side: 0 | 1) {
@@ -2007,12 +2007,12 @@ export function playLofPower(what: string, side: 0 | 1) {
     const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = own.volume; src.connect(gain).connect(out(c)); src.start(); lofLong[side] = { src, gain }; return;
   }
   const boom = (k: number) => { if (playSample(invBazookaBoomUrl, k)) return; tone(c, 'sine', 130 * v(), 34, t, 0.45 * k + 0.15, 1.1 * k); burst(c, 'lowpass', 900 * v(), t, 0.4 * k + 0.1, 1.1 * k); };
-  if (what === 'shot-missile') { burst(c, 'bandpass', 900 * v(), t, 0.45, 0.8); burst(c, 'highpass', 3000, t, 0.12, 0.3); tone(c, 'sawtooth', 190 * v(), 520, t, 0.32, 0.1); }
+  if (what === 'shot-missile' || what === 'shot-fist') { burst(c, 'bandpass', 900 * v(), t, 0.45, 0.8); burst(c, 'highpass', 3000, t, 0.12, 0.3); tone(c, 'sawtooth', 190 * v(), 520, t, 0.32, 0.1); }
   else if (what === 'laser') { if (!playSample(laserUrl, 0.9)) tone(c, 'sawtooth', 900, 240, t, 0.9, 0.2); tone(c, 'sawtooth', 88, 82, t, 0.88, 0.16); tone(c, 'square', 1320, 1180, t, 0.88, 0.04); }
   else if (what === 'bolt') { playSample(TRUENOS[Math.floor(Math.random() * TRUENOS.length)], 0.8); burst(c, 'highpass', 2600 * v(), t, 0.16, 0.7); burst(c, 'lowpass', 420, t, 0.5, 0.8); }
   else if (what === 'shot-grenade') { burst(c, 'lowpass', 700, t, 0.1, 0.9); tone(c, 'sine', 210 * v(), 90, t, 0.13, 0.6); }
   else if (what === 'stick') { tone(c, 'square', 1250, 1250, t, 0.05, 0.1); burst(c, 'bandpass', 1800, t, 0.05, 0.5); }
-  else if (what === 'boom-missile' || what === 'boom-grenade') boom(0.75); else if (what === 'boom-bigFire' || what === 'boom-dragon') boom(1.1); else if (what === 'boom-fire') boom(0.45);
+  else if (what === 'boom-missile' || what === 'boom-fist' || what === 'boom-grenade') boom(0.75); else if (what === 'boom-bigFire' || what === 'boom-dragon') boom(1.1); else if (what === 'boom-fire') boom(0.45);
   else if (what === 'boom-acid') { burst(c, 'highpass', 3200 * v(), t, 0.4, 0.22); burst(c, 'lowpass', 600, t, 0.08, 0.5); }
 }
 // Si el ataque se corta (lo golpearon, pausa, salir), su sonido también.

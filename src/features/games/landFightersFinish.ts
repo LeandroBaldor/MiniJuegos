@@ -1,6 +1,6 @@
 // Land of Fighters: el remate. Después del K.O., cuando el cuerpo ya está en el piso, el ganador toma distancia, le tira su
 // ataque especial y el noqueado explota en partes (el dibujo de los pedazos está en landFightersGibs.ts).
-// Los que no tiran nada (Karate Man, El Duro y Frankenstein) se cargan de energía y lo rematan de una patada.
+// Los que no tiran nada (Karate Man y El Duro) se cargan de energía y lo rematan de una patada.
 import { ARENA, characterOf, growOf, isBuff, isPower, noFighterInput, POWERS, MOVES, type Fighter, type FighterInput, type Power } from './landFighters';
 import { FLAME, LASER, STOMP_AT, THUNDER } from './landFightersPowers';
 import type { Match, Side } from './landFightersMatch';
@@ -10,7 +10,7 @@ const LIMIT = 11; // (por las dudas: nunca tarda más que esto)
 export interface Finish { stage: 'wait' | 'back' | 'power' | 'walk' | 'done'; t: number; n: number; volley: number; burst: number | null } // n: impactos; burst: en qué momento (phaseT) explotó
 export const newFinish = (): Finish => ({ stage: 'wait', t: 0, n: 0, volley: -1, burst: null });
 // Cuántos impactos aguanta el cuerpo antes de explotar.
-const NEED: Partial<Record<Power, number>> = { missiles: 5, barrage: 16, firePunches: 5, mouthSpikes: 5, starPunches: 5, bats: 5, acid: 6, chestSpikes: 5, bigFire: 1, fireDragon: 1, grenades: 1 };
+const NEED: Partial<Record<Power, number>> = { missiles: 5, barrage: 16, firePunches: 5, mouthSpikes: 5, starPunches: 5, bats: 5, acid: 6, chestSpikes: 5, bigFire: 1, fireDragon: 1, grenades: 1, rocketArms: 2 };
 // El noqueado cae para atrás: gira sobre los talones (cerca de la jaula se corre para adentro). `lyingX`: dónde queda el medio del cuerpo.
 export const fallOffset = (o: Pick<Fighter, 'x' | 'face'>) => Math.max(0.62, 1.85 - (ARENA + o.face * o.x));
 export const lyingX = (o: Pick<Fighter, 'x' | 'face'>) => o.x + o.face * (fallOffset(o) - 1.3);

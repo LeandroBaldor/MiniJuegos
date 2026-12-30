@@ -1,10 +1,10 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import octagonoUrl from './assets/fighters/octagono.webp';
-import { ARENA, characterOf, growOf, isPower, isSpecial, kindOf, type CharacterId, type Fighter } from './landFighters';
+import { ARENA, characterOf, growOf, isPower, isSpecial, isTriple, kindOf, type CharacterId, type Fighter, type Triple } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
 import { createFx, type Body, type Spot, type XY } from './landFightersFx';
-import { newArms, poseArms, stepArms } from './landFightersArms';
+import { newArms, poseArms, stepArms, swings } from './landFightersArms';
 import { fallOffset, lyingX } from './landFightersFinish';
 import { GIB_PARTS, newGibs, stepGibs, type GibPart, type Gibs, type Limb } from './landFightersGibs';
 import type { PowerEvent, Shot } from './landFightersPowers';
@@ -112,11 +112,14 @@ function sheets(url: string, robot?: Robot): Promise<Sheets> {
 // `gore`: las salpicaduras de su propia sangre, pegadas a cada parte del cuerpo (después de `draw`, recortadas a la silueta).
 // `spot` y `bones`: dónde tiene la mano, la boca, el pecho… y sus huesos, en el mundo (para los ataques especiales).
 // `limbs`: de dónde a dónde va cada pedazo (en metros, desde sus pies y ya espejado); `gib`: dibuja uno solo, con el corte ensangrentado.
-export interface Puppet { limbs: (f: Fighter) => Limb[]; gib: (ctx: CanvasRenderingContext2D, f: Fighter, part: GibPart, gore: boolean) => void; spot: (s: Spot, f: Fighter) => XY; bones: (f: Fighter) => [XY, XY][]; gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
+// `arm`: un brazo suelto y estirado (0 = el de adelante), con el puño en x, y (los de Frankenstein cuando vuelan).
+export interface Puppet { arm: (ctx: CanvasRenderingContext2D, f: Fighter, i: number, x: number, y: number, angle: number) => void; limbs: (f: Fighter) => Limb[]; gib: (ctx: CanvasRenderingContext2D, f: Fighter, part: GibPart, gore: boolean) => void; spot: (s: Spot, f: Fighter) => XY; bones: (f: Fighter) => [XY, XY][]; gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
 function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number, number][]) {
   ctx.lineCap = 'round'; for (const [w, c] of [[0.03, '#0b1220'], [0.016, '#7dd3fc']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; for (const l of links) { ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); } }
   for (const l of links) for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { ctx.beginPath(); ctx.arc(x, y, 0.026, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 0.008; ctx.stroke(); }
 }
+// La estela de los golpes de tres teclas: [desde, hasta, con qué].
+const TRAILS: Record<Triple, readonly [number, number, 'punch' | 'kick']> = { skyKick: [0.12, 0.66, 'kick'], rush: [0.86, 1.06, 'punch'], tripleKick: [0.7, 0.9, 'kick'], launcher: [0.4, 0.64, 'punch'], diagKick: [0.16, 0.42, 'kick'], smash: [0.44, 0.7, 'punch'] };
 // La boca de los que escupen, en metros desde la base del cuello: [adelante, arriba].
 const MOUTH: Partial<Record<CharacterId, XY>> = { mutante: [0.4, -0.2], destroyer: [0.2, 0.05] }; // (la de Black Destroyer es el visor)
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
@@ -139,6 +142,10 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(m.waist[0] * k, m.waist[1] * k); ctx.rotate(spin); ctx.translate(-m.waist[0] * k, -m.waist[1] * k); }
     for (const s of splats) { const [a, b] = bones[s.part], dx = (b[0] - a[0]) * k, dy = (b[1] - a[1]) * k; ctx.save(); ctx.translate(a[0] * k + dx * s.u, a[1] * k + dy * s.u); ctx.rotate(Math.atan2(dy, dx)); ctx.scale(size, size); ctx.translate(0, s.v); drawSplat(ctx, s, characterOf(id).blood, amount); ctx.restore(); }
     ctx.restore();
+  }, arm(ctx, f, i, x, y, angle) {
+    const m = last; if (!m) return; const lead: Side = f.face > 0 ? 'L' : 'R', s: Side = i ? (lead === 'L' ? 'R' : 'L') : lead, l = (a: number[], b: number[]) => Math.hypot(b[0] - a[0], b[1] - a[1]), up = l(m.shoulder[s], m.elbow[s]), all = up + l(m.elbow[s], m.fist[s]);
+    const at = (v: [number, number]) => ({ ...{ L: v, R: v } }), pose: RobotPose = { ...m, torso: 0, shoulder: at([-all, 0]), elbow: at([up - all, 0]), fist: at([0, 0]) };
+    ctx.save(); ctx.translate(x, y); ctx.scale(f.face, 1); ctx.rotate(angle); art.draw(ctx, pose, f.face, 0, i ? 'armN' : 'armF'); ctx.restore();
   }, limbs(f) {
     const m = last; if (!m) return []; const k = 1 / R.px, near: Side = f.face > 0 ? 'R' : 'L', far: Side = near === 'R' ? 'L' : 'R', w = characterOf(id).body, g = growOf(id), p = (v: number[]): XY => [f.face * v[0] * k, v[1] * k], up = R.at.waist[1] - R.at.neck[1];
     const neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], crown = [neck[0] - Math.sin(m.head) * up * 0.6, neck[1] + Math.cos(m.head) * up * 0.6], crotch = [m.waist[0], m.waist[1] - up * 0.42];
@@ -157,23 +164,25 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
-    if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) || f.move === 'slam' ? f.move : null, dt); poseArms(m, R, f.face, arms); }
+    if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) || swings(f.move) ? f.move : null, dt); poseArms(m, R, f.face, arms); }
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
     last = m;
     // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
-    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'torpedo') spin = spinOf(f.move, f.moveT);
+    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'diagKick' || f.move === 'torpedo') spin = spinOf(f.move, f.moveT);
     else { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const lean = f.hurt && f.hurt !== 'ko' && f.flung && f.phase === 'air' ? 0.8 : 0; spin += (lean - spin) * (1 - Math.exp(-dt * 13)); if (Math.abs(spin) < 0.002) spin = 0; }
     const pivot = [m.waist[0] / R.px, m.waist[1] / R.px], near: Side = f.face > 0 ? 'R' : 'L';
+    const mark = (tip: number[]) => { const x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); };
     if (dt > 0) {
       trail = trail.filter(p => (p.t += dt) < 0.2);
-      if (f.move && isSpecial(f.move) && f.moveT > (f.move === 'slam' ? 0.27 : 0.09) && f.moveT < (f.move === 'slam' ? 0.66 : 0.44)) { const tip = f.move === 'slam' ? m.fist[near === 'R' ? 'L' : 'R'] : m.ankle[near], x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); }
+      const [from, to, limb] = isTriple(f.move) ? TRAILS[f.move] : [9, 9, 'kick'] as const; if (f.move && f.moveT > from && f.moveT < to) mark(limb === 'punch' ? m.fist[near === 'R' ? 'L' : 'R'] : m.ankle[near === 'R' ? 'L' : 'R']);
+      if (f.move && isSpecial(f.move) && f.moveT > (f.move === 'slam' ? 0.27 : 0.09) && f.moveT < (f.move === 'slam' ? 0.66 : 0.44)) { const tip = f.move === 'slam' ? m.fist[near === 'R' ? 'L' : 'R'] : m.ankle[near]; mark(tip); }
     }
     if (trail.length > 1) {
       ctx.save(); ctx.translate(-f.x, -f.y); ctx.lineCap = 'round';
       for (let i = 1; i < trail.length; i++) { const a = trail[i - 1], b = trail[i], k = 1 - b.t / 0.2; ctx.strokeStyle = `rgba(255,244,214,${0.5 * k * k})`; ctx.lineWidth = 0.02 + 0.2 * k; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       ctx.restore();
     }
-    ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(pivot[0], pivot[1]); ctx.rotate(spin); ctx.translate(-pivot[0], -pivot[1]); } ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
+    ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(pivot[0], pivot[1]); ctx.rotate(spin); ctx.translate(-pivot[0], -pivot[1]); } ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt, undefined, f.flown); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
   } };
 }
 function robotLinks(R: Robot, m: RobotPose): [number, number, number, number][] {
@@ -394,22 +403,20 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       };
       const one = () => { if (gone !== 0) body(0, f, puppet, time); }, two = () => { if (gone !== 1) body(1, foe, other, time + 0.4); };
       if (gone !== null) scatter(gone ? foe : f, gone ? other : puppet, dt);
-      const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe) }];
-      // El doble de daño: un resplandor pegado al contorno de la figura, por detrás (celeste El Duro; azul y a los saltos Karate Man y el que Thor electrocuta; negro Frankenstein).
-      let lastT = new DOMMatrix(); const Q = 0.3, glowing = (o: Fighter, p: Puppet, t: number) => {
+      const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f), arm: (c, i, x, y, a) => puppet.arm(c, f, i, x, y, a) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe), arm: (c, i, x, y, a) => other.arm(c, foe, i, x, y, a) }];
+      // El doble de daño: un resplandor pegado al contorno de la figura, por detrás (celeste El Duro; azul y a los saltos Karate Man y el que Thor electrocuta).
+      const Q = 0.3, glowing = (o: Fighter, p: Puppet, t: number) => {
         const left = o.shock > 0 ? o.shock : o.buff; if (left <= 0 || o.hurt === 'ko') return; const hw = Math.ceil(W * Q), hh = Math.ceil(H * Q); if (halo.width !== hw || halo.height !== hh) { halo.width = hw; halo.height = hh; }
         haloCtx.setTransform(1, 0, 0, 1, 0, 0); haloCtx.globalCompositeOperation = 'source-over'; haloCtx.clearRect(0, 0, hw, hh);
-        at(o, () => { ctx.translate(0, o.y); reel(o); const T = lastT = ctx.getTransform(); haloCtx.setTransform(T.a * Q, T.b * Q, T.c * Q, T.d * Q, T.e * Q, T.f * Q); p.draw(haloCtx, o, t, 0); });
-        const el = o.id === 'karate' || o.shock > 0, dark = !el && o.id === 'frank', beat = Math.floor(time * 16), fade = Math.min(1, left / 0.5) * (left < 1 ? 0.6 + 0.4 * Math.sin(time * 24) : 1), k = fade * (el ? 0.35 + 0.65 * Math.abs(Math.sin(beat * 12.9898) * 43758.5 % 1) : 0.9 + 0.1 * Math.sin(time * 9));
-        haloCtx.setTransform(1, 0, 0, 1, 0, 0); haloCtx.globalCompositeOperation = 'source-in'; haloCtx.fillStyle = el ? '#3f6bff' : dark ? '#000' : '#22bfff'; haloCtx.fillRect(0, 0, hw, hh);
+        at(o, () => { ctx.translate(0, o.y); reel(o); const T = ctx.getTransform(); haloCtx.setTransform(T.a * Q, T.b * Q, T.c * Q, T.d * Q, T.e * Q, T.f * Q); p.draw(haloCtx, o, t, 0); });
+        const el = o.id === 'karate' || o.shock > 0, beat = Math.floor(time * 16), fade = Math.min(1, left / 0.5) * (left < 1 ? 0.6 + 0.4 * Math.sin(time * 24) : 1), k = fade * (el ? 0.35 + 0.65 * Math.abs(Math.sin(beat * 12.9898) * 43758.5 % 1) : 0.9 + 0.1 * Math.sin(time * 9));
+        haloCtx.setTransform(1, 0, 0, 1, 0, 0); haloCtx.globalCompositeOperation = 'source-in'; haloCtx.fillStyle = el ? '#3f6bff' : '#22bfff'; haloCtx.fillRect(0, 0, hw, hh);
         // Las copias corridas se suman en chico y al final se agranda una sola vez (así no traba los celulares).
         if (glowed.width !== hw || glowed.height !== hh) { glowed.width = hw; glowed.height = hh; } glowedCtx.globalCompositeOperation = 'source-over'; glowedCtx.clearRect(0, 0, hw, hh); glowedCtx.globalCompositeOperation = 'lighter';
         const x0 = Math.max(0, Math.floor((W / 2 + (o.x - camX) * m - 1.8 * m) * Q)), x1 = Math.min(hw, Math.ceil(x0 + 3.6 * m * Q)); if (x1 <= x0) return;
-        for (const [r, a, n] of (el ? [[0.03, 0.12, 8], [0.075, 0.05, 10]] : dark ? [[0.05, 0.16, 8], [0.12, 0.1, 12], [0.21, 0.055, 14]] : [[0.035, 0.15, 8], [0.085, 0.085, 12], [0.15, 0.045, 14]]) as [number, number, number][]) for (let i = 0; i < n; i++) { const q = i / n * 6.2832, d = r * m * Q * (1 + 0.22 * Math.sin(time * 11 + i * 2.1)); glowedCtx.globalAlpha = a * k; glowedCtx.drawImage(halo, x0, 0, x1 - x0, hh, x0 + Math.cos(q) * d, Math.sin(q) * d - (el ? 0 : r * m * Q * 0.45), x1 - x0, hh); }
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = dark ? 'source-over' : 'lighter'; if (dark) { // (un resplandor violeta bien atrás, para que lo negro se note contra el fondo oscuro)
-          const cx = W / 2 + (o.x - camX) * m, cy = lastT.f - 1.05 * growOf(o.id) * m, g = ctx.createRadialGradient(cx, cy, 0.3 * m, cx, cy, 1.75 * m); g.addColorStop(0, `rgba(150,110,220,${0.6 * k})`); g.addColorStop(1, 'rgba(110,70,190,0)'); ctx.fillStyle = g; ctx.fillRect(cx - 1.8 * m, cy - 1.8 * m, 3.6 * m, 3.6 * m);
-        }
-        if (dark) ctx.drawImage(glowed, x0, 0, x1 - x0, hh, x0 / Q, 0, (x1 - x0) / Q, hh / Q); ctx.drawImage(glowed, x0, 0, x1 - x0, hh, x0 / Q, 0, (x1 - x0) / Q, hh / Q);
+        for (const [r, a, n] of (el ? [[0.03, 0.12, 8], [0.075, 0.05, 10]] : [[0.035, 0.15, 8], [0.085, 0.085, 12], [0.15, 0.045, 14]]) as [number, number, number][]) for (let i = 0; i < n; i++) { const q = i / n * 6.2832, d = r * m * Q * (1 + 0.22 * Math.sin(time * 11 + i * 2.1)); glowedCtx.globalAlpha = a * k; glowedCtx.drawImage(halo, x0, 0, x1 - x0, hh, x0 + Math.cos(q) * d, Math.sin(q) * d - (el ? 0 : r * m * Q * 0.45), x1 - x0, hh); }
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; 
+        ctx.drawImage(glowed, x0, 0, x1 - x0, hh, x0 / Q, 0, (x1 - x0) / Q, hh / Q);
         ctx.restore();
       };
       if (crates) at({ x: 0 }, () => drawCrates(ctx, crates));

@@ -1,17 +1,17 @@
 // Land of Fighters: el Entrenamiento. Un solo luchador; de arriba caen cajas que se apilan en el piso y explotan al golpearlas.
 // Un punto por caja, tres rounds de un minuto (con el mismo conteo y la misma campana que la pelea). Acá está la lógica:
 // las cajas, los golpes y los ataques especiales, que siempre van hacia adelante. Medidas en metros y segundos.
-import { ARENA, HITS, MOVES, characterOf, growOf, isBuff, isKick, isLow, isPower, isSpecial, hurtFighter, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move, type Power } from './landFighters';
+import { ARENA, BEATS, beatAt, HITS, MOVES, characterOf, growOf, isBuff, isKick, isLow, isPower, isSpecial, hurtFighter, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move, type Power } from './landFighters';
 import { blast, newWorld, reaches, shove, solid, square, stepWorld, topAt, G, type Solid, type World } from './landFightersBoxes';
-import { COUNT, COUNT_AT, FULL, INTRO_T, ROUNDS, ROUND_TIME, TALK_AT, TALK_EVERY, land, newMatch, strikes, wound, type Match, type MatchEvent } from './landFightersMatch';
-import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT, LASER, LEAP, SHOCK, STOMP_AT, THUNDER, VOLLEYS, aimOf, frontOf, heightOf, touches, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
+import { COUNT, COUNT_AT, FULL, INTRO_T, ROUNDS, ROUND_TIME, TALK_AT, TALK_EVERY, keepPress, land, newMatch, strikes, withLate, wound, type Late, type Match, type MatchEvent } from './landFightersMatch';
+import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT, LASER, LEAP, SHOCK, STOMP_AT, THUNDER, VOLLEYS, aimOf, flyBack, holdArms, frontOf, heightOf, touches, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
-// SPAWN: cada cuánto cae una caja en cada round (las primeras BURST, de corrido), hasta que haya MOST. ZONE: hasta dónde camina;
+// SPAWN: cada cuánto cae una caja en cada round (las primeras BURST, de corrido), hasta que haya MOST. ZONE: hasta dónde camina (todo el octágono);
 // WALL: hasta dónde ruedan. La física de las cajas (gravedad, giros, choques) está en landFightersBoxes.ts.
-export const CRATE = 0.8, ZONE = 4.5, WALL = 5.15, SPAWN = [0.5, 0.42, 0.34] as const, BURST = 10, MOST = 42, BREAK_T = 3.2, OVER_T = 2.6;
+export const CRATE = 0.8, ZONE = ARENA, WALL = ARENA + 0.65, SPAWN = [0.4, 0.34, 0.28] as const, BURST = 14, MOST = 54, BREAK_T = 3.2, OVER_T = 2.6;
 const TOP = 9.4, PACE = 0.72, SLAM_DOWN = 0.32, HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, WEIGHT = 1.4; // (WEIGHT: cuántas cajas pesa el luchador, para empujarlas)
 export interface Crate extends Solid { side: number; look: number } // x, y: el centro
-type Aimed = Shot & { aim: number; on?: { n: number; x: number; y: number }; onFoe?: boolean }; // on: a qué caja se pegó la granada, y dónde
+type Aimed = Shot & { aim: number; on?: { n: number; x: number; y: number }; onFoe?: boolean; broke?: number }; // on: a qué caja se pegó la granada, y dónde
 export type TrainingEvent = PowerEvent | Extract<MatchEvent, { type: 'hit' | 'block' }>
   | { type: 'round'; round: number } | { type: 'count'; n: number } | { type: 'fight' } | { type: 'start' } | { type: 'talk' } | { type: 'warning' } | { type: 'bell' } | { type: 'over' }
   | { type: 'swing'; move: Move } | { type: 'step'; soft: boolean } | { type: 'jump' } | { type: 'thud'; speed: number } | { type: 'crate'; x: number; y: number };
@@ -19,13 +19,14 @@ export interface Training {
   f: Fighter; ghost: Fighter; // (ghost: nadie; solo le dice al dibujo del lanzallamas hasta dónde llega el fuego)
   crates: Crate[]; world: World; shots: Aimed[]; round: number; clock: number; phase: 'intro' | 'fight' | 'break' | 'over'; phaseT: number;
   score: number; rounds: number[]; // las cajas rotas: en total y en cada round
-  stop: number; next: number; fallen: number; thud: number; events: TrainingEvent[]; random: () => number;
+  stop: number; late: Late; next: number; fallen: number; thud: number; events: TrainingEvent[]; random: () => number;
   foe: Fighter | null; duel: Match; // el rival que se queda quieto (opcional) y la pelea de mentira con la que recibe los golpes, siempre con la energía llena
   timed: boolean; eased: boolean; // ¿corre el reloj? eased: en algún momento se jugó sin límite (no vale para el récord)
+  beat: number; // cuál de los golpes del mismo movimiento ya rompió algo
   rain: boolean; // ¿caen cajas? (se apaga con el botón del menú de arriba; las que ya cayeron se quedan)
 }
 export function newTraining(id: CharacterId, random: () => number = Math.random): Training {
-  return { f: newFighter(id), ghost: { ...newFighter(id), x: 6 }, crates: [], world: newWorld(), shots: [], round: 1, clock: ROUND_TIME, phase: 'intro', phaseT: 0, score: 0, rounds: [0, 0, 0], stop: 0, next: 0, fallen: 0, thud: 0, events: [{ type: 'round', round: 1 }], random, rain: true, foe: null, duel: newMatch([id, id]), timed: true, eased: false };
+  return { f: newFighter(id), ghost: { ...newFighter(id), x: 6 }, crates: [], world: newWorld(), shots: [], round: 1, clock: ROUND_TIME, phase: 'intro', phaseT: 0, score: 0, rounds: [0, 0, 0], stop: 0, late: new Set(), next: 0, fallen: 0, thud: 0, events: [{ type: 'round', round: 1 }], random, beat: -1, rain: true, foe: null, duel: newMatch([id, id]), timed: true, eased: false };
 }
 export const takeTraining = (t: Training) => t.events.splice(0);
 export const trainingDone = (t: Training) => t.phase === 'over' && t.phaseT >= OVER_T;
@@ -54,7 +55,7 @@ const halfOf = (f: Fighter) => Math.min(0.42, characterOf(f.id).body * 0.68);
 function drop(t: Training, dt: number) { // tira una caja nueva desde arriba, girando y un poco de costado; nunca justo encima del luchador
   if (!t.rain || (t.next -= dt) > 0) return; t.next = t.fallen < BURST ? 0.14 : SPAWN[t.round - 1]; if (t.crates.length >= MOST) return;
   const rnd = (a: number, b: number) => a + t.random() * (b - a), far = (x: number) => Math.abs(x - t.f.x) > 0.8 && (!t.foe || Math.abs(x - t.foe.x) > 0.9); let x = rnd(-ZONE, ZONE); for (let i = 0; i < 6 && !far(x); i++) x = rnd(-ZONE, ZONE);
-  if (t.random() < 0.35) { const near = t.f.x + (t.random() < 0.5 ? -1 : 1) * rnd(0.85, 1.6); if (Math.abs(near) < WALL - 0.6) x = near; } // (una de cada tres, cerca de él)
+  if (t.random() < 0.45) { const near = t.f.x + (t.random() < 0.5 ? -1 : 1) * rnd(0.85, 1.6); if (Math.abs(near) < WALL - 0.6) x = near; } // (casi la mitad, cerca de él)
   const c = addCrate(t, x, TOP, CRATE * rnd(0.92, 1.06)); c.a = rnd(-Math.PI, Math.PI); c.w = rnd(-4.5, 4.5); c.vx = rnd(-1.3, 1.3); c.vy = -3;
 }
 // El piso, las dos paredes (la jaula) y el contorno del luchador. La cabeza termina en punta: lo que le cae encima resbala.
@@ -78,20 +79,20 @@ function ahead(t: Training, far: number, low: number, high: number, aim: number,
     .sort((a, b) => away(a) + Math.abs(a.y - f.y - aim) * 0.6 - away(b) - Math.abs(b.y - f.y - aim) * 0.6);
 }
 function strike(t: Training) {
-  const { f } = t, mv = f.move; if (!mv || isPower(mv) || f.landed) return;
-  const { hit } = MOVES[mv], air = mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
+  const { f } = t, mv = f.move; if (!mv || isPower(mv)) return; const beats = BEATS[mv], n = beats ? beatAt(mv, f.moveT) : 0; if (beats ? n < 0 || n <= t.beat : f.landed) return;
+  const hit = beats ? beats[n].at : MOVES[mv].hit, air = mv === 'diagKick' || mv === 'smash' || mv === 'launcher' || mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
   if (f.moveT < hit || f.moveT > hit + (air ? AIR_WINDOW : HIT_WINDOW)) return;
   duel(t, m => { const go = strikes(m, 0); if (go) land(m, 0, go); });
-  const reach = characterOf(f.id).reach[isKick(mv) ? 1 : 0] + 0.12, big = isSpecial(mv);
-  const list = isLow(mv) ? ahead(t, reach, -0.5, 1, 0.4) : mv === 'upper' ? ahead(t, reach, 0.2, 2.9, 1.8) : ahead(t, reach, -0.6, big ? 2.4 : 2, HITS[mv].y);
-  if (!list.length) return; f.landed = true; t.stop = Math.max(t.stop, big ? 0.06 : 0.035);
+  const reach = characterOf(f.id).reach[isKick(mv) ? 1 : 0] + 0.12, big = isSpecial(mv) || mv === 'launcher' || mv === 'diagKick' || mv === 'smash';
+  const list = isLow(mv) ? ahead(t, reach, -0.5, 1, 0.4) : mv === 'upper' || mv === 'launcher' || mv === 'diagKick' ? ahead(t, reach, 0.2, 2.9, 1.8) : ahead(t, reach, -0.6, big ? 2.4 : 2, HITS[mv].y);
+  if (!list.length) return; f.landed = true; t.beat = n; t.stop = Math.max(t.stop, big ? 0.06 : 0.035);
   for (const c of list.slice(0, (big ? 3 : 1) * (f.buff > 0 ? 2 : 1))) smash(t, c); // (con la electricidad o el aura, el doble)
 }
 // ------------------------------------------------------------------- Los ataques especiales, siempre hacia adelante
 const LEVELS = [1.35, 0.5, 2.3, 1.2, 0.45]; // a qué altura va cada uno de la tanda, para que barran la pila
 function launch(t: Training, move: Power, i: number) {
   const { f } = t, v = VOLLEYS[move]!, fl = FLIGHT[v.kind], g = growOf(f.id), x = f.x + f.face * v.x * g, y = f.y + v.y * g, foe = t.foe && (t.foe.x - x) * f.face > 0 ? t.foe : null, aim = foe ? foe.y + Math.min(LEVELS[i % 5], heightOf(foe) * 0.8) : f.y + LEVELS[i % 5];
-  const s: Aimed = { n: 1e6 + ++serial, kind: v.kind, move, side: 0, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false, aim };
+  const s: Aimed = { n: 1e6 + ++serial, kind: v.kind, move, side: 0, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false, aim, broke: 0 };
   if (v.kind === 'missile') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3; }
   else if (v.kind === 'bat') { s.vx = f.face * 3; s.vy = 1.6 - i * 0.5; }
   else if (v.kind === 'grenade' || v.kind === 'acid') { const far = foe ? Math.abs(foe.x - x) : v.kind === 'grenade' ? 1.3 + i * 0.75 : 1.1 + i * 0.5, T = Math.max(0.3, far / fl.speed); s.vx = f.face * far / T; s.vy = ((foe ? (v.kind === 'grenade' ? foe.y + heightOf(foe) * GRENADE_AT[i] : aimOf(foe)) : f.y + 0.5) - y) / T + FALL * T / 2; }
@@ -131,6 +132,14 @@ const BLASTS: Partial<Record<ShotKind, number>> = { missile: 0.7, fire: 0.7, big
 function fly(t: Training, s: Aimed, dt: number): boolean {
   const fl = FLIGHT[s.kind]; s.t += dt; const boom = (size: number) => t.events.push({ type: 'boom', kind: s.kind, x: s.x, y: s.y, size });
   const hit = (o: { soft?: boolean } = {}) => duel(t, m => { wound(m, 0, s.move, s.x, s.y, s.dir, { volley: s.volley, last: s.i === VOLLEYS[s.move]!.at.length - 1, ...o }); });
+  if (s.kind === 'fist') { // los brazos de Frankenstein: rompen lo que encuentran y vuelven
+    const { f, foe } = t; if (f.hurt === 'ko' || f.id !== 'frank') return false;
+    if (s.back) { if (flyBack(s, f, dt)) return true; t.events.push({ type: 'dock', side: 0, x: s.x, y: s.y }); return false; }
+    s.x += s.vx * dt; s.y += s.vy * dt; if ((s.aim - s.y) * s.vy <= 0) s.vy = 0;
+    if (foe && touches(foe, s.x, s.y, fl.r)) { hit(); boom(0.7); s.back = true; return true; }
+    for (const c of t.crates.filter(o => touching(o, s.x, s.y, fl.r))) { smash(t, c); if (++s.broke! >= 3) s.back = true; }
+    if (s.t > fl.life || s.y < 0.12 || Math.abs(s.x) > WALL - 0.1) s.back = true; return true;
+  }
   if (s.stuck && s.onFoe) { // la granada, pegada al rival quieto
     const { foe } = t; if (foe) { s.x = foe.x + s.stuck.x * foe.face; s.y = foe.y + s.stuck.y; } else { s.onFoe = false; s.floor = true; }
     s.stuck.t += dt; if (s.stuck.t < FUSE + s.i * 0.07) return true;
@@ -183,7 +192,8 @@ function walk(t: Training, f: Fighter, input: FighterInput, dt: number, other: F
 export function knockOut(t: Training) { const { f } = t; if (f.hurt !== 'ko' && t.phase !== 'over') hurtFighter(f, 'ko', -f.face, 4, 1); }
 export function getUp(t: Training) { const { f } = t; if (f.hurt === 'ko') t.f = { ...newFighter(f.id), x: f.x, face: f.face, count: f.count, taken: f.taken, charge: f.charge, volley: f.volley }; }
 export function stepTraining(t: Training, input: FighterInput, dt: number) {
-  if (t.stop > 0) { t.stop -= dt; return; }
+  if (t.stop > 0) { t.stop -= dt; keepPress(t.f, input, t.late); return; }
+  input = withLate(input, t.late);
   const was = t.phaseT; t.phaseT += dt;
   if (t.phase === 'intro') {
     COUNT.forEach((at, i) => { if (was < COUNT_AT + at && t.phaseT >= COUNT_AT + at) t.events.push(i < 3 ? { type: 'count', n: 3 - i } : { type: 'fight' }); });
@@ -195,7 +205,7 @@ export function stepTraining(t: Training, input: FighterInput, dt: number) {
   } else if (t.phase === 'break' && t.phaseT >= BREAK_T) { // el round siguiente arranca con el piso limpio
     const { id, count, charge, volley } = t.f; t.f = { ...newFighter(id), count, charge, volley }; if (t.foe) t.foe = { ...newFighter(t.foe.id), x: 2, face: -1 }; t.crates = []; t.world = newWorld(); t.round++; t.clock = ROUND_TIME; t.phase = 'intro'; t.phaseT = 0; t.next = 0; t.fallen = 0; t.events.push({ type: 'round', round: t.round });
   }
-  const on = t.phase === 'fight', { f } = t, before = { hits: f.count.punch + f.count.kick, jumps: f.count.jump, walked: f.walked, phase: f.phase, slam: f.move === 'slam' ? f.moveT : -1, power: isPower(f.move) ? f.moveT : -1 };
+  const on = t.phase === 'fight', { f } = t, before = { hits: f.count.punch + f.count.kick, jumps: f.count.jump, walked: f.walked, phase: f.phase, slam: f.move === 'slam' ? f.moveT : -1, power: isPower(f.move) ? f.moveT : -1, at: f.move ? f.moveT : 9 };
   walk(t, f, on ? input : noFighterInput(), dt, t.foe); if (t.foe) walk(t, t.foe, noFighterInput(), dt, f);
   f.charge = 0; // (acá el ataque especial está siempre libre, sin recarga: pedido del usuario)
   if (f.phase === 'ground' && Math.floor(f.walked / PACE) !== Math.floor(before.walked / PACE)) t.events.push({ type: 'step', soft: false });
@@ -204,9 +214,10 @@ export function stepTraining(t: Training, input: FighterInput, dt: number) {
   if (on) {
     if (f.move && f.move !== 'slam' && f.count.punch + f.count.kick > before.hits) t.events.push({ type: 'swing', move: f.move });
     if (f.move === 'slam' && before.slam < SLAM_DOWN && f.moveT >= SLAM_DOWN) t.events.push({ type: 'swing', move: 'slam' });
-    drop(t, dt); strike(t); if (isPower(f.move) && f.moveT > before.power) perform(t, before.power);
+    if (!f.move || f.count.punch + f.count.kick > before.hits) t.beat = -1; drop(t, dt); strike(t); if (isPower(f.move) && f.moveT > before.power) perform(t, before.power);
+    if (f.move && BEATS[f.move]) BEATS[f.move]!.forEach((b, i) => { if (i && before.at < b.at - 0.07 && f.moveT >= b.at - 0.07) t.events.push({ type: 'swing', move: f.move! }); });
     t.shots = t.shots.filter(s => fly(t, s, dt));
   }
-  settle(t, dt);
+  holdArms(f, t.shots); settle(t, dt);
   const c = ahead(t, 12, 0.1, 1.95, 1.2)[0]; t.ghost.x = f.x + f.face * (c ? Math.max(0.9, (c.x - f.x) * f.face) : 6);
 }

@@ -3,12 +3,12 @@
 import boomUrl from './assets/invasion/efectos/bazooka.webp'; // la explosión de la bazooka de Invasión: 10 cuadros de 200 px
 import { growOf, isBuff, type Fighter } from './landFighters';
 import { lyingX } from './landFightersFinish';
-import { FLAME, FUSE, LASER, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
+import { FLAME, FUSE, LASER, dockOf, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
 export type Spot = 'lead' | 'rear' | 'mouth' | 'chest' | 'back';
 export type XY = [x: number, y: number];
 // Lo que el efecto necesita saber del dibujo del personaje: dónde tiene la mano, la boca… y sus huesos, en el mundo.
-export interface Body { f: Fighter; spot: (s: Spot) => XY; bones: () => [XY, XY][] }
+export interface Body { f: Fighter; spot: (s: Spot) => XY; bones: () => [XY, XY][]; arm: (ctx: Ctx, i: number, x: number, y: number, angle: number) => void }
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2, rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -37,7 +37,7 @@ export interface Fx { event: (e: PowerEvent, dir: number) => void; step: (dt: nu
 // En qué hueso queda pegada cada granada: [-1 = el tronco; si no, desde el hombro cercano: 1 brazo, 2 antebrazo, 4 muslo, 5 canilla] y a qué altura del hueso.
 const STICK: [bone: number, u: number][] = [[-1, 0.8], [4, 0.45], [1, 0.45], [-1, 0.25], [5, 0.5]];
 const FROM: Record<ShotKind, (i: number) => Spot> = {
-  missile: () => 'back', bullet: i => (i % 2 ? 'rear' : 'lead'), fire: i => (i % 2 ? 'rear' : 'lead'), star: i => (i % 2 || i === 4 ? 'rear' : 'lead'), thorn: () => 'mouth', bigFire: () => 'mouth', dragon: () => 'lead', acid: () => 'mouth', bat: () => 'chest', sting: () => 'chest', grenade: i => (i % 2 ? 'rear' : 'lead'),
+  missile: () => 'back', bullet: i => (i % 2 ? 'rear' : 'lead'), fire: i => (i % 2 ? 'rear' : 'lead'), star: i => (i % 2 || i === 4 ? 'rear' : 'lead'), thorn: () => 'mouth', bigFire: () => 'mouth', dragon: () => 'lead', fist: i => (i ? 'rear' : 'lead'), acid: () => 'mouth', bat: () => 'chest', sting: () => 'chest', grenade: i => (i % 2 ? 'rear' : 'lead'),
 };
 
 export function createFx(): Fx {
@@ -58,19 +58,21 @@ export function createFx(): Fx {
     cracks.push({ x, t: 0, lines: Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU + rnd(-0.25, 0.25), long = rnd(0.7, 1.7), out: XY[] = [[0, 0]]; for (let k = 1; k <= 6; k++) out.push([Math.cos(a + rnd(-0.3, 0.3)) * long * k / 6, Math.sin(a + rnd(-0.3, 0.3)) * long * k / 6 * 0.13]); return out; }) });
   };
   const buffed = (n: 0 | 1, b: Body) => { // recién se cargó
-    const blue = b.f.move === 'electric', dark = b.f.move === 'darkAura', ring = dark ? '#1a1024' : '#9fe8ff'; for (const [p, q] of b.bones()) for (let i = 0; i < 5; i++) { const u = Math.random(), a = rnd(0, TAU), v = rnd(1, 4); add('spark', p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, Math.cos(a) * v, Math.sin(a) * v, 0.012, rnd(0.2, 0.45), dark ? '#8d6bb8' : blue ? '#bfe3ff' : '#8ff0ff'); }
+    const blue = b.f.move === 'electric', ring = '#9fe8ff'; for (const [p, q] of b.bones()) for (let i = 0; i < 5; i++) { const u = Math.random(), a = rnd(0, TAU), v = rnd(1, 4); add('spark', p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, Math.cos(a) * v, Math.sin(a) * v, 0.012, rnd(0.2, 0.45), blue ? '#bfe3ff' : '#8ff0ff'); }
     rings.push({ x: b.f.x, y: b.f.y + 1, t: 0, life: 0.4, r: 1.5, flat: 1, color: ring }, { x: b.f.x, y: 0.03, t: 0, life: 0.55, r: 2, flat: 0.13, color: ring }); buffWas[n] = b.f.buff;
   };
   return {
     clean() { booms = []; strikes = []; arcs[0] = []; arcs[1] = []; bits = []; rings = []; cracks = []; puddles = []; tracks.clear(); },
     event(e, dir) {
-      if (e.type === 'boom') { if (e.kind === 'acid') { blast(e.x, e.y, e.size, 'acid'); if (e.y < 0.2) puddles.push({ x: e.x, r: rnd(0.14, 0.26), t: 0 }); } else if (e.kind === 'missile' || e.kind === 'fire' || e.kind === 'bigFire' || e.kind === 'dragon' || e.kind === 'grenade') blast(e.x, e.y, e.kind === 'bigFire' || e.kind === 'dragon' ? 0.95 : e.size, 'fire'); else for (let i = 0; i < 6; i++) add('spark', e.x, e.y, rnd(-2, 2), rnd(0.5, 3), 0.009, 0.3, '#fff1c2', -9); }
+      if (e.type === 'boom') { if (e.kind === 'acid') { blast(e.x, e.y, e.size, 'acid'); if (e.y < 0.2) puddles.push({ x: e.x, r: rnd(0.14, 0.26), t: 0 }); } else if (e.kind === 'missile' || e.kind === 'fire' || e.kind === 'bigFire' || e.kind === 'dragon' || e.kind === 'grenade' || e.kind === 'fist') blast(e.x, e.y, e.kind === 'bigFire' || e.kind === 'dragon' ? 0.95 : e.size, 'fire'); else for (let i = 0; i < 6; i++) add('spark', e.x, e.y, rnd(-2, 2), rnd(0.5, 3), 0.009, 0.3, '#fff1c2', -9); }
       else if (e.type === 'quake') quake(e.x);
       else if (e.type === 'bolt') { // el rayo cae del techo; `seed` termina en 5 o más para que siempre vaya por delante
         for (const [w, dx] of [[4.6, 0], [2, rnd(-0.5, 0.5)]]) strikes.push({ a: [e.x + rnd(-0.7, 0.7) + dx, 8.5], b: [e.x + dx * 0.3, e.y], bow: rnd(-0.06, 0.06), t: 0, life: 0.34, w, seed: Math.floor(rnd(0, 90)) * 10 + rnd(5, 9.5) });
         for (let i = 0; i < 26; i++) add('spark', e.x, e.y, rnd(-4, 4), rnd(-1, 4.5), rnd(0.007, 0.012), rnd(0.2, 0.5), i % 3 ? '#bfe0ff' : '#ffffff', -9);
         rings.push({ x: e.x, y: 0.03, t: 0, life: 0.45, r: 1.7, flat: 0.13, color: '#9cc8ff' });
       }
+      else if (e.type === 'dock') for (let i = 0; i < 12; i++) add('spark', e.x - dir * 0.6, e.y, rnd(-3, 3), rnd(-1, 3), 0.009, rnd(0.15, 0.35), i % 2 ? '#d9ff9a' : '#fff1c2', -9); // (el brazo se engancha)
+      else if (e.type === 'shot' && e.kind === 'fist') for (let i = 0; i < 16; i++) add(i % 2 ? 'smoke' : 'fire', e.x - dir * rnd(0.7, 1), e.y + rnd(-0.1, 0.1), -dir * rnd(0.5, 3), rnd(-0.6, 0.9), rnd(0.08, 0.17), rnd(0.25, 0.7), '#8d8b8b', 0.3, 1.8);
       else if (e.type === 'shot' && (e.kind === 'bullet' || e.kind === 'grenade')) for (let i = 0; i < 2; i++) add('spark', e.x, e.y, dir * rnd(2, 6), rnd(-1.5, 1.5), 0.009, 0.14, '#ffe9a0');
     },
     step(dt, shots, bodies) {
@@ -84,6 +86,10 @@ export function createFx(): Fx {
         if (s.kind === 'grenade' && s.stuck && !s.floor) { // pegada: acompaña la parte del cuerpo que le tocó
           const seg = bodies[s.side ? 0 : 1].bones(), near = bodies[s.side ? 0 : 1].f.face > 0 ? 7 : 1, spot = STICK[s.i], g = seg[spot[0] < 0 ? 0 : near + spot[0]];
           if (g) { const u = Math.min(1, s.stuck.t / 0.09), [p, q] = g, tx = p[0] + (q[0] - p[0]) * spot[1], ty = p[1] + (q[1] - p[1]) * spot[1], last = k.path[k.path.length - 1]; k.path = [[last[0] + (tx - last[0]) * u, last[1] + (ty - last[1]) * u]]; continue; }
+        }
+        if (s.kind === 'fist') { // el brazo: sale de su lugar y al volver se acomoda justo donde estaba
+          k.t += dt; const b = bodies[s.side], dock = dockOf(b.f), spot = b.spot(s.i ? 'rear' : 'lead'), e = s.back ? Math.max(0, 1 - Math.hypot(s.x - dock[0], s.y - dock[1]) / 1.4) : Math.exp(-k.t * 7), x = s.x + (spot[0] - dock[0]) * e, y = s.y + (spot[1] - dock[1]) * e, long = 0.78 * growOf(b.f.id), tx = x - s.dir * long, a = s.back ? 0.35 : 1;
+          k.path.push([x, y]); if (k.path.length > 7) k.path.shift(); for (let i = 0; i < 2; i++) add('fire', tx - s.dir * rnd(0, 0.12), y + rnd(-0.06, 0.06), -s.dir * rnd(1, 3), rnd(-0.4, 0.5), rnd(0.07, 0.13) * (0.5 + 0.5 * a), rnd(0.12, 0.24), '', 0, 0.5); if (Math.random() < 0.7 * a) add('smoke', tx - s.dir * 0.15, y, rnd(-0.3, 0.3), rnd(0, 0.4), rnd(0.07, 0.12), rnd(0.4, 0.8), '#8d8b8b', 0.2, 2.2); continue;
         }
         k.t += dt; k.spin += dt * (s.kind === 'star' ? 26 : 7); const e = Math.exp(-k.t * (s.kind === 'bullet' ? 14 : 7)), x = s.x + k.ox * e, y = s.y + k.oy * e; k.path.push([x, y]); if (k.path.length > (s.kind === 'missile' ? 12 : 7)) k.path.shift();
         if (s.kind === 'missile') { const v = Math.hypot(s.vx, s.vy) || 1, tx = x - s.vx / v * 0.2, ty = y - s.vy / v * 0.2; add('fire', tx, ty, -s.vx * 0.15, -s.vy * 0.15, 0.06, 0.13, '', 0, 0.5); if (Math.random() < 0.7) add('smoke', tx, ty, rnd(-0.2, 0.2), rnd(-0.1, 0.3), rnd(0.05, 0.09), rnd(0.4, 0.75), '#8d8b8b', 0.2, 2.2); }
@@ -100,12 +106,11 @@ export function createFx(): Fx {
           if (Math.random() < dt * 22) add('smoke', x + f.face * rnd(0.4, 0.9) * L, y + 0.2, f.face * 1.2, rnd(0.5, 1.2), 0.18, 0.8, '#37302d', 0.4, 2); }
         if (f.move === 'bigFire' && f.moveT > 0.2 && f.moveT < 0.76) { const [x, y] = b.spot('mouth'), a = rnd(0, TAU), d = rnd(0.25, 0.55); add('fire', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 4, -Math.sin(a) * d * 4, 0.05, 0.24, '', 0, 0.5); }
         if (f.move === 'acid' && f.moveT > 0.35 && f.moveT < 1.1) { const [x, y] = b.spot('mouth'); if (Math.random() < 0.5) add('acid', x, y, f.face * rnd(0, 0.8), rnd(-0.4, 0.2), 0.035, 0.45, '', -8, 0.8); }
-        if (isBuff(f.move) && f.moveT < 0.62 && Math.random() < 0.8) { const a = rnd(0, TAU), d = rnd(0.8, 1.3); add('mote', f.x + Math.cos(a) * d * 0.7, f.y + 1 + Math.sin(a) * d, -Math.cos(a) * d * 2, -Math.sin(a) * d * 2.4, 0.03, 0.34, f.move === 'darkAura' ? '#9a7bc4' : '#a8ecff', 0, 0.5); }
+        if (isBuff(f.move) && f.moveT < 0.62 && Math.random() < 0.8) { const a = rnd(0, TAU), d = rnd(0.8, 1.3); add('mote', f.x + Math.cos(a) * d * 0.7, f.y + 1 + Math.sin(a) * d, -Math.cos(a) * d * 2, -Math.sin(a) * d * 2.4, 0.03, 0.34, '#a8ecff', 0, 0.5); }
         if (f.move === 'fireDragon' && f.moveT > 0.2 && f.moveT < 0.66) { const [x, y] = b.spot('lead'), a = rnd(0, TAU), d = rnd(0.25, 0.5); add('fire', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 4, -Math.sin(a) * d * 4, 0.05, 0.24, '', 0, 0.5); }
         if (f.move === 'laser') { const [x, y] = b.spot('mouth'); if (f.moveT > 0.2 && f.moveT < LASER.from) { const a = rnd(0, TAU), d = rnd(0.3, 0.6); add('mote', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 4, -Math.sin(a) * d * 4, 0.022, 0.24, '#ff4a38', 0, 0.5); } else if (f.moveT >= LASER.from && f.moveT < LASER.to) { const e = beamEnd(b, bodies[n ? 0 : 1].f); if (e.hit) for (let i = 0; i < 3; i++) add('spark', e.at[0], e.at[1], -f.face * rnd(0.5, 5), rnd(-2.5, 3.5), rnd(0.006, 0.011), rnd(0.15, 0.4), i ? '#ff8a6a' : '#fff0dc', -8); } }
         if (f.buff > buffWas[n] + 1) buffed(n as 0 | 1, b); buffWas[n] = f.buff;
-        if (f.buff > 0 && f.id === 'frank' && Math.random() < dt * 30) add('smoke', f.x + rnd(-0.6, 0.6), f.y + rnd(0.2, 1.9), rnd(-0.15, 0.15), rnd(0.5, 1.3), rnd(0.1, 0.2), rnd(0.5, 0.9), '#000000', 0.3, 1.8);
-if (f.buff > 0 && f.id !== 'karate' && f.id !== 'frank' && Math.random() < dt * 34) { const a = rnd(0, TAU); add('mote', f.x + Math.cos(a) * rnd(0.5, 0.75), f.y + 0.9 + Math.sin(a) * rnd(0.7, 1), rnd(-0.12, 0.12), rnd(0.5, 1.3), rnd(0.014, 0.03), rnd(0.4, 0.7), '#a5f3ff', 0, 0.4); }
+        if (f.buff > 0 && f.id !== 'karate' && Math.random() < dt * 34) { const a = rnd(0, TAU); add('mote', f.x + Math.cos(a) * rnd(0.5, 0.75), f.y + 0.9 + Math.sin(a) * rnd(0.7, 1), rnd(-0.12, 0.12), rnd(0.5, 1.3), rnd(0.014, 0.03), rnd(0.4, 0.7), '#a5f3ff', 0, 0.4); }
         charge(arcs[n], b, dt, add);
       }
     },
@@ -124,7 +129,7 @@ if (f.buff > 0 && f.id !== 'karate' && f.id !== 'frank' && Math.random() < dt * 
       for (const l of strikes) puff(ctx, '#5b8cff', l.b[0], l.b[1], 1.5 * Math.min(1.2, l.w / 3), 0.4 * (1 - l.t / l.life)); bolts(ctx, strikes, false);
       for (const b of bodies) if (b.f.buff > 0 && b.f.hurt !== 'ko' && b.f.id !== 'karate') orbs(ctx, b, time, true);
       for (const b of bits) if (b.look === 'smoke' || b.look === 'dust') { const k = b.t / b.life; puff(ctx, b.color, b.x, b.y, b.r * (1 + (b.grow - 1) * k), (b.look === 'smoke' ? 0.42 : 0.4) * (1 - k) * Math.min(1, k * 8)); }
-      for (const s of shots) { const k = tracks.get(s.n); if (k) drawShot(ctx, s, k, time); }
+      for (const s of shots) { const k = tracks.get(s.n); if (!k) continue; if (s.kind === 'fist') { const [x, y] = k.path[k.path.length - 1]; ctx.globalAlpha = 1; bodies[s.side].arm(ctx, s.i, x, y, s.back ? 0 : Math.atan2(s.vy, Math.abs(s.vx)) * Math.min(1, k.t * 6)); } else drawShot(ctx, s, k, time); }
       for (const b of booms) drawBoom(ctx, b);
       ctx.globalCompositeOperation = 'lighter';
       for (const b of bits) {
@@ -203,15 +208,14 @@ function drawBoom(ctx: Ctx, b: Boom) {
   ctx.globalAlpha = 1; ctx.drawImage(boomArt, i * 200 + 1, 0, 198, 200, -R, -R, 2 * R, 2 * R); if (i < 9) { ctx.globalAlpha = u; ctx.drawImage(boomArt, i * 200 + 201, 0, 198, 200, -R, -R, 2 * R, 2 * R); } ctx.restore();
 }
 const alive = (b: Body, time: number) => Math.min(1, b.f.buff / 0.5) * (b.f.buff < 1 ? 0.6 + 0.4 * Math.sin(time * 24) : 1);
-// Las bolitas de energía de El Duro (y las de Frankenstein, negras): giran a su alrededor a distintas alturas; la mitad del camino pasan por detrás.
+// Las bolitas de energía de El Duro: giran a su alrededor a distintas alturas; la mitad del camino pasan por detrás.
 function orbs(ctx: Ctx, b: Body, time: number, front: boolean) {
-  const k = alive(b, time), { f } = b, tall = f.duck ? 0.66 : 1, dark = f.id === 'frank'; ctx.save(); ctx.globalCompositeOperation = dark ? 'source-over' : 'lighter'; ctx.lineCap = 'round';
+  const k = alive(b, time), { f } = b, tall = f.duck ? 0.66 : 1; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
   for (let i = 0; i < 15; i++) {
     const speed = (i % 2 ? 1 : -1) * (1.9 + (i % 4) * 0.55), wide = 0.56 + 0.2 * ((i * 7) % 5) / 5, tilt = 0.1 * Math.sin(i * 2.3), y0 = f.y + (0.18 + 1.62 * ((i * 0.618) % 1)) * tall + 0.07 * Math.sin(time * 2.1 + i * 1.7);
     const at = (t: number): [number, number, number] => { const a = t * speed + i * 1.13; return [f.x + Math.cos(a) * wide, y0 + Math.sin(a) * 0.12 + Math.cos(a) * tilt, Math.sin(a)]; }, [x, y, z] = at(time); if (z > 0 === front) continue; // (z > 0: atrás)
     const r = (0.026 + 0.017 * ((i * 5) % 3) / 2) * (front ? 1 : 0.8) * (0.9 + 0.12 * Math.sin(time * 19 + i));
-    for (let j = 1; j <= 6; j++) { const [p, q] = at(time - j * 0.022), [p2, q2] = at(time - (j - 1) * 0.022); ctx.globalAlpha = 0.5 * k * (1 - j / 7); ctx.strokeStyle = dark ? '#000' : '#4fd8ff'; ctx.lineWidth = r * 1.5 * (1 - j / 8); ctx.beginPath(); ctx.moveTo(p, q); ctx.lineTo(p2, q2); ctx.stroke(); }
-    if (dark) { puff(ctx, '#8a63c9', x, y, r * 4.4, 0.55 * k); puff(ctx, '#000000', x, y, r * 3.2, k); ctx.globalAlpha = k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, r * 1.2, 0, TAU); ctx.fill(); ctx.fillStyle = '#b79be0'; ctx.beginPath(); ctx.arc(x - r * 0.4, y + r * 0.4, r * 0.22, 0, TAU); ctx.fill(); continue; }
+    for (let j = 1; j <= 6; j++) { const [p, q] = at(time - j * 0.022), [p2, q2] = at(time - (j - 1) * 0.022); ctx.globalAlpha = 0.5 * k * (1 - j / 7); ctx.strokeStyle = '#4fd8ff'; ctx.lineWidth = r * 1.5 * (1 - j / 8); ctx.beginPath(); ctx.moveTo(p, q); ctx.lineTo(p2, q2); ctx.stroke(); }
     puff(ctx, '#18a8ff', x, y, r * 4.2, 0.75 * k); puff(ctx, '#7fe9ff', x, y, r * 2.1, k); ctx.globalAlpha = k; ctx.fillStyle = '#f3feff'; ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, TAU); ctx.fill();
   }
   ctx.restore();

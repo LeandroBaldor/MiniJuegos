@@ -221,14 +221,14 @@ export function settleLimbs(p: RobotPose, R: Robot, face: 1 | -1, time: number) 
   }
 }
 
-// `only`: dibuja nada más que ese pedazo (cuando explota).
-export interface RobotPuppet { draw: (ctx: CanvasRenderingContext2D, pose: RobotPose, face: 1 | -1, dt: number, only?: GibPart) => void }
+// `only`: dibuja nada más que ese pedazo (cuando explota). `flown`: los brazos que no están (1 = el de adelante, 2 = el de atrás).
+export interface RobotPuppet { draw: (ctx: CanvasRenderingContext2D, pose: RobotPose, face: 1 | -1, dt: number, only?: GibPart, flown?: number) => void }
 // `ctx` llega con el origen en el piso, en metros y con la Y para arriba.
 export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
   const ART = R.at;
   let sway = 0, swayV = 0, lastWaist: P | null = null, lastV: P = [0, 0];
-  return { draw(ctx, m, face, dt, only) {
-    const on = (p: GibPart) => !only || only === p, trunk = on('torso');
+  return { draw(ctx, m, face, dt, only, flown = 0) {
+    const on = (p: GibPart) => (!only || only === p) && !(p === 'armF' && flown & 1) && !(p === 'armN' && flown & 2), trunk = on('torso');
     // Lo que lleva en la espalda (lanzamisiles, alas) tiene peso: se mece cuando el cuerpo acelera o frena.
     if (dt > 0) {
       const v: P = lastWaist ? [(m.waist[0] - lastWaist[0]) / dt, (m.waist[1] - lastWaist[1]) / dt] : [0, 0], push = clamp((v[0] - lastV[0]) * 0.9 + (v[1] - lastV[1]) * 0.7, -500, 500);
@@ -382,6 +382,9 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     if (trunk) { if (ART.cape) cloth('cape', ART.cape, onTorso(ART.cape), m.torso * 0.45 + sway * 1.3);
     if (R.packs && ART.packF) piece(R.packs.far, ART.packF, onTorso(ART.packF), m.torso + sway * 0.8, 1, true); if (!R.packs?.over) packN();
     if (ART.tail) piece('tail', ART.tail, onHips(ART.tail), m.hips + sway * 1.6); piece('skirt', ART.hipC, onHips(ART.hipC), m.hips + sway * 0.6); }
+    // El hueco del hombro cuando el brazo de Frankenstein salió volando: la manga rota y la carne.
+    const socket = (s: Side, k: number) => { const [x, y] = m.shoulder[s]; ctx.save(); ctx.translate(x, y); ctx.scale(R.px * 0.001 * k, R.px * 0.001 * k); for (const [r, c, n] of [[128, '#0b0908', 0.2], [112, '#4a2f22', 0.26], [88, '#1a0d0a', 0.16], [72, '#6d2418', 0.24], [44, '#2a0806', 0.3]] as const) { ctx.fillStyle = c; ctx.beginPath(); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832, q = r * (1 + n * Math.sin(i * 2.6 + r) * Math.cos(i * 5.3)); ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q * 1.12); } ctx.closePath(); ctx.fill(); } ctx.restore(); };
+    if (!only && flown & 1) socket(far, 0.9);
     if (on('armF')) { arm(far, true); fore(far, true); pad(far, true, R.drawn ? 1 : 1.05); }
     if (!trunk) { /* (la cadera va con el torso) */ } else if (shorts) { gusset(far); gusset(near); }
     else if (R.soft && !R.solid) {
@@ -398,6 +401,7 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     } if (!trunk) { /* nada */ } else if (shorts) waistband(); else { if (!R.soft) flap(); piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips); if (R.soft) flap(); }
     if (on('head')) piece('head', ART.neck, onTorso(ART.neck), m.head); if (trunk && R.packs?.over) packN();
     if (on('head') && ART.hang) piece('hang', ART.hang, add(onTorso(ART.neck), rot(up(ART.hang, ART.neck), m.head)), m.torso * 0.25 + sway * 2.2); // las puntas de la vincha
+    if (!only && flown & 2) socket(near, 1.1);
     if (on('armN')) { arm(near, false); if (R.drawn) { fore(near, false); pad(near, false, 1); } else { pad(near, false, 1); fore(near, false); } }
     ctx.restore();
   } };

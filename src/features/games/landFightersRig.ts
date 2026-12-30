@@ -6,7 +6,7 @@
 // luchador mirando a +Z, su izquierda en +X y la altura en +Y. Al mirar para el otro lado se usa la pose espejada.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { FLAME, LASER, VOLLEYS } from './landFightersPowers';
-import { CROUCH_T, JUMP_V, LAND_T, MOVES, isKick, isLow, isBuff, isPower, isPunch, slides, type Fighter, type Hurt, type Move } from './landFighters';
+import { CROUCH_T, JUMP_V, LAND_T, MOVES, isKick, isLow, isBuff, isPower, isPunch, isTriple, slides, type Fighter, type Hurt, type Move } from './landFighters';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type V3 = [number, number, number];
@@ -151,6 +151,63 @@ const CLIPS: Record<Move, Clip> = {
     [0.58, { hips: [0, 0.94, 0], hipsR: [-0.5, 0.2, 0], chestR: [0.1, 0.25, 0], look: [0, 0.15, 0], footL: [0.11, 0.4, 0.3], footR: [-0.13, 0.36, 0], poleL: [0, 0.5, 1], poleR: [-0.3, 0.4, 0.9], freeL: [0.1, 0.5, 0], freeR: [0.1, 0.5, 0], handL: [0.12, -0.12, 0.33], handR: [-0.16, -0.14, 0.2], elbL: [0.5, -0.9, 0], elbR: [-0.7, -0.9, 0] }],
     [0.78, { hips: [0, 0.9, 0], hipsR: [-0.68, 0.14, 0], footL: [0.11, 0.05, 0.27], footR: [-0.15, 0.06, -0.18], freeL: [0.8, 0.3, 0], freeR: [0.8, 0.4, 0] }],
   ],
+  // ---- Los de apretar tres veces la misma tecla.
+  // La pierna de adelante sube derecha hasta arriba de la cabeza y baja con el talón sobre el rival.
+  skyKick: [
+    [0, back],
+    [0.09, { hips: [-0.02, 0.84, -0.04], hipsR: [-0.6, 0.2, 0], chestR: [0.2, 0.26, 0], footL: [0.1, 0.12, 0.2], poleL: [0, 0.4, 1], freeL: [0.4, 0.4, 0], turnR: [-1.1, 0.1, 0] }],
+    [0.16, { hips: [-0.03, 0.93, 0.02], hipsR: [-0.7, -0.12, -0.05], chestR: [0.2, -0.05, 0], footL: [0.08, 0.85, 0.85], poleL: [0, 0.8, 0.5], freeL: [0, 0.6, 0], handL: [0.16, -0.18, 0.2], handR: [-0.2, -0.16, 0.12] }],
+    [0.24, { hips: [-0.03, 0.97, 0.05], hipsR: [-0.75, -0.55, -0.1], chestR: [0.2, -0.22, 0], look: [0, -0.1, 0], footL: [0.05, 1.8, 0.4], poleL: [0.2, 0.7, 0.4], freeL: [0, 0.5, 0], turnR: [-1.4, 0.45, 0], handL: [0.3, -0.35, 0.02], handR: [-0.3, -0.3, -0.02], elbL: [0.9, -0.5, -0.4], elbR: [-0.9, -0.5, -0.4] }],
+    [0.4, { hips: [-0.03, 0.98, 0.09], hipsR: [-0.75, -0.55, -0.1], chestR: [0.2, -0.2, 0], look: [0, -0.05, 0], footL: [0.04, 1.9, 0.28], poleL: [0.2, 0.7, 0.4], freeL: [0, 0.1, 0], turnR: [-1.4, 0.6, 0], handL: [0.3, -0.3, 0.04], handR: [-0.3, -0.26, 0] }],
+    [0.5, { hips: [0, 0.94, 0.12], hipsR: [-0.72, 0, 0], chestR: [0.18, 0.12, 0], look: [0, 0.2, 0], footL: [0.06, 1.35, 0.98], poleL: [0.1, 0.9, 0.2], freeL: [0, -0.2, 0], turnR: [-1.2, 0.7, 0] }],
+    [0.6, { hips: [0, 0.84, 0.12], hipsR: [-0.72, 0.28, 0], chestR: [0.16, 0.34, 0], look: [0, 0.3, 0], footL: [0.08, 0.5, 0.92], poleL: [0, 0.9, 0.5], freeL: [0.1, -0.1, 0], turnR: [-1, 0.7, 0], handL: [0.2, -0.32, 0.2], handR: [-0.24, -0.2, 0.05] }],
+    [0.7, { hips: [0, 0.76, 0.1], hipsR: [-0.72, 0.32, 0], chestR: [0.16, 0.36, 0], look: [0, 0.2, 0], footL: [0.1, 0.022, 0.5], poleL: [-0.1, 0.1, 1], freeL: [1, 0, 0], turnL: [-0.3, 0, 0], turnR: [-1, 0.6, 0] }],
+    [1, back],
+  ],
+  // Corre agazapado hasta el rival y suelta las cinco piñas: izquierda, derecha, izquierda, derecha y el gancho.
+  rush: [
+    [0, back],
+    [0.1, { hips: [0, 0.78, 0.06], hipsR: [-0.5, 0.42, 0], chestR: [0.2, 0.3, 0], look: [0, -0.05, 0], footL: [0.1, 0.1, 0.48], freeL: [0.7, 0.2, 0], footR: [-0.13, 0.05, -0.42], turnR: [-0.6, 0.95, 0], handL: [0.08, -0.12, 0.2], handR: [-0.14, -0.14, 0.05] }],
+    [0.2, { hips: [0, 0.8, 0.06], hipsR: [-0.35, 0.36, 0], chestR: [0.32, 0.26, 0], look: [0, 0, 0], footL: [0.1, 0.03, 0.4], freeL: [1, 0, 0], footR: [-0.13, 0.03, -0.36], handL: [0.08, -0.08, 0.1] }],
+    [0.3, { ...LEFT_HIT, footR: [-0.15, 0.022, -0.26] }], [0.35, LEFT_HIT],
+    [0.43, { ...RIGHT_HIT, footR: [-0.15, 0.022, -0.22] }], [0.48, RIGHT_HIT],
+    [0.56, LEFT_HIT], [0.61, LEFT_HIT], [0.69, RIGHT_HIT], [0.74, RIGHT_HIT],
+    [0.83, { hips: [0.02, 0.76, 0.04], hipsR: [-0.4, 0.28, 0], chestR: [0.3, 0.36, -0.1], handL: [0.1, -0.46, 0.26], elbL: [0.5, -0.8, -0.4], thL: [-0.5, 0.3, 0.8], handR: [-0.08, 0.02, 0.2], elbR: [-0.62, -1, 0.05], look: [0, 0.1, 0], turnR: [-1, 0.3, 0], poleR: [-0.62, 0.1, 0.8] }],
+    [0.88, { handL: [0.06, -0.12, 0.5], elbL: [0.35, -1, 0.1], hips: [0.02, 0.87, 0.1], hipsR: [-0.8, 0.05, 0], chestR: [-0.1, 0.05, 0.05], turnR: [-0.8, 0.7, 0], poleR: [-0.4, 0, 1] }],
+    [0.92, { handL: [0.02, 0.4, 0.52], elbL: [0.3, -1, 0.3], thL: [-0.7, 0.2, -0.8], hips: [0.02, 0.945, 0.12], hipsR: [-1, -0.08, 0], chestR: [-0.34, -0.14, 0.08], turnR: [-0.9, 0.95, 0], handR: [-0.1, 0.03, 0.18], look: [0.02, -0.14, 0], footL: [0.14, 0.3, 0.27], freeL: [0.2, 0.55, 0], footR: [-0.14, 0.08, -0.2], freeR: [0.3, 0.8, 0] }],
+    [1.06, { handL: [0.02, 0.56, 0.4], elbL: [0.3, -1, 0.3], thL: [-0.7, 0.2, -0.8], hips: [0.02, 0.945, 0.12], hipsR: [-1.02, -0.08, 0], chestR: [-0.34, -0.16, 0.08], look: [0.02, -0.18, 0], footL: [0.14, 0.4, 0.27], freeL: [0.1, 0.55, 0], footR: [-0.14, 0.08, -0.22], freeR: [0.3, 0.8, 0] }],
+    [1.24, { handL: [0.04, 0.02, 0.4], elbL: [0.4, -1, 0], hips: [0.01, 0.86, 0.03], hipsR: [-0.82, 0.12, 0], chestR: [0, 0.16, 0], footL: [0.1, 0.03, 0.34], freeL: [1, 0, 0], footR: [-0.15, 0.022, -0.22], freeR: [1, 0, 0] }], [1.42, back],
+  ],
+  // Tres patadas seguidas sin bajar la pierna de adelante: a la panza, al pecho y a la cabeza.
+  tripleKick: (() => {
+    const load: Key = { hips: [-0.05, 0.93, -0.02], hipsR: [-1.2, -0.02, -0.25], chestR: [0.3, 0.06, -0.08], footL: [0.12, 0.78, 0.2], poleL: [0, 0.62, 0.8], freeL: [0, 0.7, 0], turnL: [-0.6, 0.6, 0], turnR: [-1.75, 0.12, 0], poleR: [-0.95, 0.1, 0.25], handL: [0.06, -0.14, 0.26], handR: [-0.1, -0.09, 0.2] };
+    const hit = (y: number, z: number, lean: number): Key => ({ hips: [-0.04, 0.95, 0.07], hipsR: [-1.6, -0.06 - lean * 0.2, -0.3 - lean * 0.34], chestR: [0.24, 0.03, -0.1 - 0.06 * lean], footL: [-0.02, y, z], poleL: [-0.7, 0.5, 0.2], freeL: [0, 0.85, 0], turnR: [-2.2, 0.16, 0], poleR: [-1, 0.1, -0.3], handL: [0.1, -0.24, 0.3], handR: [-0.14, 0, 0.22], look: [0, 0.03, -0.1 * lean] });
+    return [[0, back], [0.12, load], [0.23, hit(0.86, 1.0, 0)], [0.29, hit(0.86, 1.0, 0)], [0.39, load], [0.49, hit(1.14, 0.98, 0.5)], [0.55, hit(1.14, 0.98, 0.5)], [0.67, { ...load, hips: [-0.06, 0.92, -0.06] }], [0.79, hit(1.46, 0.86, 1)], [0.87, hit(1.46, 0.86, 1)], [0.99, load], [1.18, back]] as Clip;
+  })(),
+  // Los brazos atrás y el cuerpo adelante, tiembla juntando fuerza y los sube de golpe (los brazos, en landFightersArms.ts).
+  launcher: [
+    [0, back], [0.2, { ...PLANTED, hips: [0, 0.74, 0], hipsR: [-0.55, 0.45, 0], chestR: [0.1, 0.55, 0], look: [0, -0.1, 0] }], [0.36, { ...PLANTED, hips: [0, 0.68, -0.04], hipsR: [-0.55, 0.5, 0], chestR: [0.1, 0.62, 0], look: [0, -0.1, 0] }],
+    [0.5, { ...PLANTED, hips: [0, 0.94, 0.14], hipsR: [-0.5, 0, 0], chestR: [0.1, -0.12, 0], look: [0, -0.25, 0], turnR: [-0.9, 0.9, 0] }], [0.76, { ...PLANTED, hips: [0, 0.95, 0.13], hipsR: [-0.5, -0.05, 0], chestR: [0.1, -0.2, 0], look: [0, -0.35, 0], turnR: [-0.9, 0.9, 0] }], [1.2, back],
+  ],
+  // Salta y patea en diagonal para arriba con la pierna de adelante; la otra va recogida y el cuerpo, tirado para atrás (`spinOf`).
+  diagKick: [
+    [0, {}],
+    [0.1, { hips: [0, 0.76, -0.02], hipsR: [-0.6, 0.25, 0], chestR: [0.1, 0.28, 0], handL: [0.12, -0.15, 0.25], handR: [-0.16, -0.18, 0.1] }],
+    [0.18, { hips: [0, 0.96, 0.02], hipsR: [-0.9, 0, -0.1], chestR: [0.2, 0.1, 0], footL: [0.1, 0.82, 0.32], poleL: [0, 0.7, 0.8], freeL: [0, 0.6, 0], footR: [-0.12, 0.3, -0.12], poleR: [-0.2, 0.4, 1], freeR: [0, 0.8, 0] }],
+    [0.26, { hips: [0, 0.97, 0.06], hipsR: [-1.2, -0.12, -0.2], chestR: [0.25, 0.04, 0], look: [0, 0.2, 0], footL: [0.02, 1.36, 0.92], poleL: [-0.3, 0.8, 0.2], freeL: [0, 0.75, 0], footR: [-0.12, 0.5, 0.06], poleR: [-0.1, 0.5, 1], freeR: [0, 0.7, 0], handL: [0.12, -0.2, 0.34], handR: [-0.3, -0.15, -0.12], elbL: [0.6, -0.8, -0.2], elbR: [-0.9, -0.4, -0.3] }],
+    [0.46, { hips: [0, 0.97, 0.06], hipsR: [-1.2, -0.12, -0.2], chestR: [0.25, 0.04, 0], look: [0, 0.2, 0], footL: [0.02, 1.36, 0.92], poleL: [-0.3, 0.8, 0.2], freeL: [0, 0.75, 0], footR: [-0.12, 0.5, 0.06], poleR: [-0.1, 0.5, 1], freeR: [0, 0.7, 0], handR: [-0.32, -0.1, -0.16] }],
+    [0.66, { hips: [0, 0.93, 0], hipsR: [-0.75, 0.15, 0], chestR: [0.15, 0.2, 0], look: [0, 0.1, 0], footL: [0.11, 0.3, 0.32], poleL: [0, 0.4, 1], freeL: [0.2, 0.4, 0], footR: [-0.14, 0.14, -0.14], poleR: [-0.4, 0.3, 0.9], freeR: [0.3, 0.6, 0], handL: [0.06, -0.08, 0.34], handR: [-0.14, -0.12, 0.18], elbL: [0.35, -1, -0.05], elbR: [-0.62, -1, 0.05] }],
+    [0.86, { hipsR: [-0.7, 0.14, 0], footL: [0.11, 0.05, 0.27], footR: [-0.15, 0.06, -0.18], freeL: [0.8, 0.3, 0], freeR: [0.8, 0.4, 0] }],
+  ],
+  // Salta con los dos brazos bien arriba, se arquea y los baja juntos doblando todo el cuerpo.
+  smash: [
+    [0, back], [0.12, { hips: [0, 0.7, -0.05], hipsR: [-0.55, 0.36, 0], chestR: [0.1, 0.4, 0], look: [0, -0.1, 0] }],
+    [0.28, { hips: [0, 0.96, 0], hipsR: [-0.45, -0.18, 0], chestR: [0.1, -0.34, 0], look: [0, 0.1, 0], footL: [0.11, 0.3, 0.12], poleL: [0, 0.4, 1], freeL: [0, 0.7, 0], footR: [-0.13, 0.26, -0.24], poleR: [-0.3, 0.3, 0.9], freeR: [0, 0.8, 0] }],
+    [0.44, { hips: [0, 0.96, -0.02], hipsR: [-0.45, -0.26, 0], chestR: [0.1, -0.46, 0], look: [0, 0.2, 0], footL: [0.11, 0.42, 0.1], poleL: [0, 0.4, 1], freeL: [0, 0.7, 0], footR: [-0.13, 0.36, -0.26], poleR: [-0.3, 0.3, 0.9], freeR: [0, 0.8, 0] }],
+    [0.57, { hips: [0, 0.9, 0.06], hipsR: [-0.5, 0.4, 0], chestR: [0.1, 0.5, 0], look: [0, 0.25, 0], footL: [0.12, 0.2, 0.34], freeL: [0.2, 0.3, 0], footR: [-0.15, 0.16, -0.24], freeR: [0.2, 0.6, 0] }],
+    [0.7, { ...PLANTED, hips: [0, 0.7, 0.06], hipsR: [-0.55, 0.58, 0], chestR: [0.1, 0.7, 0], look: [0, 0.2, 0], freeL: [1, 0, 0], freeR: [1, 0, 0] }],
+    [0.88, { ...PLANTED, hips: [0, 0.7, 0.06], hipsR: [-0.55, 0.56, 0], chestR: [0.1, 0.66, 0], look: [0, 0.15, 0], freeL: [1, 0, 0], freeR: [1, 0, 0] }], [1.2, back],
+  ],
   // ---- Los ataques de la tecla C. Los brazos que no son de pegar están en landFightersArms.ts.
   missiles: [ // se agacha, se inclina hacia adelante y aguanta el retroceso de cada misil
     [0, back], [0.24, { ...GATHER, hips: [0, 0.8, -0.14], chestR: [0.1, -0.05, 0] }],
@@ -186,9 +243,12 @@ const CLIPS: Record<Move, Clip> = {
     [0, back], [0.26, { ...GATHER, hips: [0, 0.76, -0.06], chestR: [0.1, 0.45, 0], look: [0, 0.3, 0] }], [0.54, { ...GATHER, hips: [0, 0.72, -0.06], chestR: [0.1, 0.52, 0], look: [0, 0.35, 0] }],
     [0.64, { ...PLANTED, hips: [0, 0.92, 0.04], hipsR: [-0.5, -0.12, 0], chestR: [0.1, -0.3, 0], look: [0, -0.25, 0] }], [0.9, { ...PLANTED, hips: [0, 0.9, 0.04], hipsR: [-0.5, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.1, 0] }], [1.1, back],
   ],
-  darkAura: [
-    [0, back], [0.26, { ...GATHER, hips: [0, 0.76, -0.06], chestR: [0.1, 0.45, 0], look: [0, 0.3, 0] }], [0.54, { ...GATHER, hips: [0, 0.72, -0.06], chestR: [0.1, 0.52, 0], look: [0, 0.35, 0] }],
-    [0.64, { ...PLANTED, hips: [0, 0.92, 0.04], hipsR: [-0.5, -0.12, 0], chestR: [0.1, -0.3, 0], look: [0, -0.25, 0] }], [0.9, { ...PLANTED, hips: [0, 0.9, 0.04], hipsR: [-0.5, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.1, 0] }], [1.1, back],
+  // Los brazos de Frankenstein: se echa para atrás con los brazos estirados atrás, los tira hacia adelante y aguanta plantado hasta que vuelven.
+  rocketArms: [
+    [0, back], [0.42, { ...PLANTED, hips: [0, 0.84, -0.13], hipsR: [-0.5, 0.2, 0], chestR: [0.12, 0.42, 0], look: [0, 0.05, 0], turnR: [-1, 0.1, 0], handL: [0.14, -0.3, 0], handR: [-0.16, -0.3, -0.05] }],
+    [0.54, { ...PLANTED, hips: [0, 0.86, -0.1], hipsR: [-0.4, 0.05, 0], chestR: [0.12, 0.1, 0], look: [0, 0.1, 0] }],
+    [0.65, { ...PLANTED, hips: [0, 0.83, 0.1], hipsR: [-0.25, 0.2, 0], chestR: [0.12, 0.26, 0], handL: [0.12, 0.04, 1.02], handR: [-0.1, -0.1, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }],
+    [1.5, { ...PLANTED, hips: [0, 0.83, 0.03], hipsR: [-0.25, 0.14, 0], chestR: [0.12, 0.18, 0], handL: [0.12, 0.05, 1.02], handR: [-0.1, -0.09, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }], [1.95, back],
   ],
   laser: [ // se echa para atrás y se inclina de golpe, con la cabeza apuntando al rival, y aguanta mientras sale el rayo
     [0, back], [0.38, { ...PLANTED, hips: [0, 0.88, -0.14], hipsR: [-0.6, -0.12, 0], chestR: [0.1, -0.36, 0], look: [0, -0.3, 0], turnR: [-1, 0, 0] }],
@@ -389,6 +449,7 @@ function guardUp(p: Flat, low = false) {
 export function spinOf(move: Move | null, t: number): number {
   if (move === 'flipKick') { const u = Math.max(0, Math.min(1, (t - 0.1) / 0.72)); return TAU * (u < 0.14 ? u * u * 3.2 : 0.06272 + (1 - 0.06272) * (1 - (1 - (u - 0.14) / 0.86) ** 1.55)); }
   if (move === 'torpedo') return -1.5 * sm((t - 0.36) / 0.14) * sm((1.3 - t) / 0.26); // (de cabeza hacia el rival)
+  if (move === 'diagKick') return 0.42 * sm((t - 0.1) / 0.14) * sm((0.7 - t) / 0.22);
   if (move === 'dropKick') return 1.12 * sm((t - 0.07) / 0.15) * sm((0.66 - t) / 0.26);
   return 0;
 }
@@ -425,7 +486,8 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
     if (f.move === 'flame' && t > FLAME.from && t < FLAME.to) { p[at('handL', 1)] += 0.012 * Math.sin(time * 71); p[at('hips', 2)] += 0.008 * Math.sin(time * 53); }
     if (f.move === 'laser' && t > LASER.from && t < LASER.to) { p[at('hips', 2)] += 0.007 * Math.sin(time * 67); p[at('look', 1)] += 0.012 * Math.sin(time * 79); }
     if (isBuff(f.move)) { const q = sm((t - 0.2) / 0.2) * sm((0.95 - t) / 0.2); p[at('hips', 0)] += 0.01 * q * Math.sin(time * 97); p[at('chestR', 1)] += 0.03 * q * Math.sin(time * 83); p[at('look', 1)] += 0.03 * q * Math.sin(time * 91); }
-  } else if (f.move) {
+  } else if (f.move === 'launcher' && f.moveT < 0.42) { const q = sm((f.moveT - 0.15) / 0.15); p[at('hips', 0)] += 0.012 * q * Math.sin(time * 97); p[at('chestR', 1)] += 0.03 * q * Math.sin(time * 83); }
+  else if (f.move && !isTriple(f.move)) {
     const { hit, time: duration } = MOVES[f.move], t = f.moveT;
     // Carga atrás y transfiere el peso al impacto, sin estirar los huesos.
     const load = sm(t / (hit * 0.52)) * sm((hit - t) / (hit * 0.48));
@@ -461,7 +523,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, darkAura: 24, laser: 20, fireDragon: 24, thunder: 22, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, skyKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;

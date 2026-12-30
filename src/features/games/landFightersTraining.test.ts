@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHARACTERS, POWERS, MOVES, isBuff, isPower, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
+import { ARENA, CHARACTERS, POWERS, MOVES, isBuff, isPower, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
 import { INTRO_T, ROUNDS, ROUND_TIME } from './landFightersMatch';
 import { CRATE, MOST, WALL, ZONE, addCrate, getUp, knockOut, newTraining, setFoe, setTimed, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
 
@@ -26,6 +26,14 @@ describe('Land of Fighters: entrenamiento', () => {
       for (let i = 0; i < 600 && t.phase === 'break'; i++) run(t, DT);
     }
     expect(rounds).toBe(3); run(t, 3); expect(trainingDone(t)).toBe(true);
+  });
+  it('se camina y caen cajas en todo el largo del octágono', () => {
+    for (const key of ['left', 'right'] as const) { const t = ready('tony'); run(t, 7, { [key]: true }); expect(Math.abs(t.f.x)).toBeCloseTo(ARENA, 2); addCrate(t, t.f.x - Math.sign(t.f.x) * 0.9, CRATE / 2); run(t, 0.3, { [key === 'left' ? 'right' : 'left']: true }); run(t, 1, tap('punch')); expect(t.score).toBe(1); }
+    const t = ready('tony', false), xs: number[] = []; run(t, 25, () => { xs.push(...t.crates.map(c => c.x)); return {}; }); expect(Math.min(...xs)).toBeLessThan(-5.5); expect(Math.max(...xs)).toBeGreaterThan(5.5);
+  });
+  it('con tres veces la misma tecla también rompe cajas, y los brazos de Frankenstein rompen y vuelven', () => {
+    for (const id of ['tony', 'red', 'champ'] as const) for (const key of ['punch', 'kick'] as const) { const t = ready(id); for (let i = 1; i < 6; i++) pile(t, 0.6 + i * 0.85, 3); run(t, 3, s => ({ [key]: [0, 0.13, 0.26].some(a => s >= a && s < a + 0.05) })); expect(t.score).toBeGreaterThan(1); }
+    const t = ready('frank'); pile(t, 3, 3); const ev = run(t, 5, tap('power')); expect(t.score).toBeGreaterThan(1); expect(ev.filter(e => e.type === 'dock')).toHaveLength(2); expect(t.f.flown).toBe(0);
   });
   it('las cajas caen girando, se amontonan rápido unas sobre otras y no se atraviesan ni se escapan', () => {
     const t = ready('karate', false); let spun = 0; for (let i = 0; i < 200; i++) { run(t, 0.1); for (const c of t.crates) spun = Math.max(spun, Math.abs(c.w)); }
