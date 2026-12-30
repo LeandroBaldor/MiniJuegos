@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHARACTERS, POWERS, isBuff, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
+import { CHARACTERS, POWERS, MOVES, isBuff, isPower, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
 import { INTRO_T, ROUNDS, ROUND_TIME } from './landFightersMatch';
 import { CRATE, MOST, WALL, ZONE, addCrate, getUp, knockOut, newTraining, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
 
@@ -78,6 +78,8 @@ describe('Land of Fighters: entrenamiento', () => {
       expect(t.crates.filter(c => c.x * face < 0).length, `${id}: las de atrás`).toBeGreaterThanOrEqual(9);
     }
   });
-  it('la recarga del especial es la misma que en la pelea: 15 segundos', () => { const t = ready('tony'); run(t, 0.2, tap('power')); expect(t.f.charge).toBeGreaterThan(14); expect(t.f.charge).toBeLessThanOrEqual(15); });
+  it('el especial está siempre libre: apenas termina uno se puede tirar otro', () => {
+    for (const { id } of CHARACTERS) { const t = ready(id); let n = 0; for (let i = 0; i < 3; i++) { run(t, 0.1, tap('power')); if (isPower(t.f.move)) n++; expect(t.f.charge).toBe(0); run(t, MOVES[POWERS[id]].time + 0.8); } expect(n, id).toBe(3); expect(t.f.volley, id).toBe(3); }
+  });
   it('en la pelea sin rival sigue mirando a la derecha', () => { const f = newFighter('tony'); for (let i = 0; i < 60; i++) stepFighter(f, { ...noFighterInput(), left: true }, DT); expect(f.face).toBe(1); });
 });

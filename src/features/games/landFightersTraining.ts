@@ -163,6 +163,7 @@ export function stepTraining(t: Training, input: FighterInput, dt: number) {
   }
   const on = t.phase === 'fight', { f } = t, before = { hits: f.count.punch + f.count.kick, jumps: f.count.jump, walked: f.walked, phase: f.phase, slam: f.move === 'slam' ? f.moveT : -1, power: isPower(f.move) ? f.moveT : -1 };
   walk(t, on ? input : noFighterInput(), dt);
+  f.charge = 0; // (acá el ataque especial está siempre libre, sin recarga: pedido del usuario)
   if (f.phase === 'ground' && Math.floor(f.walked / PACE) !== Math.floor(before.walked / PACE)) t.events.push({ type: 'step', soft: false });
   if (before.phase === 'air' && f.phase === 'land') t.events.push({ type: 'step', soft: true });
   if (f.count.jump > before.jumps) t.events.push({ type: 'jump' });
