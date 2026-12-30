@@ -2055,4 +2055,4 @@ export function playLofBell(times = 1, k = 1) {
   const c = running(); if (!c) return;
   for (let i = 0; i < times; i++) { const t = c.currentTime + i * 0.3; tone(c, 'triangle', 1180, 1160, t, 1.3, 0.34 * k); tone(c, 'sine', 2790, 2760, t, 0.8, 0.14 * k); tone(c, 'sine', 3960, 3900, t, 0.35, 0.08 * k); burst(c, 'highpass', 4000, t, 0.03, 0.25 * k); }
 }
-export function playLofFall() { const c = running(); if (!c) return; const t = c.currentTime; tone(c, 'sine', 95, 32, t, 0.4, 1.2); burst(c, 'lowpass', 340, t, 0.28, 0.9); }
+export function playLofFall(k = 1) { const c = running(); if (!c) return; const t = c.currentTime; tone(c, 'sine', 95, 32, t, 0.4, 1.2 * k); burst(c, 'lowpass', 340, t, 0.28, 0.9 * k); }

@@ -53,6 +53,10 @@ export function stepBlood(b: BloodFx, dt: number, wall: number, rand: () => numb
   if (b.stains.length > MAX_STAINS) b.stains.splice(0, b.stains.length - MAX_STAINS);
   b.puffs = b.puffs.filter(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 3 * dt; p.vy -= 1.2 * dt; return p.t < p.life; });
 }
+// Una gota suelta: la que van dejando los pedazos del que explotó.
+export function drip(b: BloodFx, x: number, y: number, vx: number, vy: number, blood: Blood, r: number, ground: number, rand: () => number = Math.random) {
+  if (b.drops.length < MAX_DROPS) b.drops.push({ x, y, vx, vy, r, tone: rand() < 0.65 ? 1 : 0, blood, ground, drip: 0, long: 0.014 });
+}
 // Un charco que crece debajo del noqueado.
 export function pool(b: BloodFx, x: number, blood: Blood, size: number) {
   let s = b.stains.find(o => o.a === 2); if (!s) b.stains.push(s = { x, y: -0.03, rx: 0, ry: 0, a: 2, blood, tone: 0, shine: true });

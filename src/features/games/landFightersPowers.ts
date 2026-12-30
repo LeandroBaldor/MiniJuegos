@@ -2,6 +2,7 @@
 // cada proyectil, cómo vuela y cuándo pega. Las poses están en landFightersRig.ts y landFightersArms.ts, y el dibujo (misiles, fuego,
 // murciélagos…) en landFightersFx.ts. Medidas en metros y segundos.
 import { ARENA, characterOf, growOf, isBuff, type Fighter, type Power } from './landFighters';
+import { lyingX, onBody, strikeBody } from './landFightersFinish';
 import type { Match, MatchEvent, Side } from './landFightersMatch';
 
 export type ShotKind = 'missile' | 'bullet' | 'fire' | 'thorn' | 'bigFire' | 'star' | 'bat' | 'sting' | 'acid' | 'grenade' | 'dragon';
@@ -45,12 +46,13 @@ export const heightOf = (f: Fighter) => (f.duck ? 1.15 : 1.75) * growOf(f.id), a
 export const touches = (foe: Fighter, x: number, y: number, r: number) => foe.hurt !== 'ko' && Math.abs(x - foe.x) < characterOf(foe.id).body * 0.62 + r && y > foe.y - r && y < foe.y + heightOf(foe) + r;
 let serial = 0;
 function launch(m: Match, side: Side, move: Power, i: number) {
-  const f = m.f[side], foe = m.f[side ? 0 : 1], v = VOLLEYS[move]!, fl = FLIGHT[v.kind], g = growOf(f.id), x = f.x + f.face * v.x * g, y = f.y + v.y * g, far = Math.max(0.3, (foe.x - x) * f.face), T = far / fl.speed;
+  const f = m.f[side], foe = m.f[side ? 0 : 1], v = VOLLEYS[move]!, fl = FLIGHT[v.kind], g = growOf(f.id), x = f.x + f.face * v.x * g, y = f.y + v.y * g, down = m.finish && m.finish.burst === null && m.winner === side ? lyingX(foe) : null, far = Math.max(0.3, ((down ?? foe.x) - x) * f.face), T = far / fl.speed;
   const s: Shot = { n: ++serial, kind: v.kind, move, side, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false };
   const drift = Math.max(-1, Math.min(1, ((i * 37) % 11) / 5 - 1)); // (cada uno sale un poco distinto, siempre igual)
   if (v.kind === 'missile') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3 + 0.4 * drift; }
   else if (v.kind === 'bat') { s.vx = f.face * 3; s.vy = 1.6 * drift + 0.8; }
-  else if (v.kind === 'acid' || v.kind === 'grenade') { const t = Math.max(0.28, T), aim = v.kind === 'grenade' ? foe.y + heightOf(foe) * GRENADE_AT[i] : aimOf(foe) + 0.22 * drift; s.vx = f.face * far / t; s.vy = Math.max(-3.4, Math.min(4.6, (aim - y) / t + FALL * t / 2)); }
+  else if (v.kind === 'acid' || v.kind === 'grenade') { const t = Math.max(0.28, T), aim = down !== null ? 0.3 : v.kind === 'grenade' ? foe.y + heightOf(foe) * GRENADE_AT[i] : aimOf(foe) + 0.22 * drift; s.vx = f.face * far / t; s.vy = Math.max(down === null ? -3.4 : -9, Math.min(4.6, (aim - y) / t + FALL * t / 2)); }
+  else if (down !== null) { const to = far + 0.4 * drift; s.vy = (0.28 - y) / Math.max(0.12, to / fl.speed); } // (al que está tirado)
   else if (v.kind === 'bullet') s.vy = 0.5 * drift - 0.35;
   else s.vy = Math.max(-2.2, Math.min(2.2, (aimOf(foe) + 0.18 * drift - y) / Math.max(0.12, T))); // apunta al cuerpo
   m.shots.push(s); m.events.push({ type: 'shot', side, kind: v.kind, x, y });
@@ -88,14 +90,20 @@ function fly(m: Match, s: Shot, dt: number, wound: Wound): boolean {
   if (s.stuck) { // la granada, esperando
     s.stuck.t += dt; if (!s.floor) { s.x = foe.x + s.stuck.x * foe.face; s.y = foe.y + s.stuck.y * (foe.duck ? 0.65 : 1); if (foe.hurt === 'ko') { s.floor = true; s.y = 0.08; } }
     if (s.stuck.t < FUSE + s.i * 0.07) return true;
-    boom(m, s, 0.8); if (!s.floor || (Math.abs(foe.x - s.x) < 0.8 && foe.y < 0.7)) hit({ weak: s.stuck.weak }); return false;
+    boom(m, s, 0.8); if (m.finish) strikeBody(m, s.side, s.move, s.x, s.y, s.dir); if (!s.floor || (Math.abs(foe.x - s.x) < 0.8 && foe.y < 0.7)) hit({ weak: s.stuck.weak }); return false;
   }
+  const down = m.finish?.stage === 'power' && m.winner === s.side && foe.hurt === 'ko' ? foe : null, body = (x: number, y: number) => strikeBody(m, s.side, s.move, x, y, s.dir); // el remate: apunta al cuerpo tirado
   if ((s.kind === 'missile' && s.t > 0.2 + s.i * 0.02) || s.kind === 'bat') { // buscan al rival
-    const sp = s.kind === 'missile' ? Math.min(fl.speed, 4.5 + s.t * 6) : fl.speed, a = Math.atan2(s.vy, s.vx), to = Math.atan2(aimOf(foe) - s.y, foe.x - s.x), d = Math.atan2(Math.sin(to - a), Math.cos(to - a)), turn = (s.kind === 'missile' ? 8.5 : 5.5) * dt, b = a + Math.max(-turn, Math.min(turn, d));
+    const sp = s.kind === 'missile' ? Math.min(fl.speed, 4.5 + s.t * 6) : fl.speed, a = Math.atan2(s.vy, s.vx), to = down ? Math.atan2(0.25 - s.y, lyingX(down) - s.x) : Math.atan2(aimOf(foe) - s.y, foe.x - s.x), d = Math.atan2(Math.sin(to - a), Math.cos(to - a)), turn = (s.kind === 'missile' ? 8.5 : 5.5) * (down ? 1.6 : 1) * dt, b = a + Math.max(-turn, Math.min(turn, d));
     s.vx = Math.cos(b) * sp; s.vy = Math.sin(b) * sp;
   }
   if (s.kind === 'acid' || s.kind === 'grenade') s.vy -= FALL * dt;
   s.x += s.vx * dt; s.y += s.vy * dt;
+  if (down && onBody(down, s.x, s.y, fl.r)) {
+    if (s.kind === 'grenade') { s.floor = true; s.stuck = { x: 0, y: 0, t: 0, weak: false }; m.events.push({ type: 'stick', side: s.side, x: s.x, y: s.y }); return true; }
+    if (s.kind === 'missile' || s.kind === 'fire' || s.kind === 'bigFire' || s.kind === 'dragon' || s.kind === 'acid') boom(m, s, s.kind === 'bigFire' || s.kind === 'dragon' ? 1.3 : s.kind === 'acid' ? 0.4 : 0.7);
+    body(s.x, s.y); return false;
+  }
   if (touches(foe, s.x, s.y, fl.r)) {
     if (s.kind === 'grenade') { s.stuck = { x: (s.x - foe.x) * foe.face, y: (s.y - foe.y) / (foe.duck ? 0.65 : 1), t: 0, weak: foe.guard }; m.events.push({ type: 'stick', side: s.side, x: s.x, y: s.y }); return true; }
     hit({ soft: s.kind === 'bullet' ? s.i % 4 !== 0 : s.kind === 'acid' && s.i % 2 === 1 });
@@ -104,6 +112,7 @@ function fly(m: Match, s: Shot, dt: number, wound: Wound): boolean {
   }
   if (s.y <= 0.06) {
     if (s.kind === 'grenade') { s.y = 0.08; s.floor = true; s.stuck = { x: 0, y: 0, t: 0, weak: false }; return true; }
+    if (down) body(s.x, s.y); // (pegó al lado: cuenta igual)
     if (s.kind === 'bat') { s.y = 0.06; s.vy = Math.abs(s.vy); return true; }
     s.y = 0.05; boom(m, s, s.kind === 'missile' ? 0.7 : s.kind === 'acid' ? 0.35 : s.kind === 'bigFire' || s.kind === 'dragon' ? 1 : 0.3); return false;
   }

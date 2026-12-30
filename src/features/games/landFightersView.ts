@@ -1,15 +1,16 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
-import hangarUrl from './assets/land-machines/fondos/fondo-13.webp';
 import octagonoUrl from './assets/fighters/octagono.webp';
-import { ARENA, STAGES, characterOf, growOf, isPower, isSpecial, type CharacterId, type Fighter, type StageId } from './landFighters';
+import { ARENA, characterOf, growOf, isPower, isSpecial, kindOf, type CharacterId, type Fighter } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
 import { createFx, type Body, type Spot, type XY } from './landFightersFx';
 import { newArms, poseArms, stepArms } from './landFightersArms';
+import { fallOffset, lyingX } from './landFightersFinish';
+import { GIB_PARTS, newGibs, stepGibs, type GibPart, type Gibs, type Limb } from './landFightersGibs';
 import type { PowerEvent, Shot } from './landFightersPowers';
 import { drawCrates, drawPops, type Pop } from './landFightersCrates';
 import type { Crate } from './landFightersTraining';
-import { drawBlood, drawSplat, drawStains, goreOf, newBlood, type GorePart, pool, splash, stepBlood } from './landFightersBlood';
+import { drawBlood, drawSplat, drawStains, drip, BLOOD, goreOf, newBlood, type GorePart, pool, splash, stepBlood } from './landFightersBlood';
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 function load(url: string) {
@@ -110,7 +111,8 @@ function sheets(url: string, robot?: Robot): Promise<Sheets> {
 // Un personaje listo para dibujar. `ctx` con el origen en el piso, bajo el personaje, en metros y la Y para arriba.
 // `gore`: las salpicaduras de su propia sangre, pegadas a cada parte del cuerpo (después de `draw`, recortadas a la silueta).
 // `spot` y `bones`: dónde tiene la mano, la boca, el pecho… y sus huesos, en el mundo (para los ataques especiales).
-export interface Puppet { spot: (s: Spot, f: Fighter) => XY; bones: (f: Fighter) => [XY, XY][]; gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
+// `limbs`: de dónde a dónde va cada pedazo (en metros, desde sus pies y ya espejado); `gib`: dibuja uno solo, con el corte ensangrentado.
+export interface Puppet { limbs: (f: Fighter) => Limb[]; gib: (ctx: CanvasRenderingContext2D, f: Fighter, part: GibPart, gore: boolean) => void; spot: (s: Spot, f: Fighter) => XY; bones: (f: Fighter) => [XY, XY][]; gore: (ctx: CanvasRenderingContext2D, f: Fighter, amount: number) => void; draw: (ctx: CanvasRenderingContext2D, f: Fighter, time: number, dt: number, bones?: boolean) => void }
 function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number, number][]) {
   ctx.lineCap = 'round'; for (const [w, c] of [[0.03, '#0b1220'], [0.016, '#7dd3fc']] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; for (const l of links) { ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); ctx.stroke(); } }
   for (const l of links) for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { ctx.beginPath(); ctx.arc(x, y, 0.026, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 0.008; ctx.stroke(); }
@@ -137,6 +139,20 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(m.waist[0] * k, m.waist[1] * k); ctx.rotate(spin); ctx.translate(-m.waist[0] * k, -m.waist[1] * k); }
     for (const s of splats) { const [a, b] = bones[s.part], dx = (b[0] - a[0]) * k, dy = (b[1] - a[1]) * k; ctx.save(); ctx.translate(a[0] * k + dx * s.u, a[1] * k + dy * s.u); ctx.rotate(Math.atan2(dy, dx)); ctx.scale(size, size); ctx.translate(0, s.v); drawSplat(ctx, s, characterOf(id).blood, amount); ctx.restore(); }
     ctx.restore();
+  }, limbs(f) {
+    const m = last; if (!m) return []; const k = 1 / R.px, near: Side = f.face > 0 ? 'R' : 'L', far: Side = near === 'R' ? 'L' : 'R', w = characterOf(id).body, g = growOf(id), p = (v: number[]): XY => [f.face * v[0] * k, v[1] * k], up = R.at.waist[1] - R.at.neck[1];
+    const neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], crown = [neck[0] - Math.sin(m.head) * up * 0.6, neck[1] + Math.cos(m.head) * up * 0.6], crotch = [m.waist[0], m.waist[1] - up * 0.42];
+    const at: Record<GibPart, [number[], number[], number]> = { head: [neck, crown, 0.15 * g], torso: [crotch, neck, w * 0.46], armN: [m.shoulder[near], m.fist[near], 0.085 * g], armF: [m.shoulder[far], m.fist[far], 0.085 * g], legN: [m.hip[near], m.ankle[near], 0.11 * g], legF: [m.hip[far], m.ankle[far], 0.11 * g] };
+    return GIB_PARTS.map(part => ({ part, a: p(at[part][0]), b: p(at[part][1]), thick: at[part][2] }));
+  }, gib(ctx, f, part, gore) {
+    const m = last; if (!m) return; ctx.save(); ctx.scale(f.face, 1); if (!gore) { art.draw(ctx, m, f.face, 0, part); ctx.restore(); return; }
+    // El corte: carne oscura con el borde brillante, pegada a la punta de la pieza (con 'source-atop', solo sobre el dibujo).
+    const k = 1 / R.px, near: Side = f.face > 0 ? 'R' : 'L', far: Side = near === 'R' ? 'L' : 'R', up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], c = BLOOD[characterOf(id).blood], g = growOf(id);
+    const cuts: number[][] = part === 'head' ? [neck] : part === 'torso' ? [neck, m.shoulder[near], m.shoulder[far], m.hip[near], m.hip[far]] : [part === 'armN' ? m.shoulder[near] : part === 'armF' ? m.shoulder[far] : part === 'legN' ? m.hip[near] : m.hip[far]];
+    for (const [n, [x, y]] of cuts.entries()) for (const [r, color, a] of [[0.125, c[1], 0.85], [0.085, c[0], 0.9], [0.035, c[1], 0.9]] as const) {
+      ctx.globalAlpha = a; ctx.fillStyle = color; ctx.beginPath(); for (let i = 0; i < 22; i++) { const q = i / 22 * 6.2832, s = n * 2 + part.length, l = r * g * (part === 'torso' && n ? 0.75 : 1) * (0.85 + 0.5 * Math.abs(Math.sin(i * 12.9898 + s * 78.233) * 43758.5453 % 1)); ctx[i ? 'lineTo' : 'moveTo'](x * k + Math.cos(q) * l, y * k + Math.sin(q) * l); } ctx.fill();
+    }
+    ctx.globalAlpha = 1; ctx.restore();
   }, draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
     wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
@@ -250,47 +266,49 @@ function arenaRoof() {
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
 export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number; side?: 0 | 1 } // (side: cuál de los dos; hace falta si son el mismo personaje)
 // Con `crates` (el entrenamiento) el segundo luchador se dibuja solo si se lo sumó con `setRival`. `point`: el "+1" de una caja rota.
-export interface FighterView { setPlayer: (next: CharacterId, model: Puppet) => void; setRival: (model: Puppet | null) => void; power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
-export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
+export interface FighterView { setPlayer: (next: CharacterId, model: Puppet) => void; setRival: (model: Puppet | null) => void; power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void; burst: (side: 0 | 1, dir: number) => void; onLand: ((force: number) => void) | null }
+export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
-  const [backdrop, initial, second] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
+  const [backdrop, initial, second] = await Promise.all([load(octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
   let puppet = initial, dummy: Puppet | null = null, other = second;
-  const octagon = stage === 'octagono';
-  const roof = octagon ? arenaRoof() : null;
+  const roof = arenaRoof();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const dim = STAGES.find(s => s.id === stage)!.dim; let W = 1, H = 1, camX = 0, camY = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0, roomy = 0, pops: Pop[] = [];
+  const dim = 0.06; let W = 1, H = 1, camX = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0, roomy = 0, pops: Pop[] = [];
   const fx = createFx(), blood = newBlood(); let dust: { x: number; y: number; vx: number; vy: number; r: number; t: number }[] = [];
   const halo = document.createElement('canvas'), haloCtx = halo.getContext('2d')!, glowed = document.createElement('canvas'), glowedCtx = glowed.getContext('2d')!;
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
-  const fallOffset = (o: Fighter) => Math.max(0.62, 1.85 - (ARENA + o.face * o.x));
+  const lift0 = (o: Fighter) => 0.14 + (characterOf(o.id).body - 0.43) * 0.85; // (a qué altura queda el que está acostado)
+  let gone: 0 | 1 | null = null, pieces: Gibs | null = null, kick = 0; // el que explotó y sus pedazos
   const fallen = (o: Fighter) => {
     if (o.hurt !== 'ko') return;
     const t = o.hurtT, k = Math.min(1, Math.max(0, (t - 0.06) / 0.5));
     const a = k * k * (3 - 2 * k);
     const bounce = t > 0.56 && t < 0.86 ? Math.sin((t - 0.56) / 0.3 * Math.PI) * 0.06 : 0;
-    ctx.translate(o.face * fallOffset(o) * a, (0.14 + (characterOf(o.id).body - 0.43) * 0.85) * a + bounce);
+    ctx.translate(o.face * fallOffset(o) * a, lift0(o) * a + bounce);
     ctx.rotate(o.face * (Math.PI / 2 * a - bounce));
   };
-  return {
+  const view: FighterView = {
+    onLand: null,
+    burst(side, dir) { gone = side; pieces = null; kick = dir; shake = 1.2; quake = Math.max(quake, 0.8); punch = 1; },
     setPlayer(next, model) { id = next; puppet = model; },
     setRival(model) { dummy = model; if (model) other = model; lastX[1] = NaN; },
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'bolt') { shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.45); } else if (e.type === 'laser') shake = Math.max(shake, 0.45); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
     hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
     spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
-    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; fx.clean(); },
+    clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; gone = null; pieces = null; fx.clean(); },
     point(x, y) { pops.push({ x, y, t: 0 }); },
     render(f, foe, time, dt, shots = [], crates) {
       const solo = !!crates, alone = solo && !dummy;
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
       // Al noqueado se lo ve entero, acostado.
-      const ends = solo ? [f.x - 2.2, f.x + 2.2, ...(alone ? [] : [foe.x - 0.6, foe.x + 0.6])] : [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
+      const ends = solo ? [f.x - 2.2, f.x + 2.2, ...(alone ? [] : [foe.x - 0.6, foe.x + 0.6])] : [f, foe].flatMap((o, n) => (n === gone && pieces ? pieces.gibs.map(p => p.s.x) : o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
       const apart = high - low + 1.9; span = span ? span + (apart - span) * Math.min(1, dt * 5) : apart;
       punch = Math.max(0, punch - dt * 5.5); const top0 = solo ? f.y : Math.max(f.y, foe.y); tall += (Math.max(0, top0 - 0.7) - tall) * Math.min(1, dt * 9); // (en los saltos altos se aleja un poco, así se lo ve entero; en cada golpe se acerca un instante)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
-      let m: number, floor: number, lift = 0;
-      if (octagon && roof) {
+      let m: number, floor: number;
+      {
         const zoom = reducedMotion.matches || solo ? 1 : 1 + 0.045 * punch * punch;
         const frame = Math.max(1120, Math.min(1530, W / H * 740));
         // La escala abarca toda la simulación: cuerpos, distancias, sombras y golpes.
@@ -337,27 +355,10 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
           ctx.fillStyle = shade; ctx.fillRect(0, edge, W, H - edge);
         }
         if (!reducedMotion.matches) ringsideFlash(ctx, time, left, top, scale, bw / backdrop.naturalWidth);
-      } else {
-        const wide = W > H, zoom = reducedMotion.matches ? 1 : 1 + 0.045 * punch * punch;
-        m = Math.min(0.7 * zoom * H / (3.2 + tall * 0.6), 0.7 * zoom * W / 2.5, W / Math.max(apart, span));
-        floor = H * (wide ? 0.87 : 0.8);
-        const bh = Math.max(H * 1.3, W / (backdrop.naturalWidth / backdrop.naturalHeight) * 1.05), bw = bh * backdrop.naturalWidth / backdrop.naturalHeight, slack = Math.max(0, (bw * 3 - W) / 2) / m;
-        const follow = Math.min(1, dt * 5), want = Math.max(-slack, Math.min(slack, Math.max(-ARENA, Math.min(ARENA, (low + high) / 2)))); camX += (want - camX) * follow;
-        const margin = W / (2 * m) - 0.95;
-        camX = Math.max(-slack, Math.min(slack, Math.min(low + margin, Math.max(high - margin, camX))));
-        camY += (Math.max(0, top0 - 0.1) * 0.2 - camY) * Math.min(1, dt * 10);
-        const ground = 0.84;
-        lift = Math.min(camY * m, bh * 0.17, bh * ground - floor);
-        const left = (W - bw) / 2 - camX * m;
-        const top = floor - bh * ground + lift;
-        ctx.drawImage(backdrop, left, top, bw, bh);
-        // A los costados el escenario sigue, espejado: no se nota la unión.
-        for (const side of [-1, 1]) { const x = left + side * bw; if (x < W && x + bw > 0) { ctx.save(); ctx.translate(x + bw, 0); ctx.scale(-1, 1); ctx.drawImage(backdrop, -1, top, bw + 2, bh); ctx.restore(); } }
-        ctx.fillStyle = `rgba(5,8,20,${dim})`; ctx.fillRect(0, 0, W, H); // (más apagado que los personajes)
       }
       stepBlood(blood, dt, ARENA + 0.75); shake = Math.max(0, shake - dt * 2.6); const jolt = reducedMotion.matches ? 0 : shake * shake * 0.12 * m, jx = Math.sin(time * 91) * jolt, jy = Math.cos(time * 77) * jolt * 0.6;
-      const at = (o: { x: number }, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m + jx, floor + lift + jy); ctx.scale(m, -m); draw(); ctx.restore(); };
-      const all = alone ? [f] : [foe, f]; for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
+      const at = (o: { x: number }, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m + jx, floor + jy); ctx.scale(m, -m); draw(); ctx.restore(); };
+      const all = (alone ? [f] : [foe, f]).filter(o => gone === null || o !== (gone ? foe : f)); for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
       at({ x: 0 }, () => drawStains(ctx, blood));
       for (const o of all) at(o, () => {
         if (o.hurt === 'ko') {
@@ -391,7 +392,8 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         hotCtx.setTransform(1, 0, 0, 1, 0, 0); hotCtx.globalCompositeOperation = 'source-in'; hotCtx.fillStyle = '#fff3e0'; hotCtx.fillRect(0, 0, W, H);
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.max(0, Math.min(1, flash[n] / 0.11)) * 0.85; ctx.drawImage(hot, 0, 0); ctx.restore();
       };
-      const one = () => body(0, f, puppet, time), two = () => body(1, foe, other, time + 0.4);
+      const one = () => { if (gone !== 0) body(0, f, puppet, time); }, two = () => { if (gone !== 1) body(1, foe, other, time + 0.4); };
+      if (gone !== null) scatter(gone ? foe : f, gone ? other : puppet, dt);
       const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe) }];
       // El doble de daño: un resplandor pegado al contorno de la figura, por detrás (celeste El Duro; azul y a los saltos Karate Man y el que Thor electrocuta; negro Frankenstein).
       let lastT = new DOMMatrix(); const Q = 0.3, glowing = (o: Fighter, p: Puppet, t: number) => {
@@ -412,8 +414,9 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       };
       if (crates) at({ x: 0 }, () => drawCrates(ctx, crates));
       if (!alone) glowing(foe, other, time + 0.4); glowing(f, puppet, time);
-      at({ x: 0 }, () => fx.under(ctx, time, bodies));
+      at({ x: 0 }, () => fx.under(ctx, time, bodies)); if (gone !== null) parts(gone ? foe : f, gone ? other : puppet, at, false);
       if (alone) one(); else if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
+      if (gone !== null) parts(gone ? foe : f, gone ? other : puppet, at, true);
       fx.step(dt, shots, bodies); at({ x: 0 }, () => fx.over(ctx, time, bodies, shots));
       at({ x: 0 }, () => { drawBlood(ctx, blood); });
       if (pops.length) { for (const p of pops) p.t += dt; pops = pops.filter(p => p.t < 0.8); at({ x: 0 }, () => drawPops(ctx, pops)); }
@@ -426,4 +429,36 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
     resize(w, h, ratio) { W = canvas.width = Math.max(1, Math.round(w * ratio)); H = canvas.height = Math.max(1, Math.round(h * ratio)); },
     setBones(on) { bones = on; },
   };
+  // Los pedazos: el primer cuadro después de la explosión se arman con la pose que tenía tirado, y después vuelan solos.
+  function scatter(o: Fighter, p: Puppet, dt: number) {
+    const blood1 = characterOf(o.id).blood;
+    if (!pieces) {
+      const x = o.x + o.face * fallOffset(o), y = lift0(o), to = ([lx, ly]: [number, number]): [number, number] => [x - o.face * ly, y + o.face * lx], mid = lyingX(o);
+      pieces = newGibs(p.limbs(o).map(l => ({ ...l, a: to(l.a), b: to(l.b) })), mid, kick, ARENA + 0.2);
+      fx.event({ type: 'boom', kind: 'bigFire', x: mid, y: 0.55, size: 1.9 }, kick || 1);
+      for (const [dx, dir, force] of [[0.3, 1, 2], [-0.3, -1, 2], [0.6, 1, 1.4], [-0.6, -1, 1.4]] as const) splash(blood, mid + dx, 0.45, dir, blood1, force);
+      for (let i = 0; i < 110; i++) { const a = Math.random() * Math.PI, v = 3 + Math.random() * 6.5; drip(blood, mid + (Math.random() - 0.5), 0.35, Math.cos(a) * v, Math.sin(a) * v, blood1, 0.01 + 0.026 * Math.random() ** 2, -0.2 + Math.random() * 0.28); }
+    }
+    if (dt > 0) stepGibs(pieces, dt, (x, depth, speed, first) => {
+      for (let i = 0; i < Math.min(16, speed * 3); i++) drip(blood, x + (Math.random() - 0.5) * 0.2, 0.05, (Math.random() - 0.5) * speed * 0.9, Math.random() * speed * 0.42, blood1, 0.008 + 0.016 * Math.random(), depth + (Math.random() - 0.5) * 0.08);
+      if (first) { blood.stains.push({ x, y: depth, rx: 0.16 + 0.03 * speed, ry: 0.035, a: 0.95, blood: blood1, tone: 0, shine: true }); view.onLand?.(Math.min(1, speed / 9)); }
+    }, (x, y, vx, vy, depth) => { if (Math.random() < dt * 70) drip(blood, x, y + depth, vx * (0.2 + 0.5 * Math.random()) + Math.random() - 0.5, vy * (0.2 + 0.5 * Math.random()), blood1, 0.007 + 0.013 * Math.random(), depth); });
+  }
+  function parts(o: Fighter, p: Puppet, at: (o: { x: number }, draw: () => void) => void, front: boolean) {
+    const ctx = canvas.getContext('2d')!; if (!pieces) return; const kind = kindOf(o.id), metal = kind === 'robot' || kind === 'cyborg', c = BLOOD[characterOf(o.id).blood], list = pieces.gibs.filter(g => g.depth < -0.06 === front).sort((a, b) => b.depth - a.depth);
+    at({ x: 0 }, () => { for (const g of list) { const k = 1 / (1 + Math.max(0, g.s.y) * 1.2), w = (g.cut * Math.abs(Math.cos(g.s.a)) + 0.12) * 1.15; ctx.fillStyle = `rgba(2,4,10,${0.5 * k})`; ctx.beginPath(); ctx.ellipse(g.s.x, g.depth, w, 0.05, 0, 0, 7); ctx.fill(); } });
+    if (hot.width !== W || hot.height !== H) { hot.width = W; hot.height = H; }
+    for (const g of list) {
+      // Cada pedazo se dibuja aparte en la zona que ocupa, para que la sangre quede solo sobre él.
+      let box = [0, 0, 0, 0]; at({ x: 0 }, () => {
+        const T = ctx.getTransform(), r = (g.cut + 1.1 * growOf(o.id)) * T.a, cx = T.e + g.s.x * T.a, cy = T.f - (g.s.y + g.depth) * T.a; box = [Math.max(0, Math.floor(cx - r)), Math.max(0, Math.floor(cy - r)), Math.min(W, Math.ceil(cx + r)), Math.min(H, Math.ceil(cy + r))];
+        ctx.translate(g.s.x, g.s.y + g.depth); ctx.rotate(g.s.a - g.a0); ctx.translate(-g.x0, -g.y0); ctx.translate(o.x + o.face * fallOffset(o), lift0(o)); ctx.rotate(o.face * Math.PI / 2);
+        const [x0, y0, x1, y1] = box; if (x1 <= x0 || y1 <= y0) return; hotCtx.setTransform(1, 0, 0, 1, 0, 0); hotCtx.globalCompositeOperation = 'source-over'; hotCtx.globalAlpha = 1; hotCtx.clearRect(x0, y0, x1 - x0, y1 - y0); hotCtx.setTransform(ctx.getTransform()); hotCtx.imageSmoothingQuality = 'high';
+        p.gib(hotCtx, o, g.part, false); hotCtx.globalCompositeOperation = 'source-atop'; p.gore(hotCtx, o, 0.42); p.gib(hotCtx, o, g.part, true); hotCtx.globalCompositeOperation = 'source-over';
+      });
+      const [x0, y0, x1, y1] = box; if (x1 <= x0 || y1 <= y0) continue; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(hot, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); ctx.restore();
+    }
+    at({ x: 0 }, () => { for (const k of pieces!.chunks) if (k.depth < -0.06 === front) { ctx.save(); ctx.translate(k.x, k.y + k.depth); ctx.rotate(k.a); ctx.beginPath(); const n = 5 + k.shape % 3; for (let i = 0; i < n; i++) { const q = i / n * 6.2832, l = k.r * (0.65 + 0.5 * Math.abs(Math.sin(k.shape + i * 2.3))); ctx[i ? 'lineTo' : 'moveTo'](Math.cos(q) * l * 1.3, Math.sin(q) * l); } ctx.closePath(); ctx.fillStyle = metal ? ['#2b2f38', '#565d6b', '#8d96a6'][k.shape % 3] : c[k.shape % 2]; ctx.fill(); ctx.strokeStyle = metal ? '#0b0d12' : c[0]; ctx.lineWidth = 0.008; ctx.stroke(); ctx.fillStyle = metal ? '#d5dbe6' : c[2]; ctx.globalAlpha = 0.6; ctx.fillRect(-k.r * 0.4, k.r * 0.12, k.r * 0.6, k.r * 0.14); ctx.restore(); } });
+  }
+  return view;
 }

@@ -42,6 +42,7 @@ import frankUrl from './assets/fighters/frank.webp';
 import frank from './assets/fighters/frank.json';
 import thorUrl from './assets/fighters/thor.webp';
 import thor from './assets/fighters/thor.json';
+import type { GibPart } from './landFightersGibs';
 import { GROW, type CharacterId } from './landFighters';
 export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
 import { LEN, type Side, type Skeleton } from './landFightersRig';
@@ -220,12 +221,14 @@ export function settleLimbs(p: RobotPose, R: Robot, face: 1 | -1, time: number) 
   }
 }
 
-export interface RobotPuppet { draw: (ctx: CanvasRenderingContext2D, pose: RobotPose, face: 1 | -1, dt: number) => void }
+// `only`: dibuja nada más que ese pedazo (cuando explota).
+export interface RobotPuppet { draw: (ctx: CanvasRenderingContext2D, pose: RobotPose, face: 1 | -1, dt: number, only?: GibPart) => void }
 // `ctx` llega con el origen en el piso, en metros y con la Y para arriba.
 export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
   const ART = R.at;
   let sway = 0, swayV = 0, lastWaist: P | null = null, lastV: P = [0, 0];
-  return { draw(ctx, m, face, dt) {
+  return { draw(ctx, m, face, dt, only) {
+    const on = (p: GibPart) => !only || only === p, trunk = on('torso');
     // Lo que lleva en la espalda (lanzamisiles, alas) tiene peso: se mece cuando el cuerpo acelera o frena.
     if (dt > 0) {
       const v: P = lastWaist ? [(m.waist[0] - lastWaist[0]) / dt, (m.waist[1] - lastWaist[1]) / dt] : [0, 0], push = clamp((v[0] - lastV[0]) * 0.9 + (v[1] - lastV[1]) * 0.7, -500, 500);
@@ -376,26 +379,26 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
       ctx.drawImage(sheets.lit, sx, sy, w, h, x - pin[0], y - pin[1], W, H); ctx.restore();
     };
     const flap = () => { if (ART.flap) cloth('flap', ART.flap, onHips(ART.flap), m.hips * 0.6 + sway * 0.8); };
-    if (ART.cape) cloth('cape', ART.cape, onTorso(ART.cape), m.torso * 0.45 + sway * 1.3);
+    if (trunk) { if (ART.cape) cloth('cape', ART.cape, onTorso(ART.cape), m.torso * 0.45 + sway * 1.3);
     if (R.packs && ART.packF) piece(R.packs.far, ART.packF, onTorso(ART.packF), m.torso + sway * 0.8, 1, true); if (!R.packs?.over) packN();
-    if (ART.tail) piece('tail', ART.tail, onHips(ART.tail), m.hips + sway * 1.6); piece('skirt', ART.hipC, onHips(ART.hipC), m.hips + sway * 0.6);
-    arm(far, true); fore(far, true); pad(far, true, R.drawn ? 1 : 1.05);
-    if (shorts) { gusset(far); gusset(near); }
+    if (ART.tail) piece('tail', ART.tail, onHips(ART.tail), m.hips + sway * 1.6); piece('skirt', ART.hipC, onHips(ART.hipC), m.hips + sway * 0.6); }
+    if (on('armF')) { arm(far, true); fore(far, true); pad(far, true, R.drawn ? 1 : 1.05); }
+    if (!trunk) { /* (la cadera va con el torso) */ } else if (shorts) { gusset(far); gusset(near); }
     else if (R.soft && !R.solid) {
       const span = Math.abs(ART.hipN[0] - ART.hipF[0]);
       lining('pelvis', ART.hipC, onHips([ART.hipC[0], ART.hipC[1] + 54]), span * 0.78, 104, m.hips, false);
     }
-    leg(far, true); leg(near, false);
-    piece('torso', ART.waist, m.waist, m.torso); if (R === RED) { // el encastre del hombro, que se ve cuando el brazo se adelanta
+    if (on('legF')) leg(far, true); if (on('legN')) leg(near, false);
+    if (trunk) piece('torso', ART.waist, m.waist, m.torso); if (trunk && R === RED) { // el encastre del hombro, que se ve cuando el brazo se adelanta
       const c = onTorso([ART.shN[0] - 28, ART.shN[1] - 6]);
       for (const [r, inside, rim] of [[74, '#1a1517', '#050405'], [56, '#4a4346', '#0b090a'], [36, '#241e20', '#0b090a'], [17, '#7a7074', '#0b090a']] as const) {
         const g = ctx.createLinearGradient(c[0] - r * 0.6, c[1] + r, c[0] + r * 0.4, c[1] - r); g.addColorStop(0, inside === '#1a1517' ? '#5b1518' : '#8d8387'); g.addColorStop(0.5, inside); g.addColorStop(1, '#0d0a0b');
         ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = 5; ctx.stroke();
       }
-    } if (shorts) waistband(); else { if (!R.soft) flap(); piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips); if (R.soft) flap(); }
-    piece('head', ART.neck, onTorso(ART.neck), m.head); if (R.packs?.over) packN();
-    if (ART.hang) piece('hang', ART.hang, add(onTorso(ART.neck), rot(up(ART.hang, ART.neck), m.head)), m.torso * 0.25 + sway * 2.2); // las puntas de la vincha
-    arm(near, false); if (R.drawn) { fore(near, false); pad(near, false, 1); } else { pad(near, false, 1); fore(near, false); }
+    } if (!trunk) { /* nada */ } else if (shorts) waistband(); else { if (!R.soft) flap(); piece('pelvis', ART.hipC, onHips(ART.hipC), m.hips); if (R.soft) flap(); }
+    if (on('head')) piece('head', ART.neck, onTorso(ART.neck), m.head); if (trunk && R.packs?.over) packN();
+    if (on('head') && ART.hang) piece('hang', ART.hang, add(onTorso(ART.neck), rot(up(ART.hang, ART.neck), m.head)), m.torso * 0.25 + sway * 2.2); // las puntas de la vincha
+    if (on('armN')) { arm(near, false); if (R.drawn) { fore(near, false); pad(near, false, 1); } else { pad(near, false, 1); fore(near, false); } }
     ctx.restore();
   } };
 }

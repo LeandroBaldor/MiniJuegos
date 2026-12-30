@@ -6,7 +6,7 @@ import { TouchGrips } from './TouchGrips';
 import { pixelRatio } from './fitScreen';
 import { padKey, useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
-import { POWERS, POWER_WAIT, characterOf, isKick, isPower, kindOf, noFighterInput, type CharacterId, type FighterInput, type StageId } from './landFighters';
+import { POWERS, POWER_WAIT, characterOf, isKick, isPower, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { POWER_TEXT, type PowerEvent } from './landFightersPowers';
 import { COUNT_AT, DAMAGE, FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
@@ -14,7 +14,7 @@ import type { FighterView } from './landFightersView';
 import { FACES } from './landFightersPics';
 import { hushLof, keepLofPower, lofCountReady, panLofVoice, playLofBell, playLofCount, playLofFall, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, playLofVoice, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
 
-export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; stage: StageId; title: string; labels: [string, string] }
+export interface FightSetup { n: number; ids: [CharacterId, CharacterId]; two: boolean; level: number; title: string; labels: [string, string] }
 export interface FightResult { winner: Side; how: NonNullable<Match['how']>; hp: [number, number]; hits: [number, number]; round: number }
 type Act = keyof FighterInput;
 type Owner = readonly [Side, Act];
@@ -48,7 +48,7 @@ export function Controls({ two }: { two: boolean }) {
 }
 
 export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: FightResult) => void; onExit: () => void }) {
-  const { ids, two, level, stage, title, labels } = setup;
+  const { ids, two, level, title, labels } = setup;
   const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null);
   const match = useMemo(() => newMatch(ids), [ids]);
   const input = useRef<[FighterInput, FighterInput]>([noFighterInput(), noFighterInput()]);
@@ -67,7 +67,8 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
     preloadLofSounds(); preloadLofVoices(ids); let frame = 0, gone = false, clean = () => {}; const ai = newAi(level);
     void import('./landFightersView').then(async ({ createFighterView }) => {
       const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
-      const v: FighterView = await createFighterView(canvas, ids[0], ids[1], stage); if (gone) return;
+      const v: FighterView = await createFighterView(canvas, ids[0], ids[1]); if (gone) return;
+      v.onLand = force => { if (!gone) { playLofFall(0.35 + 0.5 * force); playLofSplash(0.6); } };
       const panOf = (s: Side) => (match.f[s].x === match.f[s ? 0 : 1].x ? (s ? 1 : -1) : match.f[s].x < match.f[s ? 0 : 1].x ? -1 : 1); // la voz sale del lado donde está parado: -1 izquierda, 1 derecha
       const size = () => v.resize(el.clientWidth, el.clientHeight, Math.min(pixelRatio(touch ? 1.5 : 2), 2200 / Math.max(1, el.clientWidth)));
       size(); const ro = new ResizeObserver(size); ro.observe(el);
@@ -94,14 +95,16 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'hit') {
           const force = Math.max(0.55, Math.min(2, (e.ko ? 5.6 : e.damage / DAMAGE) / 3.6));
           v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force }); playLofHit(metal(e.side), force); playLofSplash(force); if (kinds[e.side] === 'human' || kinds[e.side] === 'cyborg') playLofPain(panOf(e.side)); setHurt(h => (e.side ? [h[0], h[1] + 1] : [h[0] + 1, h[1]]));
-        } else if (e.type === 'ko') { say('K.O.', 'ko', `${name(e.side ? 0 : 1)} noqueó a ${name(e.side)}`); crowd = 0.75; }
+        } else if (e.type === 'jolt') { v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.7, side: e.side }); playLofHit(metal(e.side), 0.7); playLofSplash(0.7); }
+        else if (e.type === 'burst') { v.burst(e.side, e.dir); playLofPower('boom-bigFire', e.side); playLofSplash(2); playLofHit(metal(e.side), 2); crowd = 0.9; setBanner(b => (b?.kind === 'ko' ? null : b)); }
+        else if (e.type === 'ko') { say('K.O.', 'ko', `${name(e.side ? 0 : 1)} noqueó a ${name(e.side)}`); crowd = 0.75; }
         else if (e.type === 'warning') playLofBell(1);
         else if (e.type === 'bell') { playLofBell(3); if (match.phase === 'break') { const [a, b] = [percent(match.hp[0]), percent(match.hp[1])]; say(`FIN DEL ROUND ${match.round}`, 'end', match.round < ROUNDS ? `${name(0)} ${a}% · ${name(1)} ${b}%` : '¡Empate! Se define en el round de oro'); } }
         else if (e.type === 'over' && match.how === 'points') { say('¡TIEMPO!', 'end', `Gana ${name(e.winner)} con ${percent(match.hp[e.winner])}% de energía`); crowd = 0.75; }
       };
       const advance = (dt: number) => {
-        // el golpe final, en cámara lenta
-        const slow = match.phase === 'over' && match.how !== 'points' && match.phaseT < 0.5 ? 0.35 : 1; dt *= slow; time += dt; left += dt;
+        // el golpe final y la explosión, en cámara lenta
+        const slow = match.phase === 'over' && match.how !== 'points' && (match.phaseT < 0.5 || (match.finish?.burst != null && match.phaseT - match.finish.burst < 0.4)) ? 0.35 : 1; dt *= slow; time += dt; left += dt;
         while (left >= STEP) {
           left -= STEP; const got = ([0, 1] as const).map(s => { const i = { ...input.current[s] }; for (const a of tapped.current[s]) i[a] = true; tapped.current[s].clear(); return i; }) as [FighterInput, FighterInput];
           if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock, threat: match.shots.some(s => s.side === 0 && !s.stuck) }, STEP);
@@ -122,7 +125,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       };
       if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
         match, view: v, fighter: () => match.f[0], foe: () => match.f[1], hold: (a: Act, on: boolean, side: Side = 0) => { input.current[side][a] = on; if (on) tapped.current[side].add(a); },
-        manual: () => cancelAnimationFrame(frame), step: (s: number) => { for (let t = 0; t < s - 1e-6; t += 1 / 60) v.render(match.f[0], match.f[1], time, advance(1 / 60), match.shots); },
+        manual: () => cancelAnimationFrame(frame), step: (s: number, every = 1) => { let n = 0, real = 0; for (let t = 0; t < s - 1e-6; t += 1 / 60) { real += advance(1 / 60); if (++n % every === 0) { v.render(match.f[0], match.f[1], time, real, match.shots); real = 0; } } }, // (`every`: dibuja uno de cada tantos cuadros)
       };
       const from = performance.now(); while (!lofCountReady() && performance.now() - from < 2500) await new Promise(r => setTimeout(r, 60)); // (que el primer conteo ya esté cargado)
       if (gone) { ro.disconnect(); clearInterval(timer); return; }
@@ -130,7 +133,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       clean = () => { ro.disconnect(); clearInterval(timer); };
     }).catch(() => { if (!gone) setState('error'); });
     return () => { gone = true; cancelAnimationFrame(frame); keepLofPower(0, false); keepLofPower(1, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
-  }, [ids, level, match, stage, two, touch]);
+  }, [ids, level, match, two, touch]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -172,7 +175,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       <div className="lof-tools"><button type="button" className="lof-pause" aria-label={state === 'paused' ? 'Seguir' : 'Pausa'} onClick={e => { e.currentTarget.blur(); togglePause(); }}>{state === 'paused' ? '▶' : '❚❚'}</button><button type="button" className="runner-back lof-pause" aria-label="Salir al menú" title="Salir al menú" onClick={onExit}>⌂</button></div>
     </div>
     <div className="runner-stage lof-stage" ref={stageRef}>
-      <canvas ref={canvasRef} className="lof-canvas" role="img" aria-label={`${characterOf(ids[0]).name} contra ${characterOf(ids[1]).name} en el ${stage === 'hangar' ? 'hangar' : 'octágono'}`} data-testid="lof-canvas" />
+      <canvas ref={canvasRef} className="lof-canvas" role="img" aria-label={`${characterOf(ids[0]).name} contra ${characterOf(ids[1]).name} en el octágono`} data-testid="lof-canvas" />
       {banner && state !== 'loading' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando la pelea…</h2></div></div>}
       {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}

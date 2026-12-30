@@ -1,6 +1,7 @@
 // Land of Fighters: la pelea. Tres rounds de un minuto con una sola barra de energía por luchador (de 100% para abajo).
 // Los golpes bajan la energía hasta el 10%; ahí queda a un golpe del K.O. Si nadie cae, gana el que tiene más energía; si
 // terminan iguales hay un round de oro: el primero que pega, gana.
+import { finished, newFinish, stepFinish, type Finish } from './landFightersFinish';
 import { stepPowers, type Shot, type ShotKind, type Wound } from './landFightersPowers';
 import { buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isPower, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
 
@@ -11,7 +12,7 @@ export const DAMAGE = 0.45;
 export const COUNT_AT = 1, COUNT = [0.06, 1.15, 2.05, 2.86] as const, INTRO_T = COUNT_AT + 3.8;
 // Las voces: cada luchador habla cada 15 segundos, turnándose para no pisarse (TALK_AT: la primera vez de cada uno).
 export const TALK_EVERY = 15, TALK_AT = [2, 9.5] as const;
-export const BREAK_T = 3.4, KO_T = 4, POINTS_T = 3.6;
+export const BREAK_T = 3.4, POINTS_T = 3.6;
 const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55, BLOCKED = 0.12, BLOCKED_POWER = 0.3, PACE = 0.72, SLAM_DOWN = 0.32; // (PACE: metros por paso; SLAM_DOWN: cuándo empieza a bajar el brazo después del gancho)
 
 export type Side = 0 | 1;
@@ -23,6 +24,7 @@ export type MatchEvent =
   | { type: 'hit'; side: Side; move: Move; x: number; y: number; dir: number; damage: number; ko: boolean; soft?: boolean } // side: el que lo recibe. soft: lo lastima sin moverlo
   | { type: 'shot'; side: Side; kind: ShotKind; x: number; y: number } | { type: 'boom'; kind: ShotKind; x: number; y: number; size: number } | { type: 'stick'; side: Side; x: number; y: number }
   | { type: 'quake'; side: Side; x: number } | { type: 'buff' | 'leap' | 'flame' | 'laser' | 'shock'; side: Side } | { type: 'bolt'; side: Side; x: number; y: number } // (shock: el que quedó electrocutado)
+  | { type: 'jolt' | 'burst'; side: Side; x: number; y: number; dir: number } // el remate: un impacto en el cuerpo tirado, y cuando explota en partes
   | { type: 'danger'; side: Side } | { type: 'ko'; side: Side } | { type: 'over'; winner: Side };
 export interface Match {
   f: [Fighter, Fighter]; hp: [number, number];
@@ -33,12 +35,13 @@ export interface Match {
   stop: number; // el instante congelado de cada golpe
   chain: [{ n: number; t: number }, { n: number; t: number }]; safe: [number, number]; // no se puede encerrar a alguien pegándole sin parar
   shots: Shot[]; spent: [number, number]; // lo que está volando; y qué ataque lo dejó en el 10% (ese mismo no puede noquearlo)
+  finish: Finish | null; // el remate después del K.O.
   events: MatchEvent[];
 }
 export function newMatch(ids: [CharacterId, CharacterId]): Match {
   const m: Match = {
     f: [newFighter(ids[0]), newFighter(ids[1])], hp: [FULL, FULL], round: 1, golden: false, clock: ROUND_TIME, phase: 'intro', phaseT: 0, winner: null, how: null,
-    hits: [0, 0], stop: 0, chain: [{ n: 0, t: 0 }, { n: 0, t: 0 }], safe: [0, 0], shots: [], spent: [-1, -1], events: [{ type: 'round', round: 1, golden: false }],
+    hits: [0, 0], stop: 0, chain: [{ n: 0, t: 0 }, { n: 0, t: 0 }], safe: [0, 0], shots: [], spent: [-1, -1], finish: null, events: [{ type: 'round', round: 1, golden: false }],
   };
   corners(m); return m;
 }
@@ -114,9 +117,8 @@ function finish(m: Match, winner: Side, how: NonNullable<Match['how']>) {
     loser.move = null; loser.want = null; loser.duck = false; loser.guard = false;
     loser.hurt = 'ko'; loser.hurtT = 0; loser.vx = 0; loser.dash = 0;
   }
-  m.winner = winner; m.how = how; m.phase = 'over'; m.phaseT = 0; m.events.push({ type: 'over', winner }); }
-export const overTime = (m: Match) => (m.how === 'points' ? POINTS_T : KO_T);
-export const isDone = (m: Match) => m.phase === 'over' && m.phaseT >= overTime(m);
+  m.finish = how === 'points' ? null : newFinish(); m.winner = winner; m.how = how; m.phase = 'over'; m.phaseT = 0; m.events.push({ type: 'over', winner }); }
+export const isDone = (m: Match) => m.phase === 'over' && (m.how === 'points' ? m.phaseT >= POINTS_T : finished(m));
 
 export function stepMatch(m: Match, inputs: [FighterInput, FighterInput], dt: number) {
   if (m.stop > 0) { m.stop -= dt; return; }
@@ -136,16 +138,17 @@ export function stepMatch(m: Match, inputs: [FighterInput, FighterInput], dt: nu
     if (m.round >= ROUNDS) m.golden = true;
     m.round++; m.clock = ROUND_TIME; m.phase = 'intro'; m.phaseT = 0; m.safe = [0, 0]; corners(m); m.events.push({ type: 'round', round: m.round, golden: m.golden });
   }
-  if (m.phase === 'over' && m.winner !== null && was < 0.9 && m.phaseT >= 0.9) { const w = m.f[m.winner]; w.move = null; w.want = null; w.duck = false; w.hurt = 'win'; w.hurtT = 0; w.vx = 0; }
   for (const s of [0, 1] as const) { m.safe[s] = Math.max(0, m.safe[s] - dt); m.chain[s].t = Math.max(0, m.chain[s].t - dt); }
   const on = m.phase === 'fight', before = [m.f[0].count.punch + m.f[0].count.kick, m.f[1].count.punch + m.f[1].count.kick];
   const was2 = m.f.map(f => ({ x: f.x, walked: f.walked, phase: f.phase, jumps: f.count.jump, slam: f.move === 'slam' ? f.moveT : -1 })), moveT = m.f.map(f => (isPower(f.move) ? f.moveT : -1)) as [number, number];
-  for (const s of [0, 1] as const) stepFighter(m.f[s], on ? inputs[s] : noFighterInput(), dt, m.f[s ? 0 : 1]);
+  const last = m.finish ? stepFinish(m, dt) : null;
+  for (const s of [0, 1] as const) { const boss = last && s === m.winner; stepFighter(m.f[s], on ? inputs[s] : boss ? last.input : noFighterInput(), dt, boss ? last.aim : m.f[s ? 0 : 1]); }
   for (const s of [0, 1] as const) { // los pasos y los saltos, para los sonidos
     const f = m.f[s], w = was2[s]; if (f.phase === 'ground' && Math.floor(f.walked / PACE) !== Math.floor(w.walked / PACE)) m.events.push({ type: 'step', side: s, soft: false });
     if (w.phase === 'air' && f.phase === 'land') m.events.push({ type: 'step', side: s, soft: true });
     if (f.count.jump > w.jumps) m.events.push({ type: 'jump', side: s });
   }
+  const w = m.winner; if (last && w !== null && m.f[w].move && m.f[w].count.punch + m.f[w].count.kick > before[w]) m.events.push({ type: 'swing', side: w, move: m.f[w].move! });
   if (!on) { stepPowers(m, moveT, dt, wound); return; }
   for (const s of [0, 1] as const) { const f = m.f[s]; if (f.move && f.move !== 'slam' && f.count.punch + f.count.kick > before[s]) m.events.push({ type: 'swing', side: s, move: f.move }); if (f.move === 'slam' && was2[s].slam < SLAM_DOWN && f.moveT >= SLAM_DOWN) m.events.push({ type: 'swing', side: s, move: 'slam' }); } // (el del brazo que baja suena cuando baja)
   // Los dos golpes se miran antes de aplicarlos: si pegan a la vez, reciben los dos.

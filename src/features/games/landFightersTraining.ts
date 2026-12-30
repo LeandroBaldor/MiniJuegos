@@ -191,7 +191,7 @@ export function stepTraining(t: Training, input: FighterInput, dt: number) {
   } else if (t.phase === 'fight') {
     if (Math.floor((was - TALK_AT[0]) / TALK_EVERY) < Math.floor((t.phaseT - TALK_AT[0]) / TALK_EVERY)) t.events.push({ type: 'talk' });
     const old = t.clock; if (t.timed) t.clock = Math.max(0, t.clock - dt); if (old > 10 && t.clock <= 10) t.events.push({ type: 'warning' });
-    if (t.clock <= 0) { t.events.push({ type: 'bell' }); t.phaseT = 0; t.shots = []; t.phase = t.round < ROUNDS ? 'break' : 'over'; if (t.phase === 'over') { getUp(t); t.f.move = null; t.f.hurt = 'win'; t.f.hurtT = 0; t.f.vx = 0; t.events.push({ type: 'over' }); } }
+    if (t.clock <= 0) { t.events.push({ type: 'bell' }); t.phaseT = 0; t.shots = []; t.phase = t.round < ROUNDS ? 'break' : 'over'; if (t.phase === 'over') { getUp(t); t.f.move = null; t.f.vx = 0; t.events.push({ type: 'over' }); } }
   } else if (t.phase === 'break' && t.phaseT >= BREAK_T) { // el round siguiente arranca con el piso limpio
     const { id, count, charge, volley } = t.f; t.f = { ...newFighter(id), count, charge, volley }; if (t.foe) t.foe = { ...newFighter(t.foe.id), x: 2, face: -1 }; t.crates = []; t.world = newWorld(); t.round++; t.clock = ROUND_TIME; t.phase = 'intro'; t.phaseT = 0; t.next = 0; t.fallen = 0; t.events.push({ type: 'round', round: t.round });
   }

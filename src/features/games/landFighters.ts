@@ -6,38 +6,35 @@
 export type Blood = 'red' | 'yellow' | 'green' | 'black' | 'violet';
 export type CharacterId = 'red' | 'f11' | 'tony' | 'champ' | 'mantis' | 'karate' | 'inferno' | 'duro' | 'ninja' | 'cyborg' | 'dracula' | 'verde' | 'shark' | 'mutante' | 'ranger' | 'spider' | 'destroyer' | 'dragon' | 'frank' | 'thor';
 export const CHARACTERS: { id: CharacterId; name: string; text: string; step: number; body: number; blood: Blood; power: number; speed: number; reach: [number, number]; color: string }[] = [
-  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 1.09, body: 0.71, blood: 'yellow', power: 1.09, speed: 0.9, reach: [1.25, 1.22], color: '#ef4444' },
-  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.42, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
-  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 1.08, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
-  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.33, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
-  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.32, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
-  { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44, blood: 'red', power: 1.4, speed: 1.1, reach: [0.98, 1.13], color: '#e2e8f0' },
-  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 1.4, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
-  { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44, blood: 'red', power: 1.3, speed: 1.06, reach: [1.01, 1.15], color: '#fb7185' },
-  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 1.2, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
-  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1.15, body: 0.6, blood: 'yellow', power: 1.04, speed: 0.94, reach: [1.25, 1.3], color: '#a855f7' },
-  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.52, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
-  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 1.17, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
-  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1.15, body: 0.6, blood: 'red', power: 0.86, speed: 0.95, reach: [1.3, 1.33], color: '#60a5fa' },
-  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1.2, body: 0.67, blood: 'violet', power: 0.72, speed: 0.9, reach: [1.43, 1.42], color: '#c084fc' },
-  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.66, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
-  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1.15, body: 0.62, blood: 'green', power: 0.97, speed: 1.02, reach: [1.22, 1.32], color: '#f97316' },
+  { id: 'red', name: 'Red Destroyer', text: 'Robot · pesado y fuerte', step: 1.09, body: 0.71, blood: 'yellow', power: 1.56, speed: 0.9, reach: [1.25, 1.22], color: '#ef4444' },
+  { id: 'f11', name: 'F11-800', text: 'Robot · alado y filoso', step: 0.95, body: 0.58, blood: 'yellow', power: 1.2, speed: 0.98, reach: [1.09, 1.09], color: '#84e02c' },
+  { id: 'tony', name: 'Tony', text: 'Muay thai · rápido', step: 1, body: 0.43, blood: 'red', power: 0.8, speed: 1.12, reach: [0.99, 1.14], color: '#f43f5e' },
+  { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 0.96, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
+  { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.09, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
+  { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44, blood: 'red', power: 1.24, speed: 1.1, reach: [0.98, 1.13], color: '#e2e8f0' },
+  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 1.09, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
+  { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44, blood: 'red', power: 1.22, speed: 1.06, reach: [1.01, 1.15], color: '#fb7185' },
+  { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 0.95, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
+  { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1.15, body: 0.6, blood: 'yellow', power: 1.62, speed: 0.94, reach: [1.25, 1.3], color: '#a855f7' },
+  { id: 'dracula', name: 'Drácula', text: 'Vampiro · con capa', step: 1, body: 0.5, blood: 'black', power: 1.09, speed: 1, reach: [1.08, 1.12], color: '#e11d48' },
+  { id: 'verde', name: 'Green Ninja', text: 'Ninja · camuflado', step: 1, body: 0.44, blood: 'red', power: 0.86, speed: 1.12, reach: [1.08, 1.11], color: '#65a30d' },
+  { id: 'shark', name: 'Evil Shark', text: 'Tiburón · con pinches', step: 1.15, body: 0.6, blood: 'red', power: 1.22, speed: 0.95, reach: [1.3, 1.33], color: '#60a5fa' },
+  { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1.2, body: 0.67, blood: 'violet', power: 1.06, speed: 0.9, reach: [1.43, 1.42], color: '#c084fc' },
+  { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.22, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
+  { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1.15, body: 0.62, blood: 'green', power: 1.46, speed: 1.02, reach: [1.22, 1.32], color: '#f97316' },
   // Los del 29/12/2026: el mismo tamaño y las mismas habilidades que Red Destroyer, Black Ninja, Mutante X y Champ (pedido del usuario); después pidió más grandes a Black Destroyer (10%), Frankenstein (15%) y Thor (10%).
-  { id: 'destroyer', name: 'Black Destroyer', text: 'Robot · cuatro ametralladoras', step: 1.2, body: 0.78, blood: 'yellow', power: 1.09, speed: 0.9, reach: [1.38, 1.34], color: '#b91c1c' },
-  { id: 'dragon', name: 'Dragón Dorado', text: 'Samurái · fuego de dragón', step: 1, body: 0.44, blood: 'red', power: 1.2, speed: 1.12, reach: [1.09, 1.12], color: '#fbbf24' },
-  { id: 'frank', name: 'Frankenstein', text: 'Monstruo · puro remiendo', step: 1.38, body: 0.77, blood: 'green', power: 0.72, speed: 0.9, reach: [1.64, 1.63], color: '#a3b84a' },
-  { id: 'thor', name: 'Thor', text: 'Dios · del trueno', step: 1.1, body: 0.58, blood: 'red', power: 1.33, speed: 0.92, reach: [1.21, 1.25], color: '#38bdf8' },
+  { id: 'destroyer', name: 'Black Destroyer', text: 'Robot · cuatro ametralladoras', step: 1.2, body: 0.78, blood: 'yellow', power: 1.56, speed: 0.9, reach: [1.38, 1.34], color: '#b91c1c' },
+  { id: 'dragon', name: 'Dragón Dorado', text: 'Samurái · fuego de dragón', step: 1, body: 0.44, blood: 'red', power: 0.95, speed: 1.12, reach: [1.09, 1.12], color: '#fbbf24' },
+  { id: 'frank', name: 'Frankenstein', text: 'Monstruo · puro remiendo', step: 1.38, body: 0.77, blood: 'green', power: 1.06, speed: 0.9, reach: [1.64, 1.63], color: '#a3b84a' },
+  { id: 'thor', name: 'Thor', text: 'Dios · del trueno', step: 1.1, body: 0.58, blood: 'red', power: 0.96, speed: 0.92, reach: [1.21, 1.25], color: '#38bdf8' },
 ];
 // Los que el usuario pidió agrandar, comparados con su dibujo original (`step`, `body` y `reach` ya están con ese tamaño).
 export const GROW: Partial<Record<CharacterId, number>> = { red: 1.15, cyborg: 1.15, shark: 1.15, spider: 1.15, mutante: 1.2, destroyer: 1.265, frank: 1.38, thor: 1.1 };
 export const growOf = (id: CharacterId) => GROW[id] ?? 1;
-// Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
 // Qué es cada uno, para los sonidos: los robots y los cyborgs son de metal; los humanos y los cyborgs gritan.
 export type Kind = 'human' | 'cyborg' | 'robot' | 'creature';
 const KINDS: Record<CharacterId, Kind> = { red: 'robot', f11: 'robot', cyborg: 'cyborg', ranger: 'cyborg', tony: 'human', champ: 'human', karate: 'human', duro: 'human', ninja: 'human', verde: 'human', mantis: 'creature', inferno: 'creature', dracula: 'creature', shark: 'creature', mutante: 'creature', spider: 'creature', destroyer: 'robot', dragon: 'human', frank: 'creature', thor: 'human' };
 export const kindOf = (id: CharacterId): Kind => KINDS[id];
-export type StageId = 'octagono' | 'hangar';
-export const STAGES: { id: StageId; name: string; dim: number }[] = [{ id: 'octagono', name: 'Octágono', dim: 0.06 }, { id: 'hangar', name: 'Hangar', dim: 0.3 }];
 export type Move = 'jab' | 'upper' | 'kick' | 'jumpKick' | 'airPunch' | 'airKick' | 'lowJab' | 'lowCross' | 'lowKick' | 'flipKick' | 'slam' | 'dropKick' | Power;
 // El ataque especial de cada uno, con la tecla C (la lógica está en landFightersPowers.ts).
 export type Power = 'missiles' | 'barrage' | 'firePunches' | 'stomp' | 'mouthSpikes' | 'electric' | 'bigFire' | 'aura' | 'starPunches' | 'flame' | 'bats' | 'torpedo' | 'acid' | 'grenades' | 'chestSpikes' | 'laser' | 'fireDragon' | 'darkAura' | 'thunder';
@@ -100,8 +97,8 @@ export const HITS: Record<Move, { damage: number; push: number; stun: number; y:
   bats: { damage: 3.3, push: 1, stun: 0.3, y: 1.3, lift: 2.4 }, torpedo: { damage: 12.5, push: 7.5, stun: 1.1, y: 1.1, lift: 3.6 }, acid: { damage: 1.8, push: 0.9, stun: 0.3, y: 1.3, lift: 2.2 }, grenades: { damage: 3.9, push: 1.6, stun: 0.4, y: 1.1, lift: 4 }, chestSpikes: { damage: 3.3, push: 1.1, stun: 0.3, y: 1.3, lift: 2.4 },
   laser: { damage: 2.8, push: 0.5, stun: 0.3, y: 1.3, lift: 2.8 }, fireDragon: { damage: 18, push: 6.5, stun: 1.1, y: 1.2, lift: 4 }, darkAura: { damage: 0, push: 0, stun: 0, y: 1 }, thunder: { damage: 3.2, push: 0.2, stun: 0.4, y: 1.4 },
 };
-// Cómo quedó: golpeado arriba o abajo, golpeado con la guardia alta (bloqueó), noqueado o festejando.
-export type Hurt = 'high' | 'low' | 'block' | 'ko' | 'win';
+// Cómo quedó: golpeado arriba o abajo, golpeado con la guardia alta (bloqueó) o noqueado.
+export type Hurt = 'high' | 'low' | 'block' | 'ko';
 export interface Fighter {
   id: CharacterId; x: number; y: number; vx: number; vy: number;
   face: 1 | -1; // para dónde mira: siempre hacia el rival
@@ -139,7 +136,12 @@ export const isKick = (m: Move) => m === 'kick' || m === 'jumpKick' || m === 'ai
 export const isSpecial = (m: Move): m is Special => m === 'flipKick' || m === 'slam' || m === 'dropKick';
 export const isLow = (m: Move) => m === 'lowJab' || m === 'lowCross' || m === 'lowKick';
 
-function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.landed = false; if (move === 'upper' || move === 'lowCross') f.vx = f.face * 2.2; f.count[isKick(move) ? 'kick' : 'punch']++; }
+// Los humanos y los de baja estatura se deslizan enteros hacia adelante en cada piña del piso, para llegar más lejos (pedido del
+// usuario). SLIDE_V: con qué velocidad salen; SLIDE: cuánto avanzan antes de pegar, en metros.
+const SLIDE_V = 5.2; export const SLIDE = 0.5;
+export const slides = (id: CharacterId) => kindOf(id) === 'human' || growOf(id) === 1;
+export const isPunch = (m: Move | null) => m === 'jab' || m === 'upper' || m === 'lowJab' || m === 'lowCross';
+function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.landed = false; if (isPunch(move) && slides(f.id)) f.vx = f.face * SLIDE_V; else if (move === 'upper' || move === 'lowCross') f.vx = f.face * 2.2; f.count[isKick(move) ? 'kick' : 'punch']++; }
 
 // Recibe un golpe: se corta lo que estaba haciendo y sale para atrás. `dir`: para dónde lo empujan.
 export function hurtFighter(f: Fighter, kind: Hurt, dir: number, push: number, stun: number, lift = 0) {
@@ -166,8 +168,8 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
     f.tapped = 0;
   }
   f.prev = { ...real };
-  if (f.hurt) { f.hurtT += dt; if (f.hurt !== 'ko' && f.hurt !== 'win' && f.hurtT >= f.stun) f.hurt = null; }
-  const hurt = !!f.hurt, input = hurt ? noFighterInput() : real, down = hurt ? f.duck && f.hurt !== 'win' : input.down; // (golpeado no puede hacer nada)
+  if (f.hurt) { f.hurtT += dt; if (f.hurt !== 'ko' && f.hurtT >= f.stun) f.hurt = null; }
+  const hurt = !!f.hurt, input = hurt ? noFighterInput() : real, down = hurt ? f.duck : input.down; // (golpeado no puede hacer nada)
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const fighter = characterOf(f.id), build = buildOf(fighter.body);
   const special = specialOf(f.id), pace = fighter.speed * build.pace, moveDt = dt * (isPower(f.move) ? 1 : build.tempo);
@@ -203,7 +205,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (f.want && (f.want.t -= dt) <= 0) f.want = null;
 
   // El gancho despega cuando sube el puño.
-  if (f.move === 'upper' && f.phase !== 'air' && f.moveT >= LEAP_AT && f.moveT - moveDt < LEAP_AT) { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vy = UPPER_V * build.jump; f.vx = f.face * 1.3; }
+  if (f.move === 'upper' && f.phase !== 'air' && f.moveT >= LEAP_AT && f.moveT - moveDt < LEAP_AT) { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vy = UPPER_V * build.jump; f.vx = f.face * (slides(f.id) ? 2.4 : 1.3); }
   // Los especiales: la vuelta y la patada con las dos piernas también juntan impulso antes de despegar.
   for (const [move, at, v] of [['flipKick', 0.07, 6.2], ['dropKick', 0.06, 4.9]] as const) if (f.move === move && f.phase !== 'air' && f.moveT >= at && f.moveT - moveDt < at) { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vy = v; }
   if ((f.move === 'flipKick' || f.move === 'dropKick') && f.moveT >= MOVES[f.move].hit + 0.06 && f.moveT - moveDt < MOVES[f.move].hit + 0.06) f.vx = -f.face * 1.1; // (cae un poco más atrás)

@@ -1,13 +1,13 @@
 // Land of Fighters: el Mundial, igual que el de Kombat Penales. 16 luchadores en un cuadro de octavos, cuartos, semifinal y
 // final, con los cruces sorteados al azar (de los 20, entran los de las personas y el resto al azar). Pueden jugar hasta 8 personas, cada una con su luchador, y nunca se cruzan en
 // octavos. Las peleas con alguna persona se juegan de a una, de arriba a abajo; las demás se simulan.
-import { CHARACTERS, characterOf, type CharacterId, type StageId } from './landFighters';
+import { CHARACTERS, characterOf, type CharacterId } from './landFighters';
 
 export const CUP_ROUNDS = ['Octavos de final', 'Cuartos de final', 'Semifinal', 'Final'] as const;
 export const MAX_CUP_PLAYERS = 8;
 // sa y sb: la energía con la que terminó cada uno (0 = noqueado). w: quién ganó.
 export interface CupMatch { a: CharacterId; b: CharacterId; sa: number | null; sb: number | null; w: CharacterId | null }
-export interface FightersCup { humans: CharacterId[]; rounds: CupMatch[][]; stages: StageId[]; champion: CharacterId | null }
+export interface FightersCup { humans: CharacterId[]; rounds: CupMatch[][]; champion: CharacterId | null }
 export type Score = { score: [number, number]; winner: 0 | 1 };
 
 const shuffle = <T,>(list: T[], rand: () => number) => list.map(x => [x, rand()] as const).sort((x, y) => x[1] - y[1]).map(x => x[0]);
@@ -20,8 +20,7 @@ export function newCup(players: CharacterId[], rand: () => number = Math.random)
   humans.forEach((h, i) => { slots[games[i] * 2 + (rand() < 0.5 ? 0 : 1)] = h; });
   const cpus = shuffle(CHARACTERS.map(c => c.id).filter(c => !humans.includes(c)), rand);
   for (let i = 0; i < 16; i++) slots[i] ??= cpus.pop()!;
-  const stage = (): StageId => (rand() < 0.5 ? 'hangar' : 'octagono');
-  return { humans, rounds: [Array.from({ length: 8 }, (_, i) => fresh(slots[i * 2]!, slots[i * 2 + 1]!))], stages: [stage(), stage(), stage(), 'octagono'], champion: null };
+  return { humans, rounds: [Array.from({ length: 8 }, (_, i) => fresh(slots[i * 2]!, slots[i * 2 + 1]!))], champion: null };
 }
 // La próxima pelea de personas de esa fase, con la persona a la izquierda (si son dos, la de arriba del cuadro).
 export function nextHumanMatch(cup: FightersCup, round: number) {

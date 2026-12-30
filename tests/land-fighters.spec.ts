@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const BASE = '/MiniJuegos/';
 interface F { id: string; x: number; duck: boolean; guard: boolean; move: string | null; hurt: string | null; count: { punch: number; kick: number; jump: number } }
-type Dev = { __lof: { match: { f: [F, F]; hp: [number, number]; phase: string; round: number; clock: number; golden: boolean; safe: [number, number] }; manual: () => void; step: (s: number) => void; hold: (a: string, on: boolean, side?: number) => void } };
+type Dev = { __lof: { match: { f: [F, F]; hp: [number, number]; phase: string; round: number; clock: number; golden: boolean; safe: [number, number] }; manual: () => void; step: (s: number, every?: number) => void; hold: (a: string, on: boolean, side?: number) => void } };
 const NAMES = { red: 'Red Destroyer', f11: 'F11-800', tony: 'Tony', champ: 'Champ', mantis: 'Mantis', karate: 'Karate Man', inferno: 'Inferno', duro: 'El Duro', ninja: 'Black Ninja', cyborg: 'Cyborg Heart', dracula: 'Drácula', verde: 'Green Ninja', shark: 'Evil Shark', mutante: 'Mutante X', ranger: 'Ranger', spider: 'Spider', destroyer: 'Black Destroyer', dragon: 'Dragón Dorado', frank: 'Frankenstein', thor: 'Thor' };
 
 const match = (page: Page) => page.evaluate(() => { const m = (window as unknown as Dev).__lof.match; return { x: m.f[0].x, duck: m.f[0].duck, guard: m.f[0].guard, move: m.f[0].move, ...m.f[0].count, foe: m.f[1].count, hp: m.hp, phase: m.phase, round: m.round, clock: m.clock, ids: m.f.map(f => f.id) }; });
@@ -13,16 +13,16 @@ async function fighting(page: Page) {
 }
 // Adelanta la pelea y la define de un golpe del jugador de la izquierda.
 const knock = (page: Page) => page.evaluate(() => {
-  const l = (window as unknown as Dev).__lof, m = l.match; l.manual(); l.step(2.4); m.hp[1] = 10;
-  for (let i = 0; i < 400 && m.phase !== 'over'; i++) { m.clock = 50; m.hp[0] = 80; m.f[0].x = -0.4; m.f[1].x = 0.4; m.safe[1] = 0; l.hold('punch', true); l.step(1 / 60); l.hold('punch', false); l.step(0.25); }
-  l.step(6);
+  const l = (window as unknown as Dev).__lof, m = l.match; l.manual(); l.step(2.4, 4); m.hp[1] = 10;
+  for (let i = 0; i < 400 && m.phase !== 'over'; i++) { m.clock = 50; m.hp[0] = 80; m.f[0].x = -0.4; m.f[1].x = 0.4; m.safe[1] = 0; l.hold('punch', true); l.step(1 / 60); l.hold('punch', false); l.step(0.25, 5); }
+  l.step(17, 6); // (el K.O., el remate con el especial y los pedazos que caen)
 });
 
 test('Land of Fighters: el menú, la elección de los dos luchadores y la pelea contra la máquina', async ({ page }, info) => {
   test.setTimeout(180000);
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${BASE}#/juegos`);
-  const card = page.getByRole('link', { name: /Land of Fighters/ }); await expect(card.locator('.game-card-wip')).toHaveText('En construcción'); await card.click();
+  const card = page.getByRole('link', { name: /Land of Fighters/ }); await expect(card).toBeVisible(); await expect(card.locator('.game-card-wip')).toHaveCount(0); await card.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Land of Fighters');
   // Las tres opciones, una abajo de la otra.
   const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
@@ -38,9 +38,9 @@ test('Land of Fighters: el menú, la elección de los dos luchadores y la pelea 
   await page.getByTestId('lof-card-dracula').click(); await expect(page.getByTestId('lof-pick-2')).toHaveText('Drácula'); await expect(page.locator('.lof-big canvas[data-ready]').last()).toBeAttached({ timeout: 60000 });
   await page.getByTestId('lof-choose').click();
   await expect(page.getByTestId('lof-vs-1')).toHaveText('El Duro'); await expect(page.getByTestId('lof-vs-2')).toHaveText('Drácula');
-  await page.getByRole('button', { name: 'Hangar' }).click(); await expect(page.getByRole('button', { name: 'Hangar' })).toHaveAttribute('aria-pressed', 'true'); await page.getByRole('button', { name: 'Fácil' }).click();
+  await expect(page.getByRole('button', { name: 'Hangar' })).toHaveCount(0); await page.getByRole('button', { name: 'Fácil' }).click();
   await page.getByTestId('lof-fight').click(); await fighting(page);
-  await expect(page.getByRole('img', { name: 'El Duro contra Drácula en el hangar' })).toBeVisible(); await expect(page.getByTestId('lof-life-0')).toHaveText('100%'); await expect(page.getByTestId('lof-life-1')).toHaveText('100%'); await expect(page.getByTestId('lof-round')).toHaveText('ROUND 1');
+  await expect(page.getByRole('img', { name: 'El Duro contra Drácula en el octágono' })).toBeVisible(); await expect(page.getByTestId('lof-life-0')).toHaveText('100%'); await expect(page.getByTestId('lof-life-1')).toHaveText('100%'); await expect(page.getByTestId('lof-round')).toHaveText('ROUND 1');
   await expect.poll(async () => (await match(page)).phase, { timeout: 30000 }).toBe('fight'); await expect.poll(async () => (await match(page)).clock, { timeout: 30000 }).toBeLessThan(60);
   // Los botones del jugador.
   await expect.poll(async () => { await page.keyboard.press('z'); return (await match(page)).punch; }, { timeout: 30000 }).toBeGreaterThan(0);

@@ -46,7 +46,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
     void import('./landFightersView').then(async ({ createFighterView, loadPuppet }) => {
       const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
       const [v]: [FighterView, void] = await Promise.all([
-        createFighterView(canvas, id, id, 'octagono'),
+        createFighterView(canvas, id, id),
         import('./landFightersCrates').then(m => m.prepareCrate()),
       ]); if (gone) return;
       const size = () => v.resize(el.clientWidth, el.clientHeight, Math.min(pixelRatio(touch ? 1.5 : 2), 2200 / Math.max(1, el.clientWidth)));

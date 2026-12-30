@@ -267,10 +267,10 @@ export function Games() {
       </li>
       <li>
         <Link onClick={playStart} className="game-card game-card--lof" to="/juegos/fighters">
-          <span className="game-card-cover"><Cover src={fightersCover} /><span className="game-card-wip">En construcción</span></span>
+          <span className="game-card-cover"><Cover src={fightersCover} /></span>
           <span className="game-card-text">
             <strong>Land of Fighters</strong>
-            <span>🥊 Un juego de pelea en 2D con 20 luchadores (humanos, robots, ninjas, un samurái, un vampiro, Frankenstein, Thor y más) en el octágono o en el hangar. Peleá contra la máquina, contra otra persona o jugá el Mundial: 3 rounds de un minuto con piñas, ganchos, patadas, saltos, bloqueos y K.O.</span>
+            <span>🥊 Un juego de pelea en 2D con 20 luchadores (humanos, robots, ninjas, un samurái, un vampiro, Frankenstein, Thor y más) en el octágono. Peleá contra la máquina, contra otra persona o jugá el Mundial: 3 rounds de un minuto con piñas, ganchos, patadas, saltos, bloqueos y K.O.</span>
             <span className="game-card-win"><b>Cómo se gana:</b> Bajale la energía al 10% y rematalo de un golpe, o terminá con más energía que el otro.</span>
           </span>
           <span className="game-card-foot">

@@ -1,6 +1,6 @@
-// Land of Fighters (en construcción), en 2D: menú con la estética de Land of Warriors y Land of Machines (Pelea,
+// Land of Fighters, en 2D: menú con la estética de Land of Warriors y Land of Machines (Pelea,
 // Multijugador y Mundial), elección de los luchadores como en Kombat Penales (a la izquierda el tuyo y a la derecha el otro),
-// el escenario, la pelea (LandFightersFight.tsx) y el Mundial de 16 (LandFightersCupBoard.tsx).
+// la dificultad, la pelea (LandFightersFight.tsx) y el Mundial de 16 (LandFightersCupBoard.tsx).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Fireworks } from './Fireworks';
@@ -11,20 +11,19 @@ import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
 import { POWER_TEXT } from './landFightersPowers';
-import { POWERS, CHARACTERS, STAGES, characterOf, growOf, newFighter, noFighterInput, stepFighter, type CharacterId, type StageId } from './landFighters';
+import { POWERS, CHARACTERS, characterOf, growOf, newFighter, noFighterInput, stepFighter, type CharacterId } from './landFighters';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupLevel, isHuman, newCup, nextHumanMatch, playerNo, setMatch, type FightersCup } from './landFightersCup';
 import { ROUNDS } from './landFightersMatch';
 import { BODIES, FACES } from './landFightersPics';
 import { playLandButton, preloadLandSounds, setLandMenuMusic } from './landAudio';
 import { playLofGameOver, playWinFanfare, preloadLofSounds, unlockSounds } from './sounds';
 import octagonBg from './assets/fighters/octagono.webp';
-import hangarBg from './assets/land-machines/fondos/fondo-13.webp';
 import './landFighters.css';
 
 type Mode = 'cpu' | 'two' | 'cup' | 'train';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'training';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
-const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'], BACKDROP: Record<StageId, string> = { octagono: octagonBg, hangar: hangarBg };
+const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'];
 const MENU_VOL = 1.1, COLS = 7, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
@@ -77,7 +76,7 @@ function Crowd() {
 export function LandOfFighters() {
   const [screen, setScreen] = useState<Screen>('title'), [mode, setMode] = useState<Mode>('cpu');
   const [pick, setPick] = useState<0 | 1>(0), [cursor, setCursor] = useState(0), [p1, setP1] = useState<CharacterId>('red'), [p2, setP2] = useState<CharacterId>('f11');
-  const [difficulty, setDifficulty] = useState(1), [stage, setStage] = useState<StageId>('octagono');
+  const [difficulty, setDifficulty] = useState(1);
   const [players, setPlayers] = useState<CharacterId[]>([]), [cup, setCup] = useState<FightersCup>(() => newCup(['red'])), [round, setRound] = useState(0), [reveal, setReveal] = useState(0), [cupOut, setCupOut] = useState(false);
   const [setup, setSetup] = useState<FightSetup | null>(null), [result, setResult] = useState<FightResult | null>(null), [record, setRecord] = useState(readLofRecord);
   const cupMatch = useRef<{ index: number; flipped: boolean } | null>(null), menuRef = useRef<HTMLDivElement>(null);
@@ -124,10 +123,10 @@ export function LandOfFighters() {
     if (mode === 'cup') {
       const m = nextHumanMatch(cup, round); if (!m) return; cupMatch.current = { index: m.index, flipped: m.flipped };
       const label = (c: CharacterId) => (!isHuman(cup, c) ? 'MÁQUINA' : cup.humans.length > 1 ? `JUGADOR ${playerNo(cup, c)}` : 'VOS');
-      setSetup({ n: Date.now(), ids: m.chars, two: m.humans[1], level: cupLevel(round), stage: cup.stages[round], title: `MUNDIAL · ${CUP_ROUNDS[round].toUpperCase()}`, labels: [label(m.chars[0]), label(m.chars[1])] });
-    } else { cupMatch.current = null; setSetup({ n: Date.now(), ids: [p1, p2], two: mode === 'two', level: LEVELS[difficulty], stage, title: mode === 'two' ? 'MULTIJUGADOR' : `PELEA · ${DIFFICULTY[difficulty].toUpperCase()}`, labels: mode === 'two' ? ['JUGADOR 1', 'JUGADOR 2'] : ['VOS', 'MÁQUINA'] }); }
+      setSetup({ n: Date.now(), ids: m.chars, two: m.humans[1], level: cupLevel(round), title: `MUNDIAL · ${CUP_ROUNDS[round].toUpperCase()}`, labels: [label(m.chars[0]), label(m.chars[1])] });
+    } else { cupMatch.current = null; setSetup({ n: Date.now(), ids: [p1, p2], two: mode === 'two', level: LEVELS[difficulty], title: mode === 'two' ? 'MULTIJUGADOR' : `PELEA · ${DIFFICULTY[difficulty].toUpperCase()}`, labels: mode === 'two' ? ['JUGADOR 1', 'JUGADOR 2'] : ['VOS', 'MÁQUINA'] }); }
     setScreen('fight');
-  }, [mode, cup, round, p1, p2, difficulty, stage]);
+  }, [mode, cup, round, p1, p2, difficulty]);
   const end = (r: FightResult) => {
     const both = setup?.two, cm = cupMatch.current;
     if (!both) { saveRecord(o => ({ ...o, wins: o.wins + (r.winner ? 0 : 1), losses: o.losses + (r.winner ? 1 : 0) })); setRecord(readLofRecord()); }
@@ -159,8 +158,7 @@ export function LandOfFighters() {
         return;
       }
       if (screen === 'stage') {
-        if (dx) { e.preventDefault(); free(); const n = STAGES.length; setStage(s => STAGES[(STAGES.findIndex(v => v.id === s) + dx + n) % n].id); playLandButton(); }
-        else if (dy && !two) { e.preventDefault(); free(); setDifficulty(d => Math.max(0, Math.min(2, d - dy))); playLandButton(); }
+        if ((dx || dy) && !two) { e.preventDefault(); free(); setDifficulty(d => Math.max(0, Math.min(2, d + (dx || -dy)))); playLandButton(); }
         else if (go && !onButton) { e.preventDefault(); begin(); } else if (back) { e.preventDefault(); setPick(1); setCursor(indexOf(p2)); setScreen('select'); }
         return;
       }
@@ -171,7 +169,7 @@ export function LandOfFighters() {
 
   const bar = (title: string, onBack?: () => void) => <div className="lof-bar">
     {onBack ? <button type="button" className="runner-back lof-back" onClick={onBack}>‹ Volver</button> : <Link className="runner-back lof-back" to="/juegos">‹ Juegos</Link>}
-    <h1 className="lof-logo">{title}</h1><span className="lof-wip">En construcción</span>
+    <h1 className="lof-logo">{title}</h1>
     <span className="lof-record">{record.wins + record.losses > 0 && <>Récord <b>{record.wins}G {record.losses}P</b></>}{record.cups > 0 && <> · 🏆 {record.cups}</>}</span>
   </div>;
   const shown = cursor === RANDOM ? null : CHARACTERS[cursor].id, left = pick === 0 ? shown : p1, right = pick === 1 ? shown : null;
@@ -245,12 +243,11 @@ export function LandOfFighters() {
     </>}
 
     {screen === 'stage' && <>
-      {bar('Elegí el escenario', () => { setPick(1); setCursor(indexOf(p2)); setScreen('select'); })}
+      {bar(two ? '¿Listos?' : 'Elegí la dificultad', () => { setPick(1); setCursor(indexOf(p2)); setScreen('select'); })}
       <div className="lof-versus" style={{ ['--a' as string]: characterOf(p1).color, ['--b' as string]: characterOf(p2).color }}>
         {([0, 1] as const).map(s => { const id = s ? p2 : p1; return <div key={s} className={`lof-versus-side lof-versus-side--${s + 1}`}><small>{who(s)}</small><img src={BODIES[id]} alt="" className={s ? 'lof-flip' : ''} draggable={false} /><h2 className="lof-logo" data-testid={`lof-vs-${s + 1}`}>{nameOf(id)}</h2></div>; })}
         <div className="lof-versus-mid">
           <strong aria-hidden="true">VS</strong>
-          <div className="lof-stages" role="group" aria-label="Escenario">{STAGES.map(s => <button key={s.id} type="button" aria-pressed={s.id === stage} onClick={e => { e.currentTarget.blur(); setStage(s.id); }}><img src={BACKDROP[s.id]} alt="" draggable={false} /><b>{s.name}</b></button>)}</div>
           {!two && <div className="lof-chips" role="group" aria-label="Dificultad"><span>Dificultad</span>{DIFFICULTY.map((d, i) => <button key={d} type="button" aria-pressed={difficulty === i} onClick={e => { e.currentTarget.blur(); setDifficulty(i); }}>{d}</button>)}</div>}
           <Controls two={two} />
           <button type="button" className="lof-go" data-pad-start data-testid="lof-fight" onClick={begin}>¡A pelear! ▶</button>
@@ -266,7 +263,7 @@ export function LandOfFighters() {
         <CupBoard cup={cup} round={round} reveal={reveal} width={Math.max(300, Math.min(1180, vp.w - 24))} height={Math.max(230, Math.min(620, vp.h - (screen === 'champion' ? 250 : 185)))} />
         <p className="lof-cup-line" data-testid="lof-cup-line">{screen === 'champion' && cup.champion ? <>🏆 <b>{many ? `Jugador ${playerNo(cup, cup.champion)} · ` : ''}{nameOf(cup.champion)}</b> ganó octavos, cuartos, semifinal y la final</>
           : cupOut ? <>{many ? 'Quedaron todos afuera' : 'Quedaste afuera'}. Campeón: <b>{cup.champion ? nameOf(cup.champion) : ''}</b></>
-          : next && <><b>{CUP_ROUNDS[round]}</b> · <b>{cupName(next.chars[0])}</b> vs <b>{cupName(next.chars[1])}</b> · {STAGES.find(s => s.id === cup.stages[round])!.name}</>}</p>
+          : next && <><b>{CUP_ROUNDS[round]}</b> · <b>{cupName(next.chars[0])}</b> vs <b>{cupName(next.chars[1])}</b></>}</p>
         <div className="lof-row">{screen === 'cup' && !cupOut
           ? <><button type="button" className="lof-ghost kf-secondary" onClick={() => (cupFresh ? setScreen('select') : home())}>{cupFresh ? '‹ Volver' : 'Abandonar'}</button><button type="button" className="lof-go" data-pad-start data-testid="lof-cup-go" onClick={begin} autoFocus>¡A pelear! ▶</button></>
           : <><button type="button" className="lof-ghost kf-secondary" onClick={home}>Menú</button><button type="button" className="lof-go" data-pad-start data-testid="lof-cup-again" onClick={() => open('cup')} autoFocus>Otro mundial ▶</button></>}</div>
@@ -277,7 +274,7 @@ export function LandOfFighters() {
       onScore={n => { saveRecord(o => ({ ...o, train: Math.max(o.train, n) })); setRecord(readLofRecord()); }} />}
     {screen === 'fight' && setup && <Fight key={setup.n} setup={setup} onEnd={end} onExit={home} />}
 
-    {screen === 'result' && result && setup && <div className="lof-result" role="dialog" aria-label="Resultado" style={{ backgroundImage: `url(${BACKDROP[setup.stage]})`, ['--lof-c' as string]: characterOf(setup.ids[result.winner]).color }}>
+    {screen === 'result' && result && setup && <div className="lof-result" role="dialog" aria-label="Resultado" style={{ backgroundImage: `url(${octagonBg})`, ['--lof-c' as string]: characterOf(setup.ids[result.winner]).color }}>
       <div className="lof-card">
         <h2 className="lof-metal lof-metal--mid" data-testid="lof-result-title">{setup.two ? `¡Ganó ${nameOf(setup.ids[result.winner])}!` : many ? (result.winner ? `Perdió ${nameOf(setup.ids[0])}` : `¡Ganó ${nameOf(setup.ids[0])}!`) : result.winner ? 'Perdiste' : '¡Ganaste!'}</h2>
         <div className="lof-result-art">{([0, 1] as const).map(s => <figure key={s} className={result.winner === s ? 'won' : 'lost'}><img src={BODIES[setup.ids[s]]} alt="" className={s ? 'lof-flip' : ''} draggable={false} /><figcaption>{nameOf(setup.ids[s])}</figcaption></figure>)}</div>

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { characterOf, isBuff, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { characterOf, slides, isBuff, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
-import { BREAK_T, COUNT, COUNT_AT, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, TALK_EVERY, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+import { GIB_PARTS, newGibs, settled, stepGibs } from './landFightersGibs';
+import { BREAK_T, COUNT, COUNT_AT, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, TALK_EVERY, isDone, newMatch, percent, reachOf, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 
 const DT = 1 / 120, none = noFighterInput;
 const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -89,7 +90,7 @@ describe('Land of Fighters: la pelea', () => {
   it('la energía se frena en el 10% y el golpe siguiente es K.O.', () => {
     const m = ready(); m.hp[1] = LAST + 0.5; const a = run(m, 1, once('kick')); expect(percent(m.hp[1])).toBe(LAST); expect(a.some(e => e.type === 'danger' && e.side === 1)).toBe(true); expect(m.phase).toBe('fight');
     m.f[0].x = -0.45; m.f[1].x = 0.45; m.safe = [0, 0]; const b = run(m, 1, once('punch')); expect(m.hp[1]).toBe(0); expect(b.some(e => e.type === 'ko' && e.side === 1)).toBe(true); expect([m.winner, m.how, m.phase]).toEqual([0, 'ko', 'over']); expect(m.f[1].hurt).toBe('ko');
-    run(m, 5); expect(m.f[0].hurt).toBe('win'); expect(m.f[1].y).toBe(0); expect(isDone(m)).toBe(true);
+    run(m, 1.2); expect(m.f[0].hurt).toBeNull(); expect(m.f[1].y).toBe(0); expect(isDone(m)).toBe(false); run(m, 15); expect(m.f[0].hurt).toBeNull(); expect(isDone(m)).toBe(true);
   });
   it('si terminan iguales hay round de oro: el primero que pega, gana', () => {
     const m = ready(); m.round = 3; m.clock = 0.2; m.hp = [60, 60]; run(m, 0.5 + BREAK_T + INTRO_T); expect(m.golden).toBe(true); expect(m.phase).toBe('fight');
@@ -141,6 +142,36 @@ describe('Land of Fighters: los ataques especiales (tecla C)', () => {
   it('el pisotón no agarra al que está en el aire', () => { const m = ready(['champ', 'tony'], 2.2); run(m, 1.4, t => [{ power: t > 0.1 && t < 0.15 }, { jump: t > 0.3 && t < 0.35 }]); expect(m.hp[1]).toBe(FULL); });
 });
 
+describe('Land of Fighters: el remate', () => {
+  const finish = (id: CharacterId, foe: CharacterId, side: 0 | 1, at: number) => {
+    const m = ready(side ? [foe, id] : [id, foe]); m.f[0].x = at - 0.45; m.f[1].x = at + 0.45; m.hp[side ? 0 : 1] = LAST; m.safe = [0, 0];
+    const ev = run(m, 1, t => { const p = once('punch')(t)[0]; return side ? [{}, p] : [p, {}]; }); expect(ev.some(e => e.type === 'ko')).toBe(true); let t = 0; while (!isDone(m) && t < 25) { t += 0.1; ev.push(...run(m, 0.1)); } return { m, ev, t };
+  };
+  it('con cualquiera, el ganador le tira su especial al caído y explota una sola vez, también contra la jaula', () => {
+    for (const [i, c] of CHARACTERS.entries()) for (const [side, at] of [[0, 0], [1, 0], [0, ARENA - 0.6], [1, 0.6 - ARENA]] as const) {
+      const foe = CHARACTERS[(i + 7) % CHARACTERS.length].id, { m, ev, t } = finish(c.id, foe, side, at), burst = ev.filter(e => e.type === 'burst');
+      expect(burst).toHaveLength(1); expect(burst[0].type === 'burst' && burst[0].side).toBe(side ? 0 : 1); expect(ev.some(e => e.type === 'swing' && e.side === side && e.move === POWERS[c.id])).toBe(true);
+      expect(t).toBeLessThan(16); expect(isDone(m)).toBe(true); expect(m.winner).toBe(side); expect(m.f[side].hurt).toBeNull(); expect(Math.abs(burst[0].type === 'burst' ? burst[0].x : 99)).toBeLessThanOrEqual(ARENA);
+    }
+  });
+  it('si gana por puntos no hay remate', () => { const m = ready(); m.round = 3; m.clock = 0.2; m.hp = [80, 60]; const ev = run(m, 12); expect(m.how).toBe('points'); expect(isDone(m)).toBe(true); expect(ev.some(e => e.type === 'burst')).toBe(false); expect(m.f[0].hurt).toBeNull(); });
+  it('las piernas, los brazos, el torso y la cabeza caen repartidos adentro del octágono y se quedan quietos', () => {
+    for (const x of [0, ARENA - 0.3, 0.3 - ARENA]) {
+      const g = newGibs(GIB_PARTS.map((part, i) => ({ part, a: [x + (i - 3) * 0.2 - 0.25, 0.3], b: [x + (i - 3) * 0.2 + 0.25, 0.3], thick: 0.14 })), x, 1, ARENA + 0.2, seeded(6)); let high = 0;
+      for (let t = 0; t < 7; t += 1 / 60) { stepGibs(g, 1 / 60, () => {}, () => {}); high = Math.max(high, ...g.gibs.map(o => o.s.y)); }
+      const xs = g.gibs.map(o => o.s.x); expect(xs).toHaveLength(6); expect(high).toBeGreaterThan(1.5); expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(2.5); expect(settled(g)).toBe(true);
+      for (const o of g.gibs) { expect(Math.abs(o.s.x)).toBeLessThanOrEqual(ARENA + 0.2); expect(o.s.y).toBeLessThan(0.5); expect(o.s.y).toBeGreaterThan(0); }
+    }
+  });
+});
+
+describe('Land of Fighters: la piña con deslizamiento', () => {
+  const far = (id: CharacterId) => { let best = 0; for (let gap = 0.8; gap < 3.4; gap += 0.05) { const m = ready([id, 'tony'], gap); if (run(m, 0.6, once('punch')).some(e => e.type === 'hit')) best = gap; } return best - reachOf(id, 'jab', 'tony'); };
+  it('los humanos y los de baja estatura avanzan con todo el cuerpo al pegar; los grandotes, no', () => {
+    for (const c of CHARACTERS) { expect(slides(c.id)).toBe(!['red', 'cyborg', 'shark', 'mutante', 'spider', 'destroyer', 'frank'].includes(c.id)); if (slides(c.id)) expect(far(c.id)).toBeGreaterThan(0.35); else expect(far(c.id)).toBeLessThan(0.2); }
+  });
+});
+
 describe('Land of Fighters: la máquina', () => {
   const fight = (la: number, lb: number, seed: number) => {
     const rand = seeded(seed), n = CHARACTERS.length, a = seed % n, b = (a + 1 + (seed * 5) % (n - 1)) % n, m = newMatch([CHARACTERS[a].id, CHARACTERS[b].id]), ai = [newAi(la), newAi(lb)]; let t = 0;
@@ -182,7 +213,7 @@ describe('Land of Fighters: el Mundial', () => {
   it('son 16 en el cuadro, están todas las personas y no se cruzan en octavos', () => {
     for (let s = 1; s < 25; s++) {
       const people = CHARACTERS.slice(s % 9, (s % 9) + MAX_CUP_PLAYERS).map(c => c.id), cup = newCup(people, seeded(s)), all = cup.rounds[0].flatMap(m => [m.a, m.b]);
-      expect(new Set(all).size).toBe(16); expect(people.every(p => all.includes(p))).toBe(true); expect(cup.rounds[0].every(m => !(isHuman(cup, m.a) && isHuman(cup, m.b)))).toBe(true); expect(cup.stages[3]).toBe('octagono');
+      expect(new Set(all).size).toBe(16); expect(people.every(p => all.includes(p))).toBe(true); expect(cup.rounds[0].every(m => !(isHuman(cup, m.a) && isHuman(cup, m.b)))).toBe(true);
     }
   });
   it('ganando las cuatro peleas se sale campeón', () => {
