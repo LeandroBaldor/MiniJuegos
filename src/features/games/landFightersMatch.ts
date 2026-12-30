@@ -60,7 +60,7 @@ export function dodged(move: Move, me: Fighter, foe: Fighter): boolean {
 }
 // La guardia alta tapa la cara y el pecho; los golpes bajos pasan por abajo, salvo que bloquee agachado.
 export const blocks = (move: Move, me: Fighter, foe: Fighter) => foe.guard && (foe.x - me.x) * foe.face < 0 && (foe.duck || !isLow(move));
-function strikes(m: Match, side: Side): Move | null {
+export function strikes(m: Match, side: Side): Move | null {
   const f = m.f[side], foe = m.f[side ? 0 : 1], mv = f.move;
   if (!mv || isPower(mv) || f.landed || foe.hurt === 'ko' || m.safe[side ? 0 : 1] > 0) return null;
   const { hit } = MOVES[mv], air = mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
@@ -68,7 +68,7 @@ function strikes(m: Match, side: Side): Move | null {
   const ahead = (foe.x - f.x) * f.face; if (ahead < -0.1 || ahead > reachOf(f.id, mv, foe.id)) return null;
   return dodged(mv, f, foe) ? null : mv;
 }
-function land(m: Match, side: Side, mv: Move) {
+export function land(m: Match, side: Side, mv: Move) {
   const other = (side ? 0 : 1) as Side, f = m.f[side], foe = m.f[other], h = HITS[mv], dir = f.face;
   const attacker = characterOf(f.id), build = buildOf(attacker.body);
   // Si ya apretó el segundo golpe, el primero lo deja cerca para que el otro llegue; el gancho de los pesados lo levanta y lo espera arriba.
@@ -94,7 +94,7 @@ function land(m: Match, side: Side, mv: Move) {
   else if (before > LAST && m.hp[other] <= LAST) m.events.push({ type: 'danger', side: other });
 }
 // Lo que hacen los ataques de la tecla C. La guardia no los para del todo, pero sacan mucho menos.
-const wound: Wound = (m, side, mv, x, y, dir, o) => {
+export const wound: Wound = (m, side, mv, x, y, dir, o) => {
   const other = (side ? 0 : 1) as Side, foe = m.f[other], h = HITS[mv]; if (m.phase !== 'fight' || foe.hurt === 'ko') return 'none';
   const before = m.hp[other], stuck = m.spent[other] === o.volley && before <= LAST + 1e-6, soft = o.soft && !m.golden && before > LAST;
   if (o.weak || (foe.guard && dir * foe.face < 0)) {

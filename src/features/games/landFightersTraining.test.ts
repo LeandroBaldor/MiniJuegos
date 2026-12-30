@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHARACTERS, POWERS, MOVES, isBuff, isPower, newFighter, noFighterInput, stepFighter, type CharacterId, type FighterInput } from './landFighters';
 import { INTRO_T, ROUNDS, ROUND_TIME } from './landFightersMatch';
-import { CRATE, MOST, WALL, ZONE, addCrate, getUp, knockOut, newTraining, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
+import { CRATE, MOST, WALL, ZONE, addCrate, getUp, knockOut, newTraining, setFoe, setTimed, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
 
 vi.setConfig({ testTimeout: 60000 }); // (simulan minutos enteros de entrenamiento)
 const DT = 1 / 120;
@@ -67,6 +67,17 @@ describe('Land of Fighters: entrenamiento', () => {
     }
   });
   it('se puede apagar la caída de cajas y volver a prenderla', () => { const t = ready('tony', false); run(t, 2); const n = t.crates.length; expect(n).toBeGreaterThan(5); t.rain = false; run(t, 5); expect(t.crates.length).toBe(n); t.rain = true; run(t, 3); expect(t.crates.length).toBeGreaterThan(n); });
+  it('sin límite de tiempo el reloj no corre y no vale para el récord', () => { const t = ready('tony'); const c = t.clock; setTimed(t, false); run(t, 70); expect(t.clock).toBe(c); expect(t.phase).toBe('fight'); expect(t.round).toBe(1); expect(t.eased).toBe(true); setTimed(t, true); run(t, 1); expect(t.clock).toBeLessThan(c); });
+  it('el rival quieto recibe los golpes, no hace nada y nunca cae', () => {
+    const t = ready('tony'); setFoe(t, 'champ'); t.f.x = 0; t.foe!.x = 1.05; let hits = 0;
+    for (let i = 0; i < 20; i++) { hits += run(t, 0.6, s => ({ punch: s < 0.05, right: s > 0.3 })).filter(e => e.type === 'hit').length; expect(t.foe!.move).toBeNull(); expect(t.foe!.hurt).not.toBe('ko'); }
+    expect(hits).toBeGreaterThan(4); const x = t.foe!.x; run(t, 3); const y = t.foe!.x; run(t, 3); expect(t.foe!.x).toBe(y); expect(Math.abs(y - x)).toBeLessThan(2); expect(Math.abs(y)).toBeLessThanOrEqual(ZONE);
+    setFoe(t, null); run(t, 1); expect(t.foe).toBeNull();
+  });
+  it('todos los ataques especiales le pegan al rival quieto, para los dos lados', () => {
+    for (const { id } of CHARACTERS) for (const face of [1, -1] as const) { if (isBuff(POWERS[id])) continue; const t = ready(id); t.f.face = face; setFoe(t, 'tony'); expect(t.foe!.x * face).toBeGreaterThan(1.5); run(t, 5.5, tap('power')); expect(t.foe!.taken, `${id} ${face}`).toBeGreaterThan(0); expect(t.shots.length, id).toBe(0); }
+  });
+  it('el rival quieto y las cajas conviven', () => { const t = ready('red', false); setFoe(t, 'frank'); for (let i = 0; i < 300; i++) { run(t, 0.1, { right: i % 40 < 20, left: i % 40 >= 20, punch: i % 5 === 0, power: i % 30 === 0 }); if (t.phase !== 'fight') break; expect(Number.isFinite(t.foe!.x + t.foe!.y)).toBe(true); expect(Math.abs(t.foe!.x)).toBeLessThanOrEqual(ZONE); expect(t.foe!.y).toBeLessThan(8); } expect(t.score).toBeGreaterThan(8); });
   it('se puede noquear y levantar', () => { const t = ready('tony'); knockOut(t); run(t, 1.5, { right: true, punch: true }); expect(t.f.hurt).toBe('ko'); expect(t.f.count.punch).toBe(0); getUp(t); expect(t.f.hurt).toBeNull(); run(t, 0.4, { right: true }); expect(t.f.walked).toBeGreaterThan(0.2); });
   it('los ataques especiales van siempre hacia adelante y rompen cajas, para los dos lados', () => {
     for (const { id } of CHARACTERS) for (const face of [1, -1] as const) {

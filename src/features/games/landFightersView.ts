@@ -248,13 +248,13 @@ function arenaRoof() {
 }
 
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
-export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number }
-// Con `crates` (el entrenamiento) el segundo luchador no se dibuja. `point`: el "+1" de una caja rota.
-export interface FighterView { setPlayer: (next: CharacterId, model: Puppet) => void; power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
+export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number; side?: 0 | 1 } // (side: cuál de los dos; hace falta si son el mismo personaje)
+// Con `crates` (el entrenamiento) el segundo luchador se dibuja solo si se lo sumó con `setRival`. `point`: el "+1" de una caja rota.
+export interface FighterView { setPlayer: (next: CharacterId, model: Puppet) => void; setRival: (model: Puppet | null) => void; power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId, stage: StageId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
-  const [backdrop, initial, other] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
-  let puppet = initial;
+  const [backdrop, initial, second] = await Promise.all([load(stage === 'hangar' ? hangarUrl : octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
+  let puppet = initial, dummy: Puppet | null = null, other = second;
   const octagon = stage === 'octagono';
   const roof = octagon ? arenaRoof() : null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -274,17 +274,18 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   };
   return {
     setPlayer(next, model) { id = next; puppet = model; },
+    setRival(model) { dummy = model; if (model) other = model; lastX[1] = NaN; },
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'bolt') { shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.45); } else if (e.type === 'laser') shake = Math.max(shake, 0.45); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
-    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.victim === id ? 0 : 1] = 0.11; },
+    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
     spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; fx.clean(); },
     point(x, y) { pops.push({ x, y, t: 0 }); },
     render(f, foe, time, dt, shots = [], crates) {
-      const solo = !!crates;
+      const solo = !!crates, alone = solo && !dummy;
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
       // Al noqueado se lo ve entero, acostado.
-      const ends = solo ? [f.x - 2.2, f.x + 2.2] : [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
+      const ends = solo ? [f.x - 2.2, f.x + 2.2, ...(alone ? [] : [foe.x - 0.6, foe.x + 0.6])] : [f, foe].flatMap(o => (o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
       const apart = high - low + 1.9; span = span ? span + (apart - span) * Math.min(1, dt * 5) : apart;
       punch = Math.max(0, punch - dt * 5.5); const top0 = solo ? f.y : Math.max(f.y, foe.y); tall += (Math.max(0, top0 - 0.7) - tall) * Math.min(1, dt * 9); // (en los saltos altos se aleja un poco, así se lo ve entero; en cada golpe se acerca un instante)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
@@ -356,7 +357,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       }
       stepBlood(blood, dt, ARENA + 0.75); shake = Math.max(0, shake - dt * 2.6); const jolt = reducedMotion.matches ? 0 : shake * shake * 0.12 * m, jx = Math.sin(time * 91) * jolt, jy = Math.cos(time * 77) * jolt * 0.6;
       const at = (o: { x: number }, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m + jx, floor + lift + jy); ctx.scale(m, -m); draw(); ctx.restore(); };
-      const all = solo ? [f] : [foe, f]; for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
+      const all = alone ? [f] : [foe, f]; for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
       at({ x: 0 }, () => drawStains(ctx, blood));
       for (const o of all) at(o, () => {
         if (o.hurt === 'ko') {
@@ -368,7 +369,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       });
       // Tierra que levantan los pies cuando lo empujan o cae.
       for (const [n, o] of [[0, f], [1, foe]] as const) {
-        if (n && solo) continue;
+        if (n && alone) continue;
         const v = dt > 0 && !Number.isNaN(lastX[n]) ? (o.x - lastX[n]) / dt : 0; lastX[n] = o.x;
         if (o.phase !== 'air' && Math.abs(v) > 2 && dt > 0 && dust.length < 70) dust.push({ x: o.x + (Math.random() - 0.5) * 0.5, y: 0.03, vx: v * 0.15, vy: 0.25 + Math.random() * 0.5, r: 0.06 + Math.random() * 0.08, t: 0 });
       }
@@ -410,9 +411,9 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         ctx.restore();
       };
       if (crates) at({ x: 0 }, () => drawCrates(ctx, crates));
-      if (!solo) glowing(foe, other, time + 0.4); glowing(f, puppet, time);
+      if (!alone) glowing(foe, other, time + 0.4); glowing(f, puppet, time);
       at({ x: 0 }, () => fx.under(ctx, time, bodies));
-      if (solo) one(); else if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
+      if (alone) one(); else if (f.hurt && !foe.hurt) { one(); two(); } else { two(); one(); } // (el que pega va adelante)
       fx.step(dt, shots, bodies); at({ x: 0 }, () => fx.over(ctx, time, bodies, shots));
       at({ x: 0 }, () => { drawBlood(ctx, blood); });
       if (pops.length) { for (const p of pops) p.t += dt; pops = pops.filter(p => p.t < 0.8); at({ x: 0 }, () => drawPops(ctx, pops)); }

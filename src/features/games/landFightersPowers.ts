@@ -41,8 +41,8 @@ export const FALL = 9; // la gravedad del ácido y de las granadas
 // Cómo aplica el daño la pelea (`wound` en landFightersMatch.ts). `last`: el último de la tanda, el que lo voltea. `soft`: lastima sin voltear.
 export type Wound = (m: Match, side: Side, move: Power, x: number, y: number, dir: 1 | -1, o: { volley: number; last?: boolean; soft?: boolean; weak?: boolean }) => 'hit' | 'block' | 'none';
 
-const heightOf = (f: Fighter) => (f.duck ? 1.15 : 1.75) * growOf(f.id), aimOf = (f: Fighter) => f.y + (f.duck ? 0.72 : 1.15) * growOf(f.id);
-const touches = (foe: Fighter, x: number, y: number, r: number) => foe.hurt !== 'ko' && Math.abs(x - foe.x) < characterOf(foe.id).body * 0.62 + r && y > foe.y - r && y < foe.y + heightOf(foe) + r;
+export const heightOf = (f: Fighter) => (f.duck ? 1.15 : 1.75) * growOf(f.id), aimOf = (f: Fighter) => f.y + (f.duck ? 0.72 : 1.15) * growOf(f.id);
+export const touches = (foe: Fighter, x: number, y: number, r: number) => foe.hurt !== 'ko' && Math.abs(x - foe.x) < characterOf(foe.id).body * 0.62 + r && y > foe.y - r && y < foe.y + heightOf(foe) + r;
 let serial = 0;
 function launch(m: Match, side: Side, move: Power, i: number) {
   const f = m.f[side], foe = m.f[side ? 0 : 1], v = VOLLEYS[move]!, fl = FLIGHT[v.kind], g = growOf(f.id), x = f.x + f.face * v.x * g, y = f.y + v.y * g, far = Math.max(0.3, (foe.x - x) * f.face), T = far / fl.speed;

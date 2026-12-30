@@ -74,8 +74,8 @@ describe('Land of Fighters: el luchador', () => {
       expect([...moves]).toEqual(['jab', 'upper', 'slam']); expect(high - low).toBeGreaterThan(0.6);
     }
   });
-  it('los cuatro nuevos tienen el tamaño y las habilidades de los que pidió el usuario', () => {
-    for (const [a, b] of [['destroyer', 'red'], ['dragon', 'ninja'], ['frank', 'mutante'], ['thor', 'champ']] as const) { const p = characterOf(a), q = characterOf(b); for (const k of ['step', 'body', 'power', 'speed', 'reach'] as const) expect(p[k]).toEqual(q[k]); expect(growOf(a)).toBe(growOf(b)); expect(specialOf(a)).toBe(specialOf(b)); }
+  it('los cuatro nuevos tienen las habilidades de los que pidió el usuario, y tres son más grandes', () => {
+    for (const [a, b, k] of [['destroyer', 'red', 1.1], ['dragon', 'ninja', 1], ['frank', 'mutante', 1.15], ['thor', 'champ', 1.1]] as const) { const p = characterOf(a), q = characterOf(b); for (const n of ['power', 'speed'] as const) expect(p[n]).toBe(q[n]); expect(specialOf(a)).toBe(specialOf(b)); expect(growOf(a)).toBeCloseTo(growOf(b) * k, 5); expect(p.step).toBeCloseTo(q.step * k, 1); expect(p.body).toBeCloseTo(q.body * k, 1); for (const i of [0, 1] as const) expect(p.reach[i]).toBeCloseTo(q.reach[i] * k, 1); }
   });
   it('dos veces la flecha de atrás: un paso rápido para atrás, sin darse vuelta', () => {
     const f = play(t => ({ left: (t > 0.1 && t < 0.15) || (t > 0.22 && t < 0.27) }), 0.7, g => expect(g.face).toBe(1)); expect(f.x).toBeLessThan(-0.7); expect(f.x).toBeGreaterThan(-1.6);

@@ -22,14 +22,14 @@ export const CHARACTERS: { id: CharacterId; name: string; text: string; step: nu
   { id: 'mutante', name: 'Mutante X', text: 'Mutante · garras tóxicas', step: 1.2, body: 0.67, blood: 'violet', power: 0.72, speed: 0.9, reach: [1.43, 1.42], color: '#c084fc' },
   { id: 'ranger', name: 'Ranger', text: 'Cyborg · cresta roja', step: 1, body: 0.46, blood: 'yellow', power: 1.66, speed: 1.03, reach: [1.02, 1.13], color: '#22c55e' },
   { id: 'spider', name: 'Spider', text: 'Araña · seis garras', step: 1.15, body: 0.62, blood: 'green', power: 0.97, speed: 1.02, reach: [1.22, 1.32], color: '#f97316' },
-  // Los del 29/12/2026: el mismo tamaño y las mismas habilidades que Red Destroyer, Black Ninja, Mutante X y Champ (pedido del usuario).
-  { id: 'destroyer', name: 'Black Destroyer', text: 'Robot · cuatro ametralladoras', step: 1.09, body: 0.71, blood: 'yellow', power: 1.09, speed: 0.9, reach: [1.25, 1.22], color: '#b91c1c' },
+  // Los del 29/12/2026: el mismo tamaño y las mismas habilidades que Red Destroyer, Black Ninja, Mutante X y Champ (pedido del usuario); después pidió más grandes a Black Destroyer (10%), Frankenstein (15%) y Thor (10%).
+  { id: 'destroyer', name: 'Black Destroyer', text: 'Robot · cuatro ametralladoras', step: 1.2, body: 0.78, blood: 'yellow', power: 1.09, speed: 0.9, reach: [1.38, 1.34], color: '#b91c1c' },
   { id: 'dragon', name: 'Dragón Dorado', text: 'Samurái · fuego de dragón', step: 1, body: 0.44, blood: 'red', power: 1.2, speed: 1.12, reach: [1.09, 1.12], color: '#fbbf24' },
-  { id: 'frank', name: 'Frankenstein', text: 'Monstruo · puro remiendo', step: 1.2, body: 0.67, blood: 'green', power: 0.72, speed: 0.9, reach: [1.43, 1.42], color: '#a3b84a' },
-  { id: 'thor', name: 'Thor', text: 'Dios · del trueno', step: 1, body: 0.53, blood: 'red', power: 1.33, speed: 0.92, reach: [1.1, 1.14], color: '#38bdf8' },
+  { id: 'frank', name: 'Frankenstein', text: 'Monstruo · puro remiendo', step: 1.38, body: 0.77, blood: 'green', power: 0.72, speed: 0.9, reach: [1.64, 1.63], color: '#a3b84a' },
+  { id: 'thor', name: 'Thor', text: 'Dios · del trueno', step: 1.1, body: 0.58, blood: 'red', power: 1.33, speed: 0.92, reach: [1.21, 1.25], color: '#38bdf8' },
 ];
 // Los que el usuario pidió agrandar, comparados con su dibujo original (`step`, `body` y `reach` ya están con ese tamaño).
-export const GROW: Partial<Record<CharacterId, number>> = { red: 1.15, cyborg: 1.15, shark: 1.15, spider: 1.15, mutante: 1.2, destroyer: 1.15, frank: 1.2 };
+export const GROW: Partial<Record<CharacterId, number>> = { red: 1.15, cyborg: 1.15, shark: 1.15, spider: 1.15, mutante: 1.2, destroyer: 1.265, frank: 1.38, thor: 1.1 };
 export const growOf = (id: CharacterId) => GROW[id] ?? 1;
 // Los escenarios. `dim`: cuánto se apaga el fondo para que se destaquen los personajes.
 // Qué es cada uno, para los sonidos: los robots y los cyborgs son de metal; los humanos y los cyborgs gritan.
