@@ -229,6 +229,33 @@
   .lof-pick { order: -1; } .lof-keys-two { gap: .5rem; } .lof-result-art { gap: .6rem; } .lof-card { padding: 1rem .8rem; }
 }
 
+/* ---------- Elegir en Pelea, Multijugador y Mundial: las caras el doble de grandes (pedido del usuario, 31/12/2026).
+   Arriba el cuadro con todos; abajo, los dos elegidos y el botón. El Entrenamiento queda como estaba. */
+@media (min-aspect-ratio: 1/1) {
+  .lof-select:not(.lof-select--train) { --s: min(calc(23 * var(--vh)), 200px); grid-template: 'g g g' auto 'a r b' 1fr 'a t b' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: .4rem 1rem; align-content: center; padding: .5rem clamp(.5rem, 1.4vw, 1.4rem); }
+  .lof-select:not(.lof-select--train) .lof-middle { display: contents; }
+  .lof-select:not(.lof-select--train) .lof-grid { grid-area: g; width: min(100%, calc((100 * var(--vh) - var(--s) - 5.7rem) * 2.667 - 20px)); }
+  .lof-select:not(.lof-select--train) .lof-row { grid-area: r; flex-direction: column; justify-content: center; } .lof-select:not(.lof-select--train) .lof-tip { grid-area: t; font-size: .68rem; }
+  .lof-select:not(.lof-select--train) .lof-pick { height: var(--s); }
+  .lof-select:not(.lof-select--train) .lof-pick--1 { grid-area: a; justify-self: end; } .lof-select:not(.lof-select--train) .lof-pick--2 { grid-area: b; justify-self: start; }
+  .lof-select:not(.lof-select--train) .lof-players { min-height: 0; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) { .lof-select--cup .lof-tip { display: none; } }
+.lof-select:not(.lof-select--train) .lof-pick:not(.lof-players) { display: grid; grid-template: 'i n' auto 'i m' auto 'i s' auto / minmax(0, 1fr) minmax(0, 1.25fr); align-content: center; justify-items: start; gap: .3rem .7rem; padding: .4rem .7rem; max-width: 500px; }
+.lof-select:not(.lof-select--train) .lof-pick:not(.lof-players) > small { grid-area: n; } .lof-select:not(.lof-select--train) .lof-pick:not(.lof-players) > b { grid-area: m; font-size: clamp(.8rem, 1.5vw, 1.3rem); text-align: left; }
+.lof-select:not(.lof-select--train) .lof-pick .lof-pick-text { display: none; } .lof-select:not(.lof-select--train) .lof-pick .lof-stats { grid-area: s; } .lof-select:not(.lof-select--train) .lof-pick .lof-stats div { grid-template-columns: 4.9rem 1fr 1.4rem; }
+.lof-select:not(.lof-select--train) .lof-pick .lof-big { grid-area: i; height: calc(var(--s) - .9rem); } .lof-select:not(.lof-select--train) .lof-pick .lof-big--empty { font-size: 5rem; }
+.lof .lof-select:not(.lof-select--train) .lof-cell { aspect-ratio: 1; } .lof .lof-select:not(.lof-select--train) .lof-cell--random { aspect-ratio: auto; }
+.lof-select:not(.lof-select--train) .lof-cell > span { font-size: clamp(.5rem, 1.15vw, 1.05rem); } .lof-select:not(.lof-select--train) .lof-cell > .lof-cell-long { font-size: clamp(.46rem, 1.02vw, .95rem); } .lof-select:not(.lof-select--train) .lof-cell > em { font-size: clamp(2.4rem, 5vw, 5rem); } .lof-select:not(.lof-select--train) .lof-tag { font-size: clamp(.7rem, 1.3vw, 1.2rem); }
+@media (max-aspect-ratio: 1/1) {
+  .lof-select:not(.lof-select--train) { --s: min(calc(12.5 * var(--vh)), 170px); gap: .4rem; padding: .4rem .5rem; }
+  .lof-select:not(.lof-select--train) .lof-pick { max-width: 640px; } .lof-select:not(.lof-select--train) .lof-middle { gap: .4rem; }
+  .lof-select:not(.lof-select--train) .lof-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 640px; } .lof .lof-select:not(.lof-select--train) .lof-cell { aspect-ratio: 1 / .86; } .lof .lof-select:not(.lof-select--train) .lof-cell--random { aspect-ratio: auto; }
+  .lof-select:not(.lof-select--train) .lof-cell > span { font-size: clamp(.66rem, 2.6vw, 1.1rem); } .lof-select:not(.lof-select--train) .lof-cell > .lof-cell-long { font-size: clamp(.6rem, 2.35vw, 1rem); } .lof-select:not(.lof-select--train) .lof-cell > em { font-size: 11vw; }
+  .lof-select:not(.lof-select--train):not(.lof-select--cup).lof-select--pick1 .lof-pick--2, .lof-select:not(.lof-select--train).lof-select--pick2 .lof-pick--1, .lof-select:not(.lof-select--train):not(.lof-select--cup) .lof-tip { display: none; }
+  .lof-select:not(.lof-select--train) .lof-row { position: sticky; bottom: 0; z-index: 3; }
+}
+
 /* La sección Entrenamiento */
 .lof-test { position: absolute; z-index: 5; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: none; }
 .lof-test > * { pointer-events: auto; font: 700 12px/1 system-ui, sans-serif; color: #e2e8f0; background: rgba(8, 14, 32, .82); border: 1px solid #475569; border-radius: 8px; min-height: 34px; padding: 0 10px; }

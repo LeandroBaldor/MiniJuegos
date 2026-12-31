@@ -24,7 +24,7 @@ type Mode = 'cpu' | 'two' | 'cup' | 'train';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'training';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'];
-const MENU_VOL = 1.1, COLS = 8, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
+const MENU_VOL = 1.1, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
 const REC_KEY = 'escritorio-personal-juegos:land-fighters';
@@ -152,7 +152,7 @@ export function LandOfFighters() {
       if (screen === 'title') { if (!dy) return; e.preventDefault(); const list = [...(menuRef.current?.querySelectorAll('button') ?? [])], i = list.indexOf(document.activeElement as HTMLButtonElement); list[(i + dy + list.length) % list.length]?.focus(); return; }
       if (screen === 'controls') { if (back) setScreen('title'); return; }
       if (screen === 'select') {
-        if (dx || dy) { e.preventDefault(); free(); const n = RANDOM + 1; const rows = Math.ceil(n / COLS), row = (Math.floor(cursor / COLS) + dy + rows) % rows; mark(dx ? (cursor + dx + n) % n : Math.min(RANDOM, row * COLS + (cursor % COLS))); playLandButton(); }
+        if (dx || dy) { e.preventDefault(); free(); const n = RANDOM + 1, grid = document.querySelector('.lof-grid'), COLS = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 8, rows = Math.ceil(n / COLS), row = (Math.floor(cursor / COLS) + dy + rows) % rows; mark(dx ? (cursor + dx + n) % n : Math.min(RANDOM, row * COLS + (cursor % COLS))); playLandButton(); }
         else if (go && !onButton) { e.preventDefault(); if (!e.repeat) { playLandButton(); choose(cursor); } }
         else if (back) { e.preventDefault(); backFromSelect(); }
         return;
