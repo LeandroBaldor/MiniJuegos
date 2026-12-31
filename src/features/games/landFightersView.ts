@@ -119,7 +119,7 @@ function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number
   for (const l of links) for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { ctx.beginPath(); ctx.arc(x, y, 0.026, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 0.008; ctx.stroke(); }
 }
 // La estela de los golpes de tres teclas: [desde, hasta, con qué].
-const TRAILS: Record<Triple, readonly [number, number, 'punch' | 'kick']> = { skyKick: [0.12, 0.66, 'kick'], rush: [0.86, 1.06, 'punch'], tripleKick: [0.7, 0.9, 'kick'], launcher: [0.4, 0.64, 'punch'], diagKick: [0.16, 0.42, 'kick'], smash: [0.44, 0.7, 'punch'] };
+const TRAILS: Record<Triple, readonly [number, number, 'punch' | 'kick']> = { frontKick: [0.2, 0.56, 'kick'], rush: [0.86, 1.06, 'punch'], tripleKick: [0.7, 0.9, 'kick'], launcher: [0.4, 0.64, 'punch'], diagKick: [0.16, 0.42, 'kick'], smash: [0.44, 0.7, 'punch'] };
 // La boca de los que escupen, en metros desde la base del cuello: [adelante, arriba].
 const MOUTH: Partial<Record<CharacterId, XY>> = { mutante: [0.4, -0.2], destroyer: [0.2, 0.05] }; // (la de Black Destroyer es el visor)
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
@@ -168,7 +168,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
     last = m;
     // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
-    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'diagKick' || f.move === 'torpedo') spin = spinOf(f.move, f.moveT);
+    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'diagKick' || f.move === 'frontKick' || f.move === 'torpedo') spin = spinOf(f.move, f.moveT);
     else { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const lean = f.hurt && f.hurt !== 'ko' && f.flung && f.phase === 'air' ? 0.8 : 0; spin += (lean - spin) * (1 - Math.exp(-dt * 13)); if (Math.abs(spin) < 0.002) spin = 0; }
     const pivot = [m.waist[0] / R.px, m.waist[1] / R.px], near: Side = f.face > 0 ? 'R' : 'L';
     const mark = (tip: number[]) => { const x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); };

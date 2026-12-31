@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildOf, characterOf, hurtFighter, styleOf, tripleOf, slides, isBuff, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { spinOf } from './landFightersRig';
+import { MOVES, specialOf, buildOf, characterOf, hurtFighter, styleOf, tripleOf, slides, isBuff, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { BLOOD, goreOf, newBlood, splash, stepBlood } from './landFightersBlood';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, newCup, nextHumanMatch, setMatch } from './landFightersCup';
@@ -109,11 +110,15 @@ describe('Land of Fighters: tres veces la misma tecla', () => {
     const of = (s: string) => CHARACTERS.filter(c => styleOf(c.id) === s).map(c => c.id).sort();
     expect(of('small')).toEqual(['dragon', 'duro', 'karate', 'ninja', 'pupo', 'tony', 'verde']); expect(of('machine')).toEqual(['cyborg', 'destroyer', 'f11', 'mantis', 'ranger', 'red', 'spider']); expect(of('big')).toEqual(['champ', 'dracula', 'frank', 'inferno', 'mutante', 'shark', 'thor']);
   });
-  it('salen con todos, contra chicos y grandes, y entran todos los golpes: 2 en la patada que sube y baja, 5 piñas y 3 patadas', () => {
-    const count = { skyKick: 2, rush: 5, tripleKick: 3, launcher: 1, diagKick: 1, smash: 1 };
+  it('salen con todos, contra chicos y grandes, y entran todos los golpes: 1 en la patada con vuelta, 5 piñas y 3 patadas', () => {
+    const count = { frontKick: 1, rush: 5, tripleKick: 3, launcher: 1, diagKick: 1, smash: 1 };
     for (const c of CHARACTERS) for (const foe of ['tony', 'destroyer'] as const) if (foe !== c.id) for (const key of ['punch', 'kick'] as const) { const r = three(c.id, foe, key); expect([c.id, foe, r.mv, r.tried, r.hits]).toEqual([c.id, foe, r.mv, true, count[r.mv]]); }
   });
   it('apretando más despacio también salen', () => { for (const c of CHARACTERS) for (const key of ['punch', 'kick'] as const) for (const every of [0.2, 0.32]) expect([c.id, key, every, three(c.id, 'karate', key, every).tried]).toEqual([c.id, key, every, true]); });
+  it('los que con dos X dan la vuelta hacia atrás, con tres la dan hacia adelante, entera', () => {
+    for (const c of CHARACTERS) expect([c.id, tripleOf(c.id, 'kick') === 'frontKick']).toEqual([c.id, specialOf(c.id) === 'flipKick']);
+    expect(spinOf('flipKick', MOVES.flipKick.time)).toBeCloseTo(2 * Math.PI, 2); expect(spinOf('frontKick', MOVES.frontKick.time)).toBeCloseTo(-2 * Math.PI, 2); expect(spinOf('frontKick', 0)).toBeCloseTo(0, 5);
+  });
   it('la guardia alta los para', () => { for (const id of ['tony', 'red', 'thor'] as const) for (const key of ['punch', 'kick'] as const) { const r = three(id, 'champ', key, 0.13, 1.3, { block: true }); expect(r.hits).toBe(0); expect(r.blocks).toBeGreaterThan(0); } });
   it('los chicos llegan corriendo desde lejos, y el empujón con los dos brazos manda lejos al rival', () => {
     expect(three('ninja', 'champ', 'punch', 0.13, 3.2).hits).toBe(5);

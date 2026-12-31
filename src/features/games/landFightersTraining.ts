@@ -80,10 +80,10 @@ function ahead(t: Training, far: number, low: number, high: number, aim: number,
 }
 function strike(t: Training) {
   const { f } = t, mv = f.move; if (!mv || isPower(mv)) return; const beats = BEATS[mv], n = beats ? beatAt(mv, f.moveT) : 0; if (beats ? n < 0 || n <= t.beat : f.landed) return;
-  const hit = beats ? beats[n].at : MOVES[mv].hit, air = mv === 'diagKick' || mv === 'smash' || mv === 'launcher' || mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
+  const hit = beats ? beats[n].at : MOVES[mv].hit, air = mv === 'diagKick' || mv === 'frontKick' || mv === 'smash' || mv === 'launcher' || mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
   if (f.moveT < hit || f.moveT > hit + (air ? AIR_WINDOW : HIT_WINDOW)) return;
   duel(t, m => { const go = strikes(m, 0); if (go) land(m, 0, go); });
-  const reach = characterOf(f.id).reach[isKick(mv) ? 1 : 0] + 0.12, big = isSpecial(mv) || mv === 'launcher' || mv === 'diagKick' || mv === 'smash';
+  const reach = characterOf(f.id).reach[isKick(mv) ? 1 : 0] + 0.12, big = isSpecial(mv) || mv === 'launcher' || mv === 'diagKick' || mv === 'frontKick' || mv === 'smash';
   const list = isLow(mv) ? ahead(t, reach, -0.5, 1, 0.4) : mv === 'upper' || mv === 'launcher' || mv === 'diagKick' ? ahead(t, reach, 0.2, 2.9, 1.8) : ahead(t, reach, -0.6, big ? 2.4 : 2, HITS[mv].y);
   if (!list.length) return; f.landed = true; t.beat = n; t.stop = Math.max(t.stop, big ? 0.06 : 0.035);
   for (const c of list.slice(0, (big ? 3 : 1) * (f.buff > 0 ? 2 : 1))) smash(t, c); // (con la electricidad o el aura, el doble)

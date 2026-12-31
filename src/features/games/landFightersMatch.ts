@@ -57,7 +57,7 @@ export const reachOf = (id: CharacterId, move: Move, foe: CharacterId) => charac
 export function dodged(move: Move, me: Fighter, foe: Fighter): boolean {
   if (isLow(move)) return foe.y > (move === 'lowKick' ? 0.25 : 0.7);
   if (move === 'jumpKick' || move === 'flipKick' || move === 'dropKick') return foe.duck;
-  if (isTriple(move)) return move === 'diagKick' ? foe.duck : move === 'smash' || move === 'skyKick' ? false : foe.y > (move === 'rush' && me.beat >= 0 ? 3 : 1.1);
+  if (isTriple(move)) return move === 'diagKick' ? foe.duck : move === 'smash' || move === 'frontKick' ? false : foe.y > (move === 'rush' && me.beat >= 0 ? 3 : 1.1);
   if (move === 'slam') return false; // (baja de arriba: agacharse no alcanza)
   if (move === 'airPunch' || move === 'airKick') return foe.duck ? me.y > (move === 'airKick' ? 0.75 : 0.35) : Math.abs(me.y - foe.y) > 1.2;
   return foe.duck || foe.y > 0.75;
@@ -68,7 +68,7 @@ export function strikes(m: Match, side: Side): Move | null {
   const f = m.f[side], foe = m.f[side ? 0 : 1], mv = f.move;
   if (!mv || isPower(mv) || (f.landed && !BEATS[mv]) || foe.hurt === 'ko' || foe.hidden) return null;
   const beats = BEATS[mv], n = beats ? beatAt(mv, f.moveT) : 0; if (m.safe[side ? 0 : 1] > 0 && f.beat < 0) return null; // (una vez que entró el primero, entran todos)
-  const hit = beats ? beats[n]?.at ?? 9 : MOVES[mv].hit, air = mv === 'diagKick' || mv === 'smash' || mv === 'launcher' || mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
+  const hit = beats ? beats[n]?.at ?? 9 : MOVES[mv].hit, air = mv === 'diagKick' || mv === 'frontKick' || mv === 'smash' || mv === 'launcher' || mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
   if (f.moveT < hit || f.moveT > hit + (air ? AIR_WINDOW : HIT_WINDOW) || (beats && n <= f.beat)) return null;
   const ahead = (foe.x - f.x) * f.face; if (ahead < -0.1 || ahead > reachOf(f.id, mv, foe.id)) return null;
   return dodged(mv, f, foe) ? null : mv;

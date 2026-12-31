@@ -56,20 +56,19 @@ export type Special = 'flipKick' | 'slam' | 'dropKick';
 const SPECIALS: Partial<Record<CharacterId, Special>> = { tony: 'flipKick', karate: 'flipKick', duro: 'flipKick', ninja: 'flipKick', verde: 'flipKick', red: 'slam', f11: 'slam', champ: 'slam', cyborg: 'slam', shark: 'slam', mutante: 'slam', mantis: 'dropKick', spider: 'dropKick', destroyer: 'slam', dragon: 'flipKick', frank: 'slam', thor: 'slam', pupo: 'flipKick' };
 export const specialOf = (id: CharacterId): Special | null => SPECIALS[id] ?? null;
 // Los golpes de apretar tres veces seguidas la piña o la patada (pedido del usuario), según el tipo de luchador.
-// Humanos chicos: skyKick (la pierna de adelante sube y después baja: pega dos veces) y rush (corre hasta el rival y tira cinco piñas; la última, un gancho).
+// Humanos chicos: frontKick (una vuelta de 360° hacia adelante en el aire: la pierna estirada pasa por arriba y le cae encima al rival) y rush (corre hasta el rival y tira cinco piñas; la última, un gancho).
 // Robots, cyborgs, Mantis y Spider: tripleKick (tres patadas con la pierna de adelante) y launcher (brazos atrás, toma impulso y los sube: el rival sale volando).
 // Los demás: diagKick (salta y patea en diagonal para arriba) y smash (salta con los dos brazos arriba y los baja sobre el rival).
-export type Triple = 'skyKick' | 'rush' | 'tripleKick' | 'launcher' | 'diagKick' | 'smash';
+export type Triple = 'frontKick' | 'rush' | 'tripleKick' | 'launcher' | 'diagKick' | 'smash';
 export type Style = 'small' | 'machine' | 'big';
 const SMALL: CharacterId[] = ['tony', 'karate', 'duro', 'ninja', 'verde', 'dragon', 'pupo'];
 export const styleOf = (id: CharacterId): Style => (SMALL.includes(id) ? 'small' : KINDS[id] === 'robot' || KINDS[id] === 'cyborg' || id === 'mantis' || id === 'spider' ? 'machine' : 'big');
-const TRIPLES: Record<Style, { punch: Triple; kick: Triple }> = { small: { punch: 'rush', kick: 'skyKick' }, machine: { punch: 'launcher', kick: 'tripleKick' }, big: { punch: 'smash', kick: 'diagKick' } };
+const TRIPLES: Record<Style, { punch: Triple; kick: Triple }> = { small: { punch: 'rush', kick: 'frontKick' }, machine: { punch: 'launcher', kick: 'tripleKick' }, big: { punch: 'smash', kick: 'diagKick' } };
 export const tripleOf = (id: CharacterId, kind: 'punch' | 'kick'): Triple => TRIPLES[styleOf(id)][kind];
-export const isTriple = (m: Move | null): m is Triple => m === 'skyKick' || m === 'rush' || m === 'tripleKick' || m === 'launcher' || m === 'diagKick' || m === 'smash';
+export const isTriple = (m: Move | null): m is Triple => m === 'frontKick' || m === 'rush' || m === 'tripleKick' || m === 'launcher' || m === 'diagKick' || m === 'smash';
 // Los que pegan más de una vez en el mismo movimiento: en qué momento va cada golpe y qué le hace al rival.
 export interface Beat { at: number; damage: number; push: number; stun: number; y: number; lift?: number }
 export const BEATS: Partial<Record<Move, Beat[]>> = {
-  skyKick: [{ at: 0.22, damage: 4.2, push: 0.5, stun: 0.6, y: 1.5 }, { at: 0.55, damage: 5.6, push: 3.6, stun: 0.95, y: 1.3 }],
   rush: [{ at: 0.3, damage: 1.5, push: 0.7, stun: 0.34, y: 1.42 }, { at: 0.43, damage: 1.5, push: 0.7, stun: 0.34, y: 1.38 }, { at: 0.56, damage: 1.5, push: 0.7, stun: 0.34, y: 1.42 }, { at: 0.69, damage: 1.5, push: 0.7, stun: 0.42, y: 1.38 }, { at: 0.92, damage: 4.2, push: 4.4, stun: 0.95, y: 1.45, lift: 4.8 }],
   tripleKick: [{ at: 0.24, damage: 2.6, push: 0.7, stun: 0.5, y: 0.95 }, { at: 0.5, damage: 2.8, push: 0.8, stun: 0.52, y: 1.2 }, { at: 0.8, damage: 4.6, push: 6, stun: 0.95, y: 1.5, lift: 3 }],
 };
@@ -93,7 +92,7 @@ export const MOVES: Record<Move, { time: number; hit: number; chain: number }> =
   slam: { time: 1.02, hit: 0.48, chain: 1.02 }, // (sale solo, desde el gancho; lento, para que se vea bajar el brazo)
   dropKick: { time: 0.8, hit: 0.24, chain: 0.8 },
   // Los de tres veces la misma tecla.
-  skyKick: { time: 1, hit: 0.22, chain: 1 }, rush: { time: 1.42, hit: 0.3, chain: 1.42 }, tripleKick: { time: 1.18, hit: 0.24, chain: 1.18 }, launcher: { time: 1.2, hit: 0.5, chain: 1.2 }, diagKick: { time: 0.86, hit: 0.26, chain: 0.86 }, smash: { time: 1.2, hit: 0.56, chain: 1.2 },
+  frontKick: { time: 0.9, hit: 0.45, chain: 0.9 }, rush: { time: 1.42, hit: 0.3, chain: 1.42 }, tripleKick: { time: 1.18, hit: 0.24, chain: 1.18 }, launcher: { time: 1.2, hit: 0.5, chain: 1.2 }, diagKick: { time: 0.86, hit: 0.26, chain: 0.86 }, smash: { time: 1.2, hit: 0.56, chain: 1.2 },
   // Los ataques de la tecla C: primero junta impulso; `hit` es cuando sale el primero.
   missiles: { time: 1.6, hit: 0.56, chain: 1.6 }, barrage: { time: 3.85, hit: 0.5, chain: 3.85 }, firePunches: { time: 1.8, hit: 0.3, chain: 1.8 }, stomp: { time: 1.25, hit: 0.62, chain: 1.25 }, mouthSpikes: { time: 1.5, hit: 0.6, chain: 1.5 },
   electric: { time: 1.1, hit: 0.62, chain: 1.1 }, bigFire: { time: 1.4, hit: 0.76, chain: 1.4 }, aura: { time: 1.1, hit: 0.62, chain: 1.1 }, starPunches: { time: 1.35, hit: 0.24, chain: 1.35 }, flame: { time: 2.45, hit: 0.5, chain: 2.45 },
@@ -119,7 +118,7 @@ export const HITS: Record<Move, { damage: number; push: number; stun: number; y:
   flipKick: { damage: 8.6, push: 4.6, stun: 0.8, y: 0.85, lift: 4.6 },
   slam: { damage: 4.4, push: 5.6, stun: 1.05, y: 1.4, lift: 3.4 },
   dropKick: { damage: 7.6, push: 7.4, stun: 1, y: 0.85, lift: 3.4 },
-  skyKick: { damage: 5, push: 3, stun: 0.8, y: 1.4 }, rush: { damage: 2, push: 2, stun: 0.5, y: 1.4 }, tripleKick: { damage: 3.3, push: 3, stun: 0.6, y: 1.2 }, // (cada golpe, en BEATS)
+  frontKick: { damage: 9.8, push: 4.6, stun: 1, y: 1.3, lift: 3.6 }, rush: { damage: 2, push: 2, stun: 0.5, y: 1.4 }, tripleKick: { damage: 3.3, push: 3, stun: 0.6, y: 1.2 }, // (cada golpe, en BEATS)
   launcher: { damage: 9.4, push: 9.5, stun: 1.25, y: 1.2, lift: 6.6 }, diagKick: { damage: 9, push: 6, stun: 1, y: 1.3, lift: 4.6 }, smash: { damage: 9.6, push: 4.6, stun: 1.1, y: 1.1, lift: 3.4 },
   // Los de la tecla C: el daño es de cada proyectil (no depende de la fuerza del personaje); `lift`, solo con el último.
   missiles: { damage: 2.6, push: 1.4, stun: 0.34, y: 1.2, lift: 3.4 }, barrage: { damage: 0.72, push: 0.7, stun: 0.16, y: 1.3 }, firePunches: { damage: 2.7, push: 1.8, stun: 0.42, y: 1.3, lift: 3 }, stomp: { damage: 14, push: 2.4, stun: 1.1, y: 0.4, lift: 6.4 }, mouthSpikes: { damage: 3.3, push: 1.1, stun: 0.3, y: 1.3, lift: 2.4 },
@@ -167,7 +166,7 @@ const heavy = { pace: 0.82, jump: 0.93, power: 1.24, push: 1.38, tempo: 0.9 };
 export const buildOf = (body: number) => body <= 0.46 ? light : body >= 0.52 ? heavy : medium;
 export const characterOf = (id: CharacterId) => CHARACTERS.find(c => c.id === id)!;
 const bodyOf = (id: CharacterId) => characterOf(id).body;
-export const isKick = (m: Move) => m === 'kick' || m === 'jumpKick' || m === 'airKick' || m === 'lowKick' || m === 'flipKick' || m === 'dropKick' || m === 'skyKick' || m === 'tripleKick' || m === 'diagKick';
+export const isKick = (m: Move) => m === 'kick' || m === 'jumpKick' || m === 'airKick' || m === 'lowKick' || m === 'flipKick' || m === 'dropKick' || m === 'frontKick' || m === 'tripleKick' || m === 'diagKick';
 export const isSpecial = (m: Move): m is Special => m === 'flipKick' || m === 'slam' || m === 'dropKick';
 export const isLow = (m: Move) => m === 'lowJab' || m === 'lowCross' || m === 'lowKick';
 
@@ -262,7 +261,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (isTriple(f.move)) {
     const mv = f.move, t = f.moveT, up = (at: number) => f.phase !== 'air' && t >= at && t - moveDt < at, jump = (v: number) => { f.phase = 'air'; f.phaseT = 0; f.y = Math.max(f.y, 0.01); f.vy = v * hop; }, near = (at: number, most?: number) => { f.vx = foe ? chase(f, foe, Math.max(0.05, (at - t) / build.tempo), most) : f.face * Math.min(3, most ?? 1.2); };
     if (mv === 'rush') { if (t < 0.28) near(0.28, 13); else if (t < 0.9) { if (foe) near(t + 0.08, 5); else f.vx = f.face * 0.8; } else f.vx *= 1 - 4 * dt; if (up(0.86)) jump(3.6); }
-    else if (mv === 'skyKick') { if (t < 0.2) near(0.2); else if (t < 0.53) near(0.55, 3); else f.vx = 0; }
+    else if (mv === 'frontKick') { if (up(0.08)) jump(GRAVITY * leap.g * 0.31 / hop); if (t < 0.44) near(0.45, 6); else if (f.landed) f.vx = -f.face * 0.6; else f.vx *= 1 - 3 * dt; }
     else if (mv === 'tripleKick') { if (t < 0.78) near((BEATS.tripleKick!.find(b => b.at > t) ?? { at: 0.8 }).at, 3.4); else f.vx = 0; }
     else if (mv === 'launcher') f.vx = t < 0.28 ? -f.face * 0.5 : t < 0.5 ? (near(0.5), f.vx) : 0;
     else if (mv === 'diagKick') { if (up(0.1)) jump(5); if (t < 0.26) near(0.26, 5); else if (f.landed) f.vx = -f.face * 0.8; }

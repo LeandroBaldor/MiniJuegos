@@ -152,17 +152,15 @@ const CLIPS: Record<Move, Clip> = {
     [0.78, { hips: [0, 0.9, 0], hipsR: [-0.68, 0.14, 0], footL: [0.11, 0.05, 0.27], footR: [-0.15, 0.06, -0.18], freeL: [0.8, 0.3, 0], freeR: [0.8, 0.4, 0] }],
   ],
   // ---- Los de apretar tres veces la misma tecla.
-  // La pierna de adelante sube derecha hasta arriba de la cabeza y baja con el talón sobre el rival.
-  skyKick: [
-    [0, back],
-    [0.09, { hips: [-0.02, 0.84, -0.04], hipsR: [-0.6, 0.2, 0], chestR: [0.2, 0.26, 0], footL: [0.1, 0.12, 0.2], poleL: [0, 0.4, 1], freeL: [0.4, 0.4, 0], turnR: [-1.1, 0.1, 0] }],
-    [0.16, { hips: [-0.03, 0.93, 0.02], hipsR: [-0.7, -0.12, -0.05], chestR: [0.2, -0.05, 0], footL: [0.08, 0.85, 0.85], poleL: [0, 0.8, 0.5], freeL: [0, 0.6, 0], handL: [0.16, -0.18, 0.2], handR: [-0.2, -0.16, 0.12] }],
-    [0.24, { hips: [-0.03, 0.97, 0.05], hipsR: [-0.75, -0.55, -0.1], chestR: [0.2, -0.22, 0], look: [0, -0.1, 0], footL: [0.05, 1.8, 0.4], poleL: [0.2, 0.7, 0.4], freeL: [0, 0.5, 0], turnR: [-1.4, 0.45, 0], handL: [0.3, -0.35, 0.02], handR: [-0.3, -0.3, -0.02], elbL: [0.9, -0.5, -0.4], elbR: [-0.9, -0.5, -0.4] }],
-    [0.4, { hips: [-0.03, 0.98, 0.09], hipsR: [-0.75, -0.55, -0.1], chestR: [0.2, -0.2, 0], look: [0, -0.05, 0], footL: [0.04, 1.9, 0.28], poleL: [0.2, 0.7, 0.4], freeL: [0, 0.1, 0], turnR: [-1.4, 0.6, 0], handL: [0.3, -0.3, 0.04], handR: [-0.3, -0.26, 0] }],
-    [0.5, { hips: [0, 0.94, 0.12], hipsR: [-0.72, 0, 0], chestR: [0.18, 0.12, 0], look: [0, 0.2, 0], footL: [0.06, 1.35, 0.98], poleL: [0.1, 0.9, 0.2], freeL: [0, -0.2, 0], turnR: [-1.2, 0.7, 0] }],
-    [0.6, { hips: [0, 0.84, 0.12], hipsR: [-0.72, 0.28, 0], chestR: [0.16, 0.34, 0], look: [0, 0.3, 0], footL: [0.08, 0.5, 0.92], poleL: [0, 0.9, 0.5], freeL: [0.1, -0.1, 0], turnR: [-1, 0.7, 0], handL: [0.2, -0.32, 0.2], handR: [-0.24, -0.2, 0.05] }],
-    [0.7, { hips: [0, 0.76, 0.1], hipsR: [-0.72, 0.32, 0], chestR: [0.16, 0.36, 0], look: [0, 0.2, 0], footL: [0.1, 0.022, 0.5], poleL: [-0.1, 0.1, 1], freeL: [1, 0, 0], turnL: [-0.3, 0, 0], turnR: [-1, 0.6, 0] }],
-    [1, back],
+  // La vuelta hacia adelante: salta hecho un bollito y la pierna de adelante, estirada, pasa por arriba y le cae encima (el giro: `spinOf`).
+  frontKick: [
+    [0, {}],
+    [0.09, { hips: [0, 0.74, -0.02], hipsR: [-0.6, 0.35, 0], chestR: [0.1, 0.4, 0], look: [0, 0.2, 0], handL: [0.12, -0.2, 0.26], handR: [-0.16, -0.22, 0.12] }],
+    [0.2, { hips: [0, 0.95, 0], hipsR: [-0.4, 0.3, 0], chestR: [0.05, 0.42, 0], look: [0, 0.4, 0], footL: [0.09, 0.34, 0.1], poleL: [0, 0.4, 1], freeL: [0, 0.5, 0], footR: [-0.1, 0.5, 0.16], poleR: [0, 0.6, 0.9], freeR: [0, 0.6, 0], handL: [0.12, -0.26, 0.3], handR: [-0.14, -0.28, 0.22] }],
+    [0.34, { hips: [0, 0.96, 0], hipsR: [-0.5, 0.16, 0], chestR: [0.05, 0.3, 0], look: [0, 0.3, 0], footL: [0.06, 0.1, 0.1], poleL: [0, 0.3, 1], freeL: [0, 0.1, 0], footR: [-0.1, 0.58, 0.2], poleR: [0, 0.6, 0.9], freeR: [0, 0.6, 0], handL: [0.22, -0.24, 0.24], handR: [-0.26, -0.22, 0.08] }],
+    [0.52, { hips: [0, 0.96, 0.02], hipsR: [-0.6, 0.12, 0], chestR: [0.08, 0.24, 0], look: [0, 0.2, 0], footL: [0.06, 0.1, 0.14], poleL: [0, 0.3, 1], freeL: [0, -0.1, 0], footR: [-0.12, 0.5, 0.06], poleR: [-0.1, 0.5, 1], freeR: [0, 0.6, 0], handL: [0.2, -0.14, 0.28], handR: [-0.24, -0.16, 0.12] }],
+    [0.64, { hips: [0, 0.92, 0], hipsR: [-0.68, 0.16, 0], chestR: [0.12, 0.24, 0], look: [0, 0.1, 0], footL: [0.11, 0.1, 0.3], poleL: [-0.05, 0.2, 1], freeL: [0.5, 0.2, 0], footR: [-0.15, 0.16, -0.16], poleR: [-0.4, 0.3, 0.9], freeR: [0.4, 0.5, 0], handL: [0.08, -0.08, 0.34], handR: [-0.14, -0.12, 0.2] }],
+    [0.86, { hips: [0, 0.9, 0], hipsR: [-0.7, 0.13, 0], footL: [0.11, 0.05, 0.28], freeL: [0.8, 0.2, 0], footR: [-0.15, 0.06, -0.18], freeR: [0.8, 0.4, 0], handL: [0.04, -0.03, 0.34], handR: [-0.1, -0.06, 0.2] }],
   ],
   // Corre agazapado hasta el rival y suelta las cinco piñas: izquierda, derecha, izquierda, derecha y el gancho.
   rush: [
@@ -453,6 +451,7 @@ function guardUp(p: Flat, low = false) {
 export function spinOf(move: Move | null, t: number): number {
   if (move === 'flipKick') { const u = Math.max(0, Math.min(1, (t - 0.1) / 0.72)); return TAU * (u < 0.14 ? u * u * 3.2 : 0.06272 + (1 - 0.06272) * (1 - (1 - (u - 0.14) / 0.86) ** 1.55)); }
   if (move === 'torpedo') return -1.5 * sm((t - 0.36) / 0.14) * sm((1.3 - t) / 0.26); // (de cabeza hacia el rival)
+  if (move === 'frontKick') return -TAU * sm((t - 0.08) / 0.54); // (para adelante; a los 0,45 s la pierna que cae apunta al rival)
   if (move === 'diagKick') return 0.42 * sm((t - 0.1) / 0.14) * sm((0.7 - t) / 0.22);
   if (move === 'dropKick') return 1.12 * sm((t - 0.07) / 0.15) * sm((0.66 - t) / 0.26);
   return 0;
@@ -535,7 +534,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, skyKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, blackout: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, frontKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, blackout: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;
