@@ -27,13 +27,13 @@ export const CHARACTERS: { id: CharacterId; name: string; text: string; step: nu
   { id: 'dragon', name: 'Dragón Dorado', text: 'Samurái · fuego de dragón', step: 1, body: 0.44, blood: 'red', power: 0.96, speed: 1.12, reach: [1.09, 1.12], color: '#fbbf24' },
   { id: 'frank', name: 'Frankenstein', text: 'Monstruo · puro remiendo', step: 1.38, body: 0.77, blood: 'green', power: 1.05, speed: 0.9, reach: [1.64, 1.63], color: '#a3b84a' },
   { id: 'thor', name: 'Thor', text: 'Dios · del trueno', step: 1.1, body: 0.58, blood: 'red', power: 1.01, speed: 0.92, reach: [1.21, 1.25], color: '#38bdf8' },
-  // Pupo Man (30/12/2026): mide hasta la rodilla de El Duro, salta más alto y más rápido que nadie y es el que más fuerte pega (pedido del usuario).
-  { id: 'pupo', name: 'Pupo Man', text: 'Osito · chiquito y temible', step: 0.5, body: 0.17, blood: 'red', power: 2.2, speed: 1.2, reach: [0.6, 0.66], color: '#d08a3c' },
+  // Pupo Man (30/12/2026): medía hasta la rodilla de El Duro y el 31/12/2026 el usuario lo pidió el doble de grande; salta más alto y más rápido que nadie y es el que más fuerte pega (pedido del usuario).
+  { id: 'pupo', name: 'Pupo Man', text: 'Osito · chiquito y temible', step: 0.75, body: 0.3, blood: 'red', power: 2.2, speed: 1.2, reach: [0.76, 0.82], color: '#d08a3c' },
 ];
 // Los que el usuario pidió agrandar, comparados con su dibujo original (`step`, `body` y `reach` ya están con ese tamaño).
-export const GROW: Partial<Record<CharacterId, number>> = { red: 1.15, cyborg: 1.15, shark: 1.15, spider: 1.15, mutante: 1.2, destroyer: 1.265, frank: 1.38, thor: 1.1, pupo: 0.3 };
+export const GROW: Partial<Record<CharacterId, number>> = { red: 1.15, cyborg: 1.15, shark: 1.15, spider: 1.15, mutante: 1.2, destroyer: 1.265, frank: 1.38, thor: 1.1, pupo: 0.6 };
 export const growOf = (id: CharacterId) => GROW[id] ?? 1;
-export const isTiny = (id: CharacterId) => growOf(id) < 0.5, smallOf = (id: CharacterId) => Math.min(1, growOf(id)); // (smallOf: solo achica, no agranda)
+export const isTiny = (id: CharacterId) => growOf(id) < 0.7, smallOf = (id: CharacterId) => Math.min(1, growOf(id)); // (smallOf: solo achica, no agranda)
 // Cómo salta el que salta distinto: `v`, con qué velocidad despega; `g`, cuánto más rápido cae; `hop`, el impulso de los golpes que despegan.
 const JUMPS: Partial<Record<CharacterId, { v: number; g: number; hop: number }>> = { pupo: { v: 14.2, g: 2, hop: 1.6 } };
 const jumpOf = (id: CharacterId) => JUMPS[id] ?? { v: 0, g: 1, hop: 1 };
@@ -220,7 +220,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
     if (f.moveT >= m.time) f.move = null;
   }
   if (f.hidden && f.move !== 'blackout') f.hidden = false;
-  f.low = foe && isTiny(foe.id) && !isTiny(f.id) && !foe.hidden ? Math.max(0, Math.min(1, (1.15 - foe.y - f.y * 0.5) / 0.7)) : 0;
+  f.low = foe && isTiny(foe.id) && !isTiny(f.id) && !foe.hidden ? Math.max(0, Math.min(1, (1.15 - foe.y - f.y * 0.5) / 0.7)) * (1 - growOf(foe.id)) / 0.7 : 0; // (cuanto más chico, más para abajo)
   // Mira al rival; si lo pasa por arriba se da vuelta. En medio de un golpe termina el golpe primero.
   const gap = foe ? foe.x - f.x : 1;
   if (loose) { if (!f.move && !hurt && dir) f.face = dir > 0 ? 1 : -1; } else if (!foe?.hidden && !f.move && !hurt && Math.abs(gap) > 0.04) f.face = gap > 0 ? 1 : -1;

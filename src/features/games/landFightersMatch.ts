@@ -3,7 +3,7 @@
 // terminan iguales hay un round de oro: el primero que pega, gana.
 import { finished, newFinish, stepFinish, type Finish } from './landFightersFinish';
 import { stepPowers, type Shot, type ShotKind, type Wound } from './landFightersPowers';
-import { isTiny, smallOf, BEATS, beatAt, isTriple, buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isPower, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
+import { growOf, isTiny, smallOf, BEATS, beatAt, isTriple, buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isPower, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
 
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 1.25;
 // Cuánto saca cada golpe comparado con la tabla HITS: poquito, para que una pelea pareja llegue al tercer round.
@@ -81,7 +81,7 @@ export function land(m: Match, side: Side, mv: Move) {
   const power = attacker.power * build.power * (f.buff > 0 ? 2 : 1), // (con la electricidad o el aura, el doble)
     push = h.push * build.push * follow;
   f.landed = true; f.beat = n;
-  const small = smallOf(foe.id), aimed = f.y + h.y * smallOf(f.id), y = isTiny(foe.id) ? foe.y + 0.3 : Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6) * small, aimed)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
+  const small = smallOf(foe.id), aimed = f.y + h.y * smallOf(f.id), y = isTiny(foe.id) ? foe.y + growOf(foe.id) : Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6) * small, aimed)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
   if (blocks(mv, f, foe)) { // la guardia aguanta: pierde muy poco, no sangra y nunca es K.O.
     m.hp[other] = Math.max(Math.min(m.hp[other], LAST), m.hp[other] - (m.golden ? 0 : h.damage * DAMAGE * power * BLOCKED));
     hurtFighter(foe, 'block', dir, push * 0.55, 0.2); foe.taken--; m.stop = 0.03; m.events.push({ type: 'block', side: other, move: mv, x, y, dir }); return;

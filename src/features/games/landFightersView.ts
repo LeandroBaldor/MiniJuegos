@@ -287,7 +287,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const halo = document.createElement('canvas'), haloCtx = halo.getContext('2d')!, glowed = document.createElement('canvas'), glowedCtx = glowed.getContext('2d')!;
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
-  const lift0 = (o: Fighter) => Math.max(0.05, 0.14 + (characterOf(o.id).body - 0.43) * 0.85); // (a qué altura queda el que está acostado)
+  const lift0 = (o: Fighter) => (isTiny(o.id) ? 0.16 * growOf(o.id) : 0.14 + (characterOf(o.id).body - 0.43) * 0.85); // (a qué altura queda el que está acostado)
   let gone: 0 | 1 | null = null, pieces: Gibs | null = null, kick = 0; // el que explotó y sus pedazos
   const fallen = (o: Fighter) => {
     if (o.hurt !== 'ko') return;
@@ -303,7 +303,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
     setPlayer(next, model) { id = next; puppet = model; },
     setRival(model) { dummy = model; if (model) other = model; lastX[1] = NaN; },
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'bolt') { shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.45); } else if (e.type === 'laser') shake = Math.max(shake, 0.45); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
-    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force * (isTiny(i.victim) ? 0.55 : 1)); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
+    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force * (isTiny(i.victim) ? 0.75 : 1)); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
     spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; gone = null; pieces = null; fx.clean(); },
     point(x, y) { pops.push({ x, y, t: 0 }); },
@@ -402,7 +402,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.max(0, Math.min(1, flash[n] / 0.11)) * 0.85; ctx.drawImage(hot, 0, 0); ctx.restore();
       };
       const one = () => { if (gone !== 0 && !f.hidden) body(0, f, puppet, time); }, two = () => { if (gone !== 1 && !foe.hidden) body(1, foe, other, time + 0.4); };
-      for (const o of all) if (isTiny(o.id) && o.hurt !== 'ko') at(o, () => { const y = o.y + 0.27, g = ctx.createRadialGradient(0, y, 0.05, 0, y, 0.62); g.addColorStop(0, 'rgba(214,226,255,.42)'); g.addColorStop(0.5, 'rgba(190,208,255,.17)'); g.addColorStop(1, 'rgba(190,208,255,0)'); ctx.fillStyle = g; ctx.fillRect(-0.65, y - 0.65, 1.3, 1.3); }); // (una luz suave atrás del chiquito, para que no se pierda contra el fondo)
+      for (const o of all) if (isTiny(o.id) && o.hurt !== 'ko') at(o, () => { const s = growOf(o.id) / 0.3, y = o.y + 0.27 * s, r = 0.42 + 0.2 * s, g = ctx.createRadialGradient(0, y, 0.05, 0, y, r); g.addColorStop(0, 'rgba(214,226,255,.34)'); g.addColorStop(0.5, 'rgba(190,208,255,.17)'); g.addColorStop(1, 'rgba(190,208,255,0)'); ctx.fillStyle = g; ctx.fillRect(-r, y - r, 2 * r, 2 * r); }); // (una luz suave atrás del chiquito, para que no se pierda contra el fondo)
       if (gone !== null) scatter(gone ? foe : f, gone ? other : puppet, dt);
       const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f), arm: (c, i, x, y, a) => puppet.arm(c, f, i, x, y, a) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe), arm: (c, i, x, y, a) => other.arm(c, foe, i, x, y, a) }];
       // El doble de daño: un resplandor pegado al contorno de la figura, por detrás (celeste El Duro; azul y a los saltos Karate Man y el que Thor electrocuta).
