@@ -12,7 +12,7 @@ export const CHARACTERS: { id: CharacterId; name: string; text: string; step: nu
   { id: 'champ', name: 'Champ', text: 'Boxeador · una mole', step: 1, body: 0.53, blood: 'red', power: 1.01, speed: 0.92, reach: [1.1, 1.14], color: '#eab308' },
   { id: 'mantis', name: 'Mantis', text: 'Insecto · guadañas', step: 1, body: 0.50, blood: 'green', power: 1.14, speed: 1.06, reach: [1.05, 1.19], color: '#4ade80' },
   { id: 'karate', name: 'Karate Man', text: 'Karateca · cinturón negro', step: 1, body: 0.44, blood: 'red', power: 1.11, speed: 1.1, reach: [0.98, 1.13], color: '#e2e8f0' },
-  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'red', power: 1.05, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
+  { id: 'inferno', name: 'Inferno', text: 'Esqueleto · infernal', step: 1, body: 0.47, blood: 'black', power: 1.05, speed: 1, reach: [1.1, 1.19], color: '#dc2626' },
   { id: 'duro', name: 'El Duro', text: 'MMA · tatuado y duro', step: 1, body: 0.44, blood: 'red', power: 1.06, speed: 1.06, reach: [1.01, 1.15], color: '#fb7185' },
   { id: 'ninja', name: 'Black Ninja', text: 'Ninja · dos katanas', step: 1, body: 0.44, blood: 'red', power: 0.96, speed: 1.12, reach: [1.09, 1.12], color: '#94a3b8' },
   { id: 'cyborg', name: 'Cyborg Heart', text: 'Cyborg · puro corazón', step: 1.15, body: 0.6, blood: 'yellow', power: 1.59, speed: 0.94, reach: [1.25, 1.3], color: '#a855f7' },

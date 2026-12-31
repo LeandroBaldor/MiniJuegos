@@ -251,7 +251,7 @@ describe('Land of Fighters: la máquina', () => {
 describe('Land of Fighters: la sangre', () => {
   it('cada uno tiene la suya', () => {
     const of = (b: string) => CHARACTERS.filter(c => c.blood === b).map(c => c.id).sort();
-    expect(of('yellow')).toEqual(['cyborg', 'destroyer', 'f11', 'ranger', 'red']); expect(of('green')).toEqual(['frank', 'mantis', 'spider']); expect(of('black')).toEqual(['dracula']); expect(of('violet')).toEqual(['mutante']); expect(of('red')).toContain('shark'); expect(of('red')).toHaveLength(11);
+    expect(of('yellow')).toEqual(['cyborg', 'destroyer', 'f11', 'ranger', 'red']); expect(of('green')).toEqual(['frank', 'mantis', 'spider']); expect(of('black')).toEqual(['dracula', 'inferno']); expect(of('violet')).toEqual(['mutante']); expect(of('red')).toContain('shark'); expect(of('red')).toHaveLength(10);
     for (const c of CHARACTERS) expect(BLOOD[c.blood]).toHaveLength(3);
   });
   it('el noqueado queda salpicado en todo el cuerpo, siempre igual', () => { for (const c of CHARACTERS) { const g = goreOf(c.id); expect(new Set(g.map(s => s.part)).size).toBe(10); expect(goreOf(c.id)).toEqual(g); } });
