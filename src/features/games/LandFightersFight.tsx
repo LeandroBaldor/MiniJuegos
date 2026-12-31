@@ -103,8 +103,8 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'over' && match.how === 'points') { say('¡TIEMPO!', 'end', `Gana ${name(e.winner)} con ${percent(match.hp[e.winner])}% de energía`); crowd = 0.75; }
       };
       const advance = (dt: number) => {
-        // el golpe final y la explosión, en cámara lenta
-        const slow = match.phase === 'over' && match.how !== 'points' && (match.phaseT < 0.5 || (match.finish?.burst != null && match.phaseT - match.finish.burst < 0.4)) ? 0.35 : 1; dt *= slow; time += dt; left += dt;
+        // el golpe del K.O., en cámara lenta (la explosión no, por pedido del usuario)
+        const slow = match.phase === 'over' && match.how !== 'points' && match.phaseT < 0.5 ? 0.35 : 1; dt *= slow; time += dt; left += dt;
         while (left >= STEP) {
           left -= STEP; const got = ([0, 1] as const).map(s => { const i = { ...input.current[s] }; for (const a of tapped.current[s]) i[a] = true; tapped.current[s].clear(); return i; }) as [FighterInput, FighterInput];
           if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock, threat: match.shots.some(s => s.side === 0 && !s.stuck) }, STEP);

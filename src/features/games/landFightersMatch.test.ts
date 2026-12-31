@@ -127,9 +127,9 @@ describe('Land of Fighters: tres veces la misma tecla', () => {
 });
 
 describe('Land of Fighters: Pupo Man', () => {
-  it('es el que más fuerte pega y el que más alto y más rápido salta', () => {
+  it('pega un poco más fuerte que Black Ninja, y es el que más alto y más rápido salta', () => {
     const hit = (id: CharacterId) => characterOf(id).power * buildOf(characterOf(id).body).power, jump = (id: CharacterId) => { const m = ready([id, 'duro'], 6); let top = 0, t = 0, air = 0; for (; t < 2; t += DT) { run(m, DT / 2, () => [{ jump: t < 0.05 }, {}]); top = Math.max(top, m.f[0].y); if (m.f[0].phase === 'air') air += DT; } return { top, speed: top / air }; };
-    const mine = jump('pupo'); for (const c of CHARACTERS) if (c.id !== 'pupo') { expect(hit('pupo')).toBeGreaterThan(hit(c.id)); const o = jump(c.id); expect(mine.top).toBeGreaterThan(o.top * 1.25); expect(mine.speed).toBeGreaterThan(o.speed * 1.25); }
+    expect(hit('pupo')).toBeGreaterThan(hit('ninja')); expect(hit('pupo')).toBeLessThan(hit('ninja') * 1.25); const mine = jump('pupo'); for (const c of CHARACTERS) if (c.id !== 'pupo') { const o = jump(c.id); expect(mine.top).toBeGreaterThan(o.top * 1.25); expect(mine.speed).toBeGreaterThan(o.speed * 1.25); }
   });
   it('le llega y le llegan: todos los golpes conectan aunque sea chiquito', () => {
     for (const c of CHARACTERS) if (c.id !== 'pupo') for (const key of ['punch', 'kick'] as const) for (const ids of [['pupo', c.id], [c.id, 'pupo']] as [CharacterId, CharacterId][]) { const gap = characterOf(ids[0]).body + characterOf(ids[1]).body + 0.12, m = ready(ids, gap); expect([ids, key, run(m, 0.8, once(key)).some(e => e.type === 'hit')]).toEqual([ids, key, true]); }

@@ -448,7 +448,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       for (const [dx, dir, force] of [[0.3, 1, 2], [-0.3, -1, 2], [0.6, 1, 1.4], [-0.6, -1, 1.4]] as const) splash(blood, mid + dx, 0.45, dir, blood1, force);
       for (let i = 0; i < 110; i++) { const a = Math.random() * Math.PI, v = 3 + Math.random() * 6.5; drip(blood, mid + (Math.random() - 0.5), 0.35, Math.cos(a) * v, Math.sin(a) * v, blood1, 0.01 + 0.026 * Math.random() ** 2, -0.2 + Math.random() * 0.28); }
     }
-    if (dt > 0) stepGibs(pieces, dt, (x, depth, speed, first) => {
+    if (dt > 0) stepGibs(pieces, dt * 1.15, (x, depth, speed, first) => {
       for (let i = 0; i < Math.min(16, speed * 3); i++) drip(blood, x + (Math.random() - 0.5) * 0.2, 0.05, (Math.random() - 0.5) * speed * 0.9, Math.random() * speed * 0.42, blood1, 0.008 + 0.016 * Math.random(), depth + (Math.random() - 0.5) * 0.08);
       if (first) { blood.stains.push({ x, y: depth, rx: 0.16 + 0.03 * speed, ry: 0.035, a: 0.95, blood: blood1, tone: 0, shine: true }); view.onLand?.(Math.min(1, speed / 9)); }
     }, (x, y, vx, vy, depth) => { if (Math.random() < dt * 70) drip(blood, x, y + depth, vx * (0.2 + 0.5 * Math.random()) + Math.random() - 0.5, vy * (0.2 + 0.5 * Math.random()), blood1, 0.007 + 0.013 * Math.random(), depth); });
