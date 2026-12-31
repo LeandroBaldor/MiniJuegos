@@ -33,8 +33,7 @@ test('Land of Fighters: el menú, la elección de los dos luchadores y la pelea 
   for (const [id, name] of Object.entries(NAMES)) await expect(page.getByTestId(`lof-card-${id}`)).toHaveAccessibleName(`Elegir ${name}`);
   // Con las flechas se marca y con ENTER se elige; el rival, a la derecha.
   await page.keyboard.press('ArrowRight'); await expect(page.getByTestId('lof-pick-1')).toHaveText('F11-800'); await page.keyboard.press('ArrowLeft'); await expect(page.getByTestId('lof-pick-1')).toHaveText('Red Destroyer');
-  await page.keyboard.press('ArrowDown'); const tall = page.viewportSize()!.width < page.viewportSize()!.height; // (en el celular parado hay 4 caras por fila; si no, 8)
-  await expect(page.getByTestId('lof-pick-1')).toHaveText(tall ? 'Mantis' : 'Black Ninja'); for (let i = 0; i < (tall ? 3 : 1); i++) await page.keyboard.press(tall ? 'ArrowRight' : 'ArrowLeft'); await expect(page.getByTestId('lof-pick-1')).toHaveText('El Duro');
+  await page.keyboard.press('ArrowDown'); await expect(page.getByTestId('lof-pick-1')).toHaveText('Black Ninja'); await page.keyboard.press('ArrowLeft'); await expect(page.getByTestId('lof-pick-1')).toHaveText('El Duro');
   await page.keyboard.press('Enter'); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Elegí al rival'); await expect(page.getByTestId('lof-card-duro')).toBeDisabled();
   await page.getByTestId('lof-card-dracula').click(); await expect(page.getByTestId('lof-pick-2')).toHaveText('Drácula'); await expect(page.locator('.lof-big canvas[data-ready]').last()).toBeAttached({ timeout: 60000 });
   await page.getByTestId('lof-choose').click();
