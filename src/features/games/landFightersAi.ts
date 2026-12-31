@@ -17,6 +17,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
   const out = noFighterInput(), l = ai.level, d = Math.abs(foe.x - me.x), punch = reachOf(me.id, 'jab', foe.id) + (slides(me.id) ? SLIDE * 0.8 : 0), kick = reachOf(me.id, 'kick', foe.id);
   ai.t -= dt; ai.heat = foe.move && !isPower(foe.move) ? 0.5 : ai.heat - dt; ai.duck -= dt; ai.block -= dt; for (const q of ai.queue) q.at -= dt;
   if (me.hurt && me.hurt !== 'block') { ai.queue = []; ai.block = rand() < by(l, 0.2, 0.75, 0.95) ? 0.34 : ai.block; ai.t = Math.min(ai.t, by(l, 0.32, 0.1, 0.03)); return out; } // (apenas se recupera, se cubre)
+  if (foe.hidden) { ai.queue = []; if (ai.t <= 0) { ai.t = 0.5; ai.block = rand() < by(l, 0.15, 0.45, 0.7) ? 0.5 : 0; } out.block = ai.block > 0; return out; } // (no lo ve: se cubre como puede)
   const careful = state.mine <= 12 && state.his > 20, press = state.left < 15 && state.mine < state.his, id = foe.count.punch + foe.count.kick;
   const push = (b: Button, low: boolean, at: number) => { ai.queue.push({ b, low, at }); };
   // Una combinación: cada golpe es [botón, por abajo], y va saliendo a medida que termina el anterior. Después se cubre o se aleja.
@@ -60,7 +61,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
     ai.t = by(l, 0.66, 0.3, 0.16) * (0.6 + rand() * 0.8); ai.walk = 0;
     ai.range = rand() < 0.55 ? punch * 0.93 : kick * 0.93;
     const goes = by(l, 0.4, 0.6, 0.72) + (press ? 0.22 : 0) - (careful ? 0.22 : 0) + (me.buff > 0 ? 0.28 : 0); // (con el doble de daño sale a buscarlo)
-    const mine = POWERS[me.id], good = mine === 'flame' ? d < 6 && foe.y < 0.3 : mine === 'torpedo' ? d > 1.2 && d < 4.2 : isBuff(mine) ? d > 1.5 : mine === 'thunder' ? foe.shock <= 0 : mine === 'stomp' ? foe.y < 0.1 : d > 1.25;
+    const mine = POWERS[me.id], good = mine === 'flame' ? d < 6 && foe.y < 0.3 : mine === 'torpedo' ? d > 1.2 && d < 4.2 : isBuff(mine) ? d > 1.5 : mine === 'thunder' ? foe.shock <= 0 : mine === 'blackout' ? true : mine === 'stomp' ? foe.y < 0.1 : d > 1.25;
     if (me.charge <= 0 && good && !foe.guard && me.phase === 'ground' && rand() < by(l, 0.14, 0.45, 0.75)) { push('power', false, 0); ai.t = 0.4; }
     else if (d > Math.max(punch, kick)) { // lejos: se acerca, a veces saltando
       const r = rand();

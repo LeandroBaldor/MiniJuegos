@@ -74,7 +74,7 @@
 .lof-stats b { display: block; height: 100%; background: linear-gradient(90deg, #2d5bd8, #f5d68a); }
 .lof-stats em { font-style: normal; text-align: right; }
 .lof-middle { display: flex; flex-direction: column; align-items: center; gap: .8rem; width: 100%; min-height: 0; max-height: 100%; }
-.lof-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; box-sizing: border-box; width: min(100%, calc((100 * var(--vh) - 15rem) * 2.04)); min-width: min(100%, 300px); padding: 8px; border: 1px solid #6f8db0; border-radius: 6px; background: #050b13; box-shadow: inset 0 0 0 2px #16304d, 0 10px 30px #000a; }
+.lof-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; box-sizing: border-box; width: min(100%, calc((100 * var(--vh) - 15rem) * 2.33)); min-width: min(100%, 300px); padding: 8px; border: 1px solid #6f8db0; border-radius: 6px; background: #050b13; box-shadow: inset 0 0 0 2px #16304d, 0 10px 30px #000a; }
 .lof .lof-cell { position: relative; display: block; aspect-ratio: 1 / 1.12; min-width: 0; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--lof-c, #64748b), #91b4ce 40%); border-radius: 3px 10px 3px 3px; background: linear-gradient(140deg, color-mix(in srgb, var(--lof-c, #64748b) 38%, #050c16), #0b1b2b 75%); color: #fff; }
 .lof-cell img { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
 .lof-cell > span { position: absolute; left: 0; right: 0; bottom: 0; padding: .7em .1em .25em; background: linear-gradient(transparent, #03060ce6 55%); font: 800 .56rem/1.1 var(--lof-font); text-align: center; text-shadow: 0 1px 2px #000; }

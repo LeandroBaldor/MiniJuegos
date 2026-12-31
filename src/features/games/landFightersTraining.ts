@@ -4,7 +4,7 @@
 import { ARENA, BEATS, beatAt, HITS, MOVES, characterOf, growOf, isBuff, isKick, isLow, isPower, isSpecial, hurtFighter, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move, type Power } from './landFighters';
 import { blast, newWorld, reaches, shove, solid, square, stepWorld, topAt, G, type Solid, type World } from './landFightersBoxes';
 import { COUNT, COUNT_AT, FULL, INTRO_T, ROUNDS, ROUND_TIME, TALK_AT, TALK_EVERY, keepPress, land, newMatch, strikes, withLate, wound, type Late, type Match, type MatchEvent } from './landFightersMatch';
-import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT, LASER, LEAP, SHOCK, STOMP_AT, THUNDER, VOLLEYS, aimOf, flyBack, holdArms, frontOf, heightOf, touches, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
+import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT, LASER, LEAP, SHOCK, STOMP_AT, THUNDER, VOLLEYS, aimOf, stepBlackout, BLACKOUT, flyBack, holdArms, frontOf, heightOf, touches, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
 // SPAWN: cada cuánto cae una caja en cada round (las primeras BURST, de corrido), hasta que haya MOST. ZONE: hasta dónde camina (todo el octágono);
 // WALL: hasta dónde ruedan. La física de las cajas (gravedad, giros, choques) está en landFightersBoxes.ts.
@@ -67,7 +67,7 @@ function bodyOf(f: Fighter, n = 0): Solid {
   if (!ko) { b.ix = 1 / WEIGHT; b.vx = f.vx; b.vy = f.phase === 'air' ? f.vy : 0; } b.mu = 0.04; b.bounce = 0.15; return b;
 }
 function settle(t: Training, dt: number) {
-  const who = t.foe ? [t.f, t.foe] : [t.f], us = who.map((f, i) => bodyOf(f, i ? 4090 : 0)), was = us.map(b => b.vx); t.world.solids = t.crates; t.thud -= dt;
+  const who = [t.f, t.foe].filter((f): f is Fighter => !!f && !f.hidden), us = who.map(f => bodyOf(f, f === t.foe ? 4090 : 0)), was = us.map(b => b.vx); t.world.solids = t.crates; t.thud -= dt;
   for (const k of stepWorld(t.world, dt, [...GROUND, ...us])) if (t.thud <= 0 && !us.includes(k.a) && !us.includes(k.b) && k.speed > 1.6) { t.thud = 0.05; t.events.push({ type: 'thud', speed: k.speed }); }
   for (const [i, f] of who.entries()) if (us[i].ix) { const d = us[i].vx - was[i]; f.vx += d; f.x = Math.max(-ZONE, Math.min(ZONE, f.x + d * dt)); } // (empuja las sueltas; una pila pesada lo frena)
   for (const c of t.crates) if (c.y < -0.5 || Math.abs(c.x) > WALL + 0.6) { c.x = Math.max(-WALL + 0.5, Math.min(WALL - 0.5, c.x)); c.y = Math.max(0.5, c.y); c.vx = c.vy = 0; } // (por las dudas)
@@ -121,6 +121,10 @@ function perform(t: Training, was: number) {
   if (mv === 'thunder') THUNDER.forEach((s, i) => { // cada vez caen tres rayos, sobre las cajas de adelante
     if (!at(s)) return; const list = ahead(t, 4.6, -0.5, 9, 1);
     for (let k = 0; k < 3; k++) { const c = list.splice(Math.floor(t.random() * list.length), 1)[0]; if (c) { t.events.push({ type: 'bolt', side: 0, x: c.x, y: c.y }); smash(t, c, 7); } else if (!k && !t.foe) t.events.push({ type: 'bolt', side: 0, x: f.x + f.face * (1.4 + i), y: 0.02 }); }
+  });
+  if (mv === 'blackout') stepBlackout(f, was, on => t.events.push({ type: 'lights', side: 0, on }), i => { // un golpe de la nada al rival quieto y a la caja que le toque
+    duel(t, (m, foe) => { const dir = i % 2 ? 1 : -1; wound(m, 0, mv, foe.x, foe.y + heightOf(foe) * 0.6, dir, { volley: f.volley, last: i === BLACKOUT.hits.length - 1 }); });
+    const front = t.crates.filter(o => (o.x - f.x) * f.face > 0), list = front.length ? front : t.crates, c = list[Math.floor(t.random() * list.length)]; if (c) smash(t, c);
   });
   if (mv === 'stomp' && at(STOMP_AT)) { t.events.push({ type: 'quake', side: 0, x: f.x + f.face * 0.35 }); for (const c of ahead(t, 4.5, -0.1, 0.7, 0.4)) smash(t, c); for (const c of t.crates) shove(c, 0, (3.2 + t.random() * 1.6) / c.ix * Math.max(0, 1 - Math.abs(c.x - f.x) / 8), c.x + (t.random() - 0.5) * 0.5, c.y); } // (revienta las del piso y hace saltar a todas)
   if (isBuff(mv) && at(BUFF_AT)) { f.buff = BUFF_T; t.events.push({ type: 'buff', side: 0 }); }

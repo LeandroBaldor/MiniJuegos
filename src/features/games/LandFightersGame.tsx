@@ -24,7 +24,7 @@ type Mode = 'cpu' | 'two' | 'cup' | 'train';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'training';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'];
-const MENU_VOL = 1.1, COLS = 7, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
+const MENU_VOL = 1.1, COLS = 8, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
 const REC_KEY = 'escritorio-personal-juegos:land-fighters';
@@ -60,11 +60,11 @@ function Big({ id, flip = false }: { id: CharacterId; flip?: boolean }) {
 const pct = (v: number, lo: number, hi: number) => Math.round(35 + 62 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))));
 function Stats({ id }: { id: CharacterId }) {
   const c = characterOf(id);
-  return <div className="lof-stats">{([['FUERZA', pct(c.power, 0.65, 1.66)], ['VELOCIDAD', pct(c.speed, 0.9, 1.12)], ['ALCANCE', pct(c.reach[0] + c.reach[1], 2.1, 2.84)]] as const).map(([n, v]) => <div key={n} aria-label={`${n} ${v}`}><span>{n}</span><i><b style={{ width: `${v}%` }} /></i><em>{v}</em></div>)}</div>;
+  return <div className="lof-stats">{([['FUERZA', pct(c.power, 0.65, Math.max(...CHARACTERS.map(o => o.power)))], ['VELOCIDAD', pct(c.speed, 0.9, 1.12)], ['ALCANCE', pct(c.reach[0] + c.reach[1], 2.1, 2.84)]] as const).map(([n, v]) => <div key={n} aria-label={`${n} ${v}`}><span>{n}</span><i><b style={{ width: `${v}%` }} /></i><em>{v}</em></div>)}</div>;
 }
-// El fondo de la portada: los 20 luchadores, la mitad de cada lado, enfrentados.
+// El fondo de la portada: los 21 luchadores, la mitad de cada lado, enfrentados.
 const CROWD: CharacterId[][][] = [
-  [['inferno', 'frank', 'mantis'], ['ranger', 'tony', 'spider'], ['dragon', 'red', 'karate', 'champ']],
+  [['inferno', 'frank', 'mantis'], ['ranger', 'pupo', 'tony', 'spider'], ['dragon', 'red', 'karate', 'champ']],
   [['ninja', 'cyborg', 'verde'], ['mutante', 'duro', 'f11'], ['thor', 'destroyer', 'dracula', 'shark']],
 ];
 function Crowd() {
@@ -205,7 +205,7 @@ export function LandOfFighters() {
             <button type="button" className="lof-ghost" data-testid="lof-mode-test" onClick={() => { setMode('train'); startTraining(); }}>🥊 Entrenamiento</button>
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
-          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro y los ninjas patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Tres veces seguidas la piña o la patada: el golpe más fuerte de cada uno. Tony, Karate Man, El Duro, los ninjas y Dragón Dorado corren hasta el rival y tiran cinco piñas, o suben la pierna y la bajan sobre él; los robots, los cyborgs, Mantis y Spider lo mandan a volar con los dos brazos o le dan tres patadas; y los demás saltan y bajan los dos brazos o patean en diagonal hacia arriba. Con la C sale el ataque especial de cada uno (tarda 15 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
+          <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro, los ninjas y Pupo Man patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Tres veces seguidas la piña o la patada: el golpe más fuerte de cada uno. Tony, Karate Man, El Duro, los ninjas, Dragón Dorado y Pupo Man corren hasta el rival y tiran cinco piñas, o suben la pierna y la bajan sobre él; los robots, los cyborgs, Mantis y Spider lo mandan a volar con los dos brazos o le dan tres patadas; y los demás saltan y bajan los dos brazos o patean en diagonal hacia arriba. Con la C sale el ataque especial de cada uno (tarda 15 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
           <h3>Los ataques especiales</h3><ul className="lof-powers">{CHARACTERS.map(c => <li key={c.id}><b>{c.name}</b> {POWER_TEXT[POWERS[c.id]]}</li>)}</ul>
           <button type="button" className="lof-go" onClick={() => setScreen('title')} autoFocus>Volver</button></div>}
       </div>

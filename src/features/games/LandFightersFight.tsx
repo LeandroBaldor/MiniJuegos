@@ -77,7 +77,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       const sound = () => { const on = !document.hidden && !ended; setLofLoop('musica', on ? MUSIC * (live.current.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on ? crowd : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, kind: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind, sub });
       const name = (s: Side) => characterOf(ids[s]).name;
-      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type, 'side' in e ? e.side : 0); };
+      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type, 'side' in e ? e.side : 0); };
       const servo = (s: Side) => { if (metal(s)) playLofServo(kinds[s] === 'cyborg'); };
       const show = (e: MatchEvent) => {
         if (e.type === 'round') { say(e.golden ? 'ROUND DE ORO' : `ROUND ${e.round}`, 'round', e.golden ? 'El primero que pega, gana' : e.round === ROUNDS ? 'Último round' : undefined); crowd = CROWD; }
@@ -85,7 +85,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'talk') { if (match.f[e.side].hurt !== 'ko') playLofVoice(ids[e.side], e.side, panOf(e.side)); }
         else if (e.type === 'start') playLofBell(1, 1.7); // (la campana, cuando termina de decir FIGHT)
         else if (e.type === 'fight') { say('FIGHT!', 'go'); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 950); }
-        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock' || e.type === 'dock') power(e);
+        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock' || e.type === 'dock' || e.type === 'lights') power(e);
         else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }

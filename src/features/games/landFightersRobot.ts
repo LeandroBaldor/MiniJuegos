@@ -42,6 +42,8 @@ import frankUrl from './assets/fighters/frank.webp';
 import frank from './assets/fighters/frank.json';
 import thorUrl from './assets/fighters/thor.webp';
 import thor from './assets/fighters/thor.json';
+import pupoUrl from './assets/fighters/pupo.webp';
+import pupo from './assets/fighters/pupo.json';
 import type { GibPart } from './landFightersGibs';
 import { GROW, type CharacterId } from './landFighters';
 export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
@@ -126,6 +128,7 @@ export const DRAWN: Record<CharacterId, Robot> = {
   dragon: drawn(dragonUrl, dragon, { ...HUMAN, solid: true, px: 602, wide: 1.3, guard: [0, -0.16], drop: 40, shadow: 0.68 }),
   frank: drawn(frankUrl, frank, { ...HUMAN, solid: true, px: 602, wide: 1.4, twist: [80, 45], guard: [-0.1, -0.26], drop: 70, shadow: 0.85 }),
   thor: drawn(thorUrl, thor, { ...HUMAN, solid: true, px: 578, wide: 1.4, twist: [70, 40], guard: [-0.02, -0.18], drop: 50, shadow: 0.75 }),
+  pupo: drawn(pupoUrl, pupo, { solid: true, px: 670, wide: 1.3, twist: [60, 40], guard: [-0.02, -0.2], drop: 40, shadow: 0.8 }),
 };
 for (const [id, k] of Object.entries(GROW) as [CharacterId, number][]) { const r = DRAWN[id]; r.base = r.px; r.px /= k; r.shadow *= k; }
 const rot = ([x, y]: P, a: number): P => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -170,7 +173,7 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     const fore = (isFar ? R.foreF : R.foreN) * slide, ARM = (upper + fore) / 0.62;
     // La guardia más baja y abierta que la del esqueleto, para que se vea el pecho; al pegar va derecho.
     const g = 1 - clamp((Math.hypot(...h) - 0.42) / 0.14, 0, 1) * (1 - block); h[0] += isFar ? 0 : R.guard[0] * g; h[1] += (isFar ? R.guardF : R.guard[1]) * g + (isFar ? 0.04 : R.guard[1] < -0.2 ? 0.08 : -0.05) * block; h[0] += isFar ? 0 : 0.11 * block;
-    if (R.base) h[1] -= ((R.base / R.px) - 1) * 1.1 * full * clamp(1 - Math.abs(h[1]) / 0.3, 0, 1); // (los agrandados pegan un poco para abajo: si no, el puño les pasa por arriba a los demás)
+    if (R.base) h[1] -= Math.max(-0.32, R.base / R.px - 1) * 1.1 * full * clamp(1 - Math.abs(h[1]) / 0.3, 0, 1); // (los agrandados pegan un poco para abajo: si no, el puño les pasa por arriba a los demás)
     // Al cerrar la guardia el codo sigue por debajo del puño. Evitar invertir
     // la solución de la articulación cuando la muñeca cruza el hombro.
     const minReach = isFar ? 0.13 : 0.065;

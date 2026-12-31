@@ -1,8 +1,8 @@
 // Land of Fighters: el remate. Después del K.O., cuando el cuerpo ya está en el piso, el ganador toma distancia, le tira su
 // ataque especial y el noqueado explota en partes (el dibujo de los pedazos está en landFightersGibs.ts).
 // Los que no tiran nada (Karate Man y El Duro) se cargan de energía y lo rematan de una patada.
-import { ARENA, characterOf, growOf, isBuff, isPower, noFighterInput, POWERS, MOVES, type Fighter, type FighterInput, type Power } from './landFighters';
-import { FLAME, LASER, STOMP_AT, THUNDER } from './landFightersPowers';
+import { ARENA, characterOf, growOf, isBuff, isPower, smallOf, noFighterInput, POWERS, MOVES, type Fighter, type FighterInput, type Power } from './landFighters';
+import { BLACKOUT, FLAME, LASER, STOMP_AT, THUNDER } from './landFightersPowers';
 import type { Match, Side } from './landFightersMatch';
 
 export const LIE_T = 1.45, SCATTER_T = 3.4; // cuándo empieza (el cuerpo ya quedó quieto) y cuánto se ven caer los pedazos
@@ -12,8 +12,8 @@ export const newFinish = (): Finish => ({ stage: 'wait', t: 0, n: 0, volley: -1,
 // Cuántos impactos aguanta el cuerpo antes de explotar.
 const NEED: Partial<Record<Power, number>> = { missiles: 5, barrage: 16, firePunches: 5, mouthSpikes: 5, starPunches: 5, bats: 5, acid: 6, chestSpikes: 5, bigFire: 1, fireDragon: 1, grenades: 1, rocketArms: 2 };
 // El noqueado cae para atrás: gira sobre los talones (cerca de la jaula se corre para adentro). `lyingX`: dónde queda el medio del cuerpo.
-export const fallOffset = (o: Pick<Fighter, 'x' | 'face'>) => Math.max(0.62, 1.85 - (ARENA + o.face * o.x));
-export const lyingX = (o: Pick<Fighter, 'x' | 'face'>) => o.x + o.face * (fallOffset(o) - 1.3);
+export const fallOffset = (o: Pick<Fighter, 'id' | 'x' | 'face'>) => { const k = smallOf(o.id); return Math.max(0.62 * k, 1.85 * k - (ARENA + o.face * o.x)); };
+export const lyingX = (o: Pick<Fighter, 'id' | 'x' | 'face'>) => o.x + o.face * (fallOffset(o) - 1.3 * smallOf(o.id));
 // ¿Un proyectil toca al que está tirado?
 export const onBody = (o: Fighter, x: number, y: number, r: number) => Math.abs(x - lyingX(o)) < 0.85 * growOf(o.id) + r * 0.5 && y < 0.45 * growOf(o.id) + r;
 
@@ -32,6 +32,7 @@ export function stepFinish(m: Match, dt: number): { input: FighterInput; aim: { 
   const input = noFighterInput(), side = m.winner!, f = m.f[side], foe = m.f[side ? 0 : 1], k = m.finish!, x = lyingX(foe), aim = { id: foe.id, x, y: 0, hurt: foe.hurt }, mv = POWERS[f.id]; k.t += dt;
   const go = (stage: Finish['stage']) => { k.stage = stage; k.t = 0; }, gap = Math.abs(x - f.x), near = x > f.x ? 'right' : 'left', away = x > f.x ? 'left' : 'right', free = f.phase === 'ground' && !f.move && !f.hurt;
   if (k.stage !== 'done' && m.phaseT > LIMIT) { explode(m); return { input, aim }; }
+  if (k.burst !== null && f.hidden && f.move === 'blackout' && f.moveT < BLACKOUT.off2 && m.phaseT - k.burst > 1.4) f.moveT = BLACKOUT.off2 - 0.001; // (Pupo Man vuelve a aparecer después de la explosión)
   if (k.stage === 'wait') { if (m.phaseT >= LIE_T && free) { f.duck = false; go('back'); } }
   else if (k.stage === 'back') { // toma distancia
     const want = (isBuff(mv) ? 1.9 : mv === 'stomp' ? 2 : 2.7) + (growOf(f.id) - 1) * 1.6;
@@ -42,6 +43,7 @@ export function stepFinish(m: Match, dt: number): { input: FighterInput; aim: { 
     if (isPower(f.move)) k.volley = f.volley; const t = f.moveT, jolt = (from: number, every: number) => { if (t > from + (k.n + 1) * every) strikeBody(m, side, mv, x + (((k.n * 5) % 7) / 3 - 1) * 0.6, 0.25, f.face); };
     if (f.move === 'flame') { if (t > FLAME.from + 1.15) explode(m); else jolt(FLAME.from + 0.1, 0.25); }
     else if (f.move === 'laser') { if (t > LASER.from + 0.62) explode(m); else jolt(LASER.from, 0.16); }
+    else if (f.move === 'blackout') { if (t > 3) explode(m); else jolt(1.35, 0.25); }
     else if (f.move === 'stomp') { if (t >= STOMP_AT) explode(m); }
     else if (f.move === 'thunder') { THUNDER.forEach((at, i) => { if (t < at || k.n > i || k.burst !== null) return; m.events.push({ type: 'bolt', side, x: x + [-0.5, 0.45, 0][i], y: 0.2 }); if (i === THUNDER.length - 1) explode(m); else strikeBody(m, side, mv, x, 0.25, f.face); }); }
     else if (f.move === 'torpedo') { if (t > 0.42 && (gap < 0.85 || t > 1.05)) { f.landed = true; f.vx = -f.face * 1.8; f.vy = 1.6; explode(m); } }

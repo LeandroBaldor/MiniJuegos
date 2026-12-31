@@ -1,13 +1,13 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import octagonoUrl from './assets/fighters/octagono.webp';
-import { ARENA, characterOf, growOf, isPower, isSpecial, isTriple, kindOf, type CharacterId, type Fighter, type Triple } from './landFighters';
+import { ARENA, characterOf, growOf, isTiny, smallOf, isPower, isSpecial, isTriple, kindOf, type CharacterId, type Fighter, type Triple } from './landFighters';
 import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
 import { createFx, type Body, type Spot, type XY } from './landFightersFx';
 import { newArms, poseArms, stepArms, swings } from './landFightersArms';
 import { fallOffset, lyingX } from './landFightersFinish';
 import { GIB_PARTS, newGibs, stepGibs, type GibPart, type Gibs, type Limb } from './landFightersGibs';
-import type { PowerEvent, Shot } from './landFightersPowers';
+import { darkOf, type PowerEvent, type Shot } from './landFightersPowers';
 import { drawCrates, drawPops, type Pop } from './landFightersCrates';
 import type { Crate } from './landFightersTraining';
 import { drawBlood, drawSplat, drawStains, drip, BLOOD, goreOf, newBlood, type GorePart, pool, splash, stepBlood } from './landFightersBlood';
@@ -179,7 +179,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     }
     if (trail.length > 1) {
       ctx.save(); ctx.translate(-f.x, -f.y); ctx.lineCap = 'round';
-      for (let i = 1; i < trail.length; i++) { const a = trail[i - 1], b = trail[i], k = 1 - b.t / 0.2; ctx.strokeStyle = `rgba(255,244,214,${0.5 * k * k})`; ctx.lineWidth = 0.02 + 0.2 * k; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      for (let i = 1; i < trail.length; i++) { const a = trail[i - 1], b = trail[i], k = 1 - b.t / 0.2; ctx.strokeStyle = `rgba(255,244,214,${0.5 * k * k})`; ctx.lineWidth = (0.02 + 0.2 * k) * Math.min(1, growOf(id) * 1.3); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       ctx.restore();
     }
     ctx.save(); ctx.scale(f.face, 1); if (spin) { ctx.translate(pivot[0], pivot[1]); ctx.rotate(spin); ctx.translate(-pivot[0], -pivot[1]); } ctx.globalAlpha = bones ? 0.45 : 1; art.draw(ctx, m, f.face, dt, undefined, f.flown); ctx.globalAlpha = 1; if (bones) drawBones(ctx, robotLinks(R, m)); ctx.restore();
@@ -287,13 +287,13 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const halo = document.createElement('canvas'), haloCtx = halo.getContext('2d')!, glowed = document.createElement('canvas'), glowedCtx = glowed.getContext('2d')!;
   const flash = [0, 0], lastX = [NaN, NaN], hot = document.createElement('canvas'), hotCtx = hot.getContext('2d')!;
   // El noqueado cae de espaldas: gira sobre los talones hasta quedar acostado, con un rebote chico.
-  const lift0 = (o: Fighter) => 0.14 + (characterOf(o.id).body - 0.43) * 0.85; // (a qué altura queda el que está acostado)
+  const lift0 = (o: Fighter) => Math.max(0.05, 0.14 + (characterOf(o.id).body - 0.43) * 0.85); // (a qué altura queda el que está acostado)
   let gone: 0 | 1 | null = null, pieces: Gibs | null = null, kick = 0; // el que explotó y sus pedazos
   const fallen = (o: Fighter) => {
     if (o.hurt !== 'ko') return;
     const t = o.hurtT, k = Math.min(1, Math.max(0, (t - 0.06) / 0.5));
     const a = k * k * (3 - 2 * k);
-    const bounce = t > 0.56 && t < 0.86 ? Math.sin((t - 0.56) / 0.3 * Math.PI) * 0.06 : 0;
+    const bounce = t > 0.56 && t < 0.86 ? Math.sin((t - 0.56) / 0.3 * Math.PI) * 0.06 * smallOf(o.id) : 0;
     ctx.translate(o.face * fallOffset(o) * a, lift0(o) * a + bounce);
     ctx.rotate(o.face * (Math.PI / 2 * a - bounce));
   };
@@ -303,7 +303,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
     setPlayer(next, model) { id = next; puppet = model; },
     setRival(model) { dummy = model; if (model) other = model; lastX[1] = NaN; },
     power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'bolt') { shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.45); } else if (e.type === 'laser') shake = Math.max(shake, 0.45); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
-    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
+    hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force * (isTiny(i.victim) ? 0.55 : 1)); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
     spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; gone = null; pieces = null; fx.clean(); },
     point(x, y) { pops.push({ x, y, t: 0 }); },
@@ -312,7 +312,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.
       // Al noqueado se lo ve entero, acostado.
-      const ends = solo ? [f.x - 2.2, f.x + 2.2, ...(alone ? [] : [foe.x - 0.6, foe.x + 0.6])] : [f, foe].flatMap((o, n) => (n === gone && pieces ? pieces.gibs.map(p => p.s.x) : o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65)] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
+      const ends = solo ? [f.x - 2.2, f.x + 2.2, ...(alone ? [] : [foe.x - 0.6, foe.x + 0.6])] : [f, foe].flatMap((o, n) => (n === gone && pieces ? pieces.gibs.map(p => p.s.x) : o.hurt === 'ko' ? [o.x, o.x + o.face * fallOffset(o), o.x + o.face * (fallOffset(o) - 2.65 * smallOf(o.id))] : [o.x])), low = Math.min(...ends), high = Math.max(...ends);
       const apart = high - low + 1.9; span = span ? span + (apart - span) * Math.min(1, dt * 5) : apart;
       punch = Math.max(0, punch - dt * 5.5); const top0 = solo ? f.y : Math.max(f.y, foe.y); tall += (Math.max(0, top0 - 0.7) - tall) * Math.min(1, dt * 9); // (en los saltos altos se aleja un poco, así se lo ve entero; en cada golpe se acerca un instante)
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
@@ -367,19 +367,19 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
       }
       stepBlood(blood, dt, ARENA + 0.75); shake = Math.max(0, shake - dt * 2.6); const jolt = reducedMotion.matches ? 0 : shake * shake * 0.12 * m, jx = Math.sin(time * 91) * jolt, jy = Math.cos(time * 77) * jolt * 0.6;
       const at = (o: { x: number }, draw: () => void) => { ctx.save(); ctx.translate(W / 2 + (o.x - camX) * m + jx, floor + jy); ctx.scale(m, -m); draw(); ctx.restore(); };
-      const all = (alone ? [f] : [foe, f]).filter(o => gone === null || o !== (gone ? foe : f)); for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52), characterOf(o.id).blood, 0.55 * Math.min(1, (o.hurtT - 0.5) / 2.2));
+      const all = (alone ? [f] : [foe, f]).filter(o => !o.hidden && (gone === null || o !== (gone ? foe : f))); for (const o of all) if (o.hurt === 'ko' && o.hurtT > 0.5) pool(blood, o.x + o.face * (fallOffset(o) - 1.52 * smallOf(o.id)), characterOf(o.id).blood, 0.55 * smallOf(o.id) ** 0.5 * Math.min(1, (o.hurtT - 0.5) / 2.2));
       at({ x: 0 }, () => drawStains(ctx, blood));
       for (const o of all) at(o, () => {
         if (o.hurt === 'ko') {
           const k = Math.min(1, o.hurtT / 0.6);
-          ctx.translate(o.face * (fallOffset(o) - 1.15) * k, 0);
+          ctx.translate(o.face * (fallOffset(o) - 1.15 * smallOf(o.id)) * k, 0);
           ctx.scale(1 + 1.7 * k, 1 + k);
         }
         drawShadow(ctx, o.id, o.y);
       });
       // Tierra que levantan los pies cuando lo empujan o cae.
       for (const [n, o] of [[0, f], [1, foe]] as const) {
-        if (n && alone) continue;
+        if ((n && alone) || o.hidden) continue;
         const v = dt > 0 && !Number.isNaN(lastX[n]) ? (o.x - lastX[n]) / dt : 0; lastX[n] = o.x;
         if (o.phase !== 'air' && Math.abs(v) > 2 && dt > 0 && dust.length < 70) dust.push({ x: o.x + (Math.random() - 0.5) * 0.5, y: 0.03, vx: v * 0.15, vy: 0.25 + Math.random() * 0.5, r: 0.06 + Math.random() * 0.08, t: 0 });
       }
@@ -401,7 +401,8 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         hotCtx.setTransform(1, 0, 0, 1, 0, 0); hotCtx.globalCompositeOperation = 'source-in'; hotCtx.fillStyle = '#fff3e0'; hotCtx.fillRect(0, 0, W, H);
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.max(0, Math.min(1, flash[n] / 0.11)) * 0.85; ctx.drawImage(hot, 0, 0); ctx.restore();
       };
-      const one = () => { if (gone !== 0) body(0, f, puppet, time); }, two = () => { if (gone !== 1) body(1, foe, other, time + 0.4); };
+      const one = () => { if (gone !== 0 && !f.hidden) body(0, f, puppet, time); }, two = () => { if (gone !== 1 && !foe.hidden) body(1, foe, other, time + 0.4); };
+      for (const o of all) if (isTiny(o.id) && o.hurt !== 'ko') at(o, () => { const y = o.y + 0.27, g = ctx.createRadialGradient(0, y, 0.05, 0, y, 0.62); g.addColorStop(0, 'rgba(214,226,255,.42)'); g.addColorStop(0.5, 'rgba(190,208,255,.17)'); g.addColorStop(1, 'rgba(190,208,255,0)'); ctx.fillStyle = g; ctx.fillRect(-0.65, y - 0.65, 1.3, 1.3); }); // (una luz suave atrás del chiquito, para que no se pierda contra el fondo)
       if (gone !== null) scatter(gone ? foe : f, gone ? other : puppet, dt);
       const bodies: [Body, Body] = [{ f, spot: s => puppet.spot(s, f), bones: () => puppet.bones(f), arm: (c, i, x, y, a) => puppet.arm(c, f, i, x, y, a) }, { f: foe, spot: s => other.spot(s, foe), bones: () => other.bones(foe), arm: (c, i, x, y, a) => other.arm(c, foe, i, x, y, a) }];
       // El doble de daño: un resplandor pegado al contorno de la figura, por detrás (celeste El Duro; azul y a los saltos Karate Man y el que Thor electrocuta).
@@ -432,6 +433,7 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
         const q = quake / 1.25, a = H * 0.034 * q * q, dx = a * (Math.sin(time * 71) + 0.5 * Math.sin(time * 113 + 1)) * 0.75, dy = a * (Math.sin(time * 83 + 2) + 0.5 * Math.cos(time * 127)), turn = 0.011 * q * q * Math.sin(time * 59), pad = 1 + 2.4 * (a * 1.6 + Math.abs(turn) * W * 0.5) / H;
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.translate(W / 2 + dx, H / 2 + dy); ctx.rotate(turn); ctx.scale(pad, pad); ctx.drawImage(canvas, -W / 2, -H / 2); ctx.setTransform(1, 0, 0, 1, 0, 0);
       }
+      const dark = Math.max(darkOf(f), alone ? 0 : darkOf(foe)); if (dark > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = dark; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // (Pupo Man apagó la luz)
     },
     resize(w, h, ratio) { W = canvas.width = Math.max(1, Math.round(w * ratio)); H = canvas.height = Math.max(1, Math.round(h * ratio)); },
     setBones(on) { bones = on; },

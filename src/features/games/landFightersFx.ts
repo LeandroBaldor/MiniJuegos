@@ -1,7 +1,7 @@
 // Land of Fighters: el dibujo de los ataques especiales (la tecla C): los proyectiles, el fuego, el humo, las explosiones, la
 // electricidad y el aura. Todo en metros, con la Y para arriba. La lógica está en landFightersPowers.ts.
 import boomUrl from './assets/invasion/efectos/bazooka.webp'; // la explosión de la bazooka de Invasión: 10 cuadros de 200 px
-import { growOf, isBuff, type Fighter } from './landFighters';
+import { growOf, isBuff, isTiny, type Fighter } from './landFighters';
 import { lyingX } from './landFightersFinish';
 import { FLAME, FUSE, LASER, dockOf, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
@@ -101,7 +101,7 @@ export function createFx(): Fx {
       for (const [n, b] of bodies.entries()) {
         const { f } = b;
         if (f.move === 'flame' && f.moveT > FLAME.from && f.moveT < FLAME.to) { const [x, y] = b.spot('lead'), o = bodies[n ? 0 : 1].f, down = o.hurt === 'ko', gap = ((down ? lyingX(o) : o.x) - x) * f.face; // el chorro llega hasta el rival, por lejos que esté
-          const L = Math.min(frontOf(f.moveT - FLAME.from), gap > 0.2 ? gap * 1.14 + 0.35 : 3), T = 0.3 + 0.045 * L, v = L * 2.2 / (1 - Math.exp(-2.2 * T)), up = ((down ? 0.3 : f.y + 1.2 * growOf(f.id)) - y) / L, many = Math.max(1, Math.round(dt * 34 * L / T));
+          const L = Math.min(frontOf(f.moveT - FLAME.from), gap > 0.2 ? gap * 1.14 + 0.35 : 3), T = 0.3 + 0.045 * L, v = L * 2.2 / (1 - Math.exp(-2.2 * T)), up = ((down ? 0.3 : isTiny(o.id) ? o.y + 0.35 : f.y + 1.2 * growOf(f.id)) - y) / L, many = Math.max(1, Math.round(dt * 34 * L / T));
           for (let i = 0; i < many; i++) { const u = rnd(0, 1) * dt, k = rnd(0.8, 1.06), a = (rnd(-0.1, 0.1) + Math.sin(f.moveT * 9) * 0.03) * Math.min(1, 3.2 / L) + up; add('fire', x + f.face * (rnd(0.05, 0.2) + v * u), y + rnd(-0.03, 0.03), f.face * v * k, a * v * k, rnd(0.06, 0.11) * (1 + 0.06 * L), T * rnd(0.85, 1), '', 0.5, 2.6 / T * 0.6); }
           if (Math.random() < dt * 22) add('smoke', x + f.face * rnd(0.4, 0.9) * L, y + 0.2, f.face * 1.2, rnd(0.5, 1.2), 0.18, 0.8, '#37302d', 0.4, 2); }
         if (f.move === 'bigFire' && f.moveT > 0.2 && f.moveT < 0.76) { const [x, y] = b.spot('mouth'), a = rnd(0, TAU), d = rnd(0.25, 0.55); add('fire', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 4, -Math.sin(a) * d * 4, 0.05, 0.24, '', 0, 0.5); }

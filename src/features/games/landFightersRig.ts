@@ -259,6 +259,10 @@ const CLIPS: Record<Move, Clip> = {
     [0.62, { ...PLANTED, hips: [0, 0.82, 0.1], hipsR: [-0.25, 0.2, 0], chestR: [0.12, 0.24, 0], handL: [0.08, 0.02, 1.02], handR: [-0.08, -0.08, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }],
     [1.16, { ...PLANTED, hips: [0, 0.83, 0.05], hipsR: [-0.25, 0.16, 0], chestR: [0.12, 0.2, 0], handL: [0.08, 0.03, 1.02], handR: [-0.08, -0.07, 1.02], elbL: [0.7, -0.7, 0], elbR: [-0.7, -0.7, 0], thL: [-1, 0.12, 0], thR: [1, 0.12, 0], look: [0, 0.14, 0] }], [1.6, back],
   ],
+  blackout: [ // se agazapa, se envuelve en la capa y mira para abajo; cuando se va la luz, ya está
+    [0, back], [0.3, { ...GATHER, hips: [0, 0.7, -0.04], chestR: [0.1, 0.4, 0], look: [0, 0.3, 0], handL: [0.02, -0.1, 0.2], handR: [-0.04, -0.12, 0.16] }], [1.2, { ...GATHER, hips: [0, 0.68, -0.04], chestR: [0.1, 0.42, 0], look: [0, 0.3, 0], handL: [0.02, -0.1, 0.2], handR: [-0.04, -0.12, 0.16] }],
+    [7, { ...GATHER, hips: [0, 0.7, -0.04], chestR: [0.1, 0.4, 0], look: [0, 0.2, 0] }], [7.5, { ...GATHER, hips: [0, 0.72, -0.04], chestR: [0.1, 0.36, 0], look: [0, 0, 0] }], [7.8, back],
+  ],
   thunder: [ // junta fuerza agachado y se estira entero mirando al cielo
     [0, back], [0.26, { ...GATHER, chestR: [0.1, 0.5, 0] }], [0.46, { ...PLANTED, hips: [0, 0.94, -0.03], hipsR: [-0.55, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.35, 0] }],
     [0.58, { ...PLANTED, hips: [0, 0.95, 0], hipsR: [-0.55, -0.08, 0], chestR: [0.1, -0.24, 0], look: [0, -0.4, 0] }], [1.24, { ...PLANTED, hips: [0, 0.94, 0], hipsR: [-0.55, -0.06, 0], chestR: [0.1, -0.2, 0], look: [0, -0.35, 0] }], [1.7, back],
@@ -516,6 +520,14 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
       p[at('handL', 1)] += 0.15 * lift;
     }
   }
+  if (f.low > 0 && f.move && !isLow(f.move) && !isPower(f.move)) { // el rival es chiquito: pega para abajo
+    const w = f.low * sm(f.moveT / 0.07) * sm((MOVES[f.move].time - f.moveT) / 0.16), c = (v: number) => Math.max(0, Math.min(1, v));
+    if (isKick(f.move)) { for (const k of ['footL', 'footR'] as const) p[at(k, 1)] += (0.34 - p[at(k, 1)]) * w * c((p[at(k, 2)] - 0.3) / 0.3) * c((p[at(k, 1)] - 0.35) / 0.2); }
+    else if (f.move !== 'smash' && f.move !== 'launcher' && f.move !== 'slam' && f.phase !== 'air') {
+      p[at('hips', 1)] -= 0.24 * w; p[at('hipsR', 1)] += 0.24 * w; p[at('chestR', 1)] += 0.32 * w; p[at('look', 1)] += 0.3 * w;
+      for (const k of ['handL', 'handR'] as const) { const q = w * c((p[at(k, 2)] - 0.45) / 0.4); p[at(k, 1)] -= 0.72 * q; p[at(k, 2)] -= 0.24 * q; }
+    }
+  }
   return p;
 }
 
@@ -523,7 +535,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, skyKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, skyKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, blackout: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;

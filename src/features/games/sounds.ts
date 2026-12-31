@@ -2011,6 +2011,8 @@ export function playLofPower(what: string, side: 0 | 1) {
   else if (what === 'laser') { if (!playSample(laserUrl, 0.9)) tone(c, 'sawtooth', 900, 240, t, 0.9, 0.2); tone(c, 'sawtooth', 88, 82, t, 0.88, 0.16); tone(c, 'square', 1320, 1180, t, 0.88, 0.04); }
   else if (what === 'bolt') { playSample(TRUENOS[Math.floor(Math.random() * TRUENOS.length)], 0.8); burst(c, 'highpass', 2600 * v(), t, 0.16, 0.7); burst(c, 'lowpass', 420, t, 0.5, 0.8); }
   else if (what === 'shot-grenade') { burst(c, 'lowpass', 700, t, 0.1, 0.9); tone(c, 'sine', 210 * v(), 90, t, 0.13, 0.6); }
+  else if (what === 'lights-off') { burst(c, 'bandpass', 1500, t, 0.05, 1.1); tone(c, 'square', 170, 60, t, 0.09, 0.4); tone(c, 'sawtooth', 210, 28, t + 0.03, 0.75, 0.3); tone(c, 'sine', 90, 30, t, 0.6, 0.9); } // (el golpe de la llave y todo que se apaga)
+  else if (what === 'lights-on') { burst(c, 'bandpass', 2100, t, 0.05, 1.1); tone(c, 'square', 230, 120, t, 0.07, 0.4); tone(c, 'sawtooth', 58, 118, t + 0.02, 0.32, 0.22); }
   else if (what === 'stick') { tone(c, 'square', 1250, 1250, t, 0.05, 0.1); burst(c, 'bandpass', 1800, t, 0.05, 0.5); }
   else if (what === 'boom-missile' || what === 'boom-fist' || what === 'boom-grenade') boom(0.75); else if (what === 'boom-bigFire' || what === 'boom-dragon') boom(1.1); else if (what === 'boom-fire') boom(0.45);
   else if (what === 'boom-acid') { burst(c, 'highpass', 3200 * v(), t, 0.4, 0.22); burst(c, 'lowpass', 600, t, 0.08, 0.5); }

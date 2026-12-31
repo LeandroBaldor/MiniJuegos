@@ -3,7 +3,7 @@
 // terminan iguales hay un round de oro: el primero que pega, gana.
 import { finished, newFinish, stepFinish, type Finish } from './landFightersFinish';
 import { stepPowers, type Shot, type ShotKind, type Wound } from './landFightersPowers';
-import { BEATS, beatAt, isTriple, buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isPower, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
+import { isTiny, smallOf, BEATS, beatAt, isTriple, buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isPower, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
 
 export const ROUNDS = 3, ROUND_TIME = 60, FULL = 100, LAST = 10, START = 1.25;
 // Cuánto saca cada golpe comparado con la tabla HITS: poquito, para que una pelea pareja llegue al tercer round.
@@ -23,7 +23,7 @@ export type MatchEvent =
   | { type: 'block'; side: Side; move: Move; x: number; y: number; dir: number } // side: el que bloqueó
   | { type: 'hit'; side: Side; move: Move; x: number; y: number; dir: number; damage: number; ko: boolean; soft?: boolean } // side: el que lo recibe. soft: lo lastima sin moverlo
   | { type: 'shot'; side: Side; kind: ShotKind; x: number; y: number } | { type: 'boom'; kind: ShotKind; x: number; y: number; size: number } | { type: 'stick'; side: Side; x: number; y: number }
-  | { type: 'quake'; side: Side; x: number } | { type: 'dock'; side: Side; x: number; y: number } | { type: 'buff' | 'leap' | 'flame' | 'laser' | 'shock'; side: Side } | { type: 'bolt'; side: Side; x: number; y: number } // (shock: el que quedó electrocutado)
+  | { type: 'quake'; side: Side; x: number } | { type: 'dock'; side: Side; x: number; y: number } | { type: 'lights'; side: Side; on: boolean } | { type: 'buff' | 'leap' | 'flame' | 'laser' | 'shock'; side: Side } | { type: 'bolt'; side: Side; x: number; y: number } // (shock: el que quedó electrocutado)
   | { type: 'jolt' | 'burst'; side: Side; x: number; y: number; dir: number } // el remate: un impacto en el cuerpo tirado, y cuando explota en partes
   | { type: 'danger'; side: Side } | { type: 'ko'; side: Side } | { type: 'over'; winner: Side };
 export interface Match {
@@ -66,7 +66,7 @@ export function dodged(move: Move, me: Fighter, foe: Fighter): boolean {
 export const blocks = (move: Move, me: Fighter, foe: Fighter) => foe.guard && (foe.x - me.x) * foe.face < 0 && (foe.duck || !isLow(move));
 export function strikes(m: Match, side: Side): Move | null {
   const f = m.f[side], foe = m.f[side ? 0 : 1], mv = f.move;
-  if (!mv || isPower(mv) || (f.landed && !BEATS[mv]) || foe.hurt === 'ko') return null;
+  if (!mv || isPower(mv) || (f.landed && !BEATS[mv]) || foe.hurt === 'ko' || foe.hidden) return null;
   const beats = BEATS[mv], n = beats ? beatAt(mv, f.moveT) : 0; if (m.safe[side ? 0 : 1] > 0 && f.beat < 0) return null; // (una vez que entró el primero, entran todos)
   const hit = beats ? beats[n]?.at ?? 9 : MOVES[mv].hit, air = mv === 'diagKick' || mv === 'smash' || mv === 'launcher' || mv === 'airPunch' || mv === 'airKick' || mv === 'jumpKick' || mv === 'upper' || isSpecial(mv);
   if (f.moveT < hit || f.moveT > hit + (air ? AIR_WINDOW : HIT_WINDOW) || (beats && n <= f.beat)) return null;
@@ -81,7 +81,7 @@ export function land(m: Match, side: Side, mv: Move) {
   const power = attacker.power * build.power * (f.buff > 0 ? 2 : 1), // (con la electricidad o el aura, el doble)
     push = h.push * build.push * follow;
   f.landed = true; f.beat = n;
-  const y = Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6), f.y + h.y)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
+  const small = smallOf(foe.id), aimed = f.y + h.y * smallOf(f.id), y = isTiny(foe.id) ? foe.y + 0.3 : Math.max(foe.y + 0.2, Math.min(foe.y + (foe.duck ? 1.15 : 1.6) * small, aimed)), x = foe.x - dir * characterOf(foe.id).body * 0.45;
   if (blocks(mv, f, foe)) { // la guardia aguanta: pierde muy poco, no sangra y nunca es K.O.
     m.hp[other] = Math.max(Math.min(m.hp[other], LAST), m.hp[other] - (m.golden ? 0 : h.damage * DAMAGE * power * BLOCKED));
     hurtFighter(foe, 'block', dir, push * 0.55, 0.2); foe.taken--; m.stop = 0.03; m.events.push({ type: 'block', side: other, move: mv, x, y, dir }); return;
@@ -89,7 +89,7 @@ export function land(m: Match, side: Side, mv: Move) {
   m.hits[side]++;
   const ko = m.golden || m.hp[other] <= LAST + 1e-6, damage = Math.min(m.hp[other], ko ? m.hp[other] : h.damage * DAMAGE * power), before = m.hp[other];
   m.hp[other] = ko ? 0 : Math.max(LAST, m.hp[other] - damage);
-  hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low' : h.y < 0.9 ? 'low' : 'high', dir, push * (ko ? 0.75 : 1), h.stun, ko ? 0 : mv === 'upper' && specialOf(f.id) === 'slam' ? 5.9 : h.lift); foe.flung = !ko && (isSpecial(mv) || (isTriple(mv) && last));
+  hurtFighter(foe, ko ? 'ko' : isLow(mv) && mv !== 'lowKick' ? 'low'  : (isTiny(f.id) ? aimed - foe.y : h.y) < 0.9 ? 'low' : 'high', dir, push * (ko ? 0.75 : 1), h.stun, ko ? 0 : mv === 'upper' && specialOf(f.id) === 'slam' ? 5.9 : h.lift); foe.flung = !ko && (isSpecial(mv) || (isTriple(mv) && last));
   // Contra la jaula no puede retroceder: el que se corre es el que pega.
   if (Math.abs(foe.x + dir * 0.35) >= ARENA) f.vx = -dir * push * 0.7;
   const c = m.chain[other]; c.n = c.t > 0 ? c.n + 1 : 1; c.t = CHAIN_T; if (!last) c.n = Math.min(c.n, 3) - 1; else if (c.n >= 4) { c.n = 0; m.safe[other] = h.stun + SAFE_T; }
@@ -100,7 +100,7 @@ export function land(m: Match, side: Side, mv: Move) {
 }
 // Lo que hacen los ataques de la tecla C. La guardia no los para del todo, pero sacan mucho menos.
 export const wound: Wound = (m, side, mv, x, y, dir, o) => {
-  const other = (side ? 0 : 1) as Side, foe = m.f[other], h = HITS[mv]; if (m.phase !== 'fight' || foe.hurt === 'ko') return 'none';
+  const other = (side ? 0 : 1) as Side, foe = m.f[other], h = HITS[mv]; if (m.phase !== 'fight' || foe.hurt === 'ko' || foe.hidden) return 'none';
   const before = m.hp[other], stuck = m.spent[other] === o.volley && before <= LAST + 1e-6, soft = o.soft && !m.golden && before > LAST;
   if (o.weak || (foe.guard && dir * foe.face < 0)) {
     m.hp[other] = Math.max(Math.min(before, LAST), before - (m.golden ? 0 : h.damage * DAMAGE * BLOCKED_POWER));
