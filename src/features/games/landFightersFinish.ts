@@ -2,6 +2,7 @@
 // ataque especial y el noqueado explota en partes (el dibujo de los pedazos está en landFightersGibs.ts).
 // Los que no tiran nada (Karate Man y El Duro) se cargan de energía y lo rematan de una patada.
 import { ARENA, characterOf, growOf, isBuff, isPower, smallOf, noFighterInput, POWERS, MOVES, type Fighter, type FighterInput, type Power } from './landFighters';
+import { CURSES } from './landFightersStrikes';
 import { BLACKOUT, FLAME, LASER, STOMP_AT, THUNDER } from './landFightersPowers';
 import type { Match, Side } from './landFightersMatch';
 
@@ -10,7 +11,7 @@ const LIMIT = 11; // (por las dudas: nunca tarda más que esto)
 export interface Finish { stage: 'wait' | 'back' | 'power' | 'walk' | 'done'; t: number; n: number; volley: number; burst: number | null } // n: impactos; burst: en qué momento (phaseT) explotó
 export const newFinish = (): Finish => ({ stage: 'wait', t: 0, n: 0, volley: -1, burst: null });
 // Cuántos impactos aguanta el cuerpo antes de explotar.
-const NEED: Partial<Record<Power, number>> = { missiles: 5, barrage: 16, firePunches: 5, mouthSpikes: 5, starPunches: 5, bats: 5, acid: 6, chestSpikes: 5, bigFire: 1, fireDragon: 1, grenades: 1, rocketArms: 2 };
+const NEED: Partial<Record<Power, number>> = { missiles: 5, barrage: 16, firePunches: 5, mouthSpikes: 5, starPunches: 5, bats: 5, acid: 6, chestSpikes: 5, bigFire: 1, fireDragon: 1, grenades: 1, rocketArms: 2, energyPunches: 5, rocket: 1, piranhas: 5, redMoon: 1, goldCross: 1, dragonKicks: 5, airstrike: 8, spits: 9, shadowCombo: 6, tigerRush: 8, tripleSmash: 3 };
 // El noqueado cae para atrás: gira sobre los talones (cerca de la jaula se corre para adentro). `lyingX`: dónde queda el medio del cuerpo.
 export const fallOffset = (o: Pick<Fighter, 'id' | 'x' | 'face'>) => { const k = smallOf(o.id); return Math.max(0.62 * k, 1.85 * k - (ARENA + o.face * o.x)); };
 export const lyingX = (o: Pick<Fighter, 'id' | 'x' | 'face'>) => o.x + o.face * (fallOffset(o) - 1.3 * smallOf(o.id));
@@ -35,7 +36,7 @@ export function stepFinish(m: Match, dt: number): { input: FighterInput; aim: { 
   if (k.burst !== null && f.hidden && f.move === 'blackout' && f.moveT < BLACKOUT.off2 && m.phaseT - k.burst > 1.4) f.moveT = BLACKOUT.off2 - 0.001; // (Pupo Man vuelve a aparecer después de la explosión)
   if (k.stage === 'wait') { if (m.phaseT >= LIE_T && free) { f.duck = false; go('back'); } }
   else if (k.stage === 'back') { // toma distancia
-    const want = (isBuff(mv) ? 1.9 : mv === 'stomp' ? 2 : 2.7) + (growOf(f.id) - 1) * 1.6;
+    const want = (isBuff(mv) ? 1.9 : mv === 'stomp' || mv === 'quakeLift' ? 2 : 2.7) + (growOf(f.id) - 1) * 1.6;
     if (gap < want && k.t < 1.5 && Math.abs(f.x) < ARENA - 0.02) input[away] = true;
     else if (gap > want + 1.4 && k.t < 2.4) input[near] = true; // (lo mandó muy lejos: se acerca)
     else if (free && Math.abs(f.vx) < 0.5) { f.charge = 0; input.power = !f.prev.power; if (input.power) go('power'); }
@@ -46,8 +47,9 @@ export function stepFinish(m: Match, dt: number): { input: FighterInput; aim: { 
     else if (f.move === 'blackout') { if (t > 3) explode(m); else jolt(1.35, 0.25); }
     else if (f.move === 'stomp') { if (t >= STOMP_AT) explode(m); }
     else if (f.move === 'thunder') { THUNDER.forEach((at, i) => { if (t < at || k.n > i || k.burst !== null) return; m.events.push({ type: 'bolt', side, x: x + [-0.5, 0.45, 0][i], y: 0.2 }); if (i === THUNDER.length - 1) explode(m); else strikeBody(m, side, mv, x, 0.25, f.face); }); }
-    else if (f.move === 'torpedo') { if (t > 0.42 && (gap < 0.85 || t > 1.05)) { f.landed = true; f.vx = -f.face * 1.8; f.vy = 1.6; explode(m); } }
-    else if (isBuff(mv) && !f.move && f.buff > 0) go('walk');
+    else if (f.move && f.move in CURSES) { const from = CURSES[f.move as Power]!.at; if (t > from + 0.85) explode(m); else jolt(from, 0.2); }
+    else if (f.move === 'torpedo' || f.move === 'missileKick') { if (t > 0.42 && (gap < 0.85 || t > 1.05)) { f.landed = true; f.vx = -f.face * 1.8; f.vy = 1.6; explode(m); } }
+    else if ((isBuff(mv) || mv === 'mimic') && !f.move && f.buff > 0) go('walk'); // (Diabliator, si copió a uno que se carga)
     else if (!f.move && k.t > 4.5) explode(m); // (algo no llegó)
   } else if (k.stage === 'walk') {
     const reach = 0.95 + characterOf(f.id).body * 0.5;

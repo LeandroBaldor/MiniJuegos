@@ -10,8 +10,8 @@ import { CupBoard, CupPlayers } from './LandFightersCupBoard';
 import { fitViewport, pixelRatio, useFitScreen } from './fitScreen';
 import { useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
-import { POWER_TEXT } from './landFightersPowers';
-import { POWERS, CHARACTERS, characterOf, growOf, newFighter, noFighterInput, stepFighter, type CharacterId } from './landFighters';
+import { powerText } from './landFightersPowers';
+import { CHARACTERS, characterOf, growOf, newFighter, noFighterInput, stepFighter, type CharacterId } from './landFighters';
 import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupLevel, isHuman, newCup, nextHumanMatch, playerNo, setMatch, type FightersCup } from './landFightersCup';
 import { ROUNDS } from './landFightersMatch';
 import { BODIES, FACES } from './landFightersPics';
@@ -24,7 +24,7 @@ type Mode = 'cpu' | 'two' | 'cup' | 'train';
 type Screen = 'title' | 'controls' | 'select' | 'stage' | 'cup' | 'fight' | 'result' | 'champion' | 'training';
 const LEVELS = [0.4, 1.15, 2]; // (fácil, normal y difícil para landFightersAi.ts)
 const DIFFICULTY = ['Fácil', 'Normal', 'Difícil'];
-const MENU_VOL = 1.1, COLS = 8, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
+const MENU_VOL = 1.1, RANDOM = CHARACTERS.length; // (el último casillero elige uno al azar)
 const nameOf = (id: CharacterId) => characterOf(id).name, indexOf = (id: CharacterId) => CHARACTERS.findIndex(c => c.id === id);
 
 const REC_KEY = 'escritorio-personal-juegos:land-fighters';
@@ -152,7 +152,7 @@ export function LandOfFighters() {
       if (screen === 'title') { if (!dy) return; e.preventDefault(); const list = [...(menuRef.current?.querySelectorAll('button') ?? [])], i = list.indexOf(document.activeElement as HTMLButtonElement); list[(i + dy + list.length) % list.length]?.focus(); return; }
       if (screen === 'controls') { if (back) setScreen('title'); return; }
       if (screen === 'select') {
-        if (dx || dy) { e.preventDefault(); free(); const n = RANDOM + 1; const rows = Math.ceil(n / COLS), row = (Math.floor(cursor / COLS) + dy + rows) % rows; mark(dx ? (cursor + dx + n) % n : Math.min(RANDOM, row * COLS + (cursor % COLS))); playLandButton(); }
+        if (dx || dy) { e.preventDefault(); free(); const n = RANDOM + 1, cell = document.querySelector('.lof-grid'), COLS = (cell && getComputedStyle(cell).gridTemplateColumns.split(' ').length) || 9; /* (cambia según la pantalla) */ const rows = Math.ceil(n / COLS), row = (Math.floor(cursor / COLS) + dy + rows) % rows; mark(dx ? (cursor + dx + n) % n : Math.min(RANDOM, row * COLS + (cursor % COLS))); playLandButton(); }
         else if (go && !onButton) { e.preventDefault(); if (!e.repeat) { playLandButton(); choose(cursor); } }
         else if (back) { e.preventDefault(); backFromSelect(); }
         return;
@@ -206,7 +206,7 @@ export function LandOfFighters() {
           </div>
         </div> : <div className="lof-card" role="dialog" aria-label="Controles"><h2>Controles</h2><h3>Un jugador</h3><Controls two={false} /><h3>Dos jugadores</h3><Controls two />
           <p>Son {ROUNDS} rounds de 1 minuto. Agachado esquivás los golpes altos y podés pegar abajo; saltando esquivás los bajos. Dos veces piña: una directa y un gancho saltando, con el brazo de adelante. Dos veces patada: una normal y otra saltando con la otra pierna. Algunos tienen un golpe especial, que saca más energía: Tony, Karate Man, El Duro, los ninjas y Pupo Man patean dando una vuelta entera hacia atrás; Mantis y Spider saltan y pegan con las dos piernas; y Red Destroyer, F11-800, Champ, Cyborg Heart, Evil Shark y Mutante X, después del gancho, bajan el brazo y mandan lejos al rival. Tres veces seguidas la piña o la patada: el golpe más fuerte de cada uno. Tony, Karate Man, El Duro, los ninjas, Dragón Dorado y Pupo Man corren hasta el rival y tiran cinco piñas, o le caen encima con una patada dando una vuelta entera hacia adelante; los robots, los cyborgs, Mantis y Spider lo mandan a volar con los dos brazos o le dan tres patadas; y los demás saltan y bajan los dos brazos o patean en diagonal hacia arriba. Con la C sale el ataque especial de cada uno (tarda 15 segundos en recargarse: mirá la barra celeste); si el rival bloquea, saca mucho menos. Dos veces la flecha de atrás: un paso rápido para atrás. La guardia alta aguanta los golpes altos, pero no los bajos. Con 10% de energía quedás a un golpe del K.O.; si no hay K.O., gana el que tiene más energía. También se juega con joystick (uno para cada uno).</p>
-          <h3>Los ataques especiales</h3><ul className="lof-powers">{CHARACTERS.map(c => <li key={c.id}><b>{c.name}</b> {POWER_TEXT[POWERS[c.id]]}</li>)}</ul>
+          <h3>Los ataques especiales</h3><ul className="lof-powers">{CHARACTERS.map(c => <li key={c.id}><b>{c.name}</b> {powerText(c.id)}</li>)}</ul>
           <button type="button" className="lof-go" onClick={() => setScreen('title')} autoFocus>Volver</button></div>}
       </div>
     </>}
@@ -221,7 +221,7 @@ export function LandOfFighters() {
               const one = world ? players.includes(c.id) : pick === 0 ? cursor === i : c.id === p1, other = !world && pick === 1 && cursor === i, taken = !world && pick === 1 && c.id === p1;
               return <button key={c.id} type="button" data-testid={`lof-card-${c.id}`} aria-label={`Elegir ${c.name}`} aria-pressed={cursor === i} disabled={taken} style={{ ['--lof-c' as string]: c.color }}
                 className={`lof-cell${cursor === i ? ' lof-cell--cursor' : ''}${one ? ' lof-cell--1' : ''}${other ? ' lof-cell--2' : ''}`} onClick={() => { if (cursor === i && !train) choose(i); else mark(i); }}>
-                <img src={FACES[c.id]} alt="" draggable={false} /><span className={c.id === 'frank' ? 'lof-cell-long' : undefined}>{c.name}</span>
+                <img src={FACES[c.id]} alt="" draggable={false} /><span className={/\S{9,}/.test(c.name) ? 'lof-cell-long' : undefined}>{c.name}</span>
                 {world ? players.includes(c.id) && <i className="lof-tag" data-testid={`lof-player-${players.indexOf(c.id) + 1}`}>J{players.indexOf(c.id) + 1}</i> : <>{one && <i className="lof-tag">1</i>}{other && <i className="lof-tag lof-tag--2">{two ? '2' : 'CPU'}</i>}</>}
               </button>;
             })}

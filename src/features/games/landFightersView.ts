@@ -121,7 +121,7 @@ function drawBones(ctx: CanvasRenderingContext2D, links: [number, number, number
 // La estela de los golpes de tres teclas: [desde, hasta, con qué].
 const TRAILS: Record<Triple, readonly [number, number, 'punch' | 'kick']> = { frontKick: [0.2, 0.56, 'kick'], rush: [0.86, 1.06, 'punch'], tripleKick: [0.7, 0.9, 'kick'], launcher: [0.4, 0.64, 'punch'], diagKick: [0.16, 0.42, 'kick'], smash: [0.44, 0.7, 'punch'] };
 // La boca de los que escupen, en metros desde la base del cuello: [adelante, arriba].
-const MOUTH: Partial<Record<CharacterId, XY>> = { mutante: [0.4, -0.2], destroyer: [0.2, 0.05] }; // (la de Black Destroyer es el visor)
+const MOUTH: Partial<Record<CharacterId, XY>> = { mutante: [0.4, -0.2], destroyer: [0.2, 0.05], piranha: [0.34, 0.05], xeno: [0.31, 0.02] }; // (la de Black Destroyer es el visor)
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const blender = newBlender(), sk = newSkeleton();
   const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 }, last: RobotPose | null = null;
@@ -130,7 +130,7 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   let spin = 0, trail: { x: number; y: number; t: number }[] = []; // cuánto está girado el cuerpo entero y la estela del golpe especial
   return { spot(s, f) {
     const m = last; if (!m) return [f.x + f.face * 0.4, f.y + 1.3];
-    const lead: Side = f.face > 0 ? 'L' : 'R', rear: Side = lead === 'L' ? 'R' : 'L'; if (s === 'lead') return world(m.fist[lead], f); if (s === 'rear') return world(m.fist[rear], f);
+    const lead: Side = f.face > 0 ? 'L' : 'R', rear: Side = lead === 'L' ? 'R' : 'L'; if (s === 'foot') return world(m.ankle[lead], f); if (s === 'lead') return world(m.fist[lead], f); if (s === 'rear') return world(m.fist[rear], f);
     const up = R.at.waist[1] - R.at.neck[1], neck = [m.waist[0] - Math.sin(m.torso) * up, m.waist[1] + Math.cos(m.torso) * up], c = Math.cos(m.torso), n = Math.sin(m.torso), hc = Math.cos(m.head), hn = Math.sin(m.head), g = growOf(id), [mx, my] = (MOUTH[id] ?? [0.17, 0.07]).map(v => v * g);
     if (s === 'mouth') return world([neck[0] + (mx * hc - my * hn) * R.px, neck[1] + (mx * hn + my * hc) * R.px], f);
     const [dx, dy] = (s === 'chest' ? [0.16, -0.14] : [-0.5, 0.42]).map(v => v * g); return world([neck[0] + (dx * c - dy * n) * R.px, neck[1] + (dx * n + dy * c) * R.px], f);
@@ -166,9 +166,9 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
     if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) || swings(f.move) ? f.move : null, dt); poseArms(m, R, f.face, arms); }
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
-    last = m;
+    m.down = f.hurt === 'ko' ? Math.min(1, f.hurtT / 0.5) : 0; last = m;
     // La vuelta en el aire. Si lo cortan a la mitad, termina de enderezarse solo; el que sale volando va tirado para atrás.
-    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'diagKick' || f.move === 'frontKick' || f.move === 'torpedo') spin = spinOf(f.move, f.moveT);
+    if (f.move === 'flipKick' || f.move === 'dropKick' || f.move === 'diagKick' || f.move === 'frontKick' || f.move === 'torpedo' || f.move === 'missileKick') spin = spinOf(f.move, f.moveT);
     else { spin = Math.atan2(Math.sin(spin), Math.cos(spin)); const lean = f.hurt && f.hurt !== 'ko' && f.flung && f.phase === 'air' ? 0.8 : 0; spin += (lean - spin) * (1 - Math.exp(-dt * 13)); if (Math.abs(spin) < 0.002) spin = 0; }
     const pivot = [m.waist[0] / R.px, m.waist[1] / R.px], near: Side = f.face > 0 ? 'R' : 'L';
     const mark = (tip: number[]) => { const x = tip[0] / R.px - pivot[0], y = tip[1] / R.px - pivot[1], c = Math.cos(spin), s = Math.sin(spin); trail.push({ x: f.x + f.face * (pivot[0] + x * c - y * s), y: f.y + pivot[1] + x * s + y * c, t: 0 }); };
@@ -275,11 +275,12 @@ function arenaRoof() {
 // Un golpe para mostrar: dónde pegó, para qué lado, de quién es la sangre y la fuerza (1 = una piña fuerte).
 export interface Impact { x: number; y: number; dir: number; victim: CharacterId; force: number; side?: 0 | 1 } // (side: cuál de los dos; hace falta si son el mismo personaje)
 // Con `crates` (el entrenamiento) el segundo luchador se dibuja solo si se lo sumó con `setRival`. `point`: el "+1" de una caja rota.
-export interface FighterView { setPlayer: (next: CharacterId, model: Puppet) => void; setRival: (model: Puppet | null) => void; power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void; burst: (side: 0 | 1, dir: number) => void; onLand: ((force: number) => void) | null }
+// `setMimic`: el dibujo del rival, para cuando Diabliator se convierte en él.
+export interface FighterView { setMimic: (side: 0 | 1, model: Puppet | null) => void; setPlayer: (next: CharacterId, model: Puppet) => void; setRival: (model: Puppet | null) => void; power: (e: PowerEvent, dir: number) => void; hit: (i: Impact) => void; spark: () => void; clean: () => void; render: (f: Fighter, foe: Fighter, time: number, dt: number, shots?: Shot[], crates?: readonly Crate[]) => void; point: (x: number, y: number) => void; resize: (w: number, h: number, ratio: number) => void; setBones: (on: boolean) => void; burst: (side: 0 | 1, dir: number) => void; onLand: ((force: number) => void) | null }
 export async function createFighterView(canvas: HTMLCanvasElement, id: CharacterId, rival: CharacterId): Promise<FighterView> {
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('canvas');
   const [backdrop, initial, second] = await Promise.all([load(octagonoUrl), loadPuppet(id), loadPuppet(rival)]);
-  let puppet = initial, dummy: Puppet | null = null, other = second;
+  let own = initial, dummy: Puppet | null = null, rivalArt = second, puppet = own, other = rivalArt; const masks: (Puppet | null)[] = [null, null];
   const roof = arenaRoof();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const dim = 0.06; let W = 1, H = 1, camX = 0, span = 0, bones = false, shake = 0, quake = 0, tall = 0, punch = 0, roomy = 0, pops: Pop[] = [];
@@ -300,14 +301,16 @@ export async function createFighterView(canvas: HTMLCanvasElement, id: Character
   const view: FighterView = {
     onLand: null,
     burst(side, dir) { gone = side; pieces = null; kick = dir; shake = 1.2; quake = Math.max(quake, 0.8); punch = 1; },
-    setPlayer(next, model) { id = next; puppet = model; },
-    setRival(model) { dummy = model; if (model) other = model; lastX[1] = NaN; },
-    power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'bolt') { shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.45); } else if (e.type === 'laser') shake = Math.max(shake, 0.45); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
+    setMimic(side, model) { masks[side] = model; },
+    setPlayer(next, model) { id = next; own = model; },
+    setRival(model) { dummy = model; if (model) rivalArt = model; lastX[1] = NaN; },
+    power(e, dir) { fx.event(e, dir); if (e.type === 'quake') { shake = 1.1; punch = 0.6; quake = 1.25; } else if (e.type === 'boom') shake = Math.max(shake, 0.5 * e.size); else if (e.type === 'buff') shake = Math.max(shake, 0.6); else if (e.type === 'bolt') { shake = Math.max(shake, 0.9); punch = Math.max(punch, 0.45); } else if (e.type === 'poof') shake = Math.max(shake, 0.35); else if (e.type === 'laser') shake = Math.max(shake, 0.45); else if (e.type === 'shot' && e.kind === 'bullet') shake = Math.max(shake, 0.2); },
     hit(i) { if (i.force < 0.4) { splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, -0.45); return; } splash(blood, i.x, i.y, i.dir, characterOf(i.victim).blood, i.force * (isTiny(i.victim) ? 0.75 : 1)); shake = Math.max(shake, 0.5 * i.force); punch = Math.max(punch, Math.min(1, 0.55 * i.force)); flash[i.side ?? (i.victim === id ? 0 : 1)] = 0.11; },
     spark() { shake = Math.max(shake, 0.15); }, // (bloqueó: sin sangre)
     clean() { blood.drops = []; blood.jets = []; blood.puffs = []; blood.stains = []; dust = []; pops = []; gone = null; pieces = null; fx.clean(); },
     point(x, y) { pops.push({ x, y, t: 0 }); },
     render(f, foe, time, dt, shots = [], crates) {
+      puppet = f.mask ? masks[0] ?? own : own; other = foe.mask ? masks[1] ?? rivalArt : rivalArt; // (Diabliator, convertido en su rival)
       const solo = !!crates, alone = solo && !dummy;
       // Metros a píxeles: entran los robots con sus lanzamisiles y el salto. El piso va pegado al fondo, así nadie patina.
       // Si los dos se separan, la cámara se aleja para que entren.

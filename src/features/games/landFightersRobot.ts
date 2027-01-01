@@ -44,6 +44,44 @@ import thorUrl from './assets/fighters/thor.webp';
 import thor from './assets/fighters/thor.json';
 import pupoUrl from './assets/fighters/pupo.webp';
 import pupo from './assets/fighters/pupo.json';
+import anubisUrl from './assets/fighters/anubis.webp';
+import anubis from './assets/fighters/anubis.json';
+import cazadorUrl from './assets/fighters/cazador.webp';
+import cazador from './assets/fighters/cazador.json';
+import armorUrl from './assets/fighters/armor.webp';
+import armor from './assets/fighters/armor.json';
+import redmanUrl from './assets/fighters/redman.webp';
+import redman from './assets/fighters/redman.json';
+import reptileUrl from './assets/fighters/reptile.webp';
+import reptile from './assets/fighters/reptile.json';
+import darkfightUrl from './assets/fighters/darkfight.webp';
+import darkfight from './assets/fighters/darkfight.json';
+import diabliatorUrl from './assets/fighters/diabliator.webp';
+import diabliator from './assets/fighters/diabliator.json';
+import piranhaUrl from './assets/fighters/piranha.webp';
+import piranha from './assets/fighters/piranha.json';
+import tigerUrl from './assets/fighters/tiger.webp';
+import tiger from './assets/fighters/tiger.json';
+import wolfUrl from './assets/fighters/wolf.webp';
+import wolf from './assets/fighters/wolf.json';
+import imhotepUrl from './assets/fighters/imhotep.webp';
+import imhotep from './assets/fighters/imhotep.json';
+import orcoUrl from './assets/fighters/orco.webp';
+import orco from './assets/fighters/orco.json';
+import lavaUrl from './assets/fighters/lava.webp';
+import lava from './assets/fighters/lava.json';
+import leonidasUrl from './assets/fighters/leonidas.webp';
+import leonidas from './assets/fighters/leonidas.json';
+import minotauroUrl from './assets/fighters/minotauro.webp';
+import minotauro from './assets/fighters/minotauro.json';
+import roninUrl from './assets/fighters/ronin.webp';
+import ronin from './assets/fighters/ronin.json';
+import scottUrl from './assets/fighters/scott.webp';
+import scott from './assets/fighters/scott.json';
+import helsingUrl from './assets/fighters/helsing.webp';
+import helsing from './assets/fighters/helsing.json';
+import xenoUrl from './assets/fighters/xeno.webp';
+import xeno from './assets/fighters/xeno.json';
 import type { GibPart } from './landFightersGibs';
 import { GROW, type CharacterId } from './landFighters';
 export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
@@ -72,6 +110,7 @@ export interface Robot {
   k: { thigh: number; shin: number; foot: number; upper: number; foreN: number; foreF: number };
   core?: [thigh: number, shin: number, upper: number, fore: number]; // el metal que se ve entre pieza y pieza
   packs?: { far: string; near: string; over: boolean }; // lo que lleva en la espalda (`over`: el cercano va delante del torso)
+  tuck?: number; // noqueado, cuánto se arrima la mochila al cuerpo (px del dibujo), para que no quede suelta
   twist: [near: number, far: number]; // cuánto adelanta cada hombro al girar
   guard: P; guardF: number; // cuánto se baja y se abre la mano cercana en guardia (metros de la pose)
   at: { hipC: P; hipN: P; hipF: P; waist: P; neck: P; shN: P; shF: P; packN?: P; packF?: P; padN?: P; padF?: P; tail?: P; cape?: P; flap?: P; hang?: P; clawN?: P; clawF?: P; foot: P; thigh: [P, P]; thighN?: [P, P]; shin: [P, P]; upper: [P, P]; upperF?: [P, P]; foreN: [P, P]; foreF: [P, P] };
@@ -94,7 +133,7 @@ export const F11: Robot = {
 };
 // Los que vienen dibujados en guardia: las medidas salen de sus propias articulaciones (las guarda cortar_luchador.py).
 interface Cut { at: Record<string, number[]>; floor: number; toe: number; heel: number; atlas: Atlas }
-function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 'twist' | 'shadow' | 'texts' | 'solid' | 'open' | 'drop' | 'spread' | 'rise'> & { guard?: P }): Robot {
+function drawn(url: string, cut: Cut, o: Pick<Robot, 'px' | 'wide' | 'soft' | 'twist' | 'shadow' | 'texts' | 'solid' | 'open' | 'drop' | 'spread' | 'rise' | 'tuck'> & { guard?: P }): Robot {
   const p = (k: string) => cut.at[k] as P, d = (a: string, b: string) => Math.hypot(p(a)[0] - p(b)[0], p(a)[1] - p(b)[1]), opt = (k: string) => (cut.at[k] ? p(k) : undefined);
   return {
     guard: [0.02, -0.02], ...o, url, atlas: cut.atlas, drawn: true, guardF: -0.02, k: { thigh: 1, shin: 1, foot: 1, upper: 1, foreN: 1, foreF: 1 },
@@ -129,6 +168,26 @@ export const DRAWN: Record<CharacterId, Robot> = {
   frank: drawn(frankUrl, frank, { ...HUMAN, solid: true, px: 602, wide: 1.4, twist: [80, 45], guard: [-0.1, -0.26], drop: 70, shadow: 0.85 }),
   thor: drawn(thorUrl, thor, { ...HUMAN, solid: true, px: 578, wide: 1.4, twist: [70, 40], guard: [-0.02, -0.18], drop: 50, shadow: 0.75 }),
   pupo: drawn(pupoUrl, pupo, { solid: true, px: 670, wide: 1.3, twist: [60, 40], guard: [-0.02, -0.2], drop: 40, shadow: 0.8 }),
+  // Los 19 del 1/1/2027: `px` está medido para que cada uno tenga la altura del que pidió el usuario (`likeOf`).
+  anubis: drawn(anubisUrl, anubis, { ...HUMAN, solid: true, px: 637, wide: 1.35, guard: [-0.02, -0.14], drop: 50, shadow: 0.72 }),
+  cazador: drawn(cazadorUrl, cazador, { ...HUMAN, solid: true, px: 743, wide: 1.3, guard: [0, -0.14], drop: 40, shadow: 0.62 }),
+  armor: drawn(armorUrl, armor, { tuck: 150, solid: true, px: 654, wide: 1.45, twist: [60, 40], guard: [-0.08, -0.26], drop: 60, shadow: 0.85 }),
+  redman: drawn(redmanUrl, redman, { tuck: 130, ...HUMAN, solid: true, px: 638, wide: 1.45, twist: [60, 40], guard: [-0.06, -0.24], drop: 60, shadow: 0.8 }),
+  reptile: drawn(reptileUrl, reptile, { tuck: 150, solid: true, px: 635, wide: 1.4, twist: [60, 40], guard: [-0.08, -0.26], drop: 60, shadow: 0.85 }),
+  darkfight: drawn(darkfightUrl, darkfight, { ...HUMAN, solid: true, px: 679, wide: 1.4, guard: [0, -0.14], drop: 40, shadow: 0.75 }),
+  diabliator: drawn(diabliatorUrl, diabliator, { ...HUMAN, solid: true, px: 528, wide: 1.4, twist: [70, 45], guard: [-0.06, -0.22], drop: 50, shadow: 0.9 }),
+  piranha: drawn(piranhaUrl, piranha, { ...HUMAN, solid: true, px: 627, wide: 1.4, twist: [70, 45], guard: [-0.06, -0.26], drop: 50, shadow: 0.8 }),
+  tiger: drawn(tigerUrl, tiger, { ...HUMAN, solid: true, px: 640, wide: 1.35, twist: [70, 45], guard: [-0.06, -0.24], drop: 50, shadow: 0.75 }),
+  wolf: drawn(wolfUrl, wolf, { ...HUMAN, solid: true, px: 631, wide: 1.45, twist: [70, 45], guard: [-0.06, -0.24], drop: 50, shadow: 0.8 }),
+  imhotep: drawn(imhotepUrl, imhotep, { ...HUMAN, solid: true, px: 686, wide: 1.45, guard: [0, -0.12], drop: 40, shadow: 0.78 }),
+  orco: drawn(orcoUrl, orco, { ...HUMAN, solid: true, px: 620, wide: 1.45, twist: [80, 50], guard: [-0.08, -0.26], drop: 70, shadow: 0.85 }),
+  lava: drawn(lavaUrl, lava, { ...HUMAN, solid: true, px: 590, wide: 1.45, twist: [80, 50], guard: [-0.08, -0.26], drop: 60, shadow: 0.95 }),
+  leonidas: drawn(leonidasUrl, leonidas, { ...HUMAN, solid: true, px: 685, wide: 1.3, guard: [0, -0.12], drop: 30, shadow: 0.66 }),
+  minotauro: drawn(minotauroUrl, minotauro, { ...HUMAN, solid: true, px: 640, wide: 1.45, twist: [80, 50], guard: [-0.06, -0.24], drop: 50, shadow: 0.85 }),
+  ronin: drawn(roninUrl, ronin, { ...HUMAN, solid: true, px: 695, wide: 1.3, guard: [0, -0.14], drop: 30, shadow: 0.64 }),
+  scott: drawn(scottUrl, scott, { ...HUMAN, solid: true, px: 731, wide: 1.3, guard: [0, -0.14], drop: 30, shadow: 0.66 }),
+  helsing: drawn(helsingUrl, helsing, { ...HUMAN, solid: true, px: 714, wide: 1.4, guard: [0, -0.14], drop: 40, shadow: 0.85 }),
+  xeno: drawn(xenoUrl, xeno, { ...HUMAN, solid: true, px: 660, wide: 1.25, twist: [60, 40], guard: [-0.08, -0.28], drop: 50, shadow: 0.75 }),
 };
 for (const [id, k] of Object.entries(GROW) as [CharacterId, number][]) { const r = DRAWN[id]; r.base = r.px; r.px /= k; r.shadow *= k; }
 const rot = ([x, y]: P, a: number): P => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -140,7 +199,7 @@ export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1, max = 0.
   const k = (l1 * l1 - l2 * l2 + l * l) / (2 * l), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)) * side;
   return { mid: [a[0] + u[0] * k - u[1] * h, a[1] + u[1] * k + u[0] * h], end: [a[0] + u[0] * l, a[1] + u[1] * l] };
 }
-export interface RobotPose { hip: Record<Side, P>; knee: Record<Side, P>; ankle: Record<Side, P>; shoulder: Record<Side, P>; elbow: Record<Side, P>; fist: Record<Side, P>; reach: Record<Side, number>; foot: Record<Side, number>; waist: P; torso: number; hips: number; head: number; twist: number }
+export interface RobotPose { hip: Record<Side, P>; knee: Record<Side, P>; ankle: Record<Side, P>; shoulder: Record<Side, P>; elbow: Record<Side, P>; fist: Record<Side, P>; reach: Record<Side, number>; foot: Record<Side, number>; waist: P; torso: number; hips: number; head: number; twist: number; down?: number } // (down: 1 si está tirado en el piso)
 // De la pose del esqueleto a las medidas del robot. `free`: cuánto está suelto cada pie (0 = apoyado); `wide`: abre la guardia.
 export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Side, number>, wide: number, block = 0): RobotPose {
   const ART = R.at, U = (R.base ?? R.px) / ROBOT_PX, LEG = (R.thigh + R.shin) / 0.855; // píxeles por metro de la pose
@@ -372,7 +431,7 @@ export function createRobot(R: Robot, sheets: Sheets): RobotPuppet {
     const claw = (s: Side, dark: boolean) => { const pin = dark ? ART.clawF : ART.clawN, [a, b] = dark ? ART.foreF : ART.foreN; if (!pin) return; const u = up(b, a), v = sub(m.fist[s], m.elbow[s]); piece(dark ? 'clawF' : 'clawN', pin, m.fist[s], Math.atan2(v[1], v[0]) - Math.atan2(u[1], u[0]) + (R.open ?? [2, 2.25])[dark ? 1 : 0] * m.reach[s], 1, dark); };
     const fore = (s: Side, dark: boolean) => { claw(s, dark); core(m.elbow[s], m.fist[s], 3, dark); if (dark) between('foreF', ART.foreF, m.elbow[s], m.fist[s], R.k.foreF, true); else between('foreN', ART.foreN, m.elbow[s], m.fist[s], R.k.foreN, false, !R.drawn); };
     const onTorso = (p: P): P => add(m.waist, rot(up(p, ART.waist), m.torso)), padTurn = (s: Side) => { const v = sub(m.elbow[s], m.shoulder[s]); return m.torso * 0.6 + clamp((Math.atan2(v[1], v[0]) + 1.9) * 0.3, -0.4, 0.55); };
-    const packN = () => { if (R.packs && ART.packN) piece(R.packs.near, ART.packN, onTorso(R.packs.over ? ART.packN : [ART.packN[0] + 0.75 * R.twist[0] * Math.max(0, m.twist), ART.packN[1]]), m.torso + sway); };
+    const packN = () => { if (R.packs && ART.packN) piece(R.packs.near, ART.packN, onTorso(R.packs.over ? ART.packN : [ART.packN[0] + (R.tuck ?? 0) * (m.down ?? 0) + 0.75 * R.twist[0] * Math.max(0, m.twist), ART.packN[1]]), m.torso + sway); };
     const pad = (s: Side, dark: boolean, k: number) => { const pin = dark ? ART.shF : ART.shN; piece(dark ? 'padF' : 'padN', pin, m.shoulder[s], padTurn(s), k, dark); }; // (gira con el hombro)
     const onHips = (p: P): P => add(m.waist, rot(up(p, ART.waist), m.hips));
     // Lo que cuelga (la capa, las puntas del cinturón) se mece y se junta contra el piso al agacharse.

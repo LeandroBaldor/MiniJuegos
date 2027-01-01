@@ -2,6 +2,7 @@
 // Los golpes bajan la energía hasta el 10%; ahí queda a un golpe del K.O. Si nadie cae, gana el que tiene más energía; si
 // terminan iguales hay un round de oro: el primero que pega, gana.
 import { finished, newFinish, stepFinish, type Finish } from './landFightersFinish';
+import type { CurseKind } from './landFightersStrikes';
 import { stepPowers, type Shot, type ShotKind, type Wound } from './landFightersPowers';
 import { growOf, isTiny, smallOf, BEATS, beatAt, isTriple, buildOf, ARENA, HITS, MOVES, characterOf, hurtFighter, isKick, isLow, isPower, isSpecial, specialOf, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move } from './landFighters';
 
@@ -24,6 +25,7 @@ export type MatchEvent =
   | { type: 'hit'; side: Side; move: Move; x: number; y: number; dir: number; damage: number; ko: boolean; soft?: boolean } // side: el que lo recibe. soft: lo lastima sin moverlo
   | { type: 'shot'; side: Side; kind: ShotKind; x: number; y: number } | { type: 'boom'; kind: ShotKind; x: number; y: number; size: number } | { type: 'stick'; side: Side; x: number; y: number }
   | { type: 'quake'; side: Side; x: number } | { type: 'dock'; side: Side; x: number; y: number } | { type: 'lights'; side: Side; on: boolean } | { type: 'buff' | 'leap' | 'flame' | 'laser' | 'shock'; side: Side } | { type: 'bolt'; side: Side; x: number; y: number } // (shock: el que quedó electrocutado)
+  | { type: 'curse'; side: Side; kind: CurseKind; x: number; y: number } | { type: 'poof'; side: Side; x: number; y: number; look: 'dark' | 'red' } // (curse: el que la tiene encima; poof: el humo del que desaparece o se transforma)
   | { type: 'jolt' | 'burst'; side: Side; x: number; y: number; dir: number } // el remate: un impacto en el cuerpo tirado, y cuando explota en partes
   | { type: 'danger'; side: Side } | { type: 'ko'; side: Side } | { type: 'over'; winner: Side };
 export interface Match {
@@ -49,7 +51,7 @@ export const takeEvents = (m: Match) => m.events.splice(0);
 export const percent = (hp: number) => Math.ceil(hp - 1e-9);
 function corners(m: Match) {
   m.shots = [];
-  for (const s of [0, 1] as const) { const { id, count, taken, charge, volley } = m.f[s]; m.f[s] = { ...newFighter(id), x: s ? START : -START, face: s ? -1 : 1, count, taken, charge, volley }; }
+  for (const s of [0, 1] as const) { const { id, mask, count, taken, charge, volley } = m.f[s]; m.f[s] = { ...newFighter(mask ?? id), x: s ? START : -START, face: s ? -1 : 1, count, taken, charge, volley }; }
 }
 // A qué distancia (entre los centros de los dos) llega un golpe.
 export const reachOf = (id: CharacterId, move: Move, foe: CharacterId) => characterOf(id).reach[isKick(move) ? 1 : 0] * (move === 'lowKick' ? 0.9 : 1) + characterOf(foe).body * 0.5 + 0.12;

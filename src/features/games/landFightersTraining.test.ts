@@ -83,7 +83,7 @@ describe('Land of Fighters: entrenamiento', () => {
     setFoe(t, null); run(t, 1); expect(t.foe).toBeNull();
   });
   it('todos los ataques especiales le pegan al rival quieto, para los dos lados', () => {
-    for (const { id } of CHARACTERS) for (const face of [1, -1] as const) { if (isBuff(POWERS[id])) continue; const t = ready(id); t.f.face = face; setFoe(t, 'tony'); expect(t.foe!.x * face).toBeGreaterThan(1.5); run(t, 5.5, tap('power')); expect(t.foe!.taken, `${id} ${face}`).toBeGreaterThan(0); expect(t.shots.length, id).toBe(0); }
+    for (const { id } of CHARACTERS) for (const face of [1, -1] as const) { if (isBuff(POWERS[id])) continue; const t = ready(id); t.f.face = face; setFoe(t, 'tony'); expect(t.foe!.x * face).toBeGreaterThan(1.5); const hits = run(t, 6.5, tap('power')).filter(e => e.type === 'hit'); expect(hits.length, `${id} ${face}`).toBeGreaterThan(0); expect(t.f.mask, id).toBeNull(); expect(t.foe!.curse, id).toBeNull(); expect(t.shots.length, id).toBe(0); }
   });
   it('el rival quieto y las cajas conviven', () => { const t = ready('red', false); setFoe(t, 'frank'); for (let i = 0; i < 300; i++) { run(t, 0.1, { right: i % 40 < 20, left: i % 40 >= 20, punch: i % 5 === 0, power: i % 30 === 0 }); if (t.phase !== 'fight') break; expect(Number.isFinite(t.foe!.x + t.foe!.y)).toBe(true); expect(Math.abs(t.foe!.x)).toBeLessThanOrEqual(ZONE); expect(t.foe!.y).toBeLessThan(8); } expect(t.score).toBeGreaterThan(8); });
   it('se puede noquear y levantar', () => { const t = ready('tony'); knockOut(t); run(t, 1.5, { right: true, punch: true }); expect(t.f.hurt).toBe('ko'); expect(t.f.count.punch).toBe(0); getUp(t); expect(t.f.hurt).toBeNull(); run(t, 0.4, { right: true }); expect(t.f.walked).toBeGreaterThan(0.2); });
@@ -98,7 +98,7 @@ describe('Land of Fighters: entrenamiento', () => {
     }
   });
   it('el especial está siempre libre: apenas termina uno se puede tirar otro', () => {
-    for (const { id } of CHARACTERS) { const t = ready(id); let n = 0; for (let i = 0; i < 3; i++) { run(t, 0.1, tap('power')); if (isPower(t.f.move)) n++; expect(t.f.charge).toBe(0); run(t, MOVES[POWERS[id]].time + 0.8); } expect(n, id).toBe(3); expect(t.f.volley, id).toBe(3); }
+    for (const { id } of CHARACTERS) { const t = ready(id); let n = 0; for (let i = 0; i < 3; i++) { run(t, 0.1, tap('power')); if (isPower(t.f.move)) n++; expect(t.f.charge).toBe(0); run(t, MOVES[POWERS[id]].time + (id === 'diabliator' ? 2.2 : 0.8)); } expect(n, id).toBe(3); expect(t.f.volley, id).toBe(3); /* (Diabliator, además, tira el del otro) */ }
   });
   it('en la pelea sin rival sigue mirando a la derecha', () => { const f = newFighter('tony'); for (let i = 0; i < 60; i++) stepFighter(f, { ...noFighterInput(), left: true }, DT); expect(f.face).toBe(1); });
 });

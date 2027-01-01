@@ -4,7 +4,8 @@
 import { ARENA, BEATS, beatAt, HITS, MOVES, characterOf, growOf, isBuff, isKick, isLow, isPower, isSpecial, hurtFighter, newFighter, noFighterInput, stepFighter, type CharacterId, type Fighter, type FighterInput, type Move, type Power } from './landFighters';
 import { blast, newWorld, reaches, shove, solid, square, stepWorld, topAt, G, type Solid, type World } from './landFightersBoxes';
 import { COUNT, COUNT_AT, FULL, INTRO_T, ROUNDS, ROUND_TIME, TALK_AT, TALK_EVERY, keepPress, land, newMatch, strikes, withLate, wound, type Late, type Match, type MatchEvent } from './landFightersMatch';
-import { BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT, LASER, LEAP, SHOCK, STOMP_AT, THUNDER, VOLLEYS, aimOf, stepBlackout, BLACKOUT, flyBack, holdArms, frontOf, heightOf, touches, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
+import { PULL, SHADOW, SMASHES, TIGER, KICK, performStrike, stepCurses, unmask } from './landFightersStrikes';
+import { BLASTS, HOMING, BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT, LASER, LEAP, SHOCK, STOMP_AT, THUNDER, VOLLEYS, aimOf, stepBlackout, BLACKOUT, flyBack, holdArms, frontOf, heightOf, touches, type PowerEvent, type Shot, type Wound } from './landFightersPowers';
 
 // SPAWN: cada cuánto cae una caja en cada round (las primeras BURST, de corrido), hasta que haya MOST. ZONE: hasta dónde camina (todo el octágono);
 // WALL: hasta dónde ruedan. La física de las cajas (gravedad, giros, choques) está en landFightersBoxes.ts.
@@ -46,9 +47,27 @@ export function setFoe(t: Training, id: CharacterId | null) {
   t.foe = { ...newFighter(id), x, y: t.foe?.y ?? 0, face: f.x < x ? -1 : 1 };
 }
 export function setTimed(t: Training, on: boolean) { t.timed = on; if (!on) t.eased = true; }
+// Los ataques de los 19 nuevos usan la misma lógica que la pelea. Si no hay rival, se los tira a nadie (`ghost`), un poco más adelante, y rompe las cajas.
+const nobody: Wound = () => 'none';
+function against(t: Training, act: (m: Match, hurts: Wound) => void) {
+  if (t.foe) { duel(t, m => act(m, wound)); return; } const { f, ghost: g, duel: m } = t; if (!g.curse && f.grab === null) { g.hurt = null; g.y = f.move === 'missileKick' ? 9 : 0; /* (Leonidas pasa de largo: solo rompe cajas) */ g.hidden = false; g.face = f.face > 0 ? -1 : 1; if (f.moveT < 0.4) g.x = Math.max(-ZONE, Math.min(ZONE, f.x + f.face * 1.9)); }
+  m.f = [f, g]; m.hp = [FULL, FULL]; m.phase = 'fight'; act(m, nobody); for (const e of m.events.splice(0)) if (e.type === 'poof' || e.type === 'curse' || e.type === 'quake' || e.type === 'swing') t.events.push(e);
+}
+function strikeCrates(t: Training, was: number) {
+  const { f } = t, mv = f.move as Power, now = f.moveT, at = (s: number) => was < s && now >= s, hit = (n: number, far = 0.6, back = 0.1) => { for (const c of ahead(t, characterOf(f.id).reach[0] + far, -0.5, 2.3, 1, back).slice(0, n)) smash(t, c); };
+  if (mv === 'shadowCombo') for (const s of SHADOW.hits) if (at(s)) hit(1, 1.2, 1);
+  if (mv === 'tigerRush') for (const s of TIGER.hits) if (at(s)) hit(1, 1.2, 0.5);
+  if (mv === 'tripleSmash') for (const s of SMASHES) if (at(s)) hit(3);
+  if (mv === 'missileKick' && now >= KICK.from && now < KICK.to) for (const c of ahead(t, 0.85, -0.3, 1.5, 0.8)) smash(t, c);
+  if (mv === 'quakeLift') { if (at(PULL.quake)) { for (const c of ahead(t, 3.2, -0.1, 1.2, 0.4)) smash(t, c); for (const c of t.crates) shove(c, 0, (3.2 + t.random() * 1.6) / c.ix * Math.max(0, 1 - Math.abs(c.x - f.x) / 8), c.x + (t.random() - 0.5) * 0.5, c.y); } if (at(PULL.hit)) hit(4, 1.2); }
+}
+function curseCrates(t: Training, dt: number) { // cada medio segundo, una caja cerca del fuego, del humo o de la lava
+  const f = t.foe ?? t.ghost, c = f.curse; if (!c) return; const tick = c.next - dt <= 0; against(t, (m, hurts) => stepCurses(m, dt, hurts)); if (!tick) return;
+  const list = [...t.crates].sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x)); if (list[0] && Math.abs(list[0].x - f.x) < 2.4) smash(t, list[0]);
+}
 function duel(t: Training, act: (m: Match, foe: Fighter) => void) {
   const { foe, duel: m } = t; if (!foe) return; m.f = [t.f, foe]; m.hp = [FULL, FULL]; m.phase = 'fight'; m.safe = [0, 0]; m.spent = [-1, -1]; m.stop = 0; act(m, foe);
-  for (const e of m.events.splice(0)) if (e.type === 'hit' || e.type === 'block') t.events.push(e); t.stop = Math.max(t.stop, m.stop);
+  for (const e of m.events.splice(0)) if (e.type === 'hit' || e.type === 'block' || e.type === 'poof' || e.type === 'curse' || e.type === 'quake' || e.type === 'swing') t.events.push(e); t.stop = Math.max(t.stop, m.stop);
 }
 const halfOf = (f: Fighter) => Math.min(0.42, characterOf(f.id).body * 0.68);
 
@@ -92,12 +111,13 @@ function strike(t: Training) {
 const LEVELS = [1.35, 0.5, 2.3, 1.2, 0.45]; // a qué altura va cada uno de la tanda, para que barran la pila
 function launch(t: Training, move: Power, i: number) {
   const { f } = t, v = VOLLEYS[move]!, fl = FLIGHT[v.kind], g = growOf(f.id), x = f.x + f.face * v.x * g, y = f.y + v.y * g, foe = t.foe && (t.foe.x - x) * f.face > 0 ? t.foe : null, aim = foe ? foe.y + Math.min(LEVELS[i % 5], heightOf(foe) * 0.8) : f.y + LEVELS[i % 5];
-  const s: Aimed = { n: 1e6 + ++serial, kind: v.kind, move, side: 0, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false, aim, broke: 0 };
-  if (v.kind === 'missile') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3; }
-  else if (v.kind === 'bat') { s.vx = f.face * 3; s.vy = 1.6 - i * 0.5; }
+  const s: Aimed = { n: 1e6 + ++serial, kind: v.kind, move, side: 0, who: f.id, volley: f.volley, i, x, y, vx: f.face * fl.speed, vy: 0, t: 0, dir: f.face, stuck: null, floor: false, aim, broke: 0 };
+  if (v.kind === 'bomb') { const front = ahead(t, 6, -0.5, 9, 1), c = front[Math.floor(t.random() * front.length)]; s.x = foe ? foe.x + (((i * 37) % 11) / 5 - 1) * 0.5 : c ? c.x : f.x + f.face * (1.5 + i * 0.35); s.y = v.y; s.vx = 0; s.vy = -fl.speed; }
+  else if (v.kind === 'missile' || v.kind === 'rocket') { s.vx = f.face * (1.5 + i * 0.3); s.vy = 3; }
+  else if (v.kind === 'bat' || v.kind === 'fish') { s.vx = f.face * 3; s.vy = 1.6 - i * 0.5; }
   else if (v.kind === 'grenade' || v.kind === 'acid') { const far = foe ? Math.abs(foe.x - x) : v.kind === 'grenade' ? 1.3 + i * 0.75 : 1.1 + i * 0.5, T = Math.max(0.3, far / fl.speed); s.vx = f.face * far / T; s.vy = ((foe ? (v.kind === 'grenade' ? foe.y + heightOf(foe) * GRENADE_AT[i] : aimOf(foe)) : f.y + 0.5) - y) / T + FALL * T / 2; }
   else s.vy = Math.max(-3, Math.min(3, (aim - y) / (1.4 / fl.speed))); // baja o sube hasta su altura y sigue derecho
-  t.shots.push(s); t.events.push({ type: 'shot', side: 0, kind: v.kind, x, y });
+  t.shots.push(s); t.events.push({ type: 'shot', side: 0, kind: v.kind, x: s.x, y: s.y });
 }
 function perform(t: Training, was: number) {
   const { f } = t, mv = f.move as Power, now = f.moveT, at = (s: number) => was < s && now >= s;
@@ -109,6 +129,7 @@ function perform(t: Training, was: number) {
     if (mv === 'torpedo' && !f.landed && now >= LEAP.from && now < LEAP.to && gap > -0.2 && gap < characterOf(f.id).body + characterOf(foe.id).body + 0.45 && foe.y < f.y + 1.05) { f.landed = true; f.vx = -f.face * 1.8; f.vy = 1.6; wound(m, 0, mv, foe.x - f.face * 0.2, foe.y + 1.1, f.face, { volley: f.volley, last: true }); }
     if (mv === 'thunder') for (const s of THUNDER) if (at(s)) { t.events.push({ type: 'bolt', side: 0, x: foe.x, y: foe.y + heightOf(foe) * 0.9 }); wound(m, 0, mv, foe.x, aimOf(foe), dir, { volley: f.volley, last: s === THUNDER[2] }); if (!foe.shock) t.events.push({ type: 'shock', side: 1 }); foe.shock = foe.stun = SHOCK; foe.hurtT = 0; }
   });
+  strikeCrates(t, was); against(t, (m, hurts) => performStrike(m, 0, was, hurts)); if (f.move !== mv) return; // (los de los 19 nuevos)
   VOLLEYS[mv]?.at.forEach((s, i) => { if (at(s)) launch(t, mv, i); });
   if (mv === 'flame') {
     if (at(FLAME.from)) t.events.push({ type: 'flame', side: 0 });
@@ -132,7 +153,6 @@ function perform(t: Training, was: number) {
 }
 const touching = (c: Crate, x: number, y: number, r: number) => reaches(c, c.side / 2, x, y, r);
 const near = (t: Training, x: number, y: number, r: number) => t.crates.filter(c => Math.hypot(c.x - x, c.y - y) < r);
-const BLASTS: Partial<Record<ShotKind, number>> = { missile: 0.7, fire: 0.7, bigFire: 1.3, acid: 0.4 };
 function fly(t: Training, s: Aimed, dt: number): boolean {
   const fl = FLIGHT[s.kind]; s.t += dt; const boom = (size: number) => t.events.push({ type: 'boom', kind: s.kind, x: s.x, y: s.y, size });
   const hit = (o: { soft?: boolean } = {}) => duel(t, m => { wound(m, 0, s.move, s.x, s.y, s.dir, { volley: s.volley, last: s.i === VOLLEYS[s.move]!.at.length - 1, ...o }); });
@@ -154,30 +174,31 @@ function fly(t: Training, s: Aimed, dt: number): boolean {
     s.stuck.t += dt; if (s.stuck.t < FUSE + s.i * 0.07) return true;
     boom(0.8); for (const c of near(t, s.x, s.y, 1.1)) smash(t, c, 6.5); blast(t.crates, s.x, s.y, 6, 2.9); return false;
   }
-  if ((s.kind === 'missile' && s.t > 0.2 + s.i * 0.02) || s.kind === 'bat') { // enderezan hacia adelante, a la altura que les toca
-    const sp = s.kind === 'missile' ? Math.min(fl.speed, 4.5 + s.t * 6) : fl.speed, a = Math.atan2(s.vy, s.vx * s.dir), to = Math.atan2(s.aim - s.y, 1.1), turn = (s.kind === 'missile' ? 8.5 : 5.5) * dt, b = a + Math.max(-turn, Math.min(turn, to - a));
+  const bend = HOMING[s.kind], lifts = s.kind === 'missile' || s.kind === 'rocket', burst = BLASTS[s.kind];
+  if (bend && (!lifts || s.t > 0.2 + s.i * 0.02)) { // enderezan hacia adelante, a la altura que les toca
+    const sp = lifts ? Math.min(fl.speed, 4.5 + s.t * 6) : fl.speed, a = Math.atan2(s.vy, s.vx * s.dir), to = Math.atan2(s.aim - s.y, 1.1), turn = bend * dt, b = a + Math.max(-turn, Math.min(turn, to - a));
     s.vx = Math.cos(b) * sp * s.dir; s.vy = Math.sin(b) * sp;
   } else if (s.kind === 'acid' || s.kind === 'grenade') s.vy -= FALL * dt;
-  else if (s.vy !== 0 && s.kind !== 'missile' && (s.aim - s.y) * s.vy <= 0) s.vy = 0;
+  else if (s.vy !== 0 && !lifts && s.kind !== 'bomb' && (s.aim - s.y) * s.vy <= 0) s.vy = 0;
   s.x += s.vx * dt; s.y += s.vy * dt;
   if (t.foe && touches(t.foe, s.x, s.y, fl.r)) {
     const { foe } = t; if (s.kind === 'grenade') { s.stuck = { x: (s.x - foe.x) * foe.face, y: s.y - foe.y, t: 0, weak: false }; s.onFoe = true; t.events.push({ type: 'stick', side: 0, x: s.x, y: s.y }); return true; }
     hit({ soft: s.kind === 'bullet' ? s.i % 4 !== 0 : s.kind === 'acid' && s.i % 2 === 1 });
-    if (s.kind === 'missile' || s.kind === 'fire' || s.kind === 'bigFire' || s.kind === 'dragon' || s.kind === 'acid') boom(s.kind === 'bigFire' || s.kind === 'dragon' ? 1.3 : s.kind === 'acid' ? 0.4 : 0.7);
-    if (s.kind === 'bigFire' || s.kind === 'dragon') { for (const o of near(t, s.x, s.y, 1.5)) smash(t, o); blast(t.crates, s.x, s.y, 9, 4); }
+    if (burst) boom(burst);
+    if (s.kind === 'bigFire' || s.kind === 'dragon' || s.kind === 'rocket' || s.kind === 'moon' || s.kind === 'cross') { for (const o of near(t, s.x, s.y, 1.5)) smash(t, o); blast(t.crates, s.x, s.y, 9, 4); }
     return false;
   }
   const c = t.crates.find(o => touching(o, s.x, s.y, fl.r));
   if (c) {
     if (s.kind === 'grenade') { s.stuck = { x: 0, y: 0, t: 0, weak: false }; s.floor = true; const k = Math.cos(c.a), q = Math.sin(c.a), dx = s.x - c.x, dy = s.y - c.y; s.on = { n: c.n, x: k * dx + q * dy, y: -q * dx + k * dy }; t.events.push({ type: 'stick', side: 0, x: s.x, y: s.y }); return true; }
-    if (s.kind === 'bigFire') { boom(1.3); const { x, y } = s; for (const o of near(t, x, y, 1.5)) smash(t, o); smash(t, c); blast(t.crates, x, y, 9, 4); return false; }
-    if (s.kind === 'dragon') { for (const o of near(t, s.x, s.y, 0.85)) smash(t, o); smash(t, c); return true; } // (el dragón sigue de largo y se lleva todo)
+    if (s.kind === 'bigFire' || s.kind === 'rocket') { boom(1.3); const { x, y } = s; for (const o of near(t, x, y, 1.5)) smash(t, o); smash(t, c); blast(t.crates, x, y, 9, 4); return false; }
+    if (s.kind === 'dragon' || s.kind === 'moon' || s.kind === 'cross') { for (const o of near(t, s.x, s.y, 0.85)) smash(t, o); smash(t, c); return true; } // (el dragón sigue de largo y se lleva todo)
     if (s.kind === 'bullet' && s.i % 3 !== 0) { boom(0.3); shove(c, s.dir * 0.9, 0.25, s.x, s.y); return false; } // (cada caja aguanta unos tiros, y la corren)
-    if (s.kind === 'acid') boom(0.4); smash(t, c); return false;
+    if (s.kind === 'acid' || s.kind === 'spit' || s.kind === 'orb') boom(burst!); smash(t, c); return false;
   }
   if (s.y <= 0.06) {
     if (s.kind === 'grenade') { s.y = 0.08; s.floor = true; s.stuck = { x: 0, y: 0, t: 0, weak: false }; return true; }
-    if (s.kind === 'bat') { s.y = 0.06; s.vy = Math.abs(s.vy); return true; }
+    if (s.kind === 'bat' || s.kind === 'fish') { s.y = 0.06; s.vy = Math.abs(s.vy); return true; }
     boom(BLASTS[s.kind] ?? 0.3); return false;
   }
   return s.t <= fl.life && Math.abs(s.x) < ARENA + 2.2;
@@ -194,7 +215,7 @@ function walk(t: Training, f: Fighter, input: FighterInput, dt: number, other: F
 }
 // Los botones de arriba: noquearse y levantarse.
 export function knockOut(t: Training) { const { f } = t; if (f.hurt !== 'ko' && t.phase !== 'over') hurtFighter(f, 'ko', -f.face, 4, 1); }
-export function getUp(t: Training) { const { f } = t; if (f.hurt === 'ko') t.f = { ...newFighter(f.id), x: f.x, face: f.face, count: f.count, taken: f.taken, charge: f.charge, volley: f.volley }; }
+export function getUp(t: Training) { const { f } = t; if (f.hurt === 'ko') t.f = { ...newFighter(f.mask ?? f.id), x: f.x, face: f.face, count: f.count, taken: f.taken, charge: f.charge, volley: f.volley }; }
 export function stepTraining(t: Training, input: FighterInput, dt: number) {
   if (t.stop > 0) { t.stop -= dt; keepPress(t.f, input, t.late); return; }
   input = withLate(input, t.late);
@@ -207,7 +228,7 @@ export function stepTraining(t: Training, input: FighterInput, dt: number) {
     const old = t.clock; if (t.timed) t.clock = Math.max(0, t.clock - dt); if (old > 10 && t.clock <= 10) t.events.push({ type: 'warning' });
     if (t.clock <= 0) { t.events.push({ type: 'bell' }); t.phaseT = 0; t.shots = []; t.phase = t.round < ROUNDS ? 'break' : 'over'; if (t.phase === 'over') { getUp(t); t.f.move = null; t.f.vx = 0; t.events.push({ type: 'over' }); } }
   } else if (t.phase === 'break' && t.phaseT >= BREAK_T) { // el round siguiente arranca con el piso limpio
-    const { id, count, charge, volley } = t.f; t.f = { ...newFighter(id), count, charge, volley }; if (t.foe) t.foe = { ...newFighter(t.foe.id), x: 2, face: -1 }; t.crates = []; t.world = newWorld(); t.round++; t.clock = ROUND_TIME; t.phase = 'intro'; t.phaseT = 0; t.next = 0; t.fallen = 0; t.events.push({ type: 'round', round: t.round });
+    const { id, mask, count, charge, volley } = t.f; t.ghost.curse = null; t.f = { ...newFighter(mask ?? id), count, charge, volley }; if (t.foe) t.foe = { ...newFighter(t.foe.id), x: 2, face: -1 }; t.crates = []; t.world = newWorld(); t.round++; t.clock = ROUND_TIME; t.phase = 'intro'; t.phaseT = 0; t.next = 0; t.fallen = 0; t.events.push({ type: 'round', round: t.round });
   }
   const on = t.phase === 'fight', { f } = t, before = { hits: f.count.punch + f.count.kick, jumps: f.count.jump, walked: f.walked, phase: f.phase, slam: f.move === 'slam' ? f.moveT : -1, power: isPower(f.move) ? f.moveT : -1, at: f.move ? f.moveT : 9 };
   walk(t, f, on ? input : noFighterInput(), dt, t.foe); if (t.foe) walk(t, t.foe, noFighterInput(), dt, f);
@@ -222,6 +243,7 @@ export function stepTraining(t: Training, input: FighterInput, dt: number) {
     if (f.move && BEATS[f.move]) BEATS[f.move]!.forEach((b, i) => { if (i && before.at < b.at - 0.07 && f.moveT >= b.at - 0.07) t.events.push({ type: 'swing', move: f.move! }); });
     t.shots = t.shots.filter(s => fly(t, s, dt));
   }
-  holdArms(f, t.shots); settle(t, dt);
+  if (on) curseCrates(t, dt); if (unmask(f)) t.events.push({ type: 'poof', side: 0, x: f.x, y: f.y + 1, look: 'red' }); // (Diabliator vuelve a ser él)
+  holdArms(f, t.shots); settle(t, dt); if (t.ghost.curse || f.grab !== null || (f.move !== null && f.move in MOVES && isPower(f.move) && !VOLLEYS[f.move] && f.move !== 'flame')) return;
   const c = ahead(t, 12, 0.1, 1.95, 1.2)[0]; t.ghost.x = f.x + f.face * (c ? Math.max(0.9, (c.x - f.x) * f.face) : 6);
 }

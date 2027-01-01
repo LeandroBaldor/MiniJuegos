@@ -3,9 +3,10 @@
 import boomUrl from './assets/invasion/efectos/bazooka.webp'; // la explosión de la bazooka de Invasión: 10 cuadros de 200 px
 import { growOf, isBuff, isTiny, type Fighter } from './landFighters';
 import { lyingX } from './landFightersFinish';
-import { FLAME, FUSE, LASER, dockOf, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
+import { drawFreshShot, rocketTint } from './landFightersFx2';
+import { FLAME, FUSE, LASER, HOMING, dockOf, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
-export type Spot = 'lead' | 'rear' | 'mouth' | 'chest' | 'back';
+export type Spot = 'foot' | 'lead' | 'rear' | 'mouth' | 'chest' | 'back';
 export type XY = [x: number, y: number];
 // Lo que el efecto necesita saber del dibujo del personaje: dónde tiene la mano, la boca… y sus huesos, en el mundo.
 export interface Body { f: Fighter; spot: (s: Spot) => XY; bones: () => [XY, XY][]; arm: (ctx: Ctx, i: number, x: number, y: number, angle: number) => void }
@@ -19,9 +20,10 @@ function glow(color: string): HTMLCanvasElement {
   g.addColorStop(0, color); g.addColorStop(0.35, `${color}b0`); g.addColorStop(1, `${color}00`); x.fillStyle = g; x.fillRect(0, 0, 64, 64); glows.set(color, c); return c;
 }
 const puff = (ctx: Ctx, color: string, x: number, y: number, r: number, a: number) => { if (a <= 0 || r <= 0) return; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(glow(color), x - r, y - r, 2 * r, 2 * r); };
+const GOLD = ['#ffe26a', '#ffcc22', '#ffa80a', '#c26e00'], LAVA = ['#fff6c4', '#ffb02e', '#ff5a10', '#8a1604'];
 const FIRE = ['#fff6c4', '#ffc33d', '#ff7a14', '#c92a08'], ACID = ['#f2ffb0', '#b6f02a', '#62c40c', '#2d6b08'];
 
-type Look = 'fire' | 'acid' | 'smoke' | 'dust' | 'spark' | 'mote';
+type Look = 'gold' | 'lava' | 'dark' | 'fire' | 'acid' | 'smoke' | 'dust' | 'spark' | 'mote';
 interface Bit { look: Look; x: number; y: number; vx: number; vy: number; g: number; t: number; life: number; r: number; grow: number; color: string }
 interface Ring { x: number; y: number; t: number; life: number; r: number; flat: number; color: string }
 interface Track { ox: number; oy: number; t: number; path: XY[]; spin: number }
@@ -38,11 +40,12 @@ export interface Fx { event: (e: PowerEvent, dir: number) => void; step: (dt: nu
 const STICK: [bone: number, u: number][] = [[-1, 0.8], [4, 0.45], [1, 0.45], [-1, 0.25], [5, 0.5]];
 const FROM: Record<ShotKind, (i: number) => Spot> = {
   missile: () => 'back', bullet: i => (i % 2 ? 'rear' : 'lead'), fire: i => (i % 2 ? 'rear' : 'lead'), star: i => (i % 2 || i === 4 ? 'rear' : 'lead'), thorn: () => 'mouth', bigFire: () => 'mouth', dragon: () => 'lead', fist: i => (i ? 'rear' : 'lead'), acid: () => 'mouth', bat: () => 'chest', sting: () => 'chest', grenade: i => (i % 2 ? 'rear' : 'lead'),
+  orb: i => (i % 2 ? 'rear' : 'lead'), rocket: () => 'back', fish: () => 'mouth', moon: () => 'lead', cross: () => 'lead', dragonet: () => 'foot', bomb: () => 'back', spit: () => 'mouth', // (las bombas caen del cielo: no usan el lugar)
 };
 
 export function createFx(): Fx {
   let bits: Bit[] = [], rings: Ring[] = [], cracks: Crack[] = [], puddles: Puddle[] = []; let clock = 0; const tracks = new Map<number, Track>(), buffWas = [0, 0];
-  const add = (look: Look, x: number, y: number, vx: number, vy: number, r: number, life: number, color = '', g = 0, grow = 1) => { if (bits.length < 620) bits.push({ look, x, y, vx, vy, r, life, color, g, grow, t: 0 }); };
+  const add = (look: Look, x: number, y: number, vx: number, vy: number, r: number, life: number, color = '', g = 0, grow = 1) => { if (bits.length < 760) bits.push({ look, x, y, vx, vy, r, life, color, g, grow, t: 0 }); };
   if (!boomArt) { boomArt = new Image(); boomArt.src = boomUrl; }
   let booms: Boom[] = [], strikes: Arc[] = []; const arcs: [Arc[], Arc[]] = [[], []];
   // La explosión es la de Invasión: la secuencia de la bazooka, con el destello, la onda y las brasas que saltan.
@@ -51,11 +54,31 @@ export function createFx(): Fx {
     // Solo la explosión de Invasión, sin aro ni chispas (pedido del usuario).
     booms.push({ x, y, size, t: 0, turn: rnd(-0.5, 0.5) });
   };
+  // Lo que no explota: un estallido de luz de su color, con chispas.
+  const flare = (x: number, y: number, size: number, colors: string[]) => {
+    for (let i = 0; i < 10 + 16 * size; i++) { const a = rnd(0, TAU), v = rnd(0.5, 4) * size; add('mote', x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(0.05, 0.16) * size, rnd(0.18, 0.5), colors[i % colors.length], 0, 0.3); }
+    for (let i = 0; i < 14 * size + 6; i++) { const a = rnd(0, TAU), v = rnd(2, 7) * size; add('spark', x, y, Math.cos(a) * v, Math.sin(a) * v + 1, 0.011, rnd(0.2, 0.5), colors[i % colors.length], -8); }
+  };
+  const poof = (x: number, y: number, look: 'dark' | 'red') => {
+    for (let i = 0; i < 46; i++) { const a = rnd(0, TAU), v = rnd(0.2, 1.9); add('dark', x + rnd(-0.28, 0.28), y + rnd(-0.85, 0.75), Math.cos(a) * v, Math.sin(a) * v + 0.3, rnd(0.16, 0.34), rnd(0.35, 0.8), look === 'dark' ? '#0b0a10' : '#2a0604', 0.3, 1.9); }
+    for (let i = 0; i < 26; i++) { const a = rnd(0, TAU), v = rnd(0.6, 3); if (look === 'red') add('fire', x + rnd(-0.3, 0.3), y + rnd(-0.9, 0.7), Math.cos(a) * v * 0.6, rnd(0.5, 2.6), rnd(0.1, 0.2), rnd(0.25, 0.55), '', 1.5, 0.5); else add('mote', x + rnd(-0.3, 0.3), y + rnd(-0.8, 0.7), Math.cos(a) * v, Math.sin(a) * v, rnd(0.02, 0.04), rnd(0.3, 0.6), '#7dff3a', 0, 0.4); }
+  };
   const quake = (x: number) => {
     for (let i = 0; i < 60; i++) { const d = Math.random() < 0.5 ? -1 : 1, v = rnd(0.6, 5.5); add('dust', x + d * rnd(0, 0.3), rnd(0, 0.08), d * v, rnd(0.2, 1.7), rnd(0.08, 0.2), rnd(0.35, 0.9), '#aab0bd', -1.5, 2.2); }
     for (let i = 0; i < 26; i++) add('spark', x + rnd(-0.3, 0.3), 0.03, rnd(-3.4, 3.4), rnd(2, 6), rnd(0.012, 0.03), rnd(0.5, 0.95), i % 3 ? '#4b5160' : '#8a92a3', -13);
     for (const [life, r] of [[0.5, 5], [0.7, 7.5]]) rings.push({ x, y: 0.02, t: 0, life, r, flat: 0.12, color: '#e8edf7' });
     cracks.push({ x, t: 0, lines: Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU + rnd(-0.25, 0.25), long = rnd(0.7, 1.7), out: XY[] = [[0, 0]]; for (let k = 1; k <= 6; k++) out.push([Math.cos(a + rnd(-0.3, 0.3)) * long * k / 6, Math.sin(a + rnd(-0.3, 0.3)) * long * k / 6 * 0.13]); return out; }) });
+  };
+  // Lo que le queda encima al rival durante cinco segundos: el fuego dorado, el humo negro o la lluvia de lava.
+  const hex = (f: Fighter, b: Body, dt: number) => {
+    const c = f.curse!, all = b.bones(), fade = Math.min(1, c.t / 0.4), on = (): XY => { if (f.hurt === 'ko') return [lyingX(f) + rnd(-0.95, 0.95) * growOf(f.id), f.y + rnd(0.05, 0.4)]; if (!all.length) return [f.x + rnd(-0.35, 0.35), f.y + rnd(0.1, 1.5)]; const [p, q] = all[Math.floor(Math.random() * all.length)], u = Math.random(); return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; }, many = (rate: number, go: () => void) => { let n = dt * rate * fade; while (n > 0) { if (n >= 1 || Math.random() < n) go(); n--; } };
+    if (c.kind === 'gold') { many(230, () => { const [x, y] = on(); add('gold', x + rnd(-0.1, 0.1), y + rnd(-0.06, 0.06), rnd(-0.3, 0.3), rnd(0.7, 2.4), rnd(0.09, 0.19), rnd(0.25, 0.55), '', 1.6, 0.45); }); many(14, () => { const [x, y] = on(); add('spark', x, y, rnd(-1, 1), rnd(1.5, 3.5), 0.008, rnd(0.3, 0.7), '#fff2a6', 0); }); }
+    else if (c.kind === 'smoke') { many(95, () => { const [x, y] = on(); add('dark', x + rnd(-0.16, 0.16), y + rnd(-0.1, 0.1), rnd(-0.35, 0.35), rnd(0.1, 0.8), rnd(0.13, 0.25), rnd(0.45, 0.95), Math.random() < 0.25 ? '#2a2436' : '#050507', 0.25, 1.9); }); }
+    else {
+      const x0 = f.hurt === 'ko' ? lyingX(f) : f.x; many(62, () => add('lava', x0 + rnd(-0.75, 0.75), f.y + rnd(4.6, 6.2), rnd(-0.25, 0.25), rnd(-7.5, -5), rnd(0.03, 0.065), 1.6, '', -7));
+      for (const l of bits) if (l.look === 'lava' && l.t < l.life && (l.y < 0.06 || (Math.abs(l.x - x0) < 0.36 * growOf(f.id) && l.y < f.y + 1.75 * growOf(f.id) && Math.random() < dt * 22))) { l.t = l.life; for (let i = 0; i < 3; i++) add('fire', l.x, Math.max(0.05, l.y), rnd(-1.4, 1.4), rnd(0.5, 2), rnd(0.04, 0.1), rnd(0.2, 0.45), '', -3, 0.5); add('spark', l.x, Math.max(0.05, l.y), rnd(-2, 2), rnd(1, 3), 0.01, rnd(0.25, 0.5), '#ffb02e', -9); }
+      many(26, () => { const [x, y] = on(); add('fire', x, y, rnd(-0.3, 0.3), rnd(0.5, 1.6), rnd(0.07, 0.13), rnd(0.2, 0.45), '', 1.4, 0.5); });
+    }
   };
   const buffed = (n: 0 | 1, b: Body) => { // recién se cargó
     const blue = b.f.move === 'electric', ring = '#9fe8ff'; for (const [p, q] of b.bones()) for (let i = 0; i < 5; i++) { const u = Math.random(), a = rnd(0, TAU), v = rnd(1, 4); add('spark', p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, Math.cos(a) * v, Math.sin(a) * v, 0.012, rnd(0.2, 0.45), blue ? '#bfe3ff' : '#8ff0ff'); }
@@ -64,7 +87,14 @@ export function createFx(): Fx {
   return {
     clean() { booms = []; strikes = []; arcs[0] = []; arcs[1] = []; bits = []; rings = []; cracks = []; puddles = []; tracks.clear(); },
     event(e, dir) {
-      if (e.type === 'boom') { if (e.kind === 'acid') { blast(e.x, e.y, e.size, 'acid'); if (e.y < 0.2) puddles.push({ x: e.x, r: rnd(0.14, 0.26), t: 0 }); } else if (e.kind === 'missile' || e.kind === 'fire' || e.kind === 'bigFire' || e.kind === 'dragon' || e.kind === 'grenade' || e.kind === 'fist') blast(e.x, e.y, e.kind === 'bigFire' || e.kind === 'dragon' ? 0.95 : e.size, 'fire'); else for (let i = 0; i < 6; i++) add('spark', e.x, e.y, rnd(-2, 2), rnd(0.5, 3), 0.009, 0.3, '#fff1c2', -9); }
+      if (e.type === 'poof') poof(e.x, e.y, e.look);
+      else if (e.type === 'curse') { const ring = e.kind === 'gold' ? '#ffd44a' : e.kind === 'lava' ? '#ff7a1e' : '#4a4458'; rings.push({ x: e.x, y: e.y, t: 0, life: 0.45, r: 1.2, flat: 1, color: ring }, { x: e.x, y: 0.03, t: 0, life: 0.55, r: 1.6, flat: 0.13, color: ring }); if (e.kind === 'gold') flare(e.x, e.y, 1, ['#ffd44a', '#fff2a6']); }
+      else if (e.type === 'boom' && e.kind === 'orb') flare(e.x, e.y, 0.85, ['#2b8cff', '#a8e6ff', '#ffffff']);
+      else if (e.type === 'boom' && e.kind === 'moon') { flare(e.x, e.y, 1.6, ['#ff2a18', '#ff8a6e', '#8a0808']); rings.push({ x: e.x, y: e.y, t: 0, life: 0.4, r: 1.3, flat: 1, color: '#ff4a34' }); }
+      else if (e.type === 'boom' && e.kind === 'cross') { flare(e.x, e.y, 1.6, ['#ffcf2a', '#fff6c8', '#ffffff']); rings.push({ x: e.x, y: e.y, t: 0, life: 0.45, r: 1.5, flat: 1, color: '#ffe28a' }); }
+      else if (e.type === 'boom' && (e.kind === 'rocket' || e.kind === 'bomb' || e.kind === 'dragonet')) blast(e.x, e.y, e.size, 'fire');
+      else if (e.type === 'boom' && e.kind === 'spit') blast(e.x, e.y, e.size, 'acid');
+      else if (e.type === 'boom') { if (e.kind === 'acid') { blast(e.x, e.y, e.size, 'acid'); if (e.y < 0.2) puddles.push({ x: e.x, r: rnd(0.14, 0.26), t: 0 }); } else if (e.kind === 'missile' || e.kind === 'fire' || e.kind === 'bigFire' || e.kind === 'dragon' || e.kind === 'grenade' || e.kind === 'fist') blast(e.x, e.y, e.kind === 'bigFire' || e.kind === 'dragon' ? 0.95 : e.size, 'fire'); else for (let i = 0; i < 6; i++) add('spark', e.x, e.y, rnd(-2, 2), rnd(0.5, 3), 0.009, 0.3, '#fff1c2', -9); }
       else if (e.type === 'quake') quake(e.x);
       else if (e.type === 'bolt') { // el rayo cae del techo; `seed` termina en 5 o más para que siempre vaya por delante
         for (const [w, dx] of [[4.6, 0], [2, rnd(-0.5, 0.5)]]) strikes.push({ a: [e.x + rnd(-0.7, 0.7) + dx, 8.5], b: [e.x + dx * 0.3, e.y], bow: rnd(-0.06, 0.06), t: 0, life: 0.34, w, seed: Math.floor(rnd(0, 90)) * 10 + rnd(5, 9.5) });
@@ -77,12 +107,12 @@ export function createFx(): Fx {
     },
     step(dt, shots, bodies) {
       if (dt <= 0) return; clock += dt;
-      for (const b of bits) { b.t += dt; b.vy += b.g * dt; if (b.look !== 'spark') { b.vx *= 1 - 2.2 * dt; b.vy *= 1 - 1.4 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 0.02 && b.g < 0) { b.y = 0.02; b.vy *= -0.3; b.vx *= 0.6; } }
+      for (const b of bits) { b.t += dt; b.vy += b.g * dt; if (b.look !== 'spark' && b.look !== 'lava') { b.vx *= 1 - 2.2 * dt; b.vy *= 1 - 1.4 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 0.02 && b.g < 0) { b.y = 0.02; b.vy *= -0.3; b.vx *= 0.6; } }
       bits = bits.filter(b => b.t < b.life); for (const b of booms) { b.t += dt; b.y += 0.35 * dt; } booms = booms.filter(b => b.t < BOOM_T); for (const l of strikes) l.t += dt; strikes = strikes.filter(l => l.t < l.life); for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < r.life); for (const c of cracks) c.t += dt; cracks = cracks.filter(c => c.t < 6); for (const p of puddles) p.t += dt; puddles = puddles.filter(p => p.t < 7);
       const alive = new Set<number>();
       for (const s of shots) {
         alive.add(s.n); let k = tracks.get(s.n); // sale justo de la mano, la boca o la espalda del dibujo y enseguida toma su trayectoria
-        if (!k) { const [x, y] = bodies[s.side].spot(FROM[s.kind](s.i)); k = { ox: x - s.x, oy: y - s.y, t: 0, path: [], spin: rnd(0, TAU) }; tracks.set(s.n, k); if (s.kind === 'missile') for (let i = 0; i < 8; i++) add('smoke', x, y, -s.dir * rnd(0.2, 1.4), rnd(-0.6, 0.8), rnd(0.08, 0.16), rnd(0.4, 0.8), '#9b9a9a', 0.3, 2.2); }
+        if (!k) { const [x, y] = bodies[s.side].spot(FROM[s.kind](s.i)); k = s.kind === 'bomb' ? { ox: 0, oy: 0, t: 0, path: [], spin: 0 } : { ox: x - s.x, oy: y - s.y, t: 0, path: [], spin: rnd(0, TAU) }; tracks.set(s.n, k); if (s.kind === 'missile' || s.kind === 'rocket') for (let i = 0; i < 8; i++) add('smoke', x, y, -s.dir * rnd(0.2, 1.4), rnd(-0.6, 0.8), rnd(0.08, 0.16), rnd(0.4, 0.8), '#9b9a9a', 0.3, 2.2); }
         if (s.kind === 'grenade' && s.stuck && !s.floor) { // pegada: acompaña la parte del cuerpo que le tocó
           const seg = bodies[s.side ? 0 : 1].bones(), near = bodies[s.side ? 0 : 1].f.face > 0 ? 7 : 1, spot = STICK[s.i], g = seg[spot[0] < 0 ? 0 : near + spot[0]];
           if (g) { const u = Math.min(1, s.stuck.t / 0.09), [p, q] = g, tx = p[0] + (q[0] - p[0]) * spot[1], ty = p[1] + (q[1] - p[1]) * spot[1], last = k.path[k.path.length - 1]; k.path = [[last[0] + (tx - last[0]) * u, last[1] + (ty - last[1]) * u]]; continue; }
@@ -91,8 +121,15 @@ export function createFx(): Fx {
           k.t += dt; const b = bodies[s.side], dock = dockOf(b.f), spot = b.spot(s.i ? 'rear' : 'lead'), e = s.back ? Math.max(0, 1 - Math.hypot(s.x - dock[0], s.y - dock[1]) / 1.4) : Math.exp(-k.t * 7), x = s.x + (spot[0] - dock[0]) * e, y = s.y + (spot[1] - dock[1]) * e, long = 0.78 * growOf(b.f.id), tx = x - s.dir * long, a = s.back ? 0.35 : 1;
           k.path.push([x, y]); if (k.path.length > 7) k.path.shift(); for (let i = 0; i < 2; i++) add('fire', tx - s.dir * rnd(0, 0.12), y + rnd(-0.06, 0.06), -s.dir * rnd(1, 3), rnd(-0.4, 0.5), rnd(0.07, 0.13) * (0.5 + 0.5 * a), rnd(0.12, 0.24), '', 0, 0.5); if (Math.random() < 0.7 * a) add('smoke', tx - s.dir * 0.15, y, rnd(-0.3, 0.3), rnd(0, 0.4), rnd(0.07, 0.12), rnd(0.4, 0.8), '#8d8b8b', 0.2, 2.2); continue;
         }
-        k.t += dt; k.spin += dt * (s.kind === 'star' ? 26 : 7); const e = Math.exp(-k.t * (s.kind === 'bullet' ? 14 : 7)), x = s.x + k.ox * e, y = s.y + k.oy * e; k.path.push([x, y]); if (k.path.length > (s.kind === 'missile' ? 12 : 7)) k.path.shift();
-        if (s.kind === 'missile') { const v = Math.hypot(s.vx, s.vy) || 1, tx = x - s.vx / v * 0.2, ty = y - s.vy / v * 0.2; add('fire', tx, ty, -s.vx * 0.15, -s.vy * 0.15, 0.06, 0.13, '', 0, 0.5); if (Math.random() < 0.7) add('smoke', tx, ty, rnd(-0.2, 0.2), rnd(-0.1, 0.3), rnd(0.05, 0.09), rnd(0.4, 0.75), '#8d8b8b', 0.2, 2.2); }
+        k.t += dt; k.spin += dt * (s.kind === 'star' ? 26 : 7); const e = Math.exp(-k.t * (s.kind === 'bullet' ? 14 : 7)), x = s.x + k.ox * e, y = s.y + k.oy * e; k.path.push([x, y]); if (k.path.length > (HOMING[s.kind] ? 12 : 7)) k.path.shift();
+        if (s.kind === 'rocket') { const v = Math.hypot(s.vx, s.vy) || 1, tx = x - s.vx / v * 0.5, ty = y - s.vy / v * 0.5, [flame, lit] = rocketTint(s); for (let i = 0; i < 2; i++) add('mote', tx + rnd(-0.03, 0.03), ty + rnd(-0.03, 0.03), -s.vx * 0.2, -s.vy * 0.2, rnd(0.07, 0.13), rnd(0.14, 0.28), i ? lit : flame, 0, 0.3); if (Math.random() < 0.8) add('smoke', tx, ty, rnd(-0.2, 0.2), rnd(-0.1, 0.3), rnd(0.08, 0.13), rnd(0.4, 0.8), '#8d8b8b', 0.2, 2.2); }
+        else if (s.kind === 'orb') add('mote', x - s.dir * rnd(0, 0.2), y + rnd(-0.1, 0.1), s.vx * 0.2, rnd(-0.5, 0.5), rnd(0.03, 0.06), rnd(0.15, 0.3), '#5ab8ff', 0, 0.4);
+        else if (s.kind === 'moon') { add('mote', x - s.dir * rnd(0.1, 0.5), y + rnd(-0.35, 0.35), s.vx * 0.25, rnd(-0.3, 0.3), rnd(0.04, 0.1), rnd(0.25, 0.5), '#ff3a24', 0, 0.3); if (Math.random() < 0.4) add('dark', x - s.dir * 0.3, y + rnd(-0.3, 0.3), s.vx * 0.15, 0.2, 0.14, 0.5, '#3a0506', 0, 1.6); }
+        else if (s.kind === 'cross') for (let i = 0; i < 2; i++) add('mote', x - s.dir * rnd(0, 0.4), y + rnd(-0.45, 0.5), s.vx * 0.15, rnd(-0.4, 0.4), rnd(0.02, 0.05), rnd(0.3, 0.6), i ? '#fff6c8' : '#ffcf2a', -0.6, 0.3);
+        else if (s.kind === 'dragonet') add('fire', x - s.dir * rnd(0.1, 0.7), y + rnd(-0.05, 0.1), s.vx * 0.2, rnd(0.5, 1.4), rnd(0.04, 0.08), rnd(0.18, 0.35), '', 1.6, 0.5);
+        else if (s.kind === 'fish') { if (Math.random() < 0.35) add('mote', x - s.dir * 0.2, y + rnd(-0.06, 0.06), rnd(-0.2, 0.2), rnd(0.2, 0.7), rnd(0.012, 0.025), rnd(0.25, 0.5), '#9fdcff', 0.5, 0.8); }
+        else if (s.kind === 'spit') add('acid', x, y, s.vx * 0.3, rnd(-0.4, 0.4), rnd(0.02, 0.04), 0.2, '', -6, 0.6);
+        else if (s.kind === 'missile' || s.kind === 'bomb') { const v = Math.hypot(s.vx, s.vy) || 1, tx = x - s.vx / v * 0.2, ty = y - s.vy / v * 0.2; add('fire', tx, ty, -s.vx * 0.15, -s.vy * 0.15, 0.06, 0.13, '', 0, 0.5); if (Math.random() < 0.7) add('smoke', tx, ty, rnd(-0.2, 0.2), rnd(-0.1, 0.3), rnd(0.05, 0.09), rnd(0.4, 0.75), '#8d8b8b', 0.2, 2.2); }
         else if (s.kind === 'fire' || s.kind === 'bigFire') { const big = s.kind === 'bigFire' ? 1 : 0; for (let i = 0; i < 1 + 2 * big; i++) add('fire', x - s.dir * rnd(0, 0.2 + 0.2 * big), y + rnd(-0.12, 0.12) * (1 + big), s.vx * 0.25 + rnd(-0.6, 0.6), rnd(-0.2, 1.1), rnd(0.08, 0.15) * (1 + 0.9 * big), rnd(0.18, 0.4), '', 1.5, 0.6); if (big && Math.random() < 0.4) add('smoke', x - s.dir * 0.4, y + 0.1, s.vx * 0.1, rnd(0.3, 0.9), 0.16, 0.7, '#3a3331', 0.3, 2); }
         else if (s.kind === 'dragon') for (let i = 0; i < 4; i++) { const d = 0.45 + Math.random() * Math.max(0, Math.min(DRAGON, s.t * Math.hypot(s.vx, s.vy)) - 0.5), [px, py] = coil(s, x, y, d, clock); add('fire', px, py + rnd(0, 0.18), s.vx * 0.2 + rnd(-0.6, 0.6), rnd(0.8, 2.2), rnd(0.06, 0.12), rnd(0.22, 0.45), '', 1.6, 0.5); }
         else if (s.kind === 'acid') add('acid', x, y, s.vx * 0.3 + rnd(-0.3, 0.3), s.vy * 0.3, rnd(0.03, 0.06), 0.28, '', -6, 0.7);
@@ -104,6 +141,12 @@ export function createFx(): Fx {
           const L = Math.min(frontOf(f.moveT - FLAME.from), gap > 0.2 ? gap * 1.14 + 0.35 : 3), T = 0.3 + 0.045 * L, v = L * 2.2 / (1 - Math.exp(-2.2 * T)), up = ((down ? 0.3 : isTiny(o.id) ? o.y + 1.15 * growOf(o.id) : f.y + 1.2 * growOf(f.id)) - y) / L, many = Math.max(1, Math.round(dt * 34 * L / T));
           for (let i = 0; i < many; i++) { const u = rnd(0, 1) * dt, k = rnd(0.8, 1.06), a = (rnd(-0.1, 0.1) + Math.sin(f.moveT * 9) * 0.03) * Math.min(1, 3.2 / L) + up; add('fire', x + f.face * (rnd(0.05, 0.2) + v * u), y + rnd(-0.03, 0.03), f.face * v * k, a * v * k, rnd(0.06, 0.11) * (1 + 0.06 * L), T * rnd(0.85, 1), '', 0.5, 2.6 / T * 0.6); }
           if (Math.random() < dt * 22) add('smoke', x + f.face * rnd(0.4, 0.9) * L, y + 0.2, f.face * 1.2, rnd(0.5, 1.2), 0.18, 0.8, '#37302d', 0.4, 2); }
+        if (f.curse && !f.hidden) hex(f, b, dt);
+        // Se junta la energía en la mano antes de salir.
+        const hue = f.move === 'goldFire' ? '#ffcf2a' : f.move === 'goldCross' ? '#ffe28a' : f.move === 'redMoon' ? '#ff3a24' : null; if (hue && f.moveT > 0.18 && f.moveT < 0.66) { const [x, y] = b.spot('lead'), a = rnd(0, TAU), d = rnd(0.25, 0.55); add('mote', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 4, -Math.sin(a) * d * 4, 0.035, 0.24, hue, 0, 0.5); }
+        if (f.move === 'mimic' && f.moveT > 0.15) for (let i = 0; i < 2; i++) add(i ? 'fire' : 'dark', f.x + rnd(-0.45, 0.45), f.y + rnd(0, 0.5), rnd(-0.4, 0.4), rnd(1.5, 3.4), rnd(0.1, 0.2), rnd(0.3, 0.6), '#2a0604', 0.5, 0.8);
+        if (f.move === 'shadowCombo' && f.moveT < 0.42) for (let i = 0; i < 2; i++) add('dark', f.x + rnd(-0.45, 0.45), f.y + rnd(0, 1.2), rnd(-0.4, 0.4), rnd(0.3, 1.2), rnd(0.12, 0.22), rnd(0.3, 0.6), '#0b0a10', 0, 1.7);
+        if ((f.move === 'blackSmoke' || f.move === 'lavaRain') && f.moveT > 0.3 && f.moveT < 1.2) for (const h of ['lead', 'rear'] as const) { const [x, y] = b.spot(h); if (f.move === 'lavaRain') add('fire', x + rnd(-0.06, 0.06), y, rnd(-0.3, 0.3), rnd(0.6, 1.8), rnd(0.05, 0.1), rnd(0.2, 0.4), '', 1, 0.5); else add('dark', x + rnd(-0.08, 0.08), y, rnd(-0.3, 0.3), rnd(0.4, 1.2), rnd(0.07, 0.14), rnd(0.35, 0.6), '#08080c', 0, 1.8); }
         if (f.move === 'bigFire' && f.moveT > 0.2 && f.moveT < 0.76) { const [x, y] = b.spot('mouth'), a = rnd(0, TAU), d = rnd(0.25, 0.55); add('fire', x + Math.cos(a) * d, y + Math.sin(a) * d, -Math.cos(a) * d * 4, -Math.sin(a) * d * 4, 0.05, 0.24, '', 0, 0.5); }
         if (f.move === 'acid' && f.moveT > 0.35 && f.moveT < 1.1) { const [x, y] = b.spot('mouth'); if (Math.random() < 0.5) add('acid', x, y, f.face * rnd(0, 0.8), rnd(-0.4, 0.2), 0.035, 0.45, '', -8, 0.8); }
         if (isBuff(f.move) && f.moveT < 0.62 && Math.random() < 0.8) { const a = rnd(0, TAU), d = rnd(0.8, 1.3); add('mote', f.x + Math.cos(a) * d * 0.7, f.y + 1 + Math.sin(a) * d, -Math.cos(a) * d * 2, -Math.sin(a) * d * 2.4, 0.03, 0.34, '#a8ecff', 0, 0.5); }
@@ -128,15 +171,20 @@ export function createFx(): Fx {
       for (const l of arcs) bolts(ctx, l, false);
       for (const l of strikes) puff(ctx, '#5b8cff', l.b[0], l.b[1], 1.5 * Math.min(1.2, l.w / 3), 0.4 * (1 - l.t / l.life)); bolts(ctx, strikes, false);
       for (const b of bodies) if (b.f.buff > 0 && b.f.hurt !== 'ko' && b.f.id !== 'karate') orbs(ctx, b, time, true);
-      for (const b of bits) if (b.look === 'smoke' || b.look === 'dust') { const k = b.t / b.life; puff(ctx, b.color, b.x, b.y, b.r * (1 + (b.grow - 1) * k), (b.look === 'smoke' ? 0.42 : 0.4) * (1 - k) * Math.min(1, k * 8)); }
+      for (const b of bits) if (b.look === 'dark') { const k = b.t / b.life; puff(ctx, b.color, b.x, b.y, b.r * (1 + (b.grow - 1) * k), 0.72 * (1 - k * k) * Math.min(1, k * 9)); } else if (b.look === 'smoke' || b.look === 'dust') { const k = b.t / b.life; puff(ctx, b.color, b.x, b.y, b.r * (1 + (b.grow - 1) * k), (b.look === 'smoke' ? 0.42 : 0.4) * (1 - k) * Math.min(1, k * 8)); }
       for (const s of shots) { const k = tracks.get(s.n); if (!k) continue; if (s.kind === 'fist') { const [x, y] = k.path[k.path.length - 1]; ctx.globalAlpha = 1; bodies[s.side].arm(ctx, s.i, x, y, s.back ? 0 : Math.atan2(s.vy, Math.abs(s.vx)) * Math.min(1, k.t * 6)); } else drawShot(ctx, s, k, time); }
       for (const b of booms) drawBoom(ctx, b);
       ctx.globalCompositeOperation = 'lighter';
       for (const b of bits) {
-        const k = b.t / b.life; if (b.look === 'smoke' || b.look === 'dust') continue;
+        const k = b.t / b.life; if (b.look === 'smoke' || b.look === 'dust' || b.look === 'dark') continue;
+        if (b.look === 'lava') { // gota: cabeza redonda y cola en punta, sin sumar luz (si no, todo termina blanco)
+          const way = Math.atan2(b.vy, b.vx), was: GlobalCompositeOperation = ctx.globalCompositeOperation;
+          for (const [w, c, a, over] of [[1.9, LAVA[2], 0.3, 'lighter'], [1.15, LAVA[2], 1, 'source-over'], [0.75, LAVA[1], 1, 'source-over'], [0.34, LAVA[0], 1, 'source-over']] as const) { const r = b.r * w; ctx.globalCompositeOperation = over; ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(b.x, b.y, r, way - Math.PI / 2, way + Math.PI / 2); ctx.lineTo(b.x - Math.cos(way) * r * 6.5, b.y - Math.sin(way) * r * 6.5); ctx.closePath(); ctx.fill(); }
+          ctx.globalCompositeOperation = was; continue;
+        }
         if (b.look === 'spark') { ctx.globalAlpha = 1 - k; ctx.strokeStyle = b.color; ctx.lineWidth = b.r * 2 * (1 - 0.5 * k); ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.stroke(); }
         else if (b.look === 'mote') puff(ctx, b.color, b.x, b.y, b.r * (1 + (b.grow - 1) * k) * 1.6, 0.8 * (1 - k));
-        else { const ramp = b.look === 'fire' ? FIRE : ACID, r = b.r * (1 + (b.grow - 1) * k), c = ramp[k < 0.16 ? 0 : k < 0.42 ? 1 : k < 0.74 ? 2 : 3]; puff(ctx, c, b.x, b.y, r * 1.5, (b.look === 'fire' ? 0.62 : 0.55) * (1 - k * k)); }
+        else { const ramp = b.look === 'fire' ? FIRE : b.look === 'gold' ? GOLD : ACID, r = b.r * (1 + (b.grow - 1) * k), c = ramp[k < 0.16 ? 0 : k < 0.42 ? 1 : k < 0.74 ? 2 : 3]; if (b.look === 'gold') { flame(ctx, b, c, 1 - k * k); continue; } puff(ctx, c, b.x, b.y, r * 1.5, (b.look === 'acid' ? 0.55 : 0.62) * (1 - k * k)); }
       }
       for (const b of bodies) muzzle(ctx, b);
       for (const [n, b] of bodies.entries()) beam(ctx, b, bodies[n ? 0 : 1].f, time);
@@ -145,6 +193,13 @@ export function createFx(): Fx {
     },
   };
 }
+// Una lengua del fuego dorado: redonda abajo y en punta hacia donde sube. Sin sumar luz: si no, quedaba blanca y no dorada.
+function flame(ctx: Ctx, b: { x: number; y: number; vx: number; vy: number; r: number; t: number; life: number }, color: string, a: number) {
+  const way = Math.atan2(b.vy, b.vx), r = 0.78 * b.r * (1 - 0.55 * (b.t / b.life)), was = ctx.globalCompositeOperation;
+  puff(ctx, '#ff9d00', b.x, b.y, r * 2, 0.14 * a); ctx.globalCompositeOperation = 'source-over';
+  for (const [w, c, k] of [[0.72, color, 0.8], [0.34, '#fff3b0', 0.75]] as const) { const q = r * w, tx = b.x + Math.cos(way) * q * 4.2, ty = b.y + Math.sin(way) * q * 4.2, sx = Math.sin(way) * q, sy = -Math.cos(way) * q; ctx.globalAlpha = a * k; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(b.x, b.y, q, way + Math.PI / 2, way - Math.PI / 2); ctx.quadraticCurveTo(b.x + sx * 0.9 + Math.cos(way) * q * 2, b.y + sy * 0.9 + Math.sin(way) * q * 2, tx, ty); ctx.quadraticCurveTo(b.x - sx * 0.9 + Math.cos(way) * q * 2, b.y - sy * 0.9 + Math.sin(way) * q * 2, b.x - sx, b.y - sy); ctx.fill(); }
+  ctx.globalCompositeOperation = was;
+}
 // El fogonazo en la boca de los brazos que disparan y el brillo del fuego que se junta en la boca.
 function muzzle(ctx: Ctx, b: Body) {
   const { f } = b;
@@ -152,6 +207,10 @@ function muzzle(ctx: Ctx, b: Body) {
   if (f.move === 'bigFire' && f.moveT > 0.2 && f.moveT < 0.86) { const k = Math.min(1, (f.moveT - 0.2) / 0.5), [x, y] = b.spot('mouth'); puff(ctx, '#ff8a1e', x, y, 0.34 * k, 0.8 * k); puff(ctx, '#fff0b0', x, y, 0.16 * k, k); }
   if (f.move === 'fireDragon' && f.moveT > 0.2 && f.moveT < 0.9) { const k = Math.min(1, (f.moveT - 0.2) / 0.4) * Math.min(1, (0.9 - f.moveT) / 0.2), [x, y] = b.spot('lead'); puff(ctx, '#ff8a1e', x, y, 0.4 * k, 0.8 * k); puff(ctx, '#fff0b0', x, y, 0.19 * k, k); }
   if ((f.move === 'firePunches') && f.moveT < 1.48) for (const s of ['lead', 'rear'] as const) { const [x, y] = b.spot(s); puff(ctx, '#ff8a1e', x, y, 0.24, 0.55 * Math.min(1, f.moveT * 6)); puff(ctx, '#ffe08a', x, y, 0.11, 0.6 * Math.min(1, f.moveT * 6)); }
+  if (f.move === 'energyPunches' && f.moveT < 1.48) for (const s of ['lead', 'rear'] as const) { const [x, y] = b.spot(s), k = Math.min(1, f.moveT * 6); puff(ctx, '#1f6bff', x, y, 0.26, 0.65 * k); puff(ctx, '#bfe9ff', x, y, 0.12, 0.7 * k); }
+  const hand = f.move === 'redMoon' ? ['#ff2a18', '#ffb29a'] : f.move === 'goldCross' ? ['#ffb400', '#fff6c8'] : null; if (hand && f.moveT > 0.2 && f.moveT < 0.9) { const k = Math.min(1, (f.moveT - 0.2) / 0.4) * Math.min(1, (0.9 - f.moveT) / 0.2), [x, y] = b.spot('lead'); puff(ctx, hand[0], x, y, 0.42 * k, 0.8 * k); puff(ctx, hand[1], x, y, 0.19 * k, k); }
+  if (f.move === 'goldFire' && f.moveT > 0.2 && f.moveT < 1.3) { const k = Math.min(1, (f.moveT - 0.2) / 0.34) * Math.min(1, (1.3 - f.moveT) / 0.2), [x, y] = b.spot('lead'); puff(ctx, '#ffb400', x, y, 0.4 * k, 0.85 * k); puff(ctx, '#fff6c8', x, y, 0.18 * k, k); }
+  if (f.move === 'dragonKicks' && f.moveT > 0.15 && f.moveT < 1.62) { const [x, y] = b.spot('foot'); puff(ctx, '#ff8a1e', x, y, 0.26, 0.6); puff(ctx, '#ffe08a', x, y, 0.12, 0.6); }
   if (f.move === 'flame' && f.moveT > 0.35 && f.moveT < FLAME.to) { const [x, y] = b.spot('lead'); puff(ctx, '#8fd0ff', x + f.face * 0.08, y, 0.1, 0.9); }
 }
 // El láser de Black Destroyer: hasta el rival, o derecho si lo esquivó saltando.
@@ -255,7 +314,9 @@ function bolts(ctx: Ctx, list: Arc[], behind: boolean) {
 function drawShot(ctx: Ctx, s: Shot, k: Track, time: number) {
   const [x, y] = k.path[k.path.length - 1], a = Math.atan2(s.vy, s.vx), trail = (color: string, w: number, alpha: number) => { for (let i = 1; i < k.path.length; i++) { const u = i / k.path.length; ctx.globalAlpha = alpha * u * u; ctx.strokeStyle = color; ctx.lineWidth = w * u; ctx.beginPath(); ctx.moveTo(...k.path[i - 1]); ctx.lineTo(...k.path[i]); ctx.stroke(); } };
   ctx.save(); ctx.globalAlpha = 1;
-  if (s.kind === 'missile') {
+  if (drawFreshShot(ctx, s, x, y, a, time, puff, trail)) { ctx.restore(); return; }
+  if (s.kind === 'dragonet') { ctx.translate(x, y); ctx.scale(0.5, 0.5); drawDragon(ctx, s, 0, 0, time + s.i * 0.37); }
+  else if (s.kind === 'missile' || s.kind === 'bomb') {
     trail('#ffcf8a', 0.07, 0.35); ctx.globalAlpha = 1; ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#15171d'; ctx.beginPath(); ctx.moveTo(-0.16, 0.085); ctx.lineTo(-0.07, 0.035); ctx.lineTo(-0.07, -0.035); ctx.lineTo(-0.16, -0.085); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#9aa1ad'; ctx.beginPath(); ctx.roundRect(-0.15, -0.042, 0.24, 0.084, 0.012); ctx.fill(); ctx.fillStyle = '#e9edf3'; ctx.fillRect(-0.14, 0.008, 0.22, 0.02); ctx.fillStyle = '#5b616d'; ctx.fillRect(-0.15, -0.042, 0.24, 0.022); ctx.fillStyle = '#f7c600'; ctx.fillRect(-0.02, -0.042, 0.03, 0.084);
     ctx.fillStyle = '#c81414'; ctx.beginPath(); ctx.moveTo(0.09, 0.042); ctx.quadraticCurveTo(0.17, 0.03, 0.19, 0); ctx.quadraticCurveTo(0.17, -0.03, 0.09, -0.042); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ff7d6b'; ctx.beginPath(); ctx.ellipse(0.12, 0.018, 0.028, 0.007, -0.25, 0, TAU); ctx.fill();

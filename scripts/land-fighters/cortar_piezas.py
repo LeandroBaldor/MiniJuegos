@@ -8,8 +8,10 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from skimage.graph import route_through_array
 from piezas import CFG
+from piezas2 import CFG2
+CFG.update(CFG2)
 AQUI=os.path.dirname(os.path.abspath(__file__)); name,out=sys.argv[1:3]; os.makedirs(out,exist_ok=True); C=CFG[name]
-a=np.asarray(Image.open(f'{AQUI}/{name}.png').convert('RGBA')).copy(); H,W=a.shape[:2]
+FOTO=f'{AQUI}/{name}'; a=np.asarray(Image.open(FOTO+('.png' if os.path.exists(FOTO+'.png') else '.webp')).convert('RGBA')).copy(); H,W=a.shape[:2]
 a[a[...,3]<(110 if name=='dracula' else 40)]=0; lab,n=nd.label(a[...,3]>0); sz=nd.sum(a[...,3]>0,lab,range(1,n+1)); a[~np.isin(lab,[i+1 for i in range(n) if sz[i]>400])]=0
 rgb=a[...,:3].astype(np.float32); al=np.minimum(1,a[...,3]/250.).astype(np.float32); lum=cv2.GaussianBlur(rgb.max(2),(0,0),1.2)/255
 yy,xx=np.mgrid[0:H,0:W].astype(np.float32); P=C['at']; E=lambda n:cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(n,n))

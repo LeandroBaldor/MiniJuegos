@@ -61,7 +61,7 @@ export function think(ai: Ai, me: Fighter, foe: Fighter, state: { mine: number; 
     ai.t = by(l, 0.66, 0.3, 0.16) * (0.6 + rand() * 0.8); ai.walk = 0;
     ai.range = rand() < 0.55 ? punch * 0.93 : kick * 0.93;
     const goes = by(l, 0.4, 0.6, 0.72) + (press ? 0.22 : 0) - (careful ? 0.22 : 0) + (me.buff > 0 ? 0.28 : 0); // (con el doble de daño sale a buscarlo)
-    const mine = POWERS[me.id], good = mine === 'flame' ? d < 6 && foe.y < 0.3 : mine === 'torpedo' ? d > 1.2 && d < 4.2 : isBuff(mine) ? d > 1.5 : mine === 'thunder' ? foe.shock <= 0 : mine === 'blackout' ? true : mine === 'stomp' ? foe.y < 0.1 : d > 1.25;
+    const mine = POWERS[me.id], good = mine === 'flame' ? d < 6 && foe.y < 0.3 : mine === 'torpedo' ? d > 1.2 && d < 4.2 : isBuff(mine) ? d > 1.5 : mine === 'thunder' ? foe.shock <= 0 : mine === 'blackout' ? true : mine === 'stomp' || mine === 'quakeLift' ? foe.y < 0.1 : mine === 'goldFire' || mine === 'blackSmoke' || mine === 'lavaRain' ? !foe.curse : mine === 'missileKick' ? d > 1.2 && d < 5 : mine === 'tigerRush' || mine === 'tripleSmash' ? d > 0.9 && d < 4.5 : mine === 'shadowCombo' || mine === 'mimic' ? true : d > 1.25;
     if (me.charge <= 0 && good && !foe.guard && me.phase === 'ground' && rand() < by(l, 0.14, 0.45, 0.75)) { push('power', false, 0); ai.t = 0.4; }
     else if (d > Math.max(punch, kick)) { // lejos: se acerca, a veces saltando
       const r = rand();

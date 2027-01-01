@@ -6,9 +6,10 @@ import { TouchGrips } from './TouchGrips';
 import { pixelRatio } from './fitScreen';
 import { padKey, useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
-import { POWERS, POWER_WAIT, characterOf, isKick, isPower, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { POWER_WAIT, characterOf, isKick, isPower, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
-import { POWER_TEXT, type PowerEvent } from './landFightersPowers';
+import { powerText, type PowerEvent } from './landFightersPowers';
+import { mimicOf } from './landFightersStrikes';
 import { COUNT_AT, DAMAGE, FULL, LAST, ROUNDS, ROUND_TIME, isDone, newMatch, percent, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
 import type { FighterView } from './landFightersView';
 import { FACES } from './landFightersPics';
@@ -65,9 +66,10 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
 
   useEffect(() => {
     preloadLofSounds(); preloadLofVoices(ids); let frame = 0, gone = false, clean = () => {}; const ai = newAi(level);
-    void import('./landFightersView').then(async ({ createFighterView }) => {
+    void import('./landFightersView').then(async ({ createFighterView, loadPuppet }) => {
       const el = stageRef.current, canvas = canvasRef.current; if (gone || !el || !canvas) return;
       const v: FighterView = await createFighterView(canvas, ids[0], ids[1]); if (gone) return;
+      for (const s of [0, 1] as const) if (ids[s] === 'diabliator') { v.setMimic(s, await loadPuppet(mimicOf({ id: ids[s ? 0 : 1], mask: null }))); if (gone) return; } // (en quién se convierte)
       v.onLand = force => { if (!gone) { playLofFall(0.35 + 0.5 * force); playLofSplash(0.6); } };
       const panOf = (s: Side) => (match.f[s].x === match.f[s ? 0 : 1].x ? (s ? 1 : -1) : match.f[s].x < match.f[s ? 0 : 1].x ? -1 : 1); // la voz sale del lado donde está parado: -1 izquierda, 1 derecha
       const size = () => v.resize(el.clientWidth, el.clientHeight, Math.min(pixelRatio(touch ? 1.5 : 2), 2200 / Math.max(1, el.clientWidth)));
@@ -77,7 +79,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       const sound = () => { const on = !document.hidden && !ended; setLofLoop('musica', on ? MUSIC * (live.current.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on ? crowd : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, kind: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind, sub });
       const name = (s: Side) => characterOf(ids[s]).name;
-      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type, 'side' in e ? e.side : 0); };
+      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type, 'side' in e ? e.side : 0); };
       const servo = (s: Side) => { if (metal(s)) playLofServo(kinds[s] === 'cyborg'); };
       const show = (e: MatchEvent) => {
         if (e.type === 'round') { say(e.golden ? 'ROUND DE ORO' : `ROUND ${e.round}`, 'round', e.golden ? 'El primero que pega, gana' : e.round === ROUNDS ? 'Último round' : undefined); crowd = CROWD; }
@@ -85,8 +87,8 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'talk') { if (match.f[e.side].hurt !== 'ko') playLofVoice(ids[e.side], e.side, panOf(e.side)); }
         else if (e.type === 'start') playLofBell(1, 1.7); // (la campana, cuando termina de decir FIGHT)
         else if (e.type === 'fight') { say('FIGHT!', 'go'); window.setTimeout(() => { if (!gone) setBanner(b => (b?.kind === 'go' ? null : b)); }, 950); }
-        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock' || e.type === 'dock' || e.type === 'lights') power(e);
-        else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
+        else if (e.type === 'shot' || e.type === 'boom' || e.type === 'stick' || e.type === 'quake' || e.type === 'buff' || e.type === 'leap' || e.type === 'flame' || e.type === 'laser' || e.type === 'bolt' || e.type === 'shock' || e.type === 'dock' || e.type === 'lights' || e.type === 'curse' || e.type === 'poof') power(e);
+        else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches' && e.move !== 'energyPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }
         else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft);
@@ -179,7 +181,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       {banner && state !== 'loading' && <div key={banner.id} className={`lof-banner lof-banner--${banner.kind}`} role="status" data-testid="lof-banner">{banner.text}{banner.sub && <small>{banner.sub}</small>}</div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando la pelea…</h2></div></div>}
       {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}
-      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={two} /><p>Son {ROUNDS} rounds de {ROUND_TIME / 60} minuto. La guardia alta aguanta los golpes altos, pero no los bajos (salvo agachado). Agachado esquivás los golpes altos y saltando, los bajos. {characterOf(ids[0]).name}, con la C: {POWER_TEXT[POWERS[ids[0]]].toLowerCase()}. Dos veces la flecha de atrás: paso rápido para atrás. Con {LAST}% de energía quedás a un golpe del K.O.</p>
+      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={two} /><p>Son {ROUNDS} rounds de {ROUND_TIME / 60} minuto. La guardia alta aguanta los golpes altos, pero no los bajos (salvo agachado). Agachado esquivás los golpes altos y saltando, los bajos. {characterOf(ids[0]).name}, con la C: {powerText(ids[0]).toLowerCase()}. Dos veces la flecha de atrás: paso rápido para atrás. Con {LAST}% de energía quedás a un golpe del K.O.</p>
         <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Abandonar</button><button type="button" className="lof-go" autoFocus onClick={togglePause}>Seguir</button></div></div></div>}
       {two && touch && <div className="lof-pads">{pad(0)}{pad(1)}</div>}
     </div>

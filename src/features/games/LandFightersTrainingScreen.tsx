@@ -10,7 +10,8 @@ import { Controls, ownerOf } from './LandFightersFight';
 import { CHARACTERS, POWERS, POWER_WAIT, characterOf, isKick, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { COUNT_AT, DAMAGE, ROUNDS } from './landFightersMatch';
 import { FACES } from './landFightersPics';
-import { POWER_TEXT } from './landFightersPowers';
+import { POWER_TEXT, powerText } from './landFightersPowers';
+import { mimicOf } from './landFightersStrikes';
 import { getUp, knockOut, newTraining, setFoe, setTimed, stepTraining, takeTraining, trainingDone, type Training, type TrainingEvent } from './landFightersTraining';
 import type { FighterView } from './landFightersView';
 import { hushLof, keepLofPower, lofCountReady, playLofBell, playLofCount, playLofFall, playLofHit, playLofPain, playLofPower, playLofServo, playLofSplash, playLofStep, playLofSwing, playLofVoice, playWinFanfare, preloadLofSounds, preloadLofVoices, setLofLoop } from './sounds';
@@ -53,13 +54,16 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       size(); const ro = new ResizeObserver(size); ro.observe(el);
       let last = performance.now(), time = 0, left = 0, shown = '', bannerId = 0, ended = false; const t = training;
       let kind = kindOf(id), request = 0;
+      const copy = async (me: CharacterId, foe: CharacterId | null) => { if (me === 'diabliator') v.setMimic(0, await loadPuppet(mimicOf({ id: foe ?? 'diabliator', mask: null }))); }; // (en quién se convierte; sin rival, en Red Destroyer)
+      await copy(id, null); if (gone) { ro.disconnect(); return; }
       change.current = async next => {
         const ticket = ++request;
         if (next === id) return;
         preloadLofVoices([next]);
         try {
-          const model = await loadPuppet(next);
+          const model = await loadPuppet(next); await copy(next, t.foe?.id ?? null);
           if (gone || ticket !== request || t.phase === 'over') return;
+          t.f.mask = null;
           id = next;
           kind = kindOf(next);
           t.f.id = t.ghost.id = next;
@@ -70,8 +74,8 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
         }
       };
       let asked = 0; changeRival.current = async next => { // el rival quieto: aparece cuando su dibujo ya está cargado
-        const ticket = ++asked; setRival(next ?? ''); if (!next) { setFoe(t, null); v.setRival(null); return; }
-        try { const model = await loadPuppet(next); if (gone || ticket !== asked) return; setFoe(t, next); v.setRival(model); } catch { if (!gone && ticket === asked) setState('error'); }
+        const ticket = ++asked; setRival(next ?? ''); if (!next) { setFoe(t, null); v.setRival(null); await copy(id, null); return; }
+        try { const model = await loadPuppet(next); await copy(id, next); if (gone || ticket !== asked) return; setFoe(t, next); v.setRival(model); } catch { if (!gone && ticket === asked) setState('error'); }
       };
       const sound = () => { const on = !document.hidden && !ended, l = live.current; setLofLoop('musica', on && l.music ? MUSIC * (l.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on && l.crowd ? CROWD : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, k: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind: k, sub });
@@ -93,8 +97,8 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
         else if (e.type === 'thud') playLofStep(0, e.speed < 4); // (las que caen fuerte suenan más)
         else if (e.type === 'jump') servo();
         else if (e.type === 'step') playLofStep(STEPS[kind], e.soft);
-        else if (e.type === 'swing') { if (e.move in POWER_TEXT && e.move !== 'firePunches' && e.move !== 'starPunches') playLofPower(`start-${e.move}`, 0); else playLofSwing(isKick(e.move)); servo(); }
-        else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type, e.type === 'shock' ? 1 : 0); }
+        else if (e.type === 'swing') { if (e.move in POWER_TEXT && e.move !== 'firePunches' && e.move !== 'starPunches' && e.move !== 'energyPunches') playLofPower(`start-${e.move}`, 0); else playLofSwing(isKick(e.move)); servo(); }
+        else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type, e.type === 'shock' ? 1 : 0); }
       };
       floor.current = {
         ko: () => { const f = t.f; if (f.hurt === 'ko' || t.phase === 'over') return; const metal = kind === 'robot' || kind === 'cyborg'; v.hit({ x: f.x, y: f.y + 1.45, dir: -f.face, victim: id, force: 1.5 }); knockOut(t); playLofHit(metal, 1.5); playLofSplash(1.5); if (kind === 'human' || kind === 'cyborg') playLofPain(); window.setTimeout(() => { if (!gone) playLofFall(); }, 650); },
@@ -167,7 +171,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       </div>}
       {state === 'loading' && <div className="runner-overlay" role="status"><div><h2>Preparando el entrenamiento…</h2></div></div>}
       {state === 'error' && <div className="runner-overlay" role="alert"><div><h2>No se pudieron cargar los dibujos</h2><p>Revisá la conexión y probá de nuevo.</p><button type="button" className="lof-go" onClick={onExit}>Volver al menú</button></div></div>}
-      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={false} /><p>Cada caja que rompés es 1 punto. Son {ROUNDS} rounds de 1 minuto. Podés saltar arriba de las cajas y pegar desde ahí. {c.name}, con la C: {POWER_TEXT[POWERS[id]].toLowerCase()} (acá va siempre hacia adelante).</p>
+      {state === 'paused' && <div className="runner-overlay" role="dialog" aria-label="Pausa"><div><h2>Pausa</h2><Controls two={false} /><p>Cada caja que rompés es 1 punto. Son {ROUNDS} rounds de 1 minuto. Podés saltar arriba de las cajas y pegar desde ahí. {c.name}, con la C: {powerText(id).toLowerCase()} (acá va siempre hacia adelante).</p>
         <div className="lof-row"><button type="button" className="lof-ghost kf-secondary" onClick={onExit}>Abandonar</button><button type="button" className="lof-go" autoFocus onClick={togglePause}>Seguir</button></div></div></div>}
       {state === 'done' && <div className="runner-overlay" role="dialog" aria-label="Resultado"><div className="lof-card lof-trained"><h2 className="lof-metal lof-metal--mid">¡Entrenamiento terminado!</h2>
         <p className="lof-trained-score"><b data-testid="lof-final">{hud.score}</b> {hud.score === 1 ? 'punto' : 'puntos'}</p>{hud.score > record && !training.eased && <p className="lof-trained-best">⭐ ¡Nuevo récord!</p>}

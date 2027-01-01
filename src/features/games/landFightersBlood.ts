@@ -8,6 +8,7 @@ export const BLOOD: Record<Blood, [string, string, string]> = {
   yellow: ['#a86c00', '#f7c600', '#fff59a'],
   green: ['#1b6410', '#46d420', '#c4ff8f'],
   black: ['#000000', '#0d0b12', '#6d6880'],
+  lava: ['#7a1a02', '#ff6a13', '#ffe08a'],
   violet: ['#48098a', '#9d2bff', '#e2b6ff'],
 };
 const G = 11, MAX_DROPS = 900, MAX_STAINS = 320;
