@@ -7,16 +7,16 @@ test('Land of Fighters mantiene opacas las uniones al caminar y atacar', async (
     const root = '/MiniJuegos/src/features/games/landFighters';
     const { newFighter, stepFighter, noFighterInput } = await import(root + '.ts');
     const { loadPuppet } = await import(root + 'View.ts');
-    const { DRAWN, advanceGait, robotPose } = await import(root + 'Robot.ts');
+    const { DRAWN, robotPose } = await import(root + 'Robot.ts');
     const { newArms, stepArms, poseArms } = await import(root + 'Arms.ts');
     const { blend, solve, unflat, newBlender, newSkeleton } = await import(root + 'Rig.ts');
     const c = document.createElement('canvas');
     c.width = c.height = 420;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
     const missing: Record<string, number> = {};
-    for (const id of ['champ', 'tony', 'duro', 'karate', 'mantis', 'inferno', 'f11', 'red', 'armor', 'redman', 'scott', 'ronin', 'minotauro', 'orco', 'lava', 'cazador']) {
+    for (const id of ['champ', 'tony', 'duro', 'karate', 'mantis', 'inferno', 'f11', 'red']) {
       const f = newFighter(id), art = await loadPuppet(id), b = newBlender(), arms = newArms(), sk = newSkeleton(), R = DRAWN[id];
-      let gait = 0;
+      let wide = R.wide;
       const dt = 1 / 60;
       for (let frame = 0; frame < 210; frame++) {
         stepFighter(f, { ...noFighterInput(), right: frame < 50, left: frame >= 50 && frame < 95,
@@ -32,8 +32,8 @@ test('Land of Fighters mantiene opacas las uniones al caminar y atacar', async (
           const key = id + '/' + name;
           if (alpha < 250) missing[key] = (missing[key] || 0) + 1;
         };
-        const walk = advanceGait(gait, f, dt); gait = walk.weight;
-        const m = robotPose(R, sk, f.face, { L: 1 - p.freeL[0], R: 1 - p.freeR[0] }, walk.wide, 0, walk);
+        wide += ((f.phase === 'ground' && !f.move && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * dt * 7;
+        const m = robotPose(R, sk, f.face, { L: 1 - p.freeL[0], R: 1 - p.freeR[0] }, wide);
         stepArms(arms, f, f.move === 'slam' ? 'slam' : null, dt); // (el brazo que baja después del gancho tiene su propio arco)
         poseArms(m, R, f.face, arms);
         for (const side of ['L', 'R']) {

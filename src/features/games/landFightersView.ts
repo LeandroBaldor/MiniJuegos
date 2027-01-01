@@ -1,7 +1,7 @@
 // Land of Fighters: la pantalla en 2D. Dibuja el fondo, la sombra y al personaje elegido en un canvas común.
 import octagonoUrl from './assets/fighters/octagono.webp';
 import { ARENA, characterOf, growOf, isTiny, smallOf, isPower, isSpecial, isTriple, kindOf, type CharacterId, type Fighter, type Triple } from './landFighters';
-import { DRAWN, advanceGait, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
+import { DRAWN, createRobot, robotPose, settleLimbs, type Sheets, type Robot, type RobotPose } from './landFightersRobot';
 import { SIDES, blend, newBlender, newSkeleton, solve, spinOf, unflat, type Side } from './landFightersRig';
 import { createFx, type Body, type Spot, type XY } from './landFightersFx';
 import { newArms, poseArms, stepArms, swings } from './landFightersArms';
@@ -124,7 +124,7 @@ const TRAILS: Record<Triple, readonly [number, number, 'punch' | 'kick']> = { fr
 const MOUTH: Partial<Record<CharacterId, XY>> = { mutante: [0.4, -0.2], destroyer: [0.2, 0.05], piranha: [0.34, 0.05], xeno: [0.31, 0.02] }; // (la de Black Destroyer es el visor)
 export async function loadPuppet(id: CharacterId): Promise<Puppet> {
   const blender = newBlender(), sk = newSkeleton();
-  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let gait = 0, block = 0, free: Record<Side, number> = { L: 0, R: 0 }, last: RobotPose | null = null;
+  const R = DRAWN[id], art = createRobot(R, await sheets(R.url, R)); let wide = R.wide, block = 0, free: Record<Side, number> = { L: 0, R: 0 }, last: RobotPose | null = null;
   const splats = goreOf(id), arms = newArms();
   const world = (p: number[], f: Fighter): XY => { const m = last!, k = 1 / R.px, x = (p[0] - m.waist[0]) * k, y = (p[1] - m.waist[1]) * k, c = Math.cos(spin), s = Math.sin(spin); return [f.x + f.face * (m.waist[0] * k + x * c - y * s), f.y + m.waist[1] * k + x * s + y * c]; };
   let spin = 0, trail: { x: number; y: number; t: number }[] = []; // cuánto está girado el cuerpo entero y la estela del golpe especial
@@ -162,10 +162,8 @@ export async function loadPuppet(id: CharacterId): Promise<Puppet> {
     ctx.globalAlpha = 1; ctx.restore();
   }, draw(ctx, f, time, dt, bones) {
     const pose = blend(blender, f, time, dt), p = unflat(pose); solve(pose, sk);
-    const walk = advanceGait(gait, f, dt);
-    gait = walk.weight;
-    free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
-    block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, walk.wide, block, walk);
+    wide += ((f.phase === 'ground' && !f.move && !f.duck && Math.abs(f.vx) > 0.25 ? 0.95 : R.wide) - wide) * Math.min(1, dt * 7); free = { L: 1 - p.freeL[0], R: 1 - p.freeR[0] };
+    block += ((f.guard ? 1 : 0) - block) * Math.min(1, dt * 22); const m = robotPose(R, sk, f.face, free, wide, block);
     if (f.hurt !== 'ko') { stepArms(arms, f, isPower(f.move) || swings(f.move) ? f.move : null, dt); poseArms(m, R, f.face, arms); }
     if (f.hurt === 'ko') settleLimbs(m, R, f.face, f.hurtT);
     m.down = f.hurt === 'ko' ? Math.min(1, f.hurtT / 0.5) : 0; last = m;

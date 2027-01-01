@@ -31,7 +31,7 @@ export const CHARACTERS: { id: CharacterId; name: string; text: string; step: nu
   { id: 'frank', name: 'Frankenstein', text: 'Monstruo · puro remiendo', step: 1.38, body: 0.77, blood: 'green', power: 1.05, speed: 0.9, reach: [1.64, 1.63], color: '#a3b84a' },
   { id: 'thor', name: 'Thor', text: 'Dios · del trueno', step: 1.1, body: 0.58, blood: 'red', power: 1.01, speed: 0.92, reach: [1.21, 1.25], color: '#38bdf8' },
   // Pupo Man (30/12/2026): medía hasta la rodilla de El Duro y el 31/12/2026 el usuario lo pidió el doble de grande; salta más alto y más rápido que nadie. Era por lejos el más fuerte; el 31/12/2026 el usuario lo pidió apenas un poco más fuerte que Black Ninja.
-  { id: 'pupo', name: 'Pupo Man', text: 'Osito · chiquito y temible', step: 0.55, body: 0.3, blood: 'red', power: 1.15, speed: 1.2, reach: [0.76, 0.82], color: '#d08a3c' },
+  { id: 'pupo', name: 'Pupo Man', text: 'Osito · chiquito y temible', step: 0.75, body: 0.3, blood: 'red', power: 1.15, speed: 1.2, reach: [0.76, 0.82], color: '#d08a3c' },
 ];
 // Los 19 del 1/1/2027. Cada uno tiene la misma altura y las mismas habilidades de pelea que otro (`like`, pedido del usuario): de ahí
 // salen el paso, el cuerpo, la fuerza, la velocidad, el alcance y los golpes. Van después: su sangre, qué es (para los sonidos) y su color.
