@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { spinOf } from './landFightersRig';
 import { MOVES, specialOf, buildOf, characterOf, hurtFighter, styleOf, likeOf, tripleOf, slides, isBuff, ARENA, CHARACTERS, POWERS, POWER_WAIT, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
@@ -7,6 +7,8 @@ import { CUP_ROUNDS, MAX_CUP_PLAYERS, advanceCup, cupSlot, humansIn, isHuman, ne
 import { darkOf } from './landFightersPowers';
 import { GIB_PARTS, newGibs, settled, stepGibs } from './landFightersGibs';
 import { BREAK_T, COUNT, COUNT_AT, FULL, INTRO_T, LAST, ROUNDS, ROUND_TIME, TALK_EVERY, isDone, newMatch, percent, reachOf, stepMatch, takeEvents, type Match, type MatchEvent, type Side } from './landFightersMatch';
+
+vi.setConfig({ testTimeout: 60000 }); // (simulan peleas enteras; en GitHub tardan más)
 
 const DT = 1 / 120, none = noFighterInput;
 const seeded = (seed = 1) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };

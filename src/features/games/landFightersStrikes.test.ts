@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MOVES, POWERS, characterOf, likeOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newMatch, stepMatch, takeEvents, type Match, type MatchEvent } from './landFightersMatch';
+
+vi.setConfig({ testTimeout: 60000 }); // (simulan peleas enteras; en GitHub tardan más)
 
 const DT = 1 / 120;
 type Keys = Partial<FighterInput>;

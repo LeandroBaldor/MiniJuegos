@@ -1,8 +1,10 @@
 import { Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GROW, growOf, CHARACTERS, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { unflat, LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
 import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
+
+vi.setConfig({ testTimeout: 60000 }); // (simulan peleas enteras; en GitHub tardan más)
 
 const DT = 1 / 60;
 function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}, foe?: { id: Fighter['id']; x: number; y: number }, id: Fighter['id'] = 'tony') {
