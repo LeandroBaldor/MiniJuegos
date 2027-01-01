@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { GROW, growOf, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
-import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
+import { GROW, growOf, CHARACTERS, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
+import { unflat, LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
 import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
 
 const DT = 1 / 60;
@@ -203,5 +203,20 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
   });
   it('un brazo o una pierna que no llega queda estirado, sin romperse', () => {
     const r = bend2([0, 0], [900, 0], 180, 245, 1); expect(r.end[0]).toBeLessThan(425); expect(long(r.mid, r.end)).toBeCloseTo(245, 4);
+  });
+});
+
+describe('Land of Fighters: la caminata', () => {
+  it('todos caminan erguidos, con la pierna que sostiene casi derecha y los pies en el piso', () => {
+    for (const { id } of CHARACTERS) {
+      const R = DRAWN[id], sk = newSkeleton(), f = newFighter(id); let straight = 0, lowest = Infinity, n = 0;
+      for (let i = 0; i < 48; i++) {
+        f.walked = i * 0.03; f.vx = 1.5; const pose = poseFor(f, 0, 1), p = unflat(pose); solve(pose, sk);
+        const m = robotPose(R, sk, 1, { L: 1 - p.freeL[0], R: 1 - p.freeR[0] }, 0.95);
+        const use = (['L', 'R'] as const).map(s => { const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]); return d(m.hip[s], m.ankle[s]) / (d(m.hip[s], m.knee[s]) + d(m.knee[s], m.ankle[s])); });
+        straight += Math.max(...use); n++; lowest = Math.min(lowest, Math.min(m.ankle.L[1], m.ankle.R[1]) / R.ankle);
+      }
+      expect(straight / n, id).toBeGreaterThan(0.94); expect(lowest, id).toBeLessThan(1.12);
+    }
   });
 });

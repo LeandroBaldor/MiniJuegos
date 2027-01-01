@@ -14,7 +14,7 @@ test('Land of Fighters mantiene opacas las uniones al caminar y atacar', async (
     c.width = c.height = 420;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
     const missing: Record<string, number> = {};
-    for (const id of ['champ', 'tony', 'duro', 'karate', 'mantis', 'inferno', 'f11', 'red']) {
+    for (const id of ['champ', 'tony', 'duro', 'karate', 'mantis', 'inferno', 'f11', 'red', 'armor', 'redman', 'scott', 'ronin', 'minotauro', 'orco', 'lava', 'cazador']) {
       const f = newFighter(id), art = await loadPuppet(id), b = newBlender(), arms = newArms(), sk = newSkeleton(), R = DRAWN[id];
       let wide = R.wide;
       const dt = 1 / 60;

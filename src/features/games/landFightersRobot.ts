@@ -206,15 +206,30 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
   const at = (v: Vector3): P => [v.z, v.y], far: Side = face > 0 ? 'L' : 'R', F = new Vector3(0, 0, 1);
   const spine = sub(at(sk.neck.pos), at(sk.pelvis.pos)), torso = clamp(-(Math.atan2(spine[0], spine[1]) - 0.2) * 0.8, -0.75, 0.9), hips = torso * 0.45;
   const chest = F.clone().applyQuaternion(sk.chest.rot), twist = clamp(Math.sin(Math.atan2(chest.x * face, chest.z) + 0.56), -0.9, 0.9);
-  const legsMid: P = [(sk.legL.pos.z + sk.legR.pos.z) / 2, (sk.legL.pos.y + sk.legR.pos.y) / 2], centre: P = [legsMid[0] * LEG + 55 * U * Math.max(0, twist), R.ankle + (legsMid[1] - 0.088) * LEG - 90 * U * Math.max(0, wide - 0.95) + (R.rise ?? 0) * (1 + 0.4 * clamp((R.wide - wide) / (R.wide - 0.95), 0, 1)) * clamp((legsMid[1] - 0.62) / 0.2, 0, 1)];
-  const waist = add(centre, rot(up(ART.waist, ART.hipC), hips)), o = {} as Record<Side, P>;
-  const out: RobotPose = { hip: { ...o }, knee: { ...o }, ankle: { ...o }, shoulder: { ...o }, elbow: { ...o }, fist: { ...o }, reach: { L: 0, R: 0 }, foot: { L: 0, R: 0 }, waist, torso, hips, head: 0, twist };
-  for (const s of ['L', 'R'] as const) {
-    const isFar = s === far, hip = add(centre, rot(up(isFar ? ART.hipF : ART.hipN, ART.hipC), hips)), foot = sk[`foot${s}`], ball = at(sk[`toes${s}`].pos), ankleH = at(foot.pos);
+  const legsMid: P = [(sk.legL.pos.z + sk.legR.pos.z) / 2, (sk.legL.pos.y + sk.legR.pos.y) / 2], mid = (a: number, b: number) => (a + b) / 2, near = R.drawn && ART.thighN ? Math.hypot(...sub(...ART.thighN)) : R.thigh, farT = R.drawn ? Math.hypot(...sub(...ART.thigh)) : R.thigh;
+  // Al caminar la cadera sube hasta que cada pierna, con su largo verdadero, queda casi derecha cuando sostiene el cuerpo (si no, los que tienen la cadera dibujada más abajo caminaban agachados).
+  const going = clamp((R.wide - wide) / Math.max(0.05, R.wide - 0.95), 0, 1), tall = Math.max(0, mid(ART.hipN[1], ART.hipF[1]) - ART.hipC[1] + (legsMid[1] - 0.088) * (mid(near, farT) - R.thigh) / 0.855) * going * clamp((legsMid[1] - 0.62) / 0.2, 0, 1);
+  const stand = (s: Side) => {
+    const isFar = s === far, foot = sk[`foot${s}`], ball = at(sk[`toes${s}`].pos), ankleH = at(foot.pos);
     // El pie apoyado: gira sobre la punta (o sobre el talón al pisar).
     const f = F.clone().applyQuaternion(foot.rot), pitch = clamp(Math.atan2(f.y, Math.max(0.35, Math.hypot(f.x, f.z))), -0.85, 0.35) * (f.y < 0 ? 0.5 : 0.8), x = (ball[0] - 0.125) * LEG * wide + (isFar ? 40 : -40) * U * (wide - 0.8) + (R.spread ? (isFar ? R.spread[1] : -R.spread[0]) * clamp((wide - 0.95) / (R.wide - 0.95), 0, 1) : 0), k = R.k.foot;
     const lift = Math.max(0, (pitch < 0 ? ball[1] - 0.022 : ankleH[1] - 0.088)) * LEG, pivot = pitch < 0 ? (R.toe - 15) * k : -R.heel * k;
-    const planted = add([x + pivot, lift], rot([-pivot, R.ankle], pitch)), q = clamp(free[s], 0, 1);
+    const planted = add([x + pivot, lift], rot([-pivot, R.ankle], pitch));
+    return { pitch, planted };
+  };
+  const centre: P = [legsMid[0] * LEG + 55 * U * Math.max(0, twist), R.ankle + (legsMid[1] - 0.088) * LEG - 90 * U * Math.max(0, wide - 0.95) + (R.rise ?? 0) * (1 + 0.4 * clamp((R.wide - wide) / (R.wide - 0.95), 0, 1)) * clamp((legsMid[1] - 0.62) / 0.2, 0, 1)];
+  // Dibujadas de guardia, las dos caderas están separadas; al caminar se juntan, como de perfil.
+  const close = 0.6 * going, socketOf = (isFar: boolean): P => { const a = up(isFar ? ART.hipF : ART.hipN, ART.hipC), b = up(isFar ? ART.hipN : ART.hipF, ART.hipC); return add(centre, rot([mid(a[0], a[0] + (b[0] - a[0]) * close), mid(a[1], a[1] + (b[1] - a[1]) * close)], hips)); };
+  if (tall > 0) { // (sin pasarse: los pies que pisan tienen que llegar al piso)
+    let room = tall;
+    for (const s of ['L', 'R'] as const) { const isFar = s === far, hip = socketOf(isFar), { planted } = stand(s), long = ((isFar ? farT : near) + R.shin) * 0.994, dx = planted[0] - hip[0]; room = Math.min(room, planted[1] + Math.sqrt(Math.max(0, long * long - dx * dx)) - hip[1]); }
+    centre[1] += Math.max(0, room);
+  }
+  const waist = add(centre, rot(up(ART.waist, ART.hipC), hips)), o = {} as Record<Side, P>;
+  const out: RobotPose = { hip: { ...o }, knee: { ...o }, ankle: { ...o }, shoulder: { ...o }, elbow: { ...o }, fist: { ...o }, reach: { L: 0, R: 0 }, foot: { L: 0, R: 0 }, waist, torso, hips, head: 0, twist };
+  for (const s of ['L', 'R'] as const) {
+    const isFar = s === far, hip = socketOf(isFar), ankleH = at(sk[`foot${s}`].pos);
+    const { pitch, planted } = stand(s), q = clamp(free[s], 0, 1), k = R.k.foot;
     const loose = add(hip, [(ankleH[0] - legsMid[0]) * LEG, (ankleH[1] - legsMid[1]) * LEG]), goal: P = [planted[0] + (loose[0] - planted[0]) * q, planted[1] + (loose[1] - planted[1]) * q];
     if (q > 0) goal[1] = Math.max(goal[1], Math.min(planted[1], R.heel * k)); // (la patada baja no se mete en el piso)
     const thighPins = !isFar && ART.thighN ? ART.thighN : ART.thigh;
