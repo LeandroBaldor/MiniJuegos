@@ -83,9 +83,9 @@ import helsing from './assets/fighters/helsing.json';
 import xenoUrl from './assets/fighters/xeno.webp';
 import xeno from './assets/fighters/xeno.json';
 import type { GibPart } from './landFightersGibs';
-import { GROW, type CharacterId } from './landFighters';
+import { GROW, characterOf, type Fighter, type CharacterId } from './landFighters';
 export interface Sheets { lit: CanvasImageSource; far: CanvasImageSource } // la hoja de dibujos y la misma oscurecida (lo que queda atrás)
-import { LEN, type Side, type Skeleton } from './landFightersRig';
+import { LEN, STRIDE, step, type Side, type Skeleton } from './landFightersRig';
 
 type P = [x: number, y: number];
 export type Atlas = Record<string, number[]>; // [x, y, ancho, alto] en la hoja y [x, y] en el dibujo original (y su ancho y alto ahí, si la hoja está achicada)
@@ -201,7 +201,16 @@ export function bend2(a: P, b: P, l1: number, l2: number, side: 1 | -1, max = 0.
 }
 export interface RobotPose { hip: Record<Side, P>; knee: Record<Side, P>; ankle: Record<Side, P>; shoulder: Record<Side, P>; elbow: Record<Side, P>; fist: Record<Side, P>; reach: Record<Side, number>; foot: Record<Side, number>; waist: P; torso: number; hips: number; head: number; twist: number; down?: number } // (down: 1 si está tirado en el piso)
 // De la pose del esqueleto a las medidas del robot. `free`: cuánto está suelto cada pie (0 = apoyado); `wide`: abre la guardia.
-export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Side, number>, wide: number, block = 0): RobotPose {
+export function advanceGait(weight: number, f: Fighter, dt: number) {
+  const walking = f.phase === 'ground' && !f.move && !f.duck && !f.hurt && !f.guard && Math.abs(f.vx) > 0.25;
+  const rate = walking ? 15 : f.move || f.hurt ? 36 : 18;
+  weight += ((walking ? 1 : 0) - weight) * (1 - Math.exp(-rate * dt));
+  const width = DRAWN[f.id].wide;
+  return { weight, distance: f.walked, scale: characterOf(f.id).step, wide: width + (0.95 - width) * weight };
+}
+
+export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Side, number>, wide: number, block = 0, walk?: { weight: number; distance: number; scale: number }): RobotPose {
+  const gait = walk?.weight ?? 0;
   const ART = R.at, U = (R.base ?? R.px) / ROBOT_PX, LEG = (R.thigh + R.shin) / 0.855; // píxeles por metro de la pose
   const at = (v: Vector3): P => [v.z, v.y], far: Side = face > 0 ? 'L' : 'R', F = new Vector3(0, 0, 1);
   const spine = sub(at(sk.neck.pos), at(sk.pelvis.pos)), torso = clamp(-(Math.atan2(spine[0], spine[1]) - 0.2) * 0.8, -0.75, 0.9), hips = torso * 0.45;
@@ -214,7 +223,9 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
     // El pie apoyado: gira sobre la punta (o sobre el talón al pisar).
     const f = F.clone().applyQuaternion(foot.rot), pitch = clamp(Math.atan2(f.y, Math.max(0.35, Math.hypot(f.x, f.z))), -0.85, 0.35) * (f.y < 0 ? 0.5 : 0.8), x = (ball[0] - 0.125) * LEG * wide + (isFar ? 40 : -40) * U * (wide - 0.8) + (R.spread ? (isFar ? R.spread[1] : -R.spread[0]) * clamp((wide - 0.95) / (R.wide - 0.95), 0, 1) : 0), k = R.k.foot;
     const lift = Math.max(0, (pitch < 0 ? ball[1] - 0.022 : ankleH[1] - 0.088)) * LEG, pivot = pitch < 0 ? (R.toe - 15) * k : -R.heel * k;
-    const planted = add([x + pivot, lift], rot([-pivot, R.ankle], pitch));
+    const phase = walk ? ((walk.distance / STRIDE + (isFar ? 0 : 0.5)) % 1 + 1) % 1 : 0;
+    const contact = walk ? x + (step(phase).z * R.px * walk.scale - x) * gait : x;
+    const planted = add([contact + pivot, lift], rot([-pivot, R.ankle], pitch));
     return { pitch, planted };
   };
   const centre: P = [legsMid[0] * LEG + 55 * U * Math.max(0, twist), R.ankle + (legsMid[1] - 0.088) * LEG - 90 * U * Math.max(0, wide - 0.95) + (R.rise ?? 0) * (1 + 0.4 * clamp((R.wide - wide) / (R.wide - 0.95), 0, 1)) * clamp((legsMid[1] - 0.62) / 0.2, 0, 1)];
@@ -227,13 +238,26 @@ export function robotPose(R: Robot, sk: Skeleton, face: 1 | -1, free: Record<Sid
   }
   const waist = add(centre, rot(up(ART.waist, ART.hipC), hips)), o = {} as Record<Side, P>;
   const out: RobotPose = { hip: { ...o }, knee: { ...o }, ankle: { ...o }, shoulder: { ...o }, elbow: { ...o }, fist: { ...o }, reach: { L: 0, R: 0 }, foot: { L: 0, R: 0 }, waist, torso, hips, head: 0, twist };
-  for (const s of ['L', 'R'] as const) {
+  let lower = 0;
+  const targets = (['L', 'R'] as const).map(s => {
     const isFar = s === far, hip = socketOf(isFar), ankleH = at(sk[`foot${s}`].pos);
     const { pitch, planted } = stand(s), q = clamp(free[s], 0, 1), k = R.k.foot;
     const loose = add(hip, [(ankleH[0] - legsMid[0]) * LEG, (ankleH[1] - legsMid[1]) * LEG]), goal: P = [planted[0] + (loose[0] - planted[0]) * q, planted[1] + (loose[1] - planted[1]) * q];
     if (q > 0) goal[1] = Math.max(goal[1], Math.min(planted[1], R.heel * k)); // (la patada baja no se mete en el piso)
     const thighPins = !isFar && ART.thighN ? ART.thighN : ART.thigh;
     const thigh = R.drawn ? Math.hypot(...sub(...thighPins)) : R.thigh;
+    if (gait > 0) {
+      const reach = (thigh + R.shin) * 0.963;
+      const drop = hip[1] - goal[1] - Math.sqrt(Math.max(0, reach ** 2 - (goal[0] - hip[0]) ** 2));
+      // Suaviza el traspaso del peso entre las dos piernas.
+      const band = 0.035 * LEG;
+      lower = Math.max(lower, drop) + Math.max(0, band - Math.abs(drop - lower)) ** 2 / (4 * band);
+    }
+    return { s, isFar, hip, goal, thigh, pitch, q };
+  });
+  waist[1] -= lower * gait;
+  for (const { s, isFar, hip, goal, thigh, pitch, q } of targets) {
+    hip[1] -= lower * gait;
     const leg = bend2(hip, goal, thigh, R.shin, 1), shin = sub(leg.end, leg.mid);
     out.hip[s] = hip; out.knee[s] = leg.mid; out.ankle[s] = leg.end; out.foot[s] = pitch * (1 - q) + (Math.atan2(shin[0], -shin[1]) - 0.12) * q;
     // Al pegar, el brazo se estira del todo, sean cuales sean sus medidas, y el hombro de atrás gira hasta quedar bajo el mentón.

@@ -471,27 +471,27 @@ const sm = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u 
 // Un pie en el ciclo: apoya el talón, el cuerpo pasa por encima, empuja con la punta y la pierna vuelve doblada.
 export function step(u: number): { z: number; y: number; pitch: number } {
   const reach = STRIDE * PLANT / 2;
-  if (u < PLANT) { const k = u / PLANT; return { z: reach - STRIDE * u, y: 0, pitch: k < 0.18 ? -0.3 * (1 - k / 0.18) : k > 0.55 ? 0.85 * ((k - 0.55) / 0.45) ** 1.6 : 0 }; }
+  if (u < PLANT) { const k = u / PLANT; return { z: reach - STRIDE * u, y: 0, pitch: -0.22 * (1 - sm(k / 0.2)) + 0.76 * sm((k - 0.61) / 0.39) }; }
   const k = (u - PLANT) / (1 - PLANT), v = STRIDE * (1 - PLANT); // (sale y llega con la velocidad del piso)
   const h = 2 * k ** 3 - 3 * k ** 2 + 1, g = k ** 3 - 2 * k ** 2 + k, g2 = k ** 3 - k ** 2;
-  return { z: -reach * h + reach * (1 - h) - v * g - v * g2, y: 0.115 * Math.sin(Math.PI * k) ** 1.2 * (1 - 0.35 * k), pitch: 0.85 * (1 - sm(k / 0.6)) - 0.3 * sm((k - 0.55) / 0.45) };
+  return { z: -reach * h + reach * (1 - h) - v * g - v * g2, y: 0.15 * Math.sin(Math.PI * k) ** 2 * (1.36 - 0.72 * k), pitch: 0.76 * (1 - sm(k / 0.62)) - 0.22 * sm((k - 0.56) / 0.44) };
 }
 function walk(p: Flat, walked: number) {
   const u = ((walked / STRIDE) % 1 + 1) % 1, a = u * TAU, s = Math.sin, c = Math.cos;
   const set = (k: keyof Pose, v: V3) => { const i = at(k); p[i] = v[0]; p[i + 1] = v[1]; p[i + 2] = v[2]; };
   for (const [side, off, x] of [['L', 0, 0.075], ['R', 0.5, -0.075]] as const) {
     const f = step((u + off) % 1), sg = x > 0 ? 1 : -1;
-    set(`foot${side}`, [x, 0.022 + f.y, f.z + 0.02]); set(`turn${side}`, [sg * 0.12 - 0.1, f.pitch, 0]);
+    set(`foot${side}`, [x, 0.022 + f.y, f.z + 0.095]); set(`turn${side}`, [sg * 0.12 - 0.1, f.pitch, 0]);
     set(`pole${side}`, [sg * 0.1 - 0.08, 0.1, 1]); set(`free${side}`, [1, 0, 0]);
   }
   // La cadera baja cuando los dos pies están apoyados, gira con la pierna que avanza y el pecho la compensa.
-  set('hips', [0.022 * s(a), 0.905 - 0.022 * c(2 * a - 0.5), 0.015]);
-  set('hipsR', [-0.2 - 0.16 * c(a), 0.1, 0.05 * s(a)]);
-  set('chestR', [0.02 + 0.3 * c(a), 0.13 + 0.015 * c(2 * a), -0.04 * s(a)]);
-  set('look', [-0.03, 0.08, 0]);
+  set('hips', [0.034 * s(a - 0.26), 0.846 - 0.03 * c(2 * a - 0.86), 0.018 + 0.012 * s(2 * a - 0.4)]);
+  set('hipsR', [-0.26 - 0.22 * c(a - 0.22), 0.12, 0.075 * s(a - 0.36)]);
+  set('chestR', [0.05 + 0.33 * c(a - 0.48), 0.14 + 0.032 * c(2 * a - 1.1), -0.055 * s(a - 0.58)]);
+  set('look', [-0.03, 0.08 - 0.025 * c(2 * a - 1.3), 0]);
   // La guardia más baja y los brazos acompañando en contra de las piernas.
-  const sw = c(a);
-  set('handL', [0.12, -0.2 - 0.045 * sw + 0.012 * c(2 * a), 0.3 - 0.1 * sw]); set('handR', [-0.14, -0.21 + 0.045 * sw + 0.012 * c(2 * a), 0.25 + 0.1 * sw]);
+  const sw = c(a - 0.48), bounce = 0.023 * c(2 * a - 1.52);
+  set('handL', [0.12, -0.065 - 0.056 * sw + bounce, 0.35 - 0.115 * sw]); set('handR', [-0.14, -0.052 + 0.056 * sw + bounce, 0.28 + 0.11 * sw]);
   set('elbL', [0.45, -1, -0.45]); set('elbR', [-0.5, -1, -0.45]);
 }
 // La guardia alta del boxeo: los dos puños delante de la cara, los codos cerrados y el mentón metido.
@@ -589,7 +589,7 @@ export function poseFor(f: Fighter, time: number, stride = Math.min(1, Math.abs(
 // Al cambiar de movimiento se guarda la diferencia (y su velocidad) y se va apagando: nada se corta ni pega un tirón.
 export interface Blender { state: string; out: Flat; vel: Flat; off: Flat; offV: Flat; prevGoal: Flat | null; lift: [number, number]; yaw: number; face: 1 | -1 }
 export const newBlender = (): Blender => ({ state: '', out: BASE.slice(), vel: new Float64Array(N), off: new Float64Array(N), offV: new Float64Array(N), prevGoal: null, lift: [0, 0], yaw: Math.PI / 2, face: 1 });
-const RATE: Record<string, number> = { goldFire: 24, energyPunches: 32, rocket: 20, shadowCombo: 32, mimic: 24, piranhas: 20, tigerRush: 34, redMoon: 24, blackSmoke: 22, tripleSmash: 24, lavaRain: 22, missileKick: 28, quakeLift: 26, dragonKicks: 28, airstrike: 24, goldCross: 24, spits: 20, jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, frontKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, blackout: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 13, idle: 13 };
+const RATE: Record<string, number> = { goldFire: 24, energyPunches: 32, rocket: 20, shadowCombo: 32, mimic: 24, piranhas: 20, tigerRush: 34, redMoon: 24, blackSmoke: 22, tripleSmash: 24, lavaRain: 22, missileKick: 28, quakeLift: 26, dragonKicks: 28, airstrike: 24, goldCross: 24, spits: 20, jab: 34, upper: 32, kick: 26, jumpKick: 28, flipKick: 30, slam: 22, dropKick: 30, guard: 24, missiles: 20, barrage: 22, firePunches: 32, stomp: 26, mouthSpikes: 22, electric: 24, bigFire: 20, aura: 24, rocketArms: 24, frontKick: 26, rush: 34, tripleKick: 28, launcher: 22, diagKick: 28, smash: 24, laser: 20, fireDragon: 24, thunder: 22, blackout: 24, starPunches: 34, flame: 24, bats: 20, torpedo: 26, acid: 20, grenades: 24, chestSpikes: 22, block: 40, airPunch: 28, airKick: 24, lowJab: 34, lowCross: 32, lowKick: 26, high: 38, low: 34, ko: 24, duck: 17, crouch: 26, land: 30, air: 20, walk: 19, idle: 17 };
 export function blend(b: Blender, f: Fighter, time: number, dt: number): Flat {
   const walking = f.phase === 'ground' && !f.hurt && !f.move && !f.duck && Math.abs(f.vx) > 0.25;
   const kind = f.hurt ?? f.move ?? (f.guard ? 'guard' : f.duck ? 'duck' : f.phase !== 'ground' ? f.phase : walking ? 'walk' : 'idle'), state = `${kind}${f.face}${f.guard && f.duck ? 'low' : ''}${f.move ? f.count.punch + f.count.kick : ''}${f.hurt ? f.taken : ''}`;
