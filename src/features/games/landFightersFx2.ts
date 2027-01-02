@@ -3,12 +3,14 @@
 // Todo en metros, con la Y para arriba y el origen en el proyectil.
 import type { CharacterId } from './landFighters';
 import type { Shot } from './landFightersPowers';
+import rocketUrl from './assets/fighters/misiles-cyber.webp';
+import fishUrl from './assets/fighters/pez.webp';
 
 type Ctx = CanvasRenderingContext2D;
 type Puff = (ctx: Ctx, color: string, x: number, y: number, r: number, a: number) => void;
 const TAU = Math.PI * 2;
-// El color de cada misil: [llama, brillo, casco].
-export const ROCKET: Partial<Record<CharacterId, [string, string, string]>> = { armor: ['#1f8bff', '#c9efff', '#1668c9'], redman: ['#ff2a1a', '#ffd9cf', '#c01717'], reptile: ['#4fe01a', '#eaffc4', '#3f9a12'] };
+// El color del humo brillante que deja cada misil: [llama, brillo].
+export const ROCKET: Partial<Record<CharacterId, [string, string]>> = { armor: ['#1f8bff', '#c9efff'], redman: ['#ff2a1a', '#ffd9cf'], reptile: ['#4fe01a', '#eaffc4'] };
 export const rocketTint = (s: Shot) => ROCKET[s.who ?? 'armor'] ?? ROCKET.armor!;
 
 const path = (ctx: Ctx, p: number[][], fill: string, line = '', w = 0.008) => { ctx.fillStyle = fill; ctx.beginPath(); p.forEach((q, i) => (q.length > 2 ? ctx.quadraticCurveTo(q[0], q[1], q[2], q[3]) : ctx[i ? 'lineTo' : 'moveTo'](q[0], q[1]))); ctx.closePath(); ctx.fill(); if (line) { ctx.strokeStyle = line; ctx.lineWidth = w; ctx.stroke(); } };
@@ -18,24 +20,22 @@ function orb(ctx: Ctx, s: Shot, time: number, puff: Puff) {
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#a8e6ff'); g.addColorStop(0.72, '#2b8cff'); g.addColorStop(1, '#0a2fb8'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
   ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#d6f4ff'; ctx.lineWidth = 0.011; for (let k = 0; k < 4; k++) { const a0 = time * (k % 2 ? 9 : -7) + k * 1.7; ctx.globalAlpha = 0.85; ctx.beginPath(); for (let j = 0; j <= 5; j++) { const a = a0 + j * 0.34, q = r * (1.05 + 0.28 * Math.abs(Math.sin(j * 12.9 + Math.floor(time * 30) * 3.1 + k))); ctx[j ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } ctx.stroke(); }
 }
+// Los dibujos del usuario (2/1/2027): los tres misiles, uno por renglón, y la piraña.
+let rocketArt: HTMLImageElement | null = null, fishArt: HTMLImageElement | null = null;
+export function loadFreshArt() { if (rocketArt) return; rocketArt = new Image(); rocketArt.src = rocketUrl; fishArt = new Image(); fishArt.src = fishUrl; }
+const ready = (i: HTMLImageElement | null): i is HTMLImageElement => !!i?.complete && i.naturalWidth > 0;
+export const ROCKET_LONG = 0.62; // metros, con la llama
+const ROW: Partial<Record<CharacterId, number>> = { armor: 0, redman: 1, reptile: 2 };
 function rocket(ctx: Ctx, s: Shot, angle: number, time: number, puff: Puff) {
-  const [flame, lit, hull] = rocketTint(s); ctx.rotate(angle); ctx.scale(2.1, 2.1);
-  path(ctx, [[-0.17, 0.095], [-0.07, 0.04], [-0.07, -0.04], [-0.17, -0.095], [-0.14, 0]], '#14161c'); ctx.fillStyle = '#8c94a2'; ctx.beginPath(); ctx.roundRect(-0.16, -0.046, 0.26, 0.092, 0.014); ctx.fill();
-  ctx.fillStyle = '#e6ebf2'; ctx.fillRect(-0.15, 0.01, 0.24, 0.02); ctx.fillStyle = '#4c525e'; ctx.fillRect(-0.16, -0.046, 0.26, 0.024); ctx.fillStyle = hull; ctx.fillRect(-0.045, -0.046, 0.05, 0.092); ctx.fillRect(-0.13, -0.046, 0.022, 0.092); ctx.fillStyle = lit; ctx.fillRect(-0.045, 0.012, 0.05, 0.016);
-  path(ctx, [[0.1, 0.046], [0.19, 0.032, 0.215, 0], [0.19, -0.032, 0.1, -0.046]], hull, '#0c0e13', 0.005); ctx.fillStyle = lit; ctx.beginPath(); ctx.ellipse(0.135, 0.02, 0.032, 0.007, -0.25, 0, TAU); ctx.fill();
-  ctx.globalCompositeOperation = 'lighter'; const j = 0.8 + 0.35 * Math.sin(time * 90); puff(ctx, flame, -0.3, 0, 0.24 * j, 0.95); puff(ctx, flame, 0.02, 0, 0.22, 0.28); puff(ctx, lit, -0.21, 0, 0.095 * j, 1);
+  const [flame] = rocketTint(s), L = ROCKET_LONG, k = L / 360, top = (ROW[s.who ?? 'armor'] ?? 0) * 62, j = 0.85 + 0.3 * Math.abs(Math.sin(time * 47 + Math.sin(time * 90))); ctx.rotate(angle); ctx.scale(1, s.vx < 0 ? 1 : -1); // (la Y va para arriba; hacia la izquierda ya quedó dado vuelta)
+  ctx.globalCompositeOperation = 'lighter'; puff(ctx, flame, -L * 0.34, 0, L * 0.3 * j, 0.7); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; if (!ready(rocketArt)) return;
+  ctx.drawImage(rocketArt, 0, top, 74, 62, (74 - 180) * k - 74 * k * j, -31 * k, 74 * k * j, 62 * k); // la llama, que tiembla
+  ctx.drawImage(rocketArt, 73, top, 287, 62, (73 - 180) * k, -31 * k, 287 * k, 62 * k);
 }
-function fish(ctx: Ctx, s: Shot, time: number) { // de perfil, nadando: la cola y el mordisco
-  const face = s.vx < 0 ? -1 : 1, t = time * 21 + s.i * 1.7, wag = Math.sin(t), bite = 0.14 + 0.2 * Math.max(0, Math.sin(t * 0.72)); ctx.translate(Math.sin(time * 6 + s.i * 2) * 0.03, Math.sin(time * 9 + s.i * 2.1) * 0.06);
-  ctx.scale(face * 1.3, 1.3); ctx.rotate(Math.atan2(s.vy, Math.abs(s.vx)) * 0.8 + wag * 0.05);
-  path(ctx, [[-0.13, 0], [-0.27, 0.11 + wag * 0.03], [-0.23, 0.01 + wag * 0.03], [-0.28, -0.1 + wag * 0.03]], '#e2401b', '#4a0d06', 0.007); // la cola
-  path(ctx, [[-0.06, 0.07], [-0.11, 0.17], [0, 0.155, 0.06, 0.085]], '#f4511e', '#4a0d06', 0.007); path(ctx, [[-0.04, -0.07], [-0.1, -0.15], [0.03, -0.08]], '#e2401b', '#4a0d06', 0.007); // las aletas
-  ctx.save(); ctx.translate(0.05, -0.025); ctx.rotate(-bite); path(ctx, [[-0.03, 0], [0.13, 0.005], [0.12, -0.055, 0, -0.07], [-0.06, -0.05]], '#8d8580', '#171412', 0.008); for (let i = 0; i < 4; i++) path(ctx, [[0.03 + i * 0.027, 0.002], [0.043 + i * 0.027, 0.036], [0.054 + i * 0.027, 0.003]], '#fff4d6'); ctx.restore(); // la mandíbula
-  path(ctx, [[-0.16, 0.005], [-0.09, 0.1, 0.03, 0.095], [0.13, 0.085, 0.175, 0.005], [0.1, -0.012, 0.05, -0.02], [0.02, -0.085, -0.05, -0.08], [-0.12, -0.055, -0.16, 0.005]], '#2c3036', '#0b0c0e', 0.008);
-  path(ctx, [[-0.12, -0.02], [-0.04, 0.01, 0.05, -0.02], [0.02, -0.08, -0.05, -0.075], [-0.1, -0.05, -0.12, -0.02]], '#a79d93'); path(ctx, [[0.02, 0.05], [-0.01, 0, 0.03, -0.03], [0.05, 0, 0.045, 0.05]], '#b3200f');
-  for (let i = 0; i < 4; i++) path(ctx, [[0.064 + i * 0.027, -0.01], [0.077 + i * 0.026, -0.046], [0.09 + i * 0.025, -0.004]], '#fff4d6');
-  ctx.fillStyle = '#ff2a12'; ctx.beginPath(); ctx.arc(0.085, 0.045, 0.019, 0, TAU); ctx.fill(); ctx.fillStyle = '#140302'; ctx.beginPath(); ctx.arc(0.089, 0.045, 0.008, 0, TAU); ctx.fill(); ctx.strokeStyle = '#0b0c0e'; ctx.lineWidth = 0.013; ctx.beginPath(); ctx.moveTo(0.05, 0.078); ctx.lineTo(0.115, 0.058); ctx.stroke();
-  ctx.strokeStyle = '#59616b'; ctx.lineWidth = 0.005; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(-0.1 + i * 0.045, 0.03, 0.024, -1.1, 1.1); ctx.stroke(); }
+function fish(ctx: Ctx, s: Shot, time: number) { // de perfil, nadando: el cuerpo ondula cada vez más hacia la cola
+  if (!ready(fishArt)) return; const t = time * 21 + s.i * 1.7, L = 0.46, H = L * 117 / 240, N = 12, w = 240 / N; ctx.translate(Math.sin(time * 6 + s.i * 2) * 0.03, Math.sin(time * 9 + s.i * 2.1) * 0.06);
+  ctx.scale(s.vx < 0 ? -1 : 1, 1); ctx.rotate(Math.atan2(s.vy, Math.abs(s.vx)) * 0.8 + Math.sin(t) * 0.05); ctx.scale(1, -1);
+  for (let i = 0; i < N; i++) { const u = 1 - i / (N - 1), over = i < N - 1 ? 1 : 0; ctx.drawImage(fishArt, i * w, 0, w + over, 117, -L / 2 + i * L / N, -H / 2 + Math.sin(t + u * 2.6) * 0.035 * u * u, (w + over) * L / 240, H); }
 }
 const CRATERS = [[-0.14, 0.1, 0.085], [0.12, 0.16, 0.055], [0.06, -0.08, 0.1], [-0.17, -0.13, 0.06], [0.2, -0.02, 0.045], [-0.02, 0.24, 0.04], [0.14, -0.23, 0.05], [-0.04, -0.25, 0.035], [-0.27, 0.02, 0.035]];
 function moon(ctx: Ctx, s: Shot, time: number, puff: Puff) {
@@ -61,7 +61,7 @@ function spit(ctx: Ctx, s: Shot, angle: number, time: number, puff: Puff) {
 export function drawFreshShot(ctx: Ctx, s: Shot, x: number, y: number, angle: number, time: number, puff: Puff, trail: (color: string, w: number, alpha: number) => void): boolean {
   const go = (draw: () => void) => { ctx.globalAlpha = 1; ctx.translate(x, y); draw(); return true; };
   if (s.kind === 'orb') { trail('#4aa8ff', 0.24, 0.5); return go(() => orb(ctx, s, time, puff)); }
-  if (s.kind === 'rocket') { trail(rocketTint(s)[0], 0.16, 0.5); return go(() => rocket(ctx, s, angle, time, puff)); }
+  if (s.kind === 'rocket') { trail(rocketTint(s)[0], 0.09, 0.45); return go(() => rocket(ctx, s, angle, time, puff)); }
   if (s.kind === 'fish') return go(() => fish(ctx, s, time));
   if (s.kind === 'moon') return go(() => moon(ctx, s, time, puff));
   if (s.kind === 'cross') return go(() => cross(ctx, s, time, puff));

@@ -1995,9 +1995,10 @@ const LOF_POWER: Record<string, { file: string; volume: number; every?: number; 
   aura: { file: 'ataque-duro', volume: 1, long: true }, leap: { file: 'ataque-shark', volume: 1 }, 'shot-bullet': { file: 'ataque-f11', volume: 1, every: 3.4, long: true }, 'shot-bigFire': { file: 'ataque-inferno', volume: 1.1 },
   electric: { file: 'ataque-karate', volume: 0.85, long: true }, 'start-mouthSpikes': { file: 'ataque-mantis', volume: 1 }, 'shot-acid': { file: 'ataque-mutante', volume: 1.1, every: 1 }, 'shot-sting': { file: 'ataque-spider', volume: 0.7, vary: 0.05 }, 'shot-fire': { file: 'ataque-tony', volume: 0.85, vary: 0.04 },
   // Los cuatro nuevos usan sonidos que ya estaban (el láser y los truenos, más abajo).
-  // Los de los 19 del 1/1/2027: el usuario no mandó sonidos, así que usan los que ya estaban.
+  // Los de los 19 del 1/1/2027. El 2/1/2027 el usuario mandó los de Anubis, los tres Cyber, Dark Fight, Diabliator, Imhotep y Lava Titan; los demás usan los que ya estaban.
   'shot-orb': { file: 'ataque-tony', volume: 0.75, vary: 0.05 }, 'shot-dragonet': { file: 'ataque-tony', volume: 0.85, vary: 0.05 }, 'shot-moon': { file: 'ataque-inferno', volume: 1.05 }, 'shot-cross': { file: 'ataque-inferno', volume: 0.95 }, 'shot-spit': { file: 'ataque-mutante', volume: 1.1, every: 1.2 },
-  'curse-gold': { file: 'ataque-inferno', volume: 1.1 }, 'curse-lava': { file: 'ataque-cyborg', volume: 1 },
+  'curse-gold': { file: 'ataque-anubis', volume: 1.05, long: true }, 'curse-smoke': { file: 'ataque-imhotep', volume: 1.05, long: true }, 'curse-lava': { file: 'ataque-lava', volume: 1.1, long: true },
+  'shot-rocket': { file: 'ataque-cyber', volume: 1 }, 'start-shadowCombo': { file: 'ataque-darkfight', volume: 1.1 }, 'start-mimic': { file: 'ataque-diabliator', volume: 1.1 },
   'lights-off': { file: 'luz', volume: 1.15 }, 'lights-on': { file: 'luz', volume: 1.15 }, dock: { file: 'metal-2', volume: 0.55, vary: 0.05 }, 'shot-dragon': { file: 'ataque-inferno', volume: 1.1 }, shock: { file: 'ataque-karate', volume: 0.85, long: true },
 };
 const lofAt: Record<string, number> = {}, lofLong: ({ src: AudioBufferSourceNode; gain: GainNode } | undefined)[] = [];
@@ -2006,13 +2007,13 @@ export function playLofPower(what: string, side: 0 | 1) {
   if (t - (lofAt[key] ?? -9) < (own?.every ?? (what === 'boom-acid' ? 0.09 : 0.03))) return; lofAt[key] = t;
   if (own) {
     if (!own.long) { lofPlay(own.file, own.volume, lofVary(own.vary ?? 0)); return; }
-    keepLofPower(side, false); const url = lof(own.file), buffer = samples.get(url); if (!(buffer instanceof AudioBuffer)) { loadSample(url); return; }
-    const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = own.volume; src.connect(gain).connect(out(c)); src.start(); lofLong[side] = { src, gain }; return;
+    const slot = what.startsWith('curse-') ? side === 0 ? 2 : 3 : side; keepLofPower(slot, false); const url = lof(own.file), buffer = samples.get(url); if (!(buffer instanceof AudioBuffer)) { loadSample(url); return; }
+    const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = own.volume; src.connect(gain).connect(out(c)); src.start(); lofLong[slot] = { src, gain }; return;
   }
   const boom = (k: number) => { if (playSample(invBazookaBoomUrl, k)) return; tone(c, 'sine', 130 * v(), 34, t, 0.45 * k + 0.15, 1.1 * k); burst(c, 'lowpass', 900 * v(), t, 0.4 * k + 0.1, 1.1 * k); };
-  if (what === 'poof' || what === 'curse-smoke') { burst(c, 'lowpass', 900 * v(), t, 0.55, 1); burst(c, 'bandpass', 2200, t, 0.22, 0.4); tone(c, 'sine', 210, 52, t, 0.5, 0.5); return; }
+  if (what === 'poof-dark') return; // (Dark Fight: ya suena su ataque)
+  if (what === 'poof-red') { if (t - (lofAt['start-mimic' + side] ?? -9) < 1) return; burst(c, 'lowpass', 900 * v(), t, 0.55, 1); burst(c, 'bandpass', 2200, t, 0.22, 0.4); tone(c, 'sine', 210, 52, t, 0.5, 0.5); return; }
   if (what === 'shot-fish') { burst(c, 'bandpass', 1500 * v(), t, 0.16, 0.7); tone(c, 'sine', 420 * v(), 880, t, 0.12, 0.16); return; }
-  if (what === 'shot-rocket') { burst(c, 'bandpass', 620 * v(), t, 0.8, 1.1); burst(c, 'highpass', 2600, t, 0.25, 0.4); tone(c, 'sawtooth', 120, 380, t, 0.6, 0.16); return; }
   if (what === 'shot-bomb') { tone(c, 'sine', 1900 * v(), 520, t, 0.55, 0.07); return; }
   if (what === 'boom-orb') { tone(c, 'sine', 900 * v(), 160, t, 0.25, 0.35); burst(c, 'highpass', 2800, t, 0.16, 0.4); return; }
   if (what === 'boom-moon' || what === 'boom-cross') { boom(0.8); tone(c, 'sine', 660 * v(), 220, t, 0.6, 0.25); return; }
@@ -2026,8 +2027,8 @@ export function playLofPower(what: string, side: 0 | 1) {
   else if (what === 'boom-missile' || what === 'boom-fist' || what === 'boom-grenade') boom(0.75); else if (what === 'boom-bigFire' || what === 'boom-dragon') boom(1.1); else if (what === 'boom-fire') boom(0.45);
   else if (what === 'boom-acid') { burst(c, 'highpass', 3200 * v(), t, 0.4, 0.22); burst(c, 'lowpass', 600, t, 0.08, 0.5); }
 }
-// Si el ataque se corta (lo golpearon, pausa, salir), su sonido también.
-export function keepLofPower(side: 0 | 1, on: boolean) { const l = lofLong[side]; if (on || !l) return; lofLong[side] = undefined; if (!ctx) return; l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05); try { l.src.stop(ctx.currentTime + 0.4); } catch { /* ya paró */ } if (lofAt['shot-bullet' + side]) lofAt['shot-bullet' + side] = -9; }
+// Si el ataque se corta (lo golpearon, pausa, salir), su sonido también. 2 y 3: el fuego dorado, el humo o la lava que tiene encima el luchador 0 o 1.
+export function keepLofPower(side: 0 | 1 | 2 | 3, on: boolean) { const l = lofLong[side]; if (on || !l) return; lofLong[side] = undefined; if (!ctx) return; l.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05); try { l.src.stop(ctx.currentTime + 0.4); } catch { /* ya paró */ } if (lofAt['shot-bullet' + side]) lofAt['shot-bullet' + side] = -9; }
 // El conteo antes de cada round ("3, 2, 1, FIGHT!") y las voces de los luchadores (varias frases por personaje: se eligen al azar sin repetir la última).
 const LOF_VOICES = import.meta.glob('./assets/fighters/voces/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const lofVoices = (id: string) => Object.keys(LOF_VOICES).filter(k => k.startsWith(`./assets/fighters/voces/${id}-`)).map(k => LOF_VOICES[k]);

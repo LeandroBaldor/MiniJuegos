@@ -98,7 +98,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
         else if (e.type === 'jump') servo();
         else if (e.type === 'step') playLofStep(STEPS[kind], e.soft);
         else if (e.type === 'swing') { if (e.move in POWER_TEXT && e.move !== 'firePunches' && e.move !== 'starPunches' && e.move !== 'energyPunches') playLofPower(`start-${e.move}`, 0); else playLofSwing(isKick(e.move)); servo(); }
-        else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type, e.type === 'shock' ? 1 : 0); }
+        else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type === 'poof' ? `poof-${e.look}` : e.type, e.type === 'shock' ? 1 : 0); }
       };
       floor.current = {
         ko: () => { const f = t.f; if (f.hurt === 'ko' || t.phase === 'over') return; const metal = kind === 'robot' || kind === 'cyborg'; v.hit({ x: f.x, y: f.y + 1.45, dir: -f.face, victim: id, force: 1.5 }); knockOut(t); playLofHit(metal, 1.5); playLofSplash(1.5); if (kind === 'human' || kind === 'cyborg') playLofPain(); window.setTimeout(() => { if (!gone) playLofFall(); }, 650); },
@@ -108,7 +108,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       const advance = (dt: number) => {
         time += dt; left += dt;
         while (left >= STEP) { left -= STEP; const i = { ...input.current }; for (const a of tapped.current) i[a] = true; tapped.current.clear(); stepTraining(t, i, STEP); for (const e of takeTraining(t)) show(e); }
-        const f = t.f; keepLofPower(0, t.phase === 'fight' && (f.move === 'barrage' || f.move === 'flame' || f.move === 'laser' || f.buff > 0)); keepLofPower(1, !!t.foe && t.foe.shock > 0);
+        const f = t.f; keepLofPower(0, t.phase === 'fight' && (f.move === 'barrage' || f.move === 'flame' || f.move === 'laser' || f.buff > 0)); keepLofPower(1, !!t.foe && t.foe.shock > 0); keepLofPower(3, t.phase === 'fight' && !!(t.foe ?? t.ghost).curse);
         const key = JSON.stringify(hudOf(t)); if (key !== shown) { shown = key; setHud(hudOf(t)); }
         if (trainingDone(t) && !ended) { ended = true; setBanner(null); setState('done'); if (!t.eased) live.current.onScore(t.score); playWinFanfare(); }
         return dt;
@@ -117,7 +117,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       const loop = (now: number) => {
         frame = requestAnimationFrame(loop);
         const dt = live.current.state === 'paused' ? 0 : Math.min(t.phase === 'intro' ? 0.3 : 0.05, Math.max(0, now - last) / 1000) * (live.current.slow && t.phase !== 'intro' ? SLOW : 1); last = now; // (en el conteo no se saltea tiempo: el cartel va con la voz)
-        if (live.current.state === 'paused') { hushLof(); keepLofPower(0, false); keepLofPower(1, false); if (t.phase === 'intro' && t.phaseT > COUNT_AT) t.phaseT = COUNT_AT; } // (si pausan en pleno conteo, al volver se cuenta de nuevo)
+        if (live.current.state === 'paused') { hushLof(); for (const s of [0, 1, 3] as const) keepLofPower(s, false); if (t.phase === 'intro' && t.phaseT > COUNT_AT) t.phaseT = COUNT_AT; } // (si pausan en pleno conteo, al volver se cuenta de nuevo)
         draw(dt ? advance(dt) : 0);
       };
       if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
@@ -128,7 +128,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
       last = performance.now(); frame = requestAnimationFrame(loop); setState('playing');
       clean = () => { ro.disconnect(); clearInterval(timer); };
     }).catch(() => { if (!gone) setState('error'); });
-    return () => { gone = true; cancelAnimationFrame(frame); keepLofPower(0, false); keepLofPower(1, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
+    return () => { gone = true; cancelAnimationFrame(frame); for (const s of [0, 1, 3] as const) keepLofPower(s, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
   }, [onPlayer, training, touch]);
 
   useEffect(() => {

@@ -3,7 +3,7 @@
 import boomUrl from './assets/invasion/efectos/bazooka.webp'; // la explosión de la bazooka de Invasión: 10 cuadros de 200 px
 import { growOf, isBuff, isTiny, type Fighter } from './landFighters';
 import { lyingX } from './landFightersFinish';
-import { drawFreshShot, rocketTint } from './landFightersFx2';
+import { drawFreshShot, loadFreshArt, ROCKET_LONG, rocketTint } from './landFightersFx2';
 import { FLAME, FUSE, LASER, HOMING, dockOf, frontOf, type PowerEvent, type Shot, type ShotKind } from './landFightersPowers';
 
 export type Spot = 'foot' | 'lead' | 'rear' | 'mouth' | 'chest' | 'back';
@@ -46,7 +46,7 @@ const FROM: Record<ShotKind, (i: number) => Spot> = {
 export function createFx(): Fx {
   let bits: Bit[] = [], rings: Ring[] = [], cracks: Crack[] = [], puddles: Puddle[] = []; let clock = 0; const tracks = new Map<number, Track>(), buffWas = [0, 0];
   const add = (look: Look, x: number, y: number, vx: number, vy: number, r: number, life: number, color = '', g = 0, grow = 1) => { if (bits.length < 760) bits.push({ look, x, y, vx, vy, r, life, color, g, grow, t: 0 }); };
-  if (!boomArt) { boomArt = new Image(); boomArt.src = boomUrl; }
+  if (!boomArt) { boomArt = new Image(); boomArt.src = boomUrl; } loadFreshArt();
   let booms: Boom[] = [], strikes: Arc[] = []; const arcs: [Arc[], Arc[]] = [[], []];
   // La explosión es la de Invasión: la secuencia de la bazooka, con el destello, la onda y las brasas que saltan.
   const blast = (x: number, y: number, size: number, look: 'fire' | 'acid') => {
@@ -122,7 +122,7 @@ export function createFx(): Fx {
           k.path.push([x, y]); if (k.path.length > 7) k.path.shift(); for (let i = 0; i < 2; i++) add('fire', tx - s.dir * rnd(0, 0.12), y + rnd(-0.06, 0.06), -s.dir * rnd(1, 3), rnd(-0.4, 0.5), rnd(0.07, 0.13) * (0.5 + 0.5 * a), rnd(0.12, 0.24), '', 0, 0.5); if (Math.random() < 0.7 * a) add('smoke', tx - s.dir * 0.15, y, rnd(-0.3, 0.3), rnd(0, 0.4), rnd(0.07, 0.12), rnd(0.4, 0.8), '#8d8b8b', 0.2, 2.2); continue;
         }
         k.t += dt; k.spin += dt * (s.kind === 'star' ? 26 : 7); const e = Math.exp(-k.t * (s.kind === 'bullet' ? 14 : 7)), x = s.x + k.ox * e, y = s.y + k.oy * e; k.path.push([x, y]); if (k.path.length > (HOMING[s.kind] ? 12 : 7)) k.path.shift();
-        if (s.kind === 'rocket') { const v = Math.hypot(s.vx, s.vy) || 1, tx = x - s.vx / v * 0.5, ty = y - s.vy / v * 0.5, [flame, lit] = rocketTint(s); for (let i = 0; i < 2; i++) add('mote', tx + rnd(-0.03, 0.03), ty + rnd(-0.03, 0.03), -s.vx * 0.2, -s.vy * 0.2, rnd(0.07, 0.13), rnd(0.14, 0.28), i ? lit : flame, 0, 0.3); if (Math.random() < 0.8) add('smoke', tx, ty, rnd(-0.2, 0.2), rnd(-0.1, 0.3), rnd(0.08, 0.13), rnd(0.4, 0.8), '#8d8b8b', 0.2, 2.2); }
+        if (s.kind === 'rocket') { const v = Math.hypot(s.vx, s.vy) || 1, tx = x - s.vx / v * ROCKET_LONG * 0.5, ty = y - s.vy / v * ROCKET_LONG * 0.5, [flame, lit] = rocketTint(s); for (let i = 0; i < 2; i++) add('mote', tx + rnd(-0.02, 0.02), ty + rnd(-0.02, 0.02), -s.vx * 0.2, -s.vy * 0.2, rnd(0.04, 0.075), rnd(0.14, 0.28), i ? lit : flame, 0, 0.3); if (Math.random() < 0.8) add('smoke', tx, ty, rnd(-0.2, 0.2), rnd(-0.1, 0.3), rnd(0.05, 0.085), rnd(0.4, 0.8), '#8d8b8b', 0.2, 2.2); }
         else if (s.kind === 'orb') add('mote', x - s.dir * rnd(0, 0.2), y + rnd(-0.1, 0.1), s.vx * 0.2, rnd(-0.5, 0.5), rnd(0.03, 0.06), rnd(0.15, 0.3), '#5ab8ff', 0, 0.4);
         else if (s.kind === 'moon') { add('mote', x - s.dir * rnd(0.1, 0.5), y + rnd(-0.35, 0.35), s.vx * 0.25, rnd(-0.3, 0.3), rnd(0.04, 0.1), rnd(0.25, 0.5), '#ff3a24', 0, 0.3); if (Math.random() < 0.4) add('dark', x - s.dir * 0.3, y + rnd(-0.3, 0.3), s.vx * 0.15, 0.2, 0.14, 0.5, '#3a0506', 0, 1.6); }
         else if (s.kind === 'cross') for (let i = 0; i < 2; i++) add('mote', x - s.dir * rnd(0, 0.4), y + rnd(-0.45, 0.5), s.vx * 0.15, rnd(-0.4, 0.4), rnd(0.02, 0.05), rnd(0.3, 0.6), i ? '#fff6c8' : '#ffcf2a', -0.6, 0.3);

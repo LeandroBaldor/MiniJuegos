@@ -79,7 +79,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       const sound = () => { const on = !document.hidden && !ended; setLofLoop('musica', on ? MUSIC * (live.current.state === 'paused' ? 0.4 : 1) : 0); setLofLoop('publico', on ? crowd : 0); }; sound(); const timer = window.setInterval(sound, 250);
       const say = (text: string, kind: Banner['kind'], sub?: string) => setBanner({ id: ++bannerId, text, kind, sub });
       const name = (s: Side) => characterOf(ids[s]).name;
-      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type, 'side' in e ? e.side : 0); };
+      const power = (e: PowerEvent) => { v.power(e, 'side' in e ? match.f[e.side].face : 1); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? match.f[e.side].move === 'electric' ? 'electric' : 'aura' : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type === 'poof' ? `poof-${e.look}` : e.type, 'side' in e ? e.side : 0); };
       const servo = (s: Side) => { if (metal(s)) playLofServo(kinds[s] === 'cyborg'); };
       const show = (e: MatchEvent) => {
         if (e.type === 'round') { say(e.golden ? 'ROUND DE ORO' : `ROUND ${e.round}`, 'round', e.golden ? 'El primero que pega, gana' : e.round === ROUNDS ? 'Último round' : undefined); crowd = CROWD; }
@@ -112,7 +112,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
           if (!two && match.phase === 'fight') got[1] = think(ai, match.f[1], match.f[0], { mine: match.hp[1], his: match.hp[0], left: match.clock, threat: match.shots.some(s => s.side === 0 && !s.stuck) }, STEP);
           stepMatch(match, got, STEP); for (const e of takeEvents(match)) show(e);
         }
-        for (const s of [0, 1] as const) { panLofVoice(s, panOf(s)); const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || f.move === 'laser' || f.shock > 0 || (f.buff > 0 && f.hurt !== 'ko')); }
+        for (const s of [0, 1] as const) { panLofVoice(s, panOf(s)); const f = match.f[s]; keepLofPower(s, f.move === 'barrage' || f.move === 'flame' || f.move === 'laser' || f.shock > 0 || (f.buff > 0 && f.hurt !== 'ko')); keepLofPower(s ? 3 : 2, !!f.curse); }
         const loser = match.f.find(f => f.hurt === 'ko'); if (!loser) fell = false; if (loser && !fell && loser.hurtT > 0.52) { fell = true; playLofFall(); }
         const key = JSON.stringify(hudOf(match)); if (key !== shown) { shown = key; setHud(hudOf(match)); }
         if (isDone(match) && !ended) { ended = true; live.current.onEnd({ winner: match.winner!, how: match.how!, hp: [percent(match.hp[0]), percent(match.hp[1])], hits: [...match.hits], round: match.round }); }
@@ -122,7 +122,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         frame = requestAnimationFrame(loop);
         const dt = live.current.state === 'paused' ? 0 : Math.min(match.phase === 'intro' ? 0.3 : 0.05, Math.max(0, now - last) / 1000); last = now; // (en el conteo no se saltea tiempo: el cartel va con la voz)
         if (live.current.state === 'paused') { hushLof(); if (match.phase === 'intro' && match.phaseT > COUNT_AT) match.phaseT = COUNT_AT; // (si pausan en pleno conteo, al volver se cuenta de nuevo)
-          keepLofPower(0, false); keepLofPower(1, false); }
+          for (const s of [0, 1, 2, 3] as const) keepLofPower(s, false); }
         const real = dt ? advance(dt) : 0; v.render(match.f[0], match.f[1], time, real, match.shots);
       };
       if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
@@ -134,7 +134,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
       last = performance.now(); frame = requestAnimationFrame(loop); setState('playing');
       clean = () => { ro.disconnect(); clearInterval(timer); };
     }).catch(() => { if (!gone) setState('error'); });
-    return () => { gone = true; cancelAnimationFrame(frame); keepLofPower(0, false); keepLofPower(1, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
+    return () => { gone = true; cancelAnimationFrame(frame); for (const s of [0, 1, 2, 3] as const) keepLofPower(s, false); hushLof(); clean(); setLofLoop('musica', 0); setLofLoop('publico', 0); };
   }, [ids, level, match, two, touch]);
 
   useEffect(() => {
