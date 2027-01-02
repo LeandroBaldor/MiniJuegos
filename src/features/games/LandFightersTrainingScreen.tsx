@@ -7,7 +7,7 @@ import { pixelRatio } from './fitScreen';
 import { useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
 import { Controls, ownerOf } from './LandFightersFight';
-import { CHARACTERS, POWERS, POWER_WAIT, characterOf, isKick, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { CHARACTERS, POWERS, POWER_WAIT, characterOf, isKick, kindOf, manSized, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { COUNT_AT, DAMAGE, ROUNDS } from './landFightersMatch';
 import { FACES } from './landFightersPics';
 import { POWER_TEXT, powerText } from './landFightersPowers';
@@ -96,7 +96,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
         }
         else if (e.type === 'thud') playLofStep(0, e.speed < 4); // (las que caen fuerte suenan más)
         else if (e.type === 'jump') servo();
-        else if (e.type === 'step') playLofStep(STEPS[kind], e.soft);
+        else if (e.type === 'step') playLofStep(STEPS[kind], e.soft, manSized(id));
         else if (e.type === 'swing') { if (e.move in POWER_TEXT && e.move !== 'firePunches' && e.move !== 'starPunches' && e.move !== 'energyPunches') playLofPower(`start-${e.move}`, 0); else playLofSwing(isKick(e.move)); servo(); }
         else if (e.type !== 'over') { v.power(e, t.f.face); playLofPower(e.type === 'shot' || e.type === 'boom' ? `${e.type}-${e.kind}` : e.type === 'buff' ? POWERS[id] : e.type === 'lights' ? `lights-${e.on ? 'on' : 'off'}` : e.type === 'curse' ? `curse-${e.kind}` : e.type === 'poof' ? `poof-${e.look}` : e.type, e.type === 'shock' ? 1 : 0); }
       };
@@ -121,7 +121,7 @@ export function LandFightersTraining({ id, best, onScore, onExit, onPick, onAgai
         draw(dt ? advance(dt) : 0);
       };
       if (import.meta.env.DEV) (window as unknown as { __lof?: unknown }).__lof = { // (para revisar un instante exacto en desarrollo)
-        training: t, view: v, hold: (a: Act, on: boolean) => { input.current[a] = on; if (on) tapped.current.add(a); }, manual: () => cancelAnimationFrame(frame), step: (s: number) => { for (let n = 0; n < s - 1e-6; n += 1 / 60) draw(advance(1 / 60)); },
+        training: t, view: v, hold: (a: Act, on: boolean) => { input.current[a] = on; if (on) tapped.current.add(a); }, manual: () => cancelAnimationFrame(frame), step: (s: number, every = 1) => { let k = 0, real = 0; for (let n = 0; n < s - 1e-6; n += 1 / 60) { real += advance(1 / 60); if (++k % every === 0) { draw(real); real = 0; } } },
       };
       const from = performance.now(); while (!lofCountReady() && performance.now() - from < 2500) await new Promise(r => setTimeout(r, 60)); // (que el primer conteo ya esté cargado)
       if (gone) { ro.disconnect(); clearInterval(timer); return; }

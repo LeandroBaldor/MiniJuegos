@@ -6,7 +6,7 @@ import { TouchGrips } from './TouchGrips';
 import { pixelRatio } from './fitScreen';
 import { padKey, useJoystick } from './joystick';
 import { JOY } from './joystickProfiles';
-import { POWER_WAIT, characterOf, isKick, isPower, kindOf, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
+import { POWER_WAIT, characterOf, isKick, isPower, kindOf, manSized, noFighterInput, type CharacterId, type FighterInput } from './landFighters';
 import { newAi, think } from './landFightersAi';
 import { powerText, type PowerEvent } from './landFightersPowers';
 import { mimicOf } from './landFightersStrikes';
@@ -91,7 +91,7 @@ export function Fight({ setup, onEnd, onExit }: { setup: FightSetup; onEnd: (r: 
         else if (e.type === 'swing' && isPower(e.move) && e.move !== 'firePunches' && e.move !== 'starPunches' && e.move !== 'energyPunches') { playLofPower(`start-${e.move}`, e.side); servo(e.side); }
         else if (e.type === 'swing') { playLofSwing(isKick(e.move)); servo(e.side); }
         else if (e.type === 'jump') { servo(e.side); }
-        else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft);
+        else if (e.type === 'step') playLofStep(STEPS[kinds[e.side]], e.soft, manSized(ids[e.side]));
         else if (e.type === 'block') { playLofHit(metal(e.side), 0.6, true); v.spark(); }
         else if (e.type === 'hit' && e.soft) v.hit({ x: e.x, y: e.y, dir: e.dir, victim: ids[e.side], force: 0.22 });
         else if (e.type === 'hit') {

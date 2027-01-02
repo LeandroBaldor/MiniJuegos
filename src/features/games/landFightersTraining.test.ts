@@ -59,7 +59,7 @@ describe('Land of Fighters: entrenamiento', () => {
     v.crates = []; run(v, 1); expect(v.f.y).toBe(0);
   });
   it('una pila pesada lo frena más que una caja suelta', () => {
-    const go = (n: number) => { const t = ready('tony'); for (let i = 0; i < n; i++) pile(t, 1.2 + i * 0.82, 3); run(t, 1.5, { right: true }); return t.f.x; };
+    const go = (n: number) => { const t = ready('tony'); for (let i = 0; i < n; i++) pile(t, 1.2 + i * 0.82, 3); run(t, 2.3, { right: true }); return t.f.x; };
     expect(go(1)).toBeLessThan(go(0) - 0.2); expect(go(4)).toBeLessThan(go(1) - 0.2);
   });
   it('entre las cajas nunca queda tapado: siempre puede moverse, pegar y sumar', () => {

@@ -1986,7 +1986,8 @@ export function playLofSwing(kick: boolean) { lofPlay('velocidad', kick ? 0.6 : 
 // Los movimientos de los robots y, más suave, de los cyborgs. Si está el archivo `robots-cyborgs` (el pedido del usuario), usa ese.
 export function playLofServo(cyborg = false) { const k = cyborg ? 0.6 : 1; if (lof('robots-cyborgs')) lofPlay('robots-cyborgs', 0.7 * k, lofVary(0.05)); else lofPlay(lofNext('robot', 2), 0.4 * k, lofVary(0.05)); }
 // robot: 1 los robots grandes, 0,45 los cyborgs, 0 los demás
-export function playLofStep(robot: number, land = false) { if (robot > 0) lofPlay(lofNext('paso-robot', 4), (land ? 0.95 : 0.65) * robot, lofVary(0.04)); else lofPlay(lofNext('paso', 4), land ? 0.6 : 0.36, lofVary(0.06)); }
+// quiet: los humanos y los que miden como ellos, mucho más bajo (pedido del usuario)
+export function playLofStep(robot: number, land = false, quiet = false) { const k = quiet ? 0.42 : 1; if (robot > 0) lofPlay(lofNext('paso-robot', 4), (land ? 0.95 : 0.65) * robot * k, lofVary(0.04)); else lofPlay(lofNext('paso', 4), (land ? 0.6 : 0.36) * k, lofVary(0.06)); }
 // Los ataques especiales (la tecla C), con los sonidos del usuario (`ataque-…`, 27/12/2026), recortados para que caigan justo con
 // el movimiento. Los de Red Destroyer y Ranger todavía no llegaron: están hechos con código. Las explosiones, las de Invasión.
 // `long`: suena mientras dura el ataque (ver `keepLofPower`).

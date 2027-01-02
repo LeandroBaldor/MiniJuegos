@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { GROW, growOf, CHARACTERS, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
+import { GROW, growOf, kindOf, manSized, CHARACTERS, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
 import { unflat, LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
 import { DRAWN, stance, bend2, robotPose, settleLimbs } from './landFightersRobot';
 
@@ -250,5 +250,11 @@ describe('Land of Fighters: la caminata', () => {
       }
       expect(straight / n, id).toBeGreaterThan(0.80); expect(straight / n, id).toBeLessThan(0.97); expect(lowest, id).toBeLessThan(1.12);
     }
+  });
+  it('los humanos y los de su altura caminan a paso tranquilo', () => {
+    const speed = (id: Fighter['id']) => { const f = newFighter(id); for (let i = 0; i < 90; i++) stepFighter(f, { ...noFighterInput(), right: true }, 1 / 60); return f.vx; };
+    for (const id of ['tony', 'duro', 'ninja', 'scott', 'dracula', 'pupo'] as const) { expect(manSized(id), id).toBe(true); expect(speed(id), id).toBeLessThan(1.8); expect(speed(id), id).toBeGreaterThan(1); }
+    for (const id of ['red', 'shark', 'lava', 'orco'] as const) expect(manSized(id), id).toBe(false);
+    for (const c of CHARACTERS) if (kindOf(c.id) === 'human') expect(manSized(c.id), c.id).toBe(true);
   });
 });

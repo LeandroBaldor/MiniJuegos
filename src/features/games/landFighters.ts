@@ -221,6 +221,9 @@ export const isLow = (m: Move) => m === 'lowJab' || m === 'lowCross' || m === 'l
 // Los humanos y los de baja estatura se deslizan enteros hacia adelante en cada piña del piso, para llegar más lejos (pedido del
 // usuario). SLIDE_V: con qué velocidad salen; SLIDE: cuánto avanzan antes de pegar, en metros.
 const SLIDE_V = 5.2; export const SLIDE = 0.5;
+// Los humanos y los que miden como ellos caminan más lento y sus pasos suenan más bajo (pedido del usuario, 2/1/2027; antes 0,9 y solo algunos).
+export const MAN_WALK = 0.6; // (los pesados, que ya eran lentos, 0,85)
+export const manSized = (id: CharacterId) => kindOf(id) === 'human' || growOf(id) < 1.1;
 export const slides = (own: CharacterId, id = likeOf(own)) => kindOf(id) === 'human' || growOf(id) === 1;
 export const isPunch = (m: Move | null) => m === 'jab' || m === 'upper' || m === 'lowJab' || m === 'lowCross';
 function begin(f: Fighter, move: Move) { f.move = move; f.moveT = 0; f.want = null; f.landed = false; f.beat = -1; if (isTriple(move)) { f.taps.n = 0; f.combo = 0; f.again = 0; } if (isPunch(move) && slides(f.id)) f.vx = f.face * SLIDE_V; else if (move === 'upper' || move === 'lowCross') f.vx = f.face * 2.2; f.count[isKick(move) ? 'kick' : 'punch']++; }
@@ -326,7 +329,7 @@ export function stepFighter(f: Fighter, real: FighterInput, dt: number, foe?: Pi
   if (dive && f.phase !== 'air') { f.phase = 'air'; f.phaseT = 0; f.y = 0.01; f.vx = f.face * (f.move === 'missileKick' ? KICK.speed : 9); }
   // Los pies: en el piso acelera y frena rápido; pegando no camina; en el aire conserva el envión.
   const lunge = isTriple(f.move) || f.move === 'flipKick' || f.move === 'dropKick' || (f.move === 'slam' && f.phase === 'air' && !f.landed) || f.move === 'tigerRush' || f.move === 'tripleSmash' || f.move === 'shadowCombo' || f.move === 'quakeLift' || (f.move === 'torpedo' || f.move === 'missileKick') && f.phase === 'air';
-  const walkPace = pace * (kindOf(f.id) === 'human' || build === light || styleOf(f.id) === 'small' ? 0.9 : 1);
+  const walkPace = pace * (manSized(f.id) ? build === heavy ? 0.85 : MAN_WALK : 1);
   const goal = f.dash > 0 ? -f.face * DASH_V * Math.sqrt(build.pace) : lunge ? f.vx : f.phase === 'air' ? dir * AIR_SPEED * pace : f.phase === 'ground' && !f.move && !f.duck && !f.guard ? dir * (dir === f.face ? WALK_SPEED : BACK_SPEED) * walkPace : f.phase === 'crouch' ? f.vx : 0;
   const rate = f.dash > 0 ? 60 : hurt ? (f.phase === 'air' ? 1 : 9) : f.phase === 'air' ? 5 * pace : 14 * pace;
   f.vx += Math.max(-rate * dt, Math.min(rate * dt, goal - f.vx));

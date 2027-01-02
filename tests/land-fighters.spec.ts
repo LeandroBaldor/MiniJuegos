@@ -80,7 +80,7 @@ test('Land of Fighters: el Mundial de 16 con dos personas', async ({ page }) => 
   await expect(page.getByTestId('lof-cup-line')).toContainText('Cuartos de final');
 });
 
-type Train = { __lof: { training: { f: { x: number; move: string | null; charge: number }; phase: string; phaseT: number; round: number; clock: number; score: number; crates: unknown[]; shots: unknown[] }; manual: () => void; step: (s: number) => void; hold: (a: string, on: boolean) => void } };
+type Train = { __lof: { training: { f: { x: number; move: string | null; charge: number }; phase: string; phaseT: number; round: number; clock: number; score: number; crates: unknown[]; shots: unknown[] }; manual: () => void; step: (s: number, every?: number) => void; hold: (a: string, on: boolean) => void } };
 const trainingOn = (page: Page) => page.waitForFunction(() => { const t = (window as unknown as Partial<Train>).__lof?.training; return !!t && t.round === 1 && t.phase === 'intro'; }, null, { timeout: 60000 });
 
 test('Land of Fighters: el Entrenamiento, con un solo luchador, cajas que explotan y tres rounds', async ({ page }) => {
@@ -118,11 +118,11 @@ test('Land of Fighters: el Entrenamiento, con un solo luchador, cajas que explot
 });
 
 test('Land of Fighters: el ataque especial con la tecla C y su recarga', async ({ page }) => {
-  test.setTimeout(240000); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  test.setTimeout(480000); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${BASE}#/juegos/fighters`);
   for (const id of Object.keys(NAMES)) { // los 40, en el entrenamiento
     await page.getByTestId('lof-mode-test').click(); await trainingOn(page); await page.getByTestId('lof-test-me').selectOption(id); await expect(page.getByRole('img', { name: `Entrenamiento de ${NAMES[id as keyof typeof NAMES]} en el octágono` })).toBeVisible();
-    const used = await page.evaluate(() => { const l = (window as unknown as Train).__lof, t = l.training; l.manual(); t.phaseT = 4.79; l.step(1.5); l.hold('power', true); l.step(0.1); l.hold('power', false); const move = t.f.move; l.step(4.5); return { move, left: t.shots.length }; });
+    const used = await page.evaluate(() => { const l = (window as unknown as Train).__lof, t = l.training; l.manual(); t.phaseT = 4.79; l.step(1.5, 6); l.hold('power', true); l.step(0.1); l.hold('power', false); const move = t.f.move; l.step(4.5, 4); return { move, left: t.shots.length }; });
     expect(used.move, id).not.toBeNull(); expect(used.left, id).toBe(0); await page.getByRole('button', { name: 'Salir al menú' }).click();
   }
   await page.getByTestId('lof-mode-cpu').click(); await page.getByTestId('lof-card-tony').click(); await page.getByTestId('lof-choose').click(); await page.getByTestId('lof-card-karate').click(); await page.getByTestId('lof-choose').click(); await page.getByTestId('lof-fight').click(); await fighting(page);
