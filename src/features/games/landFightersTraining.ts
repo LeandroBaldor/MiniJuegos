@@ -10,7 +10,7 @@ import { BLASTS, HOMING, BUFF_AT, BUFF_T, FALL, FLAME, FLIGHT, FUSE, GRENADE_AT,
 // SPAWN: cada cuánto cae una caja en cada round (las primeras BURST, de corrido), hasta que haya MOST. ZONE: hasta dónde camina (todo el octágono);
 // WALL: hasta dónde ruedan. La física de las cajas (gravedad, giros, choques) está en landFightersBoxes.ts.
 export const CRATE = 0.8, ZONE = ARENA, WALL = ARENA + 0.65, SPAWN = [0.4, 0.34, 0.28] as const, BURST = 14, MOST = 54, BREAK_T = 3.2, OVER_T = 2.6;
-const TOP = 9.4, PACE = 0.72, SLAM_DOWN = 0.32, HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, WEIGHT = 1.4; // (WEIGHT: cuántas cajas pesa el luchador, para empujarlas)
+const TOP = 9.4, PACE = 0.5, SLAM_DOWN = 0.32, HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, WEIGHT = 1.4; // (WEIGHT: cuántas cajas pesa el luchador, para empujarlas)
 export interface Crate extends Solid { side: number; look: number } // x, y: el centro
 type Aimed = Shot & { aim: number; on?: { n: number; x: number; y: number }; onFoe?: boolean; broke?: number }; // on: a qué caja se pegó la granada, y dónde
 export type TrainingEvent = PowerEvent | Extract<MatchEvent, { type: 'hit' | 'block' }>

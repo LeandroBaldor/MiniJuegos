@@ -1,8 +1,10 @@
 import { Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
-import { GROW, growOf, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
-import { LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
-import { DRAWN, bend2, robotPose, settleLimbs } from './landFightersRobot';
+import { describe, expect, it, vi } from 'vitest';
+import { GROW, growOf, CHARACTERS, characterOf, specialOf, ARENA, MOVES, type Move, newFighter, noFighterInput, stepFighter, type Fighter, type FighterInput } from './landFighters';
+import { unflat, LEN, SIDES, STRIDE, blend, mirror, newBlender, newSkeleton, poseFor, solve, spinOf, step, type Skeleton } from './landFightersRig';
+import { DRAWN, stance, bend2, robotPose, settleLimbs } from './landFightersRobot';
+
+vi.setConfig({ testTimeout: 60000 }); // (simulan peleas enteras; en GitHub tardan más)
 
 const DT = 1 / 60;
 function play(script: (t: number) => Partial<FighterInput>, time: number, each: (f: Fighter, s: Skeleton, t: number, yaw: number) => void = () => {}, foe?: { id: Fighter['id']; x: number; y: number }, id: Fighter['id'] = 'tony') {
@@ -130,6 +132,36 @@ describe('Land of Fighters: el luchador', () => {
 });
 
 describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAWN[id]] as const))('Land of Fighters: %s', (id, R) => {
+  it('flexiona las rodillas al apoyar y recoger el pie en ambos sentidos', () => {
+    const sk = newSkeleton(), f = newFighter(id);
+    const distance = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (const face of [1, -1] as const) {
+      const scale = characterOf(id).step;
+      let longest = 0, shortest = 1;
+      for (let i = 0; i < 60; i++) {
+        f.walked = face * STRIDE * i / 60;
+        const pose = poseFor(f, 0, 1);
+        solve(face === 1 ? pose : mirror(pose), sk);
+        const m = robotPose(R, sk, face, { L: 0, R: 0 }, 0.95, 0, { weight: 1, distance: f.walked, scale });
+        const front = face === 1 ? 'L' : 'R', rear = face === 1 ? 'R' : 'L';
+        expect(m.ankle[front][0]).toBeGreaterThan(m.ankle[rear][0]);
+        expect(distance(m.hip.L, m.hip.R)).toBeCloseTo(distance(R.at.hipN, R.at.hipF), 4);
+        const phase = (1 + face * i / 60) % 1;
+        if (phase > 0.14 && phase < 0.34) {
+          const foot = m.ankle[face === 1 ? 'L' : 'R'];
+          expect(foot[0] / R.px).toBeCloseTo(stance(R) + step(phase).z * scale, 3);
+        }
+        for (const side of ['L', 'R'] as const) {
+          const hip = m.hip[side], knee = m.knee[side], ankle = m.ankle[side];
+          const reach = distance(hip, ankle) / (distance(hip, knee) + distance(knee, ankle));
+          longest = Math.max(longest, reach);
+          shortest = Math.min(shortest, reach);
+        }
+      }
+      expect(longest).toBeLessThan(0.97);
+      expect(shortest).toBeLessThan(0.86);
+    }
+  });
   const free = { L: 0, R: 0 }, long = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   it('termina con los dos brazos horizontales por arriba de la cabeza y las piernas extendidas, sin alargar las piezas', () => {
     for (const face of [1, -1] as const) {
@@ -203,5 +235,20 @@ describe.each((Object.keys(DRAWN) as (keyof typeof DRAWN)[]).map(id => [id, DRAW
   });
   it('un brazo o una pierna que no llega queda estirado, sin romperse', () => {
     const r = bend2([0, 0], [900, 0], 180, 245, 1); expect(r.end[0]).toBeLessThan(425); expect(long(r.mid, r.end)).toBeCloseTo(245, 4);
+  });
+});
+
+describe('Land of Fighters: la caminata', () => {
+  it('todos caminan con apoyo flexible y los pies en el piso', () => {
+    for (const { id } of CHARACTERS) {
+      const R = DRAWN[id], sk = newSkeleton(), f = newFighter(id); let straight = 0, lowest = Infinity, n = 0;
+      for (let i = 0; i < 48; i++) {
+        f.walked = i * 0.03; f.vx = 1.5; const pose = poseFor(f, 0, 1), p = unflat(pose); solve(pose, sk);
+        const m = robotPose(R, sk, 1, { L: 1 - p.freeL[0], R: 1 - p.freeR[0] }, 0.95, 0, { weight: 1, distance: f.walked, scale: characterOf(id).step });
+        const use = (['L', 'R'] as const).map(s => { const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]); return d(m.hip[s], m.ankle[s]) / (d(m.hip[s], m.knee[s]) + d(m.knee[s], m.ankle[s])); });
+        straight += Math.max(...use); n++; lowest = Math.min(lowest, Math.min(m.ankle.L[1], m.ankle.R[1]) / R.ankle);
+      }
+      expect(straight / n, id).toBeGreaterThan(0.80); expect(straight / n, id).toBeLessThan(0.97); expect(lowest, id).toBeLessThan(1.12);
+    }
   });
 });

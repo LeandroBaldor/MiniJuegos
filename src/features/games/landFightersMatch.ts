@@ -14,7 +14,7 @@ export const COUNT_AT = 1, COUNT = [0.06, 1.15, 2.05, 2.86] as const, INTRO_T = 
 // Las voces: cada luchador habla cada 15 segundos, turnándose para no pisarse (TALK_AT: la primera vez de cada uno).
 export const TALK_EVERY = 15, TALK_AT = [2, 9.5] as const;
 export const BREAK_T = 3.4, POINTS_T = 3.6;
-const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55, BLOCKED = 0.12, BLOCKED_POWER = 0.3, PACE = 0.72, SLAM_DOWN = 0.32; // (PACE: metros por paso; SLAM_DOWN: cuándo empieza a bajar el brazo después del gancho)
+const HIT_WINDOW = 0.08, AIR_WINDOW = 0.2, CHAIN_T = 1.1, SAFE_T = 0.55, BLOCKED = 0.12, BLOCKED_POWER = 0.3, PACE = 0.5, SLAM_DOWN = 0.32; // (PACE: metros por paso; SLAM_DOWN: cuándo empieza a bajar el brazo después del gancho)
 
 export type Side = 0 | 1;
 export type MatchEvent =
